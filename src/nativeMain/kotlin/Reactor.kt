@@ -80,16 +80,7 @@ class Reactor {
             // (2) drain outbound — reactor thread, so ssh_channel_write is safe
             for (conn in active) {
                 if (conn.state == ConnState.CLOSED) continue
-
-                val sb = StringBuilder()
-                while (true) {
-                    val line = conn.outbound.tryReceive().getOrNull() ?: break
-                    sb.append(line).append("\r\n")
-                }
-                if (sb.isNotEmpty()) {
-                    val bytes = sb.toString().encodeToByteArray()
-                    bytes.usePinned { ssh_channel_write(conn.channel, it.addressOf(0), bytes.size.convert()) }
-                }
+                deliver(conn)
             }
 
             // (3) clean up closed connections
@@ -109,6 +100,22 @@ class Reactor {
             }
         }
     }
+}
+
+// Drains all pending outbound lines for one session and prints them "above"
+// the user's current input, redrawing prompt + buffer once at the end.
+private fun deliver(st: SessionState) {
+    val sb = StringBuilder()
+    while (true) {
+        val line = st.outbound.tryReceive().getOrNull() ?: break
+        sb.append(line).append("\r\n")
+    }
+    if (sb.isEmpty()) return                       // nothing pending → don't touch the screen
+
+    val out = "\r\u001b[K" +                        // clear the current input line, once
+            sb.toString() +                      // all pending messages, stacked
+            "${st.nick}: " + st.lineBuf.toString()  // redraw prompt + buffer, once
+    channelWrite(st.channel, out)
 }
 
 // Writes the prompt for a fresh input line. Reactor thread only.
