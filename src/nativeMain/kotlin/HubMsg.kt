@@ -18,7 +18,6 @@ class Hub(private val reactor: Reactor) {
             when (msg) {
                 is HubMsg.Join -> {
                     sessions += msg.s
-                    msg.s.outbound.trySend("Welcome, ${msg.s.nick}! Online: ${sessions.size}.")
                     cast("* ${msg.s.nick} joined", except = msg.s)
                 }
                 is HubMsg.Leave -> if (sessions.remove(msg.s))

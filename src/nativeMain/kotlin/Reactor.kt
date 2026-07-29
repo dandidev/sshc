@@ -72,7 +72,9 @@ class Reactor {
                 ssh_event_add_session(event, conn.session)
                 active += conn
                 conn.state = ConnState.READY
-                hubInbox.trySend(HubMsg.Join(conn))   // hub greets + announces
+                channelWrite(conn.channel, "Welcome, ${conn.nick}!\r\n")
+                writePrompt(conn)                     // Welcome then prompt, same direct path → order guaranteed
+                hubInbox.trySend(HubMsg.Join(conn))   // hub only announces to the others
             }
 
             // (2) drain outbound — reactor thread, so ssh_channel_write is safe
@@ -109,6 +111,17 @@ class Reactor {
     }
 }
 
+// Writes the prompt for a fresh input line. Reactor thread only.
+private fun writePrompt(st: SessionState) {
+    channelWrite(st.channel, "${st.nick}: ")
+}
+
+// Raw write to a channel, no line ending appended. Reactor thread only.
+private fun channelWrite(channel: ssh_channel?, s: String) {
+    val bytes = s.encodeToByteArray()
+    bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
+}
+
 // wake-fd drain callback — top-level, since staticCFunction can't capture.
 val onWake = staticCFunction { fd: Int, _: Int, _: COpaquePointer? ->
     memScoped { val buf = allocArray<ByteVar>(64); while (read(fd, buf, 64u) > 0) {} }
@@ -117,17 +130,35 @@ val onWake = staticCFunction { fd: Int, _: Int, _: COpaquePointer? ->
 
 // Incoming data: split into lines, hand each line to the hub.
 val onData = staticCFunction {
-        _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,
+        _: ssh_session?, channel: ssh_channel?, data: COpaquePointer?, len: UInt,
         _: Int, userdata: COpaquePointer? ->
     val st = userdata!!.asStableRef<SessionState>().get()
     val chunk = data!!.reinterpret<ByteVar>().readBytes(len.toInt()).decodeToString()
     for (ch in chunk) {
-        if (ch == '\r' || ch == '\n') {
-            val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
-            if (line.isNotEmpty()) hubInbox.trySend(HubMsg.Say(st, line))
-        } else st.lineBuf.append(ch)
+        when {
+            // Enter: finish the line → hub, and move the cursor to a fresh line
+            ch == '\r' || ch == '\n' -> {
+                channelWrite(channel, "\r\n")
+                val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
+                if (line.isNotEmpty()) hubInbox.trySend(HubMsg.Say(st, line))
+                writePrompt(st)
+            }
+            // Backspace / delete: drop last char from buffer AND erase it on screen
+            ch == '\u007f' || ch == '\b' -> {
+                if (st.lineBuf.isNotEmpty()) {
+                    st.lineBuf.deleteAt(st.lineBuf.length - 1)
+                    channelWrite(channel, "\b \b")
+                }
+            }
+            // Printable: keep it AND echo it back so the user sees what they type
+            ch.code >= 0x20 -> {
+                st.lineBuf.append(ch)
+                channelWrite(channel, ch.toString())
+            }
+            // Everything else (arrows, tab, ctrl keys, escape sequences) → discard
+        }
     }
-    len.toInt()   // bytes consumed
+    len.toInt()
 }
 
 // Client sent EOF: just mark it — the reactor cleans up after the poll.
