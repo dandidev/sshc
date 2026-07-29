@@ -1,0 +1,4 @@
+headers = libssh/libssh.h libssh/server.h libssh/callbacks.h
+headerFilter = libssh/*
+compilerOpts = -I/usr/include
+linkerOpts = -L/usr/lib -lssh

@@ -1,0 +1,147 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package io.github.dandidev.sshc
+
+import kotlinx.cinterop.*
+import kotlinx.coroutines.channels.Channel
+import libssh.*
+import platform.posix.F_SETFL
+import platform.posix.O_NONBLOCK
+import platform.posix.POLLIN
+import platform.posix.fcntl
+import platform.posix.pipe
+import platform.posix.read
+import platform.posix.write
+
+class Reactor {
+    private val incoming = Channel<SessionState>(Channel.UNLIMITED)  // accept → reactor hand-off
+    private var wakeWriteFd = -1                                     // self-pipe write end
+
+    // Called by the accept thread: enqueue the ready connection and wake the poll.
+    fun submit(conn: SessionState) {
+        incoming.trySend(conn)
+        wake()
+    }
+
+    // Write one byte to the self-pipe → wakes the reactor sleeping in dopoll.
+    fun wake() {
+        if (wakeWriteFd < 0) return   // pipe not created yet; the dopoll timeout will catch up
+        memScoped { val b = alloc<ByteVar>().apply { value = 1 }; write(wakeWriteFd, b.ptr, 1u) }
+    }
+
+    // Writes a line to the channel. Reactor thread only (session is not thread-safe).
+    private fun writeLine(conn: SessionState, line: String) {
+        val bytes = (line + "\r\n").encodeToByteArray()
+        bytes.usePinned { ssh_channel_write(conn.channel, it.addressOf(0), bytes.size.convert()) }
+    }
+
+    // Runs on the reactor thread, forever.
+    fun run() {
+        val event = ssh_event_new()
+
+        // --- self-pipe setup: lets another thread wake the poll ---
+        var readFd = -1
+        val fds = IntArray(2)
+        fds.usePinned { pinned ->
+            if (pipe(pinned.addressOf(0)) != 0) error("pipe failed")
+        }
+        readFd = fds[0]          // stdlib IntArray.get(Int), unambiguous
+        wakeWriteFd = fds[1]
+        fcntl(readFd, F_SETFL, O_NONBLOCK)
+        fcntl(wakeWriteFd, F_SETFL, O_NONBLOCK)
+        ssh_event_add_fd(event, readFd, POLLIN.toShort(), onWake, null)
+
+        val active = mutableListOf<SessionState>()
+
+        // --- event loop ---
+        while (true) {
+            ssh_event_dopoll(event, 500)   // sleeps until socket data, self-pipe wake, or timeout
+
+            // (1) pull in newly handed-off sessions
+            while (true) {
+                val conn = incoming.tryReceive().getOrNull() ?: break
+                val ref = StableRef.create(conn); conn.ref = ref
+                val cb = nativeHeap.alloc<ssh_channel_callbacks_struct>()  // must outlive the channel
+                cb.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
+                cb.userdata = ref.asCPointer()
+                cb.channel_data_function = onData
+                cb.channel_eof_function = onEof
+                cb.channel_close_function = onClose
+                conn.cbPtr = cb.ptr
+                ssh_set_channel_callbacks(conn.channel, cb.ptr)
+                ssh_event_add_session(event, conn.session)
+                active += conn
+                conn.state = ConnState.READY
+                hubInbox.trySend(HubMsg.Join(conn))   // hub greets + announces
+            }
+
+            // (2) drain outbound — reactor thread, so ssh_channel_write is safe
+            for (conn in active) {
+                if (conn.state == ConnState.CLOSED) continue
+
+                val sb = StringBuilder()
+                while (true) {
+                    val line = conn.outbound.tryReceive().getOrNull() ?: break
+                    sb.append(line).append("\r\n")
+                }
+                if (sb.isNotEmpty()) {
+                    val bytes = sb.toString().encodeToByteArray()
+                    bytes.usePinned { ssh_channel_write(conn.channel, it.addressOf(0), bytes.size.convert()) }
+                }
+            }
+
+            // (3) clean up closed connections
+            val it = active.iterator()
+            while (it.hasNext()) {
+                val conn = it.next()
+                if (conn.state == ConnState.CLOSED) {
+                    hubInbox.trySend(HubMsg.Leave(conn))   // hub announces the departure
+                    ssh_event_remove_session(event, conn.session)
+                    ssh_channel_close(conn.channel); ssh_channel_free(conn.channel)
+                    ssh_disconnect(conn.session); ssh_free(conn.session)
+                    conn.cbPtr?.let { p -> nativeHeap.free(p) }
+                    conn.ref?.dispose()
+                    conn.outbound.close()
+                    it.remove()
+                }
+            }
+        }
+    }
+}
+
+// wake-fd drain callback — top-level, since staticCFunction can't capture.
+val onWake = staticCFunction { fd: Int, _: Int, _: COpaquePointer? ->
+    memScoped { val buf = allocArray<ByteVar>(64); while (read(fd, buf, 64u) > 0) {} }
+    0
+}
+
+// Incoming data: split into lines, hand each line to the hub.
+val onData = staticCFunction {
+        _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,
+        _: Int, userdata: COpaquePointer? ->
+    val st = userdata!!.asStableRef<SessionState>().get()
+    val chunk = data!!.reinterpret<ByteVar>().readBytes(len.toInt()).decodeToString()
+    for (ch in chunk) {
+        if (ch == '\r' || ch == '\n') {
+            val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
+            if (line.isNotEmpty()) hubInbox.trySend(HubMsg.Say(st, line))
+        } else st.lineBuf.append(ch)
+    }
+    len.toInt()   // bytes consumed
+}
+
+// Client sent EOF: just mark it — the reactor cleans up after the poll.
+val onEof = staticCFunction {
+        _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
+    val st = userdata!!.asStableRef<SessionState>().get()
+    st.state = ConnState.CLOSED
+    Unit   // eof callback returns void
+}
+
+// Channel closed (covers abrupt disconnects EOF may miss).
+val onClose = staticCFunction {
+        _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
+    val st = userdata!!.asStableRef<SessionState>().get()
+    st.state = ConnState.CLOSED
+    Unit
+}

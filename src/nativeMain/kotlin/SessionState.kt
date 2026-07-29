@@ -1,0 +1,23 @@
+package io.github.dandidev.sshc
+
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.StableRef
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import libssh.ssh_channel
+import libssh.ssh_channel_callbacks_struct
+import libssh.ssh_session
+
+@OptIn(ExperimentalForeignApi::class)
+class SessionState(
+    val session: ssh_session?,
+    val channel: ssh_channel,
+    var nick: String,
+) {
+    var state: ConnState = ConnState.READY
+    val lineBuf = StringBuilder()
+    var ref: StableRef<SessionState>? = null
+    var cbPtr: CPointer<ssh_channel_callbacks_struct>? = null
+    val outbound = Channel<String>(64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+}
