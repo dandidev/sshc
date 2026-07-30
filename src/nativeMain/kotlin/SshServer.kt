@@ -2,16 +2,22 @@
 
 package io.github.dandidev.sshc
 
+import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
-import libssh.SSH_AUTH_METHOD_NONE
+import kotlinx.cinterop.value
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
 import libssh.SSH_CHANNEL_REQUEST_PTY
 import libssh.SSH_CHANNEL_REQUEST_SHELL
 import libssh.SSH_CHANNEL_SESSION
 import libssh.SSH_OK
+import libssh.SSH_PUBLICKEY_STATE_NONE
+import libssh.SSH_PUBLICKEY_STATE_VALID
 import libssh.SSH_REQUEST_AUTH
 import libssh.SSH_REQUEST_CHANNEL
 import libssh.SSH_REQUEST_CHANNEL_OPEN
@@ -23,10 +29,17 @@ import libssh.ssh_bind_options_set
 import libssh.ssh_channel
 import libssh.ssh_channel_close
 import libssh.ssh_channel_free
+import libssh.ssh_clean_pubkey_hash
 import libssh.ssh_disconnect
 import libssh.ssh_free
 import libssh.ssh_get_error
+import libssh.ssh_get_fingerprint_hash
+import libssh.ssh_get_publickey_hash
 import libssh.ssh_handle_key_exchange
+import libssh.ssh_key
+import libssh.ssh_message_auth_pubkey
+import libssh.ssh_message_auth_publickey_state
+import libssh.ssh_message_auth_reply_pk_ok_simple
 import libssh.ssh_message_auth_reply_success
 import libssh.ssh_message_auth_user
 import libssh.ssh_message_channel_request_open_reply_accept
@@ -37,9 +50,13 @@ import libssh.ssh_message_reply_default
 import libssh.ssh_message_subtype
 import libssh.ssh_message_type
 import libssh.ssh_new
+import libssh.ssh_publickey_hash_type
 import libssh.ssh_session
 import libssh.ssh_set_auth_methods
 import libssh.ssh_set_blocking
+import libssh.ssh_string_free_char
+import platform.posix.size_tVar
+import kotlin.time.Clock.System.now
 
 // Accepts SSH connections, runs the blocking handshake, hands ready sessions to the reactor.
 class SshServer(
@@ -83,20 +100,35 @@ class SshServer(
             ssh_disconnect(session); ssh_free(session); return null
         }
 
-        ssh_set_auth_methods(session, (SSH_AUTH_METHOD_NONE or SSH_AUTH_METHOD_PUBLICKEY).toInt())
+        ssh_set_auth_methods(session, (SSH_AUTH_METHOD_PUBLICKEY).toInt())
 
         // auth: accept the first request, take the username as the nick
         var nick: String? = null
-        while (nick == null) {
+        var fingerprint: String? = null
+        var authenticated = false
+
+        while (!authenticated) {
             val msg = ssh_message_get(session) ?: break
-            if (ssh_message_type(msg).toUInt() == SSH_REQUEST_AUTH) {
+            if (ssh_message_type(msg).toUInt() == SSH_REQUEST_AUTH &&
+                ssh_message_subtype(msg) == SSH_AUTH_METHOD_PUBLICKEY.toInt()) {
+
                 nick = ssh_message_auth_user(msg)?.toKString()
-                ssh_message_auth_reply_success(msg, 0)
+                val key = ssh_message_auth_pubkey(msg)
+                when (ssh_message_auth_publickey_state(msg)) {
+                    SSH_PUBLICKEY_STATE_NONE ->
+                        ssh_message_auth_reply_pk_ok_simple(msg) // probe → ask for signature
+                    SSH_PUBLICKEY_STATE_VALID -> {
+                        if (key != null) fingerprint = fingerprintOf(key) // signature already verified
+                        ssh_message_auth_reply_success(msg, 0)
+                        authenticated = true // NOW we exit
+                    }
+                    else -> ssh_message_reply_default(msg)
+                }
             } else ssh_message_reply_default(msg)
             ssh_message_free(msg)
         }
-        if (nick == null) { ssh_disconnect(session); ssh_free(session); return null }
-        println(">>> Connected: $nick")
+        if (!authenticated || nick == null) { ssh_disconnect(session); ssh_free(session); return null }
+        println("${now()};Connect;$nick;$fingerprint")
 
         // wait for the session channel to open
         var chan: ssh_channel? = null
@@ -128,6 +160,25 @@ class SshServer(
             ssh_disconnect(session); ssh_free(session); return null
         }
 
-        return SessionState(session, chan, nick)
+        return SessionState(session, chan, nick, fingerprint)
+    }
+
+    // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.
+    // The signature is already verified by libssh before this is called.
+    private fun fingerprintOf(key: ssh_key): String? = memScoped {
+        val hash = alloc<CPointerVar<UByteVar>>()
+        val hashLen = alloc<size_tVar>()
+
+        if (ssh_get_publickey_hash(key, ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.ptr, hashLen.ptr) != SSH_OK) {
+            return@memScoped null
+        }
+
+        val fp = ssh_get_fingerprint_hash(ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.value, hashLen.value)
+        val result = fp?.toKString() // copy into a Kotlin String before freeing
+
+        ssh_clean_pubkey_hash(hash.ptr) // free the raw hash bytes
+        ssh_string_free_char(fp) // free the libssh-allocated string
+
+        result
     }
 }

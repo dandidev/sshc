@@ -14,6 +14,7 @@ class SessionState(
     val session: ssh_session?,
     val channel: ssh_channel,
     var nick: String,
+    var hash: String?
 ) {
     var state: ConnState = ConnState.READY
     val lineBuf = StringBuilder()

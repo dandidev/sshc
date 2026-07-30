@@ -29,12 +29,6 @@ class Reactor {
         memScoped { val b = alloc<ByteVar>().apply { value = 1 }; write(wakeWriteFd, b.ptr, 1u) }
     }
 
-    // Writes a line to the channel. Reactor thread only (session is not thread-safe).
-    private fun writeLine(conn: SessionState, line: String) {
-        val bytes = (line + "\r\n").encodeToByteArray()
-        bytes.usePinned { ssh_channel_write(conn.channel, it.addressOf(0), bytes.size.convert()) }
-    }
-
     // Runs on the reactor thread, forever.
     fun run() {
         val event = ssh_event_new()
@@ -110,11 +104,11 @@ private fun deliver(st: SessionState) {
         val line = st.outbound.tryReceive().getOrNull() ?: break
         sb.append(line).append("\r\n")
     }
-    if (sb.isEmpty()) return                       // nothing pending → don't touch the screen
+    if (sb.isEmpty()) return // nothing pending → don't touch the screen
 
-    val out = "\r\u001b[K" +                        // clear the current input line, once
-            sb.toString() +                      // all pending messages, stacked
-            "${st.nick}: " + st.lineBuf.toString()  // redraw prompt + buffer, once
+    val out = "\r\u001b[K" + // clear the current input line, once
+            sb.toString() + // all pending messages, stacked
+            "${st.nick}: " + st.lineBuf.toString() // redraw prompt + buffer, once
     channelWrite(st.channel, out)
 }
 
