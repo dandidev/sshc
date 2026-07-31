@@ -13,6 +13,21 @@ import platform.posix.pipe
 import platform.posix.read
 import platform.posix.write
 
+// ANSI reset — ends a color run
+const val RESET = "\u001b[0m"
+
+// name → ANSI color code
+val COLORS = mapOf(
+    "red"     to "\u001b[31m",
+    "green"   to "\u001b[32m",
+    "yellow"  to "\u001b[33m",
+    "blue"    to "\u001b[34m",
+    "magenta" to "\u001b[35m",
+    "cyan"    to "\u001b[36m",
+    "orange"  to "\u001b[38;5;208m",   // 256-color palette
+    "pink"    to "\u001b[38;5;213m",
+)
+
 class Reactor {
     private val incoming = Channel<SessionState>(Channel.UNLIMITED)  // accept → reactor hand-off
     private var wakeWriteFd = -1                                     // self-pipe write end
@@ -96,6 +111,12 @@ class Reactor {
     }
 }
 
+fun parseLine(from: SessionState, line: String): HubMsg = when {
+    line.startsWith("/nick ")  -> HubMsg.Nick(from, line.removePrefix("/nick ").trim())
+    line.startsWith("/color ") -> HubMsg.Color(from, line.removePrefix("/color ").trim())
+    else -> HubMsg.Say(from, line)
+}
+
 // Drains all pending outbound lines for one session and prints them "above"
 // the user's current input, redrawing prompt + buffer once at the end.
 private fun deliver(st: SessionState) {
@@ -108,13 +129,15 @@ private fun deliver(st: SessionState) {
 
     val out = "\r\u001b[K" + // clear the current input line, once
             sb.toString() + // all pending messages, stacked
-            "${st.nick}: " + st.lineBuf.toString() // redraw prompt + buffer, once
+            "${st.colored()}: " + st.lineBuf.toString() // redraw prompt + buffer, once
     channelWrite(st.channel, out)
 }
 
+fun SessionState.colored(): String = "$color$nick$RESET"
+
 // Writes the prompt for a fresh input line. Reactor thread only.
 private fun writePrompt(st: SessionState) {
-    channelWrite(st.channel, "${st.nick}: ")
+    channelWrite(st.channel, "${st.colored()}: ")
 }
 
 // Raw write to a channel, no line ending appended. Reactor thread only.
@@ -141,7 +164,7 @@ val onData = staticCFunction {
             ch == '\r' || ch == '\n' -> {
                 channelWrite(channel, "\r\n")
                 val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
-                if (line.isNotEmpty()) hubInbox.trySend(HubMsg.Say(st, line))
+                if (line.isNotEmpty()) hubInbox.trySend(parseLine(st, line))   // was: HubMsg.Say(st, line)
                 writePrompt(st)
             }
             // Backspace / delete: drop last char from buffer AND erase it on screen

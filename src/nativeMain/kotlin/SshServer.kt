@@ -160,7 +160,7 @@ class SshServer(
             ssh_disconnect(session); ssh_free(session); return null
         }
 
-        return SessionState(session, chan, nick, fingerprint)
+        return fingerprint?.let { SessionState(session, chan, nick, it )}
     }
 
     // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.

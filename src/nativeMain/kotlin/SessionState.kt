@@ -14,11 +14,12 @@ class SessionState(
     val session: ssh_session?,
     val channel: ssh_channel,
     var nick: String,
-    var hash: String?
+    var id: String
 ) {
     var state: ConnState = ConnState.READY
     val lineBuf = StringBuilder()
     var ref: StableRef<SessionState>? = null
     var cbPtr: CPointer<ssh_channel_callbacks_struct>? = null
     val outbound = Channel<String>(64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    var color: String = COLORS.values.random()
 }
