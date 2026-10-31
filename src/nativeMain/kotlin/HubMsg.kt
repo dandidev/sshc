@@ -49,7 +49,7 @@ class Hub(private val reactor: Reactor) {
                     }
                 }
             }
-            reactor.wake()
+            SelfPipe.wake()
         }
     }
 

@@ -22,6 +22,7 @@ import libssh.SSH_REQUEST_AUTH
 import libssh.SSH_REQUEST_CHANNEL
 import libssh.SSH_REQUEST_CHANNEL_OPEN
 import libssh.ssh_bind_accept
+import libssh.ssh_bind_free
 import libssh.ssh_bind_listen
 import libssh.ssh_bind_new
 import libssh.ssh_bind_options_e
@@ -77,7 +78,7 @@ class SshServer(
         println("Listening on :$port")
 
         // accept loop: one blocking handshake per connection
-        while (true) {
+        while (!Signals.shutdownRequested) {
             val session = ssh_new()
             if (ssh_bind_accept(bind, session) != SSH_OK) {
                 println("accept error: " + ssh_get_error(bind)?.toKString())
@@ -90,6 +91,8 @@ class SshServer(
             reactor.submit(conn)
         }
     }
+
+    fun shutdown() { ssh_bind_free(bind) }
 
     // Blocking, linear handshake on the accept thread.
     // Returns a READY session, or null on failure (cleaning up as it goes).

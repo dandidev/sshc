@@ -2,16 +2,12 @@
 
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.SelfPipe.wake
 import kotlinx.cinterop.*
 import kotlinx.coroutines.channels.Channel
 import libssh.*
-import platform.posix.F_SETFL
-import platform.posix.O_NONBLOCK
 import platform.posix.POLLIN
-import platform.posix.fcntl
-import platform.posix.pipe
 import platform.posix.read
-import platform.posix.write
 
 // ANSI reset — ends a color run
 const val RESET = "\u001b[0m"
@@ -30,7 +26,6 @@ val COLORS = mapOf(
 
 class Reactor {
     private val incoming = Channel<SessionState>(Channel.UNLIMITED)  // accept → reactor hand-off
-    private var wakeWriteFd = -1                                     // self-pipe write end
 
     // Called by the accept thread: enqueue the ready connection and wake the poll.
     fun submit(conn: SessionState) {
@@ -38,33 +33,21 @@ class Reactor {
         wake()
     }
 
-    // Write one byte to the self-pipe → wakes the reactor sleeping in dopoll.
-    fun wake() {
-        if (wakeWriteFd < 0) return   // pipe not created yet; the dopoll timeout will catch up
-        memScoped { val b = alloc<ByteVar>().apply { value = 1 }; write(wakeWriteFd, b.ptr, 1u) }
-    }
-
     // Runs on the reactor thread, forever.
     fun run() {
         val event = ssh_event_new()
 
-        // --- self-pipe setup: lets another thread wake the poll ---
-        var readFd = -1
-        val fds = IntArray(2)
-        fds.usePinned { pinned ->
-            if (pipe(pinned.addressOf(0)) != 0) error("pipe failed")
-        }
-        readFd = fds[0]          // stdlib IntArray.get(Int), unambiguous
-        wakeWriteFd = fds[1]
-        fcntl(readFd, F_SETFL, O_NONBLOCK)
-        fcntl(wakeWriteFd, F_SETFL, O_NONBLOCK)
-        ssh_event_add_fd(event, readFd, POLLIN.toShort(), onWake, null)
+        // self-pipe for waking the poll; Signals pokes the same pipe on shutdown
+        ssh_event_add_fd(event, SelfPipe.readFd, POLLIN.toShort(), onWake, null)
+        Signals.install()
 
         val active = mutableListOf<SessionState>()
 
         // --- event loop ---
-        while (true) {
+        while (!Signals.shutdownRequested) {
             ssh_event_dopoll(event, 500)   // sleeps until socket data, self-pipe wake, or timeout
+
+            if (Signals.shutdownRequested) break
 
             // (1) pull in newly handed-off sessions
             while (true) {
@@ -108,6 +91,8 @@ class Reactor {
                 }
             }
         }
+
+        shutdown(event, active)   // reactor closes itself before returning
     }
 }
 
@@ -199,4 +184,19 @@ val onClose = staticCFunction {
     val st = userdata!!.asStableRef<SessionState>().get()
     st.state = ConnState.CLOSED
     Unit
+}
+
+private fun shutdown(event: ssh_event?, active: MutableList<SessionState>) {
+    for (conn in active) {
+        channelWrite(conn.channel, "\r\n* server shutting down\r\n")
+        ssh_event_remove_session(event, conn.session)
+        ssh_channel_close(conn.channel); ssh_channel_free(conn.channel)
+        ssh_disconnect(conn.session); ssh_free(conn.session)
+        conn.cbPtr?.let { nativeHeap.free(it) }
+        conn.ref?.dispose()
+        conn.outbound.close()
+    }
+    active.clear()
+    SelfPipe.close()        // reactor owned the read end in its poll; close the pipe
+    println("Reactor stopped.")
 }

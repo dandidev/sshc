@@ -13,9 +13,13 @@ fun main() {
     val server = SshServer(reactor)
 
     runBlocking {
-        launch(newSingleThreadContext("reactor")) { reactor.run() }
+        val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
         launch(newSingleThreadContext("hub")) { hub.run() }
         launch(newSingleThreadContext("accept")) { server.start() }
-        awaitCancellation()
+
+        reactorJob.join()        // waits until the reactor's run() returns (graceful shutdown)
+        server.shutdown()        // then the server frees its bind
+        println("Server stopped.")
+        kotlin.system.exitProcess(0)   // force exit — the blocking accept thread can't stop itself
     }
 }
