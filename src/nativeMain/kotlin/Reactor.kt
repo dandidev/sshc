@@ -159,10 +159,13 @@ val onData = staticCFunction {
                     channelWrite(channel, "\b \b")
                 }
             }
-            // Printable: keep it AND echo it back so the user sees what they type
-            ch.code >= 0x20 -> {
-                st.lineBuf.append(ch)
-                channelWrite(channel, ch.toString())
+            // Printable: keep it AND echo it back so the user sees what they type.
+            // A full line drops further input, so a client can't grow the buffer without bound.
+            isDisplayable(ch) -> {
+                if (st.lineBuf.length < MAX_LINE_LENGTH) {
+                    st.lineBuf.append(ch)
+                    channelWrite(channel, ch.toString())
+                }
             }
             // Everything else (arrows, tab, ctrl keys, escape sequences) → discard
         }

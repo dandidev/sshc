@@ -26,7 +26,7 @@ class Hub(private val reactor: Reactor) {
                     cast("* ${msg.s.colored()} left")
                 is HubMsg.Say -> cast("${msg.from.colored()}: ${msg.text}", except = msg.from)
                 is HubMsg.Nick -> {
-                    val clean = cleanNick(msg.s, msg.newNick)
+                    val clean = cleanNick(msg.newNick, msg.s.id)
                     when {
                         clean == msg.s.nick -> {} // no change
                         sessions.any { it !== msg.s && it.nick.equals(clean, ignoreCase = true) }
@@ -34,7 +34,7 @@ class Hub(private val reactor: Reactor) {
                         else -> {
                             val old = msg.s.nick
                             msg.s.nick = clean
-                            cast("* $old (${msg.s.shortId()}) is now ${msg.s.colored()}") // id shows same person
+                            cast("* $old (${shortFingerprint(msg.s.id)}) is now ${msg.s.colored()}") // id shows same person
                         }
                     }
                 }
@@ -56,11 +56,4 @@ class Hub(private val reactor: Reactor) {
     private fun cast(line: String, except: SessionState? = null) {
         for (s in sessions) if (s !== except) s.outbound.trySend(line)
     }
-
-    fun cleanNick(s: SessionState, raw: String): String =
-        raw.filter { it.code >= 0x20 && it.code != 0x7f }.trim().take(24)
-            .ifEmpty { "guest-${s.id.take(6)}" }
-
-    fun SessionState.shortId(): String =
-        id.substringAfter("SHA256:").take(8)
 }

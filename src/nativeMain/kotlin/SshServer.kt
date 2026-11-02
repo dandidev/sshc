@@ -130,8 +130,11 @@ class SshServer(
             } else ssh_message_reply_default(msg)
             ssh_message_free(msg)
         }
-        if (!authenticated || nick == null) { ssh_disconnect(session); ssh_free(session); return null }
-        println("${now()};Connect;$nick;$fingerprint")
+        if (!authenticated || nick == null || fingerprint == null) {
+            ssh_disconnect(session); ssh_free(session); return null
+        }
+        val cleanName = cleanNick(nick, fingerprint) // the username is attacker-controlled
+        println("${now()};Connect;$cleanName;$fingerprint")
 
         // wait for the session channel to open
         var chan: ssh_channel? = null
@@ -163,7 +166,7 @@ class SshServer(
             ssh_disconnect(session); ssh_free(session); return null
         }
 
-        return fingerprint?.let { SessionState(session, chan, nick, it )}
+        return SessionState(session, chan, cleanName, fingerprint)
     }
 
     // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.
