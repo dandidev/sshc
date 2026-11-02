@@ -4,11 +4,14 @@ package io.github.dandidev.sshc
 
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
@@ -34,6 +37,7 @@ import libssh.ssh_clean_pubkey_hash
 import libssh.ssh_disconnect
 import libssh.ssh_free
 import libssh.ssh_get_error
+import libssh.ssh_get_fd
 import libssh.ssh_get_fingerprint_hash
 import libssh.ssh_get_publickey_hash
 import libssh.ssh_handle_key_exchange
@@ -56,7 +60,17 @@ import libssh.ssh_session
 import libssh.ssh_set_auth_methods
 import libssh.ssh_set_blocking
 import libssh.ssh_string_free_char
+import platform.posix.IPPROTO_TCP
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_KEEPALIVE
+import platform.posix.TCP_KEEPCNT
+import platform.posix.TCP_KEEPIDLE
+import platform.posix.TCP_KEEPINTVL
+import platform.posix.TCP_USER_TIMEOUT
+import platform.posix.fputs
+import platform.posix.setsockopt
 import platform.posix.size_tVar
+import platform.posix.stderr
 import kotlin.time.Clock.System.now
 
 // Accepts SSH connections, runs the blocking handshake, hands ready sessions to the reactor.
@@ -67,17 +81,22 @@ class SshServer(
 ) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
-    fun start() {
+    // Binds the port and loads the host key. False means the server can't run at all.
+    fun listen(): Boolean {
         memScoped {
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_BINDPORT_STR, port.cstr.ptr)
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
         }
         if (ssh_bind_listen(bind) != SSH_OK) {
-            println("listen error: " + ssh_get_error(bind)?.toKString()); return
+            fputs("listen error: " + ssh_get_error(bind)?.toKString() + "\n", stderr)
+            return false
         }
         println("Listening on :$port")
+        return true
+    }
 
-        // accept loop: one blocking handshake per connection
+    // One blocking handshake per connection.
+    fun acceptLoop() {
         while (!Signals.shutdownRequested) {
             val session = ssh_new()
             if (ssh_bind_accept(bind, session) != SSH_OK) {
@@ -88,11 +107,27 @@ class SshServer(
 
             // hand off to reactor: switch to non-blocking, then enqueue + wake
             ssh_set_blocking(conn.session, 0)
+            enableDeadPeerDetection(ssh_get_fd(conn.session))
             reactor.submit(conn)
         }
     }
 
     fun shutdown() { ssh_bind_free(bind) }
+
+    // A peer that vanishes without a FIN (network loss, power cut) looks connected forever, so
+    // let the kernel fail the socket: keepalive covers idle links, the user timeout unacked data.
+    // Best effort: if a call fails the session still works, only detection is slower.
+    private fun enableDeadPeerDetection(fd: Int) {
+        fun set(level: Int, option: Int, optValue: Int) = memScoped {
+            val v = alloc<IntVar>().apply { value = optValue }
+            setsockopt(fd, level, option, v.ptr, sizeOf<IntVar>().convert())
+        }
+        set(SOL_SOCKET, SO_KEEPALIVE, 1)
+        set(IPPROTO_TCP, TCP_KEEPIDLE, 60)    // seconds of silence before the first probe
+        set(IPPROTO_TCP, TCP_KEEPINTVL, 10)   // seconds between probes
+        set(IPPROTO_TCP, TCP_KEEPCNT, 3)      // unanswered probes before giving up
+        set(IPPROTO_TCP, TCP_USER_TIMEOUT, 90_000) // milliseconds
+    }
 
     // Blocking, linear handshake on the accept thread.
     // Returns a READY session, or null on failure (cleaning up as it goes).

@@ -12,6 +12,9 @@ import platform.posix.read
 // ANSI reset — ends a color run
 const val RESET = "\u001b[0m"
 
+private const val CTRL_C = '\u0003'
+private const val CTRL_D = '\u0004'
+
 // name → ANSI color code
 val COLORS = mapOf(
     "red"     to "\u001b[31m",
@@ -71,6 +74,8 @@ class Reactor {
 
             // (2) drain outbound — reactor thread, so ssh_channel_write is safe
             for (conn in active) {
+                // A dropped socket fires no channel callback, so it has to be checked for here.
+                if (ssh_is_connected(conn.session) == 0) conn.state = ConnState.CLOSED
                 if (conn.state == ConnState.CLOSED) continue
                 deliver(conn)
             }
@@ -81,12 +86,7 @@ class Reactor {
                 val conn = it.next()
                 if (conn.state == ConnState.CLOSED) {
                     hubInbox.trySend(HubMsg.Leave(conn))   // hub announces the departure
-                    ssh_event_remove_session(event, conn.session)
-                    ssh_channel_close(conn.channel); ssh_channel_free(conn.channel)
-                    ssh_disconnect(conn.session); ssh_free(conn.session)
-                    conn.cbPtr?.let { p -> nativeHeap.free(p) }
-                    conn.ref?.dispose()
-                    conn.outbound.close()
+                    closeConnection(event, conn)
                     it.remove()
                 }
             }
@@ -125,6 +125,12 @@ private fun writePrompt(st: SessionState) {
     channelWrite(st.channel, "${st.colored()}: ")
 }
 
+// The user asked to leave: ssh exits with status 0, and the reactor cleans up after the poll.
+private fun quit(st: SessionState) {
+    ssh_channel_request_send_exit_status(st.channel, 0)
+    st.state = ConnState.CLOSED
+}
+
 // Raw write to a channel, no line ending appended. Reactor thread only.
 private fun channelWrite(channel: ssh_channel?, s: String) {
     val bytes = s.encodeToByteArray()
@@ -144,13 +150,22 @@ val onData = staticCFunction {
     val st = userdata!!.asStableRef<SessionState>().get()
     val chunk = data!!.reinterpret<ByteVar>().readBytes(len.toInt()).decodeToString()
     for (ch in chunk) {
+        if (st.state == ConnState.CLOSED) break // quit earlier in this chunk: ignore the rest
         when {
             // Enter: finish the line → hub, and move the cursor to a fresh line
             ch == '\r' || ch == '\n' -> {
                 channelWrite(channel, "\r\n")
                 val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
-                if (line.isNotEmpty()) hubInbox.trySend(parseLine(st, line))   // was: HubMsg.Say(st, line)
-                writePrompt(st)
+                if (line == "/quit") quit(st)
+                else {
+                    if (line.isNotEmpty()) hubInbox.trySend(parseLine(st, line))   // was: HubMsg.Say(st, line)
+                    writePrompt(st)
+                }
+            }
+            // Ctrl-C / Ctrl-D: the client's raw-mode pty sends these as plain bytes
+            ch == CTRL_C || ch == CTRL_D -> {
+                channelWrite(channel, "\r\n") // leave the user's shell prompt on a fresh line
+                quit(st)
             }
             // Backspace / delete: drop last char from buffer AND erase it on screen
             ch == '\u007f' || ch == '\b' -> {
@@ -189,15 +204,20 @@ val onClose = staticCFunction {
     Unit
 }
 
+// Releases everything a session owns. Reactor thread only.
+private fun closeConnection(event: ssh_event?, conn: SessionState) {
+    ssh_event_remove_session(event, conn.session)
+    ssh_channel_close(conn.channel); ssh_channel_free(conn.channel)
+    ssh_disconnect(conn.session); ssh_free(conn.session)
+    conn.cbPtr?.let { nativeHeap.free(it) }
+    conn.ref?.dispose()
+    conn.outbound.close()
+}
+
 private fun shutdown(event: ssh_event?, active: MutableList<SessionState>) {
     for (conn in active) {
         channelWrite(conn.channel, "\r\n* server shutting down\r\n")
-        ssh_event_remove_session(event, conn.session)
-        ssh_channel_close(conn.channel); ssh_channel_free(conn.channel)
-        ssh_disconnect(conn.session); ssh_free(conn.session)
-        conn.cbPtr?.let { nativeHeap.free(it) }
-        conn.ref?.dispose()
-        conn.outbound.close()
+        closeConnection(event, conn)
     }
     active.clear()
     SelfPipe.close()        // reactor owned the read end in its poll; close the pipe
