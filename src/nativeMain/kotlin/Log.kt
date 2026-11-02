@@ -1,0 +1,22 @@
+package io.github.dandidev.sshc
+
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+
+// Writing to stdout can block (full pipe, paused terminal), and the reactor must never wait on
+// that. Lines go through a bounded queue to one thread; if stdout stalls, the oldest are dropped.
+object Log {
+    private val lines = Channel<String>(1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    fun write(line: String) {
+        lines.trySend(line)
+    }
+
+    suspend fun run() {
+        for (line in lines) println(line)
+    }
+
+    fun close() {
+        lines.close()
+    }
+}

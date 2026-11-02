@@ -6,11 +6,23 @@ import io.github.dandidev.sshc.SelfPipe.wake
 import kotlinx.cinterop.*
 import kotlinx.coroutines.channels.Channel
 import libssh.*
+import platform.posix.NI_MAXHOST
+import platform.posix.NI_NUMERICHOST
 import platform.posix.POLLIN
+import platform.posix.getnameinfo
+import platform.posix.getpeername
 import platform.posix.read
+import platform.posix.sockaddr
+import platform.posix.sockaddr_storage
+import platform.posix.socklen_tVar
+import kotlin.time.Clock.System.now
 
 // ANSI reset — ends a color run
 const val RESET = "\u001b[0m"
+
+// Handshakes count too: an unauthenticated peer holds a socket and a slot just the same.
+private const val MAX_CONNECTIONS = 256
+private const val MAX_CONNECTIONS_PER_IP = 16
 
 private const val CTRL_C = '\u0003'
 private const val CTRL_D = '\u0004'
@@ -28,11 +40,11 @@ val COLORS = mapOf(
 )
 
 class Reactor {
-    private val incoming = Channel<SessionState>(Channel.UNLIMITED)  // accept → reactor hand-off
+    private val incoming = Channel<ssh_session>(Channel.UNLIMITED)  // accept → reactor hand-off
 
-    // Called by the accept thread: enqueue the ready connection and wake the poll.
-    fun submit(conn: SessionState) {
-        incoming.trySend(conn)
+    // Called by the accept thread: enqueue the new connection and wake the poll.
+    fun submit(session: ssh_session) {
+        incoming.trySend(session)
         wake()
     }
 
@@ -44,6 +56,7 @@ class Reactor {
         ssh_event_add_fd(event, SelfPipe.readFd, POLLIN.toShort(), onWake, null)
         Signals.install()
 
+        val handshaking = mutableListOf<Handshake>()
         val active = mutableListOf<SessionState>()
 
         // --- event loop ---
@@ -52,27 +65,53 @@ class Reactor {
 
             if (Signals.shutdownRequested) break
 
-            // (1) pull in newly handed-off sessions
+            // (1) pull in newly accepted connections, turning away what's over the limits
             while (true) {
-                val conn = incoming.tryReceive().getOrNull() ?: break
-                val ref = StableRef.create(conn); conn.ref = ref
-                val cb = nativeHeap.alloc<ssh_channel_callbacks_struct>()  // must outlive the channel
-                cb.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
-                cb.userdata = ref.asCPointer()
-                cb.channel_data_function = onData
-                cb.channel_eof_function = onEof
-                cb.channel_close_function = onClose
-                conn.cbPtr = cb.ptr
-                ssh_set_channel_callbacks(conn.channel, cb.ptr)
-                ssh_event_add_session(event, conn.session)
-                active += conn
-                conn.state = ConnState.READY
-                channelWrite(conn.channel, "Welcome, ${conn.nick}!\r\n")
-                writePrompt(conn)                     // Welcome then prompt, same direct path → order guaranteed
-                hubInbox.trySend(HubMsg.Join(conn))   // hub only announces to the others
+                val session = incoming.tryReceive().getOrNull() ?: break
+                val ip = peerIpOf(session)
+                val fromIp = handshaking.count { it.peerIp == ip } + active.count { it.peerIp == ip }
+                if (handshaking.size + active.size >= MAX_CONNECTIONS || fromIp >= MAX_CONNECTIONS_PER_IP) {
+                    Log.write("${now()};Reject;$ip")
+                    ssh_disconnect(session); ssh_free(session)
+                    continue
+                }
+                val hs = Handshake(session, ip)
+                if (hs.advance() == HandshakeStatus.Failed) {
+                    hs.close()
+                    continue
+                }
+                // A handshaking session stays out of the event: libssh would poll the shared context
+                // from ssh_message_get and blame this session for any other session's socket error.
+                // The event only watches the fd, to wake the loop; advance() does the actual reading.
+                ssh_event_add_fd(event, hs.fd, POLLIN.toShort(), onHandshakeReadable, null)
+                handshaking += hs
             }
 
-            // (2) drain outbound — reactor thread, so ssh_channel_write is safe
+            // (2) move every handshake on as far as its client's data allows
+            val pending = handshaking.iterator()
+            while (pending.hasNext()) {
+                val hs = pending.next()
+                val status = if (hs.expired) {
+                    Log.write("${now()};Timeout;${hs.peerIp}")
+                    HandshakeStatus.Failed
+                } else hs.advance()
+                when (status) {
+                    HandshakeStatus.Pending -> {}
+                    HandshakeStatus.Failed -> {
+                        ssh_event_remove_fd(event, hs.fd)
+                        hs.close()
+                        pending.remove()
+                    }
+                    is HandshakeStatus.Ready -> {
+                        ssh_event_remove_fd(event, hs.fd)
+                        ssh_event_add_session(event, hs.session)
+                        active += adopt(status.conn)
+                        pending.remove()
+                    }
+                }
+            }
+
+            // (3) drain outbound — reactor thread, so ssh_channel_write is safe
             for (conn in active) {
                 // A dropped socket fires no channel callback, so it has to be checked for here.
                 if (ssh_is_connected(conn.session) == 0) conn.state = ConnState.CLOSED
@@ -80,7 +119,7 @@ class Reactor {
                 deliver(conn)
             }
 
-            // (3) clean up closed connections
+            // (4) clean up closed connections
             val it = active.iterator()
             while (it.hasNext()) {
                 val conn = it.next()
@@ -92,8 +131,39 @@ class Reactor {
             }
         }
 
-        shutdown(event, active)   // reactor closes itself before returning
+        shutdown(event, handshaking, active)   // reactor closes itself before returning
     }
+}
+
+// A finished handshake becomes a chat session: wires up its callbacks and greets the user.
+private fun adopt(conn: SessionState): SessionState {
+    val ref = StableRef.create(conn); conn.ref = ref
+    val cb = nativeHeap.alloc<ssh_channel_callbacks_struct>()  // must outlive the channel
+    cb.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
+    cb.userdata = ref.asCPointer()
+    cb.channel_data_function = onData
+    cb.channel_eof_function = onEof
+    cb.channel_close_function = onClose
+    conn.cbPtr = cb.ptr
+    ssh_set_channel_callbacks(conn.channel, cb.ptr)
+    conn.state = ConnState.READY
+    channelWrite(conn.channel, "Welcome, ${conn.nick}!\r\n")
+    writePrompt(conn)                     // Welcome then prompt, same direct path → order guaranteed
+    hubInbox.trySend(HubMsg.Join(conn))   // hub only announces to the others
+    return conn
+}
+
+// Numeric address of the connected peer; limits count "unknown" peers as one source.
+private fun peerIpOf(session: ssh_session): String = memScoped {
+    val addr = alloc<sockaddr_storage>()
+    val addrLen = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }
+    val host = allocArray<ByteVar>(NI_MAXHOST)
+    val sa = addr.ptr.reinterpret<sockaddr>()
+    if (getpeername(ssh_get_fd(session), sa, addrLen.ptr) != 0 ||
+        getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), null, 0u, NI_NUMERICHOST) != 0) {
+        return@memScoped "unknown"
+    }
+    host.toKString()
 }
 
 fun parseLine(from: SessionState, line: String): HubMsg = when {
@@ -136,6 +206,9 @@ private fun channelWrite(channel: ssh_channel?, s: String) {
     val bytes = s.encodeToByteArray()
     bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
 }
+
+// Handshake socket has data: returning from the poll is all that's needed, advance() reads it.
+val onHandshakeReadable = staticCFunction { _: Int, _: Int, _: COpaquePointer? -> 0 }
 
 // wake-fd drain callback — top-level, since staticCFunction can't capture.
 val onWake = staticCFunction { fd: Int, _: Int, _: COpaquePointer? ->
@@ -214,12 +287,17 @@ private fun closeConnection(event: ssh_event?, conn: SessionState) {
     conn.outbound.close()
 }
 
-private fun shutdown(event: ssh_event?, active: MutableList<SessionState>) {
+private fun shutdown(event: ssh_event?, handshaking: MutableList<Handshake>, active: MutableList<SessionState>) {
+    for (hs in handshaking) {
+        ssh_event_remove_fd(event, hs.fd)
+        hs.close()
+    }
+    handshaking.clear()
     for (conn in active) {
         channelWrite(conn.channel, "\r\n* server shutting down\r\n")
         closeConnection(event, conn)
     }
     active.clear()
     SelfPipe.close()        // reactor owned the read end in its poll; close the pipe
-    println("Reactor stopped.")
+    Log.write("Reactor stopped.")
 }
