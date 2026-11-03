@@ -48,7 +48,7 @@ import platform.posix.stderr
 private const val LISTEN_BACKLOG = 512
 
 // The listening socket. The reactor polls fd and takes new connections with accept().
-class SshServer(private val port: String, private val hostkey: String) {
+class SshServer(private val port: String, private val hostkey: String, private val log: Log) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
     val fd: Int get() = ssh_bind_get_fd(bind)
@@ -74,11 +74,11 @@ class SshServer(private val port: String, private val hostkey: String) {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
         if (session == null) {
-            Log.write("accept error: ssh_new failed")
+            log.write("accept error: ssh_new failed")
             return null
         }
         if (ssh_bind_accept(bind, session) != SSH_OK) {
-            Log.write("accept error: " + ssh_get_error(bind)?.toKString())
+            log.write("accept error: " + ssh_get_error(bind)?.toKString())
             ssh_free(session)
             return null
         }

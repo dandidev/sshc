@@ -16,7 +16,12 @@ import kotlin.time.Clock.System.now
 import kotlin.time.TimeSource
 
 // The event loop. Owns all libssh sessions and the hub; everything chat-related runs on its thread.
-class Reactor(private val hub: Hub, private val admission: Admission, private val server: SshServer) {
+class Reactor(
+    private val hub: Hub,
+    private val admission: Admission,
+    private val server: SshServer,
+    private val log: Log,
+) {
     private val startedAt = TimeSource.Monotonic.markNow()
     private val event = ssh_event_new()
     private val handshakes = mutableListOf<Handshake>()
@@ -50,11 +55,11 @@ class Reactor(private val hub: Hub, private val admission: Admission, private va
         val ip = peerIpOf(session)
         val fromIp = handshakes.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
         if (!admission.allows(ip, handshakes.size + connections.size, fromIp, elapsed())) {
-            Log.write("${now()};Reject;$ip")
+            log.write("${now()};Reject;$ip")
             ssh_disconnect(session); ssh_free(session)
             return
         }
-        val hs = Handshake(session, ip)
+        val hs = Handshake(session, ip, log)
         if (hs.advance() == HandshakeStatus.Failed) {
             hs.close()
             return
@@ -72,7 +77,7 @@ class Reactor(private val hub: Hub, private val admission: Admission, private va
         while (pending.hasNext()) {
             val hs = pending.next()
             val status = if (hs.expired) {
-                Log.write("${now()};Timeout;${hs.peerIp}")
+                log.write("${now()};Timeout;${hs.peerIp}")
                 HandshakeStatus.Failed
             } else hs.advance()
             when (status) {
@@ -127,7 +132,7 @@ class Reactor(private val hub: Hub, private val admission: Admission, private va
         ssh_event_remove_fd(event, ShutdownSignal.fd)
         ssh_event_remove_fd(event, server.fd)
         ssh_event_free(event)
-        Log.write("Reactor stopped.")
+        log.write("Reactor stopped.")
     }
 }
 

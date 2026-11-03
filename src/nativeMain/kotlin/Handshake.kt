@@ -78,7 +78,7 @@ sealed interface HandshakeStatus {
 }
 
 // Non-blocking handshake of one connection, driven by the reactor. Reactor thread only.
-class Handshake(val session: ssh_session, val peerIp: String) {
+class Handshake(val session: ssh_session, val peerIp: String, private val log: Log) {
     private enum class Phase { KEY_EXCHANGE, AUTH, CHANNEL_OPEN, SHELL, DONE, FAILED }
 
     // Kept from the start: libssh forgets the fd once the socket fails, yet the event still holds it.
@@ -110,7 +110,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
                 SSH_AGAIN -> return if (ssh_is_connected(session) == 0) HandshakeStatus.Failed
                                     else HandshakeStatus.Pending
                 else -> {
-                    Log.write("kex error: " + ssh_get_error(session)?.toKString())
+                    log.write("kex error: " + ssh_get_error(session)?.toKString())
                     return HandshakeStatus.Failed
                 }
             }
@@ -176,7 +176,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
                 ssh_message_auth_reply_success(msg, 0)
                 fingerprint = fp
                 val cleanName = cleanNick(name, fp) // the username is attacker-controlled
-                Log.write("${now()};Connect;${logField(cleanName)};$fp")
+                log.write("${now()};Connect;${logField(cleanName)};$fp")
                 phase = Phase.CHANNEL_OPEN
             }
             else -> ssh_message_reply_default(msg)

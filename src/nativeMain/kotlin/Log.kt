@@ -5,7 +5,7 @@ import kotlinx.coroutines.channels.Channel
 
 // Writing to stdout can block (full pipe, paused terminal), and the reactor must never wait on
 // that. Lines go through a bounded queue to one thread; if stdout stalls, the oldest are dropped.
-object Log {
+class Log {
     private val lines = Channel<String>(1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     // Lines can quote what a client sent (libssh errors do), so control chars are removed centrally.

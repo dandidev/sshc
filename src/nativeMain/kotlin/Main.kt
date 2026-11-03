@@ -22,8 +22,9 @@ fun main(args: Array<String>) {
     }
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
-    val server = SshServer(args.getOrElse(0) { DEFAULT_PORT }, args.getOrElse(1) { DEFAULT_HOSTKEY })
-    val reactor = Reactor(Hub(), Admission(), server)
+    val log = Log()
+    val server = SshServer(args.getOrElse(0) { DEFAULT_PORT }, args.getOrElse(1) { DEFAULT_HOSTKEY }, log)
+    val reactor = Reactor(Hub(), Admission(), server, log)
 
     if (!server.listen()) {
         server.close()
@@ -32,14 +33,14 @@ fun main(args: Array<String>) {
     ShutdownSignal.install()
 
     runBlocking {
-        val logJob = launch(newSingleThreadContext("log")) { Log.run() }
+        val logJob = launch(newSingleThreadContext("log")) { log.run() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
 
         reactorJob.join() // returns once signalled, with all sessions closed
         server.close()
 
-        Log.write("Server stopped.")
-        Log.close()
+        log.write("Server stopped.")
+        log.close()
         withTimeoutOrNull(1.seconds) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write
     }
