@@ -14,8 +14,21 @@ fun isDisplayable(ch: Char): Boolean = when (ch.code) {
 
 // Turns an untrusted name (SSH username or /nick argument) into a safe nick.
 fun cleanNick(raw: String, fingerprint: String): String =
-    raw.filter(::isDisplayable).trim().truncate(MAX_NICK_LENGTH).trimEnd()
+    raw.filter(::isDisplayable).trim().trimStart('*', ' ') // "*" would pass for a server notice
+        .truncate(MAX_NICK_LENGTH).trimEnd()
         .ifEmpty { "guest-${shortFingerprint(fingerprint)}" }
+
+// Returns wanted if it's free, otherwise wanted with the first free numeric suffix ("alice-2").
+fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
+    if (!isTaken(wanted)) return wanted
+    var n = 2
+    while (true) {
+        val suffix = "-$n"
+        val candidate = wanted.truncate(MAX_NICK_LENGTH - suffix.length) + suffix
+        if (!isTaken(candidate)) return candidate
+        n++
+    }
+}
 
 fun shortFingerprint(fingerprint: String): String =
     fingerprint.substringAfter("SHA256:").take(8)

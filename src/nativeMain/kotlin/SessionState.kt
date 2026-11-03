@@ -21,6 +21,7 @@ class SessionState(
 ) {
     var state: ConnState = ConnState.READY
     val lineBuf = StringBuilder()
+    val escapes = EscapeFilter()
     var ref: StableRef<SessionState>? = null
     var cbPtr: CPointer<ssh_channel_callbacks_struct>? = null
     val outbound = Channel<String>(64, onBufferOverflow = BufferOverflow.DROP_OLDEST)

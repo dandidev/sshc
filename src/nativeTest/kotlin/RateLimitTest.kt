@@ -39,4 +39,29 @@ class RateLimitTest {
         val b = bucket()
         assertEquals(3, (1..10).count { b.tryTake(1000.seconds) })
     }
+
+    @Test
+    fun sourcesHaveSeparateBudgets() {
+        val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0)
+        assertTrue(l.tryTake("a", Duration.ZERO))
+        assertFalse(l.tryTake("a", Duration.ZERO))
+        assertTrue(l.tryTake("b", Duration.ZERO))
+    }
+
+    @Test
+    fun forgetsIdleSourcesWhenFull() {
+        val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0, maxSources = 2)
+        l.tryTake("a", Duration.ZERO)
+        l.tryTake("b", 5.seconds)
+        l.tryTake("c", 5.seconds) // "a" has refilled and goes, "b" is still spent and stays
+        assertEquals(2, l.trackedSources)
+        assertFalse(l.tryTake("b", 5.seconds))
+    }
+
+    @Test
+    fun tableStaysBoundedWhenAllSourcesAreActive() {
+        val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0, maxSources = 10)
+        repeat(1000) { l.tryTake("ip$it", Duration.ZERO) }
+        assertTrue(l.trackedSources <= 10)
+    }
 }

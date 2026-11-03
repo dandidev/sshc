@@ -19,11 +19,13 @@ class Hub(private val reactor: Reactor) {
         for (msg in hubInbox) {
             when (msg) {
                 is HubMsg.Join -> {
+                    msg.s.nick = uniqueNick(msg.s.nick) { n -> sessions.any { it.nick.equals(n, ignoreCase = true) } }
                     sessions += msg.s
-                    cast("* ${msg.s.colored()} joined", except = msg.s)
+                    msg.s.outbound.trySend("Welcome, ${msg.s.colored()}! Type /help for commands.")
+                    cast("* ${msg.s.colored()} (${shortFingerprint(msg.s.id)}) joined", except = msg.s)
                 }
                 is HubMsg.Leave -> if (sessions.remove(msg.s))
-                    cast("* ${msg.s.colored()} left")
+                    cast("* ${msg.s.colored()} (${shortFingerprint(msg.s.id)}) left")
                 is HubMsg.Say -> cast("${msg.from.colored()}: ${msg.text}", except = msg.from)
                 is HubMsg.Nick -> {
                     val clean = cleanNick(msg.newNick, msg.s.id)

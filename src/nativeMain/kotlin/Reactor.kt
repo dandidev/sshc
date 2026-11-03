@@ -16,6 +16,7 @@ import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_tVar
 import kotlin.time.Clock.System.now
+import kotlin.time.TimeSource
 
 // ANSI reset — ends a color run
 const val RESET = "\u001b[0m"
@@ -23,6 +24,12 @@ const val RESET = "\u001b[0m"
 // Handshakes count too: an unauthenticated peer holds a socket and a slot just the same.
 private const val MAX_CONNECTIONS = 256
 private const val MAX_CONNECTIONS_PER_IP = 16
+
+private const val HELP_TEXT =
+    "* /nick <name>   change your name\r\n" +
+    "* /color <name>  change your color (/color random picks one)\r\n" +
+    "* /quit          leave (or Ctrl-C, Ctrl-D)\r\n" +
+    "* //text         send text starting with a slash\r\n"
 
 private const val CTRL_C = '\u0003'
 private const val CTRL_D = '\u0004'
@@ -56,6 +63,8 @@ class Reactor {
         ssh_event_add_fd(event, SelfPipe.readFd, POLLIN.toShort(), onWake, null)
         Signals.install()
 
+        val startedAt = TimeSource.Monotonic.markNow()
+        val connectLimiter = PerSourceLimiter(CONNECT_BURST, CONNECTS_PER_SECOND)
         val handshaking = mutableListOf<Handshake>()
         val active = mutableListOf<SessionState>()
 
@@ -70,7 +79,9 @@ class Reactor {
                 val session = incoming.tryReceive().getOrNull() ?: break
                 val ip = peerIpOf(session)
                 val fromIp = handshaking.count { it.peerIp == ip } + active.count { it.peerIp == ip }
-                if (handshaking.size + active.size >= MAX_CONNECTIONS || fromIp >= MAX_CONNECTIONS_PER_IP) {
+                val withinRate = connectLimiter.tryTake(ip, startedAt.elapsedNow()) // every attempt counts
+                if (!withinRate || handshaking.size + active.size >= MAX_CONNECTIONS ||
+                    fromIp >= MAX_CONNECTIONS_PER_IP) {
                     Log.write("${now()};Reject;$ip")
                     ssh_disconnect(session); ssh_free(session)
                     continue
@@ -147,9 +158,8 @@ private fun adopt(conn: SessionState): SessionState {
     conn.cbPtr = cb.ptr
     ssh_set_channel_callbacks(conn.channel, cb.ptr)
     conn.state = ConnState.READY
-    channelWrite(conn.channel, "Welcome, ${conn.nick}!\r\n")
-    writePrompt(conn)                     // Welcome then prompt, same direct path → order guaranteed
-    hubInbox.trySend(HubMsg.Join(conn))   // hub only announces to the others
+    writePrompt(conn)
+    hubInbox.trySend(HubMsg.Join(conn))   // hub settles the final nick and sends the welcome
     return conn
 }
 
@@ -166,10 +176,26 @@ private fun peerIpOf(session: ssh_session): String = memScoped {
     host.toKString()
 }
 
-fun parseLine(from: SessionState, line: String): HubMsg = when {
-    line.startsWith("/nick ")  -> HubMsg.Nick(from, line.removePrefix("/nick ").trim())
-    line.startsWith("/color ") -> HubMsg.Color(from, line.removePrefix("/color ").trim())
-    else -> HubMsg.Say(from, line)
+// Acts on one finished input line. Replies that concern only the sender skip the hub and the limit.
+private fun handleLine(st: SessionState, line: String) {
+    when (val input = parseLine(line)) {
+        Input.Quit -> {
+            quit(st)
+            return
+        }
+        Input.Help -> channelWrite(st.channel, HELP_TEXT)
+        is Input.Usage -> channelWrite(st.channel, "* usage: ${input.text}\r\n")
+        is Input.Unknown -> channelWrite(st.channel, "* unknown command ${input.command}, try /help\r\n")
+        is Input.Say -> sendToHub(st, HubMsg.Say(st, input.text))
+        is Input.Nick -> sendToHub(st, HubMsg.Nick(st, input.name))
+        is Input.Color -> sendToHub(st, HubMsg.Color(st, input.name))
+    }
+    writePrompt(st)
+}
+
+private fun sendToHub(st: SessionState, msg: HubMsg) {
+    if (st.tryTakeMessageToken()) hubInbox.trySend(msg)
+    else channelWrite(st.channel, "* too many messages, this one was not sent\r\n")
 }
 
 // Drains all pending outbound lines for one session and prints them "above"
@@ -224,19 +250,13 @@ val onData = staticCFunction {
     val chunk = data!!.reinterpret<ByteVar>().readBytes(len.toInt()).decodeToString()
     for (ch in chunk) {
         if (st.state == ConnState.CLOSED) break // quit earlier in this chunk: ignore the rest
+        if (!st.escapes.accept(ch)) continue
         when {
             // Enter: finish the line → hub, and move the cursor to a fresh line
             ch == '\r' || ch == '\n' -> {
                 channelWrite(channel, "\r\n")
                 val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
-                if (line == "/quit") quit(st)
-                else {
-                    if (line.isNotEmpty()) {
-                        if (st.tryTakeMessageToken()) hubInbox.trySend(parseLine(st, line))
-                        else channelWrite(channel, "* too many messages, this one was not sent\r\n")
-                    }
-                    writePrompt(st)
-                }
+                if (line.isEmpty()) writePrompt(st) else handleLine(st, line)
             }
             // Ctrl-C / Ctrl-D: the client's raw-mode pty sends these as plain bytes
             ch == CTRL_C || ch == CTRL_D -> {
@@ -258,7 +278,7 @@ val onData = staticCFunction {
                     channelWrite(channel, ch.toString())
                 }
             }
-            // Everything else (arrows, tab, ctrl keys, escape sequences) → discard
+            // Everything else (tab, other ctrl keys) → discard
         }
     }
     len.toInt()
