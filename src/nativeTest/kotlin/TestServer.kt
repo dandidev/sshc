@@ -47,8 +47,8 @@ class TestServer {
 
     val isRunning: Boolean get() = process.isRunning
 
-    fun connect(user: String, source: String = DEFAULT_SOURCE, pty: Boolean = true): TestClient =
-        TestClient(port, user, source, clientKey, hostKey, pty).also { clients += it }
+    fun connect(user: String, source: String = DEFAULT_SOURCE, askForPty: Boolean = false): TestClient =
+        TestClient(port, user, source, clientKey, hostKey, askForPty).also { clients += it }
 
     /** Keeps asking whether the client key would do, until the server stops answering. */
     fun tryLoginsUntilRefused() = memScoped {

@@ -37,17 +37,6 @@ class ProtectionFunctionalTest {
     }
 
     @Test
-    fun `a client without a terminal is thrown out`() = withServer { server ->
-        val bob = server.connect("bob")
-        bob.await("Welcome")
-        val bot = server.connect("bot", source = "127.0.3.10", pty = false)
-        bot.await("needs a terminal")
-        server.awaitLog("Drop;NO_TERMINAL;127.0.3.10")
-        server.connect("carol", source = "127.0.3.11").await("Welcome")
-        assertFalse("bot" in bob.await("carol"))
-    }
-
-    @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         server.tryLoginsUntilRefused()
         server.awaitLog("Drop;TOO_MANY_LOGIN_ATTEMPTS;127.0.0.1")

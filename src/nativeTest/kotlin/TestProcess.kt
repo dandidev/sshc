@@ -65,6 +65,11 @@ class TestProcess(command: List<String>) {
         bytes.usePinned { write(input, it.addressOf(0), bytes.size.convert()) }
     }
 
+    /** Closes the program's stdin, so it reads the end of its input. */
+    fun closeInput() {
+        close(input)
+    }
+
     /** Waits until the output contains [text], and returns all output so far. */
     fun awaitOutput(text: String, timeout: Duration = DEFAULT_TIMEOUT): String {
         val start = TimeSource.Monotonic.markNow()

@@ -14,10 +14,8 @@ private const val MAX_UNSENT_BYTES = 256 * 1024
 private val QUIT_GRACE = 2.seconds
 
 private const val EXIT_STATUS_OK = 0
+private const val READ_BUFFER_BYTES = 4096
 
-// What libssh expects a message callback to return.
-private const val MESSAGE_HANDLED = 0
-private const val MESSAGE_NOT_HANDLED = 1
 
 /**
  * One established SSH connection: owns its libssh handles and everything their callbacks need.
@@ -31,11 +29,11 @@ internal class Connection(
     private val channel: ssh_channel,
     val peerIp: String,
     user: ChatUser,
-    columns: Int,
     hub: Hub,
     private val clock: () -> Duration,
+    private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
 ) {
-    private val chat = ChatSession(user, hub, Terminal(::write, { user.profile }, columns), clock)
+    private val chat = ChatSession(user, hub, ::write, clock)
 
     var closed = false
         private set
@@ -48,6 +46,7 @@ internal class Connection(
     private val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>() // must outlive the channel
     private var unsent = ByteArray(0)
     private var quitDeadline: Duration? = null
+    private var clientFinishedSending = false
 
     init {
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
@@ -56,17 +55,30 @@ internal class Connection(
         callbacks.channel_eof_function = onEof
         callbacks.channel_close_function = onClose
         ssh_set_channel_callbacks(channel, callbacks.ptr)
-        ssh_set_message_callback(session, onMessage, ref.asCPointer())
     }
 
-    /** Puts the user in the chat, which settles their final nick and queues the welcome. */
-    fun joinChat() = chat.join()
+    /**
+     * Puts the user in the chat, which settles their final nick and queues the welcome. A client can
+     * send right after its shell request, before the callbacks were set, so that's picked up here. Call
+     * it before the session joins the shared event: reading can poll, and only then is that poll its own.
+     */
+    fun joinChat() {
+        chat.join()
+        val buffer = ByteArray(READ_BUFFER_BYTES)
+        while (true) {
+            val count = buffer.usePinned { ssh_channel_read_nonblocking(channel, it.addressOf(0), buffer.size.convert(), 0) }
+            if (count <= 0) break
+            receive(buffer.copyOf(count))
+        }
+        if (ssh_channel_is_eof(channel) != 0) inputEnded()
+    }
 
     /**
      * Brings the state up to date, once per round. A dropped socket fires no channel callback, so it
      * has to be checked for. A user who quit is gone from the chat, even while the connection closes.
      */
     fun refresh() {
+        if (clientFinishedSending) chat.endOfInput()
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
         if (ssh_is_connected(session) == 0 || quitExpired) closed = true
         if (closed || chat.quitRequested) chat.leave()
@@ -80,13 +92,13 @@ internal class Connection(
         if (quitDeadline != null) return
         chat.deliver()
         flush()
-        if (unsent.size > MAX_UNSENT_BYTES) drop(DropReason.NOT_READING)
+        if (unsent.size > maxUnsentBytes) drop(DropReason.NOT_READING)
         if (chat.quitRequested && !closed) beginQuit()
     }
 
     /**
      * Queues [text] for the next [deliver]. It never sends by itself: ssh_channel_write runs libssh's
-     * poll, which can call back into this connection while the terminal is in the middle of its input.
+     * poll, which can call back into this connection while it's in the middle of handling input.
      */
     fun write(text: String) {
         unsent += text.encodeToByteArray()
@@ -111,8 +123,13 @@ internal class Connection(
         chat.dropReason?.let(::drop)
     }
 
-    /** Called by libssh when the client's terminal is now [columns] wide. */
-    internal fun resize(columns: Int) = chat.resize(columns)
+    /**
+     * Called by libssh when the client won't send anything more, as with Ctrl-D. It takes effect in
+     * [refresh]: libssh can report this while what the client sent before it is still being read.
+     */
+    internal fun inputEnded() {
+        clientFinishedSending = true
+    }
 
     /** Called by libssh when the client ends the channel. */
     internal fun channelEnded() {
@@ -155,19 +172,9 @@ private val onData = staticCFunction {
     len.toInt()
 }
 
-// SSH requests after the handshake. libssh runs channel callbacks for these only with server
-// callbacks set, so this is the way to see a resize. libssh refuses whatever isn't handled here.
-private val onMessage = staticCFunction { _: ssh_session?, msg: ssh_message?, userdata: COpaquePointer? ->
-    if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
-        ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_WINDOW_CHANGE.toInt()) {
-        connectionOf(userdata).resize(usableColumns(ssh_message_channel_request_pty_width(msg)))
-        MESSAGE_HANDLED
-    } else MESSAGE_NOT_HANDLED
-}
-
-// Client sent EOF: just mark it, the reactor cleans up after the poll.
+// Client sent EOF: it still has to read our exit status, so this ends the connection the way a quit does.
 private val onEof = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
-    connectionOf(userdata).channelEnded()
+    connectionOf(userdata).inputEnded()
 }
 
 // Channel closed (covers abrupt disconnects EOF may miss).

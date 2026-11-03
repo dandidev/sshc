@@ -34,17 +34,24 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `leaving is announced however the user leaves`() {
-        for (leave in listOf("/quit\r", "\u0003", "\u0004", "half\u0004")) {
-            withServer { server ->
-                val bob = server.connect("bob")
-                bob.await("Welcome")
-                val leaver = server.connect("leaver", source = "127.0.5.1")
-                leaver.await("Welcome")
-                leaver.send(leave)
-                assertFalse("half" in bob.await("left"))
-            }
-        }
+    fun `quitting is announced`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val leaver = server.connect("leaver", source = "127.0.5.1")
+        leaver.await("Welcome")
+        leaver.send("/quit\r")
+        bob.await("left")
+    }
+
+    @Test
+    fun `the end of input is a quit and drops an unfinished line`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val leaver = server.connect("leaver", source = "127.0.5.1")
+        leaver.await("Welcome")
+        leaver.send("half")
+        leaver.endInput()
+        assertFalse("half" in bob.await("left"))
     }
 
     @Test
@@ -105,25 +112,55 @@ class LifecycleFunctionalTest {
         assertEquals(0, server.stop())
     }
 
-    @Test
-    fun `OpenSSH exits cleanly after a quit`() = withServer { server ->
-        val ssh = TestProcess(
-            listOf(
-                "ssh", "-F", "/dev/null", "-tt", "-e", "none",
-                "-i", server.clientKeyPath,
-                "-p", server.port.toString(),
-                "-o", "BatchMode=yes",
-                "-o", "IdentitiesOnly=yes",
-                "-o", "GlobalKnownHostsFile=/dev/null",
-                "-o", "UserKnownHostsFile=${server.knownHostsPath}",
-                "-o", "LogLevel=ERROR",
-                "-l", "alice", "127.0.0.1",
-            ),
-        )
-        ssh.awaitOutput("Welcome")
-        ssh.send("/quit\r")
+    private fun openSsh(server: TestServer, vararg options: String) = TestProcess(
+        listOf(
+            "ssh", "-F", "/dev/null", "-e", "none",
+            "-i", server.clientKeyPath,
+            "-p", server.port.toString(),
+            "-o", "BatchMode=yes",
+            "-o", "IdentitiesOnly=yes",
+            "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", "UserKnownHostsFile=${server.knownHostsPath}",
+            "-o", "LogLevel=ERROR",
+            "-l", "alice",
+        ) + options + "127.0.0.1",
+    )
+
+    private fun assertCleanExit(ssh: TestProcess) {
         assertEquals(0, ssh.awaitExit())
         val output = ssh.outputSoFar
         assertFalse("closed by remote host" in output || "Broken pipe" in output, output)
+    }
+
+    @Test
+    fun `a client asking for a terminal is refused one and still gets in`() = withServer { server ->
+        server.connect("alice", askForPty = true).await("Welcome")
+    }
+
+    @Test
+    fun `OpenSSH exits cleanly after a quit`() = withServer { server ->
+        val ssh = openSsh(server)
+        ssh.awaitOutput("Welcome")
+        ssh.send("/quit\n")
+        assertCleanExit(ssh)
+    }
+
+    @Test
+    fun `OpenSSH exits cleanly at the end of its input`() = withServer { server ->
+        val ssh = openSsh(server)
+        ssh.awaitOutput("Welcome")
+        ssh.closeInput()
+        assertCleanExit(ssh)
+    }
+
+    @Test
+    fun `a script can send a message through OpenSSH`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val ssh = openSsh(server)
+        ssh.send("from a script\n")
+        ssh.closeInput()
+        assertTrue("from a script" in bob.await("left"))
+        assertCleanExit(ssh)
     }
 }

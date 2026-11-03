@@ -95,8 +95,8 @@ internal class Reactor(
                 }
                 is HandshakeStatus.Ready -> {
                     ssh_event_remove_fd(event, hs.fd)
-                    ssh_event_add_session(event, hs.session)
                     connections += startChat(hs, status)
+                    ssh_event_add_session(event, hs.session)
                 }
             }
             pending.remove()
@@ -113,7 +113,7 @@ internal class Reactor(
 
     private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
         val user = ChatUser(ready.fingerprint, Profile(ready.nick, ChatColor.entries.random()))
-        return Connection(hs.session, ready.channel, hs.peerIp, user, ready.columns, hub, clock)
+        return Connection(hs.session, ready.channel, hs.peerIp, user, hub, clock)
             .also { it.joinChat() }
     }
 

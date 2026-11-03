@@ -15,7 +15,6 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import libssh.SSH_AGAIN
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
-import libssh.SSH_CHANNEL_REQUEST_PTY
 import libssh.SSH_CHANNEL_REQUEST_SHELL
 import libssh.SSH_CHANNEL_SESSION
 import libssh.SSH_OK
@@ -46,7 +45,6 @@ import libssh.ssh_message_auth_reply_pk_ok_simple
 import libssh.ssh_message_auth_reply_success
 import libssh.ssh_message_auth_user
 import libssh.ssh_message_channel_request_open_reply_accept
-import libssh.ssh_message_channel_request_pty_width
 import libssh.ssh_message_channel_request_reply_success
 import libssh.ssh_message_free
 import libssh.ssh_message_get
@@ -88,7 +86,6 @@ internal sealed interface HandshakeStatus {
         val channel: ssh_channel,
         val nick: String,
         val fingerprint: String,
-        val columns: Int,
     ) : HandshakeStatus
 }
 
@@ -115,7 +112,6 @@ internal class Handshake(
             val rawName: String,
             val fingerprint: String,
             val channel: ssh_channel,
-            val columns: Int? = null, // null until the client asks for a pty
         ) : Phase
         data class Ended(val status: HandshakeStatus, val channel: ssh_channel?) : Phase
     }
@@ -231,33 +227,22 @@ internal class Handshake(
         else phase = Phase.Shell(open.rawName, open.fingerprint, channel)
     }
 
+    // Accepts only the shell: a refused pty keeps the client's terminal in line mode, so the server
+    // gets whole lines instead of being woken for every key.
     private fun handleShell(msg: ssh_message, shell: Phase.Shell) {
-        val subtype = ssh_message_subtype(msg)
-        when {
-            ssh_message_type(msg) != SSH_REQUEST_CHANNEL.toInt() -> ssh_message_reply_default(msg)
-            subtype == SSH_CHANNEL_REQUEST_PTY.toInt() -> {
-                phase = shell.copy(columns = usableColumns(ssh_message_channel_request_pty_width(msg)))
-                ssh_message_channel_request_reply_success(msg)
-            }
-            subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> {
-                ssh_message_channel_request_reply_success(msg)
-                enterChat(shell)
-            }
-            else -> ssh_message_reply_default(msg)
-        }
+        if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
+            ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_SHELL.toInt()) {
+            ssh_message_channel_request_reply_success(msg)
+            enterChat(shell)
+        } else ssh_message_reply_default(msg)
     }
 
     // The login rules: everything is known by now, and there's a channel to tell the client on.
     private fun enterChat(shell: Phase.Shell) {
-        val columns = shell.columns
-        when {
-            !isValidName(shell.rawName) -> refuse(shell.channel, DropReason.INVALID_NAME)
-            columns == null -> refuse(shell.channel, DropReason.NO_TERMINAL)
-            else -> {
-                val nick = cleanNick(shell.rawName, shell.fingerprint)
-                end(HandshakeStatus.Ready(shell.channel, nick, shell.fingerprint, columns))
-            }
-        }
+        if (isValidName(shell.rawName)) {
+            val nick = cleanNick(shell.rawName, shell.fingerprint)
+            end(HandshakeStatus.Ready(shell.channel, nick, shell.fingerprint))
+        } else refuse(shell.channel, DropReason.INVALID_NAME)
     }
 
     private fun refuse(channel: ssh_channel, reason: DropReason) {

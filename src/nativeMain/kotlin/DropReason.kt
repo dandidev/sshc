@@ -12,7 +12,6 @@ internal enum class DropReason(val userMessage: String? = null) {
     LOGIN_TIMEOUT,
     TOO_MANY_LOGIN_ATTEMPTS,
     INVALID_NAME("* this name is not allowed, please connect with another one"),
-    NO_TERMINAL("* this chat needs a terminal, please connect without -T"),
     FLOODING("* disconnected: too many messages"),
     NOT_READING,
 }

@@ -2,23 +2,21 @@ package io.github.dandidev.sshc
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Whole users typing and reading, without threads, SSH or sockets. */
+/** Whole users sending lines and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
     private val hub = Hub()
     private var now = Duration.ZERO
 
-    private inner class Client(nick: String, columns: Int = 80) {
+    private inner class Client(nick: String) {
         val screen = StringBuilder()
         val user = ChatUser("SHA256:$nick", Profile(nick, ChatColor.RED))
-        val terminal = Terminal({ screen.append(it) }, { user.profile }, columns)
-        val session = ChatSession(user, hub, terminal, { now }).also { it.join(); it.deliver() }
+        val session = ChatSession(user, hub, { screen.append(it) }, { now }).also { it.join(); it.deliver() }
 
-        fun type(text: String) = session.receive(text.encodeToByteArray())
+        fun send(text: String) = session.receive(text.encodeToByteArray())
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
@@ -28,163 +26,101 @@ class ChatSessionTest {
     }
 
     @Test
-    fun messageReachesTheOtherUserAboveTheirInput() {
+    fun `a message reaches the others and not the sender`() {
         val alice = Client("alice")
         val bob = Client("bob")
         alice.read(); bob.read()
-        bob.type("half")
-        bob.read()
-        alice.type("hello\r")
-        assertEquals(
-            "\r\u001b[J\u001b[31malice\u001b[0m: hello\r\n\u001b[31mbob\u001b[0m: half",
-            bob.read(),
-        )
+        alice.send("hello\n")
+        assertEquals("\u001b[31malice\u001b[0m: hello\r\n", bob.read())
+        assertEquals("", alice.read())
     }
 
     @Test
-    fun commandsStayPrivate() {
+    fun `several events come out in order`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.send("one\ntwo\n")
+        val seen = bob.read()
+        assertTrue(seen.indexOf("one") < seen.indexOf("two"), seen)
+    }
+
+    @Test
+    fun `commands stay private`() {
         val alice = Client("alice")
         val bob = Client("bob")
         alice.read(); bob.read()
-        for (line in listOf("/foo secret", "/nick", "/color", "/help", "/")) alice.type("$line\r")
+        for (line in listOf("/foo secret", "/nick", "/color", "/help", "/")) alice.send("$line\n")
         assertEquals("", bob.read())
+        assertTrue("unknown command /foo" in alice.read())
     }
 
     @Test
-    fun renamedPromptShowsAtOnce() {
-        val alice = Client("alice")
-        alice.read()
-        alice.type("/nick carol\r")
-        assertTrue(alice.read().endsWith("\u001b[31mcarol\u001b[0m: "))
-    }
-
-    @Test
-    fun quitStopsTheRestOfTheInput() {
+    fun `quit stops the rest of the input`() {
         val alice = Client("alice")
         val bob = Client("bob")
         bob.read()
-        alice.type("/quit\rleak\r")
+        alice.send("/quit\nleak\n")
         assertTrue(alice.session.quitRequested)
         assertEquals("", bob.read())
     }
 
     @Test
-    fun controlKeysQuitWithoutSendingHalfALine() {
-        for (key in listOf("\u0003", "\u0004")) {
-            val alice = Client("a$key".filter(::isDisplayable))
-            val bob = Client("b$key".filter(::isDisplayable))
-            bob.read()
-            assertFalse(alice.session.quitRequested)
-            alice.type("half$key")
-            assertTrue(alice.session.quitRequested)
-            assertEquals("", bob.read())
-            alice.session.leave(); bob.session.leave()
-        }
+    fun `the end of input counts as a quit`() {
+        val alice = Client("alice")
+        alice.session.endOfInput()
+        assertTrue(alice.session.quitRequested)
     }
 
     @Test
-    fun floodIsLimitedAndTheSenderIsTold() {
+    fun `a flood is limited and the sender is told`() {
         val alice = Client("alice")
         val bob = Client("bob")
         alice.read(); bob.read()
-        repeat(20) { alice.type("m$it\r") }
-        assertEquals(MESSAGE_BURST, bob.read().split("\r\n").count { "alice" in it })
+        repeat(20) { alice.send("m$it\n") }
+        assertEquals(MESSAGE_BURST, bob.read().split(CRLF).count { "alice" in it })
         assertEquals(20 - MESSAGE_BURST, alice.read().split("too many").size - 1)
         now += 3.seconds
-        alice.type("back\r")
+        alice.send("back\n")
         assertTrue("back" in bob.read())
     }
 
     @Test
-    fun floodingOnGetsTheUserThrownOut() {
+    fun `flooding on gets the user thrown out`() {
         val alice = Client("alice")
         alice.read()
-        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW - 1).joinToString("") { "m$it\r" })
+        alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
         assertEquals(null, alice.session.dropReason)
-        alice.type("last\r")
+        alice.send("last\n")
         assertEquals(DropReason.FLOODING, alice.session.dropReason)
         assertTrue("disconnected: too many messages" in alice.read())
     }
 
     @Test
-    fun anAcceptedMessageResetsTheFloodCount() {
+    fun `an accepted message resets the flood count`() {
         val alice = Client("alice")
         alice.read()
-        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW - 1).joinToString("") { "m$it\r" })
+        alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
         now += 1.seconds
-        alice.type("accepted\r")
-        alice.type("refused again\r")
+        alice.send("accepted\n")
+        alice.send("refused again\n")
         assertEquals(null, alice.session.dropReason)
     }
 
     @Test
-    fun inputAfterADropIsIgnored() {
+    fun `input after a drop is ignored`() {
         val alice = Client("alice")
-        val bob = Client("bob")
-        bob.read()
-        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\r" } + "/nick evil\r")
+        Client("bob").read()
+        alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
         assertEquals("alice", alice.user.profile.nick)
     }
 
     @Test
-    fun longLineIsCapped() {
-        val alice = Client("alice")
-        val bob = Client("bob")
-        bob.read()
-        alice.type("x".repeat(MAX_LINE_LENGTH + 500) + "\r")
-        assertEquals(MAX_LINE_LENGTH, bob.read().count { it == 'x' })
-    }
-
-    @Test
-    fun wrappedInputIsClearedOverAllItsRows() {
-        val alice = Client("alice", columns = 20)
-        val bob = Client("bob")
-        alice.read(); bob.read()
-        alice.type("x".repeat(50)) // 7 columns of prompt + 50 = rows 0, 1, 2
-        alice.read()
-        bob.type("hi\r")
-        assertTrue(alice.read().startsWith("\u001b[2A\r\u001b[J"))
-    }
-
-    @Test
-    fun resizeChangesHowTheInputIsCleared() {
-        val alice = Client("alice", columns = 20)
-        val bob = Client("bob")
-        alice.read(); bob.read()
-        alice.type("x".repeat(50))
-        alice.read()
-        alice.session.resize(100)
-        bob.type("hi\r")
-        assertTrue(alice.read().startsWith("\r\u001b[J"))
-    }
-
-    @Test
-    fun backspaceRedrawsWithoutTheLastCharacter() {
-        val alice = Client("alice")
-        alice.read()
-        alice.type("a😀")
-        alice.read()
-        alice.type("\u007f")
-        assertEquals("\r\u001b[J\u001b[31malice\u001b[0m: a", alice.read())
-    }
-
-    @Test
-    fun multiByteCharacterSplitAcrossReadsArrivesWhole() {
-        val alice = Client("alice")
-        val bob = Client("bob")
-        bob.read()
-        val bytes = "á\r".encodeToByteArray()
-        alice.session.receive(bytes.copyOfRange(0, 1))
-        alice.session.receive(bytes.copyOfRange(1, bytes.size))
-        assertTrue(": á\r\n" in bob.read())
-    }
-
-    @Test
-    fun arrowKeysLeaveNoTrace() {
-        val alice = Client("alice")
-        val bob = Client("bob")
-        bob.read()
-        alice.type("\u001b[Ahello\r")
-        assertTrue(": hello\r\n" in bob.read())
+    fun `limits can be set per session`() {
+        val user = ChatUser("SHA256:a", Profile("a", ChatColor.RED))
+        val session = ChatSession(user, hub, {}, { now }, messageBurst = 1, messagesPerSecond = 1.0, maxRefusedInARow = 2)
+        session.join()
+        session.receive("one\ntwo\nthree\n".encodeToByteArray())
+        assertEquals(DropReason.FLOODING, session.dropReason)
     }
 }

@@ -23,7 +23,7 @@ private val DEFAULT_TIMEOUT = 5.seconds
  * Tests need clients that do what OpenSSH won't: send hostile usernames, stop reading, or vanish
  * without a goodbye. It still checks the server against [hostKey], as any client should.
  */
-class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey: ssh_key, pty: Boolean) {
+class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey: ssh_key, askForPty: Boolean) {
     private val session = ssh_new() ?: error("ssh_new failed")
     private val channel: ssh_channel
     private val received = StringBuilder()
@@ -45,7 +45,7 @@ class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey:
         check(ssh_userauth_publickey(session, null, key) == SSH_AUTH_SUCCESS.toInt()) { "authentication failed" }
         channel = ssh_channel_new(session) ?: error("ssh_channel_new failed")
         check(ssh_channel_open_session(channel) == SSH_OK) { "channel open failed" }
-        if (pty) check(ssh_channel_request_pty(channel) == SSH_OK) { "pty request failed" }
+        if (askForPty) check(ssh_channel_request_pty(channel) != SSH_OK) { "the server gave a pty" }
         check(ssh_channel_request_shell(channel) == SSH_OK) { "shell request failed" }
     }
 
@@ -66,6 +66,11 @@ class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey:
     fun awaitAll(texts: List<String>, timeout: Duration = DEFAULT_TIMEOUT): String {
         readUntil(timeout, "all of ${texts.size} texts") { texts.all { it in received } }
         return received.toString().also { received.clear() }
+    }
+
+    /** Says it won't send anything more, as Ctrl-D does in a terminal. */
+    fun endInput() {
+        ssh_channel_send_eof(channel)
     }
 
     /** Drops the connection without any goodbye, the way a crash or a lost network does. */

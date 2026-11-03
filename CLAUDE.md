@@ -12,16 +12,16 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - All code lives in `nativeMain`; add `commonMain` only when a second target exists.
 - Layers in the code:
   - Chat domain, without libssh or ANSI: `Hub`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
-  - Terminal, without libssh: `Terminal`, `Render.kt`. `ChatSession` joins terminal input to the hub. All of these can be unit tested without sockets.
+  - Client text, without libssh: `LineReader`, `Render.kt`. `ChatSession` joins the client's lines to the hub. All of these can be unit tested without sockets.
   - SSH adapter: `Reactor` (event loop), `SshServer` (listening socket), `Handshake` (state machine for one login), `Connection` (an established session and its callbacks).
 - Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, bind, log.
 - libssh behaviour that the design depends on:
   - A handshaking session stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The event only watches its fd.
-  - After the handshake, channel callbacks don't fire for channel requests such as window-change, which is why `Connection` sets `ssh_set_message_callback`.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshServer` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.deliver`, outside the poll.
 - Each reactor round removes closed connections before delivering events, because nothing else would wake the loop for a departure notice.
+- The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
 - The signal handler must not allocate: it only writes a preallocated byte to the `ShutdownSignal` pipe.
 
 ## Commands
@@ -81,7 +81,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 
 ### Test layers
 Tests build on each other, so the layer that fails shows where to look:
-1. **Logic:** `Hub`, `Terminal`, `ChatSession`, filters. Runs in milliseconds, always.
+1. **Logic:** `Hub`, `LineReader`, `ChatSession`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
 3. **Real binary:** the functional tests. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
