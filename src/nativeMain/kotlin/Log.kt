@@ -8,8 +8,9 @@ import kotlinx.coroutines.channels.Channel
 object Log {
     private val lines = Channel<String>(1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    // Lines can quote what a client sent (libssh errors do), so control chars are removed centrally.
     fun write(line: String) {
-        lines.trySend(line)
+        lines.trySend(line.filter(::isDisplayable))
     }
 
     suspend fun run() {

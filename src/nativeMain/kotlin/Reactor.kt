@@ -31,6 +31,8 @@ private const val HELP_TEXT =
     "* /quit          leave (or Ctrl-C, Ctrl-D)\r\n" +
     "* //text         send text starting with a slash\r\n"
 
+private const val PROMPT_SUFFIX = ": "
+
 private const val CTRL_C = '\u0003'
 private const val CTRL_D = '\u0004'
 
@@ -157,6 +159,7 @@ private fun adopt(conn: SessionState): SessionState {
     cb.channel_close_function = onClose
     conn.cbPtr = cb.ptr
     ssh_set_channel_callbacks(conn.channel, cb.ptr)
+    ssh_set_message_callback(conn.session, onMessage, ref.asCPointer())
     conn.state = ConnState.READY
     writePrompt(conn)
     hubInbox.trySend(HubMsg.Join(conn))   // hub settles the final nick and sends the welcome
@@ -208,17 +211,26 @@ private fun deliver(st: SessionState) {
     }
     if (sb.isEmpty()) return // nothing pending → don't touch the screen
 
-    val out = "\r\u001b[K" + // clear the current input line, once
-            sb.toString() + // all pending messages, stacked
-            "${st.colored()}: " + st.lineBuf.toString() // redraw prompt + buffer, once
-    channelWrite(st.channel, out)
+    channelWrite(st.channel, clearInput(st) + sb.toString() + drawInput(st))
 }
 
 fun SessionState.colored(): String = "$color$nick$RESET"
 
 // Writes the prompt for a fresh input line. Reactor thread only.
 private fun writePrompt(st: SessionState) {
-    channelWrite(st.channel, "${st.colored()}: ")
+    channelWrite(st.channel, drawInput(st))
+}
+
+// Escape codes that erase the input line, however many rows it has wrapped onto.
+private fun clearInput(st: SessionState): String {
+    val rows = rowsAboveCursor(st.inputWidth, st.columns)
+    return (if (rows > 0) "\u001b[${rows}A" else "") + "\r\u001b[J"
+}
+
+// Prompt + current input, remembering how wide it is so clearInput can erase it later.
+private fun drawInput(st: SessionState): String {
+    st.inputWidth = displayWidth(st.nick) + PROMPT_SUFFIX.length + displayWidth(st.lineBuf)
+    return st.colored() + PROMPT_SUFFIX + st.lineBuf
 }
 
 // The user asked to leave: ssh exits with status 0, and the reactor cleans up after the poll.
@@ -242,46 +254,82 @@ val onWake = staticCFunction { fd: Int, _: Int, _: COpaquePointer? ->
     0
 }
 
-// Incoming data: split into lines, hand each line to the hub.
+// Incoming data: decode it here, where the bytes are; handleInput does the rest.
 val onData = staticCFunction {
-        _: ssh_session?, channel: ssh_channel?, data: COpaquePointer?, len: UInt,
+        _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,
         _: Int, userdata: COpaquePointer? ->
     val st = userdata!!.asStableRef<SessionState>().get()
-    val chunk = data!!.reinterpret<ByteVar>().readBytes(len.toInt()).decodeToString()
-    for (ch in chunk) {
-        if (st.state == ConnState.CLOSED) break // quit earlier in this chunk: ignore the rest
+    handleInput(st, st.utf8.decode(data!!.reinterpret<ByteVar>().readBytes(len.toInt())))
+    len.toInt()
+}
+
+// SSH requests after the handshake. libssh runs channel callbacks for these only with server
+// callbacks set, so this is the way to see a resize. Returning 1 leaves libssh to refuse the rest.
+val onMessage = staticCFunction { _: ssh_session?, msg: ssh_message?, userdata: COpaquePointer? ->
+    if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
+        ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_WINDOW_CHANGE.toInt()) {
+        userdata!!.asStableRef<SessionState>().get().columns =
+            usableColumns(ssh_message_channel_request_pty_width(msg))
+        0
+    } else 1
+}
+
+// Applies one read of typed text to the input line. Screen output is collected and sent once per
+// read: a redraw costs a whole line, so it must not be something each byte of input can trigger.
+private fun handleInput(st: SessionState, text: String) {
+    val echo = StringBuilder()
+    var redraw = false
+
+    fun flushScreen() {
+        if (redraw) channelWrite(st.channel, clearInput(st) + drawInput(st))
+        else if (echo.isNotEmpty()) {
+            channelWrite(st.channel, echo.toString())
+            st.inputWidth += displayWidth(echo)
+        }
+        redraw = false
+        echo.clear()
+    }
+
+    var i = 0
+    while (i < text.length && st.state != ConnState.CLOSED) { // after a quit, ignore the rest
+        val ch = text[i]
+        val char = text.substring(i, i + text.charSizeAt(i))
+        i += char.length
         if (!st.escapes.accept(ch)) continue
         when {
             // Enter: finish the line → hub, and move the cursor to a fresh line
             ch == '\r' || ch == '\n' -> {
-                channelWrite(channel, "\r\n")
+                flushScreen()
+                channelWrite(st.channel, "\r\n")
                 val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
                 if (line.isEmpty()) writePrompt(st) else handleLine(st, line)
             }
             // Ctrl-C / Ctrl-D: the client's raw-mode pty sends these as plain bytes
             ch == CTRL_C || ch == CTRL_D -> {
-                channelWrite(channel, "\r\n") // leave the user's shell prompt on a fresh line
+                flushScreen()
+                channelWrite(st.channel, "\r\n") // leave the user's shell prompt on a fresh line
                 quit(st)
             }
-            // Backspace / delete: drop last char from buffer AND erase it on screen
+            // Backspace / delete: the terminal knows best how wide the character was and where
+            // the line wrapped, so redraw instead of trying to erase it in place
             ch == '\u007f' || ch == '\b' -> {
                 if (st.lineBuf.isNotEmpty()) {
-                    st.lineBuf.deleteAt(st.lineBuf.length - 1)
-                    channelWrite(channel, "\b \b")
+                    st.lineBuf.deleteLastChar()
+                    redraw = true
                 }
             }
             // Printable: keep it AND echo it back so the user sees what they type.
             // A full line drops further input, so a client can't grow the buffer without bound.
             isDisplayable(ch) -> {
-                if (st.lineBuf.length < MAX_LINE_LENGTH) {
-                    st.lineBuf.append(ch)
-                    channelWrite(channel, ch.toString())
+                if (st.lineBuf.length + char.length <= MAX_LINE_LENGTH) {
+                    st.lineBuf.append(char)
+                    echo.append(char)
                 }
             }
             // Everything else (tab, other ctrl keys) → discard
         }
     }
-    len.toInt()
+    if (st.state != ConnState.CLOSED) flushScreen()
 }
 
 // Client sent EOF: just mark it — the reactor cleans up after the poll.

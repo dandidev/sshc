@@ -30,6 +30,9 @@ fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
     }
 }
 
+// Log lines are ";"-separated, and a nick may contain that character.
+fun logField(value: String): String = value.replace(';', '_')
+
 fun shortFingerprint(fingerprint: String): String =
     fingerprint.substringAfter("SHA256:").take(8)
 

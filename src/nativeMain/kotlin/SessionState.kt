@@ -22,6 +22,9 @@ class SessionState(
     var state: ConnState = ConnState.READY
     val lineBuf = StringBuilder()
     val escapes = EscapeFilter()
+    val utf8 = Utf8Decoder()
+    var columns = DEFAULT_TERMINAL_COLUMNS
+    var inputWidth = 0 // columns the prompt and input occupy on the user's screen right now
     var ref: StableRef<SessionState>? = null
     var cbPtr: CPointer<ssh_channel_callbacks_struct>? = null
     val outbound = Channel<String>(64, onBufferOverflow = BufferOverflow.DROP_OLDEST)

@@ -41,6 +41,7 @@ import libssh.ssh_message_auth_reply_pk_ok_simple
 import libssh.ssh_message_auth_reply_success
 import libssh.ssh_message_auth_user
 import libssh.ssh_message_channel_request_open_reply_accept
+import libssh.ssh_message_channel_request_pty_width
 import libssh.ssh_message_channel_request_reply_success
 import libssh.ssh_message_free
 import libssh.ssh_message_get
@@ -84,6 +85,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
     private var fingerprint: String? = null
     private var authRequests = 0
     private var channel: ssh_channel? = null
+    private var columns = DEFAULT_TERMINAL_COLUMNS
 
     val expired: Boolean get() = deadline.hasPassedNow()
 
@@ -114,6 +116,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
             when (phase) {
                 Phase.DONE -> return HandshakeStatus.Ready(
                     SessionState(session, channel!!, cleanNick(nick!!, fingerprint!!), fingerprint!!, peerIp)
+                        .also { it.columns = columns }
                 )
                 Phase.FAILED -> return HandshakeStatus.Failed
                 else -> {}
@@ -164,7 +167,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
                 ssh_message_auth_reply_success(msg, 0)
                 fingerprint = fp
                 val cleanName = cleanNick(name, fp) // the username is attacker-controlled
-                Log.write("${now()};Connect;$cleanName;$fp")
+                Log.write("${now()};Connect;${logField(cleanName)};$fp")
                 phase = Phase.CHANNEL_OPEN
             }
             else -> ssh_message_reply_default(msg)
@@ -184,6 +187,9 @@ class Handshake(val session: ssh_session, val peerIp: String) {
         val sub = ssh_message_subtype(msg)
         if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
             (sub == SSH_CHANNEL_REQUEST_PTY.toInt() || sub == SSH_CHANNEL_REQUEST_SHELL.toInt())) {
+            if (sub == SSH_CHANNEL_REQUEST_PTY.toInt()) {
+                columns = usableColumns(ssh_message_channel_request_pty_width(msg))
+            }
             ssh_message_channel_request_reply_success(msg)
             if (sub == SSH_CHANNEL_REQUEST_SHELL.toInt()) phase = Phase.DONE
         } else ssh_message_reply_default(msg)
