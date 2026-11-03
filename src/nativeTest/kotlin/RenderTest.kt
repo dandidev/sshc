@@ -1,0 +1,28 @@
+package io.github.dandidev.sshc
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class RenderTest {
+    private val alice = Profile("alice", ChatColor.RED)
+    private val paint = "\u001b[31malice\u001b[0m"
+    private val id = "SHA256:atfHV/yeRd+dZg"
+
+    @Test
+    fun rendersEveryEvent() {
+        assertEquals("Welcome, $paint! Type /help for commands.", render(ChatEvent.Welcome(alice)))
+        assertEquals("* $paint (atfHV/ye) joined", render(ChatEvent.Joined(alice, id)))
+        assertEquals("* $paint (atfHV/ye) left", render(ChatEvent.Left(alice, id)))
+        assertEquals("$paint: hi", render(ChatEvent.Said(alice, "hi")))
+        assertEquals("* old (atfHV/ye) is now $paint", render(ChatEvent.Renamed("old", id, alice)))
+        assertEquals("* name 'bob' is taken", render(ChatEvent.NickTaken("bob")))
+        assertEquals("* unknown color — try: red, blue", render(ChatEvent.UnknownColor(listOf("red", "blue"))))
+        assertEquals("* color set to red", render(ChatEvent.ColorSet("red")))
+    }
+
+    @Test
+    fun everyColorHasItsOwnCode() {
+        val codes = ChatColor.entries.map { colored(Profile("x", it)) }
+        assertEquals(codes.size, codes.toSet().size)
+    }
+}

@@ -1,0 +1,30 @@
+package io.github.dandidev.sshc
+
+// Turns chat vocabulary into text for an ANSI terminal.
+
+private const val RESET = "\u001b[0m"
+
+private fun ChatColor.ansi(): String = when (this) {
+    ChatColor.RED -> "\u001b[31m"
+    ChatColor.GREEN -> "\u001b[32m"
+    ChatColor.YELLOW -> "\u001b[33m"
+    ChatColor.BLUE -> "\u001b[34m"
+    ChatColor.MAGENTA -> "\u001b[35m"
+    ChatColor.CYAN -> "\u001b[36m"
+    ChatColor.ORANGE -> "\u001b[38;5;208m" // 256-color palette
+    ChatColor.PINK -> "\u001b[38;5;213m"
+}
+
+fun colored(user: Profile): String = "${user.color.ansi()}${user.nick}$RESET"
+
+fun render(event: ChatEvent): String = when (event) {
+    is ChatEvent.Welcome -> "Welcome, ${colored(event.user)}! Type /help for commands."
+    is ChatEvent.Joined -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) joined"
+    is ChatEvent.Left -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) left"
+    is ChatEvent.Said -> "${colored(event.user)}: ${event.text}"
+    // the id shows it's the same person
+    is ChatEvent.Renamed -> "* ${event.oldNick} (${shortFingerprint(event.id)}) is now ${colored(event.user)}"
+    is ChatEvent.NickTaken -> "* name '${event.nick}' is taken"
+    is ChatEvent.UnknownColor -> "* unknown color — try: ${event.known.joinToString(", ")}"
+    is ChatEvent.ColorSet -> "* color set to ${event.name}"
+}

@@ -69,7 +69,12 @@ private const val MAX_MESSAGES_PER_TICK = 16
 sealed interface HandshakeStatus {
     data object Pending : HandshakeStatus
     data object Failed : HandshakeStatus
-    data class Ready(val conn: SessionState) : HandshakeStatus
+    data class Ready(
+        val channel: ssh_channel,
+        val nick: String,
+        val fingerprint: String,
+        val columns: Int,
+    ) : HandshakeStatus
 }
 
 // Non-blocking handshake of one connection, driven by the reactor. Reactor thread only.
@@ -115,8 +120,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
             ssh_message_free(msg)
             when (phase) {
                 Phase.DONE -> return HandshakeStatus.Ready(
-                    SessionState(session, channel!!, cleanNick(nick!!, fingerprint!!), fingerprint!!, peerIp)
-                        .also { it.columns = columns }
+                    channel!!, cleanNick(nick!!, fingerprint!!), fingerprint!!, columns
                 )
                 Phase.FAILED -> return HandshakeStatus.Failed
                 else -> {}

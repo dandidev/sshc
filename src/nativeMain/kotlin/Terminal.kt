@@ -1,0 +1,113 @@
+package io.github.dandidev.sshc
+
+private const val CTRL_C = '\u0003'
+private const val CTRL_D = '\u0004'
+private const val PROMPT_SUFFIX = ": "
+
+// What the user finished typing.
+sealed interface TerminalInput {
+    data class Line(val text: String) : TerminalInput
+    data object Quit : TerminalInput
+}
+
+// One user's terminal: line editing, echo, and keeping the input line intact below incoming text.
+// Knows nothing about SSH: bytes come in through accept(), screen output goes out through write.
+class Terminal(
+    private val write: (String) -> Unit,
+    private val prompt: () -> Profile,
+    var columns: Int = DEFAULT_TERMINAL_COLUMNS,
+) {
+    private val utf8 = Utf8Decoder()
+    private val escapes = EscapeFilter()
+    private val line = StringBuilder()
+    private var inputWidth = 0 // columns the prompt and input occupy on the screen right now
+    private var pending = ""
+    private var position = 0
+
+    fun accept(bytes: ByteArray) {
+        pending = utf8.decode(bytes)
+        position = 0
+    }
+
+    // Applies accepted input up to the next finished line, null if it runs out first.
+    // Screen output is collected and sent in one go: a redraw costs a whole line, so it must not
+    // be something each byte of input can trigger.
+    fun next(): TerminalInput? {
+        val echo = StringBuilder()
+        var redraw = false
+
+        fun flushScreen() {
+            if (redraw) write(clearInput() + drawInput())
+            else if (echo.isNotEmpty()) {
+                write(echo.toString())
+                inputWidth += displayWidth(echo)
+            }
+            redraw = false
+            echo.clear()
+        }
+
+        while (position < pending.length) {
+            val ch = pending[position]
+            val char = pending.substring(position, position + pending.charSizeAt(position))
+            position += char.length
+            if (!escapes.accept(ch)) continue
+            when {
+                ch == '\r' || ch == '\n' -> {
+                    flushScreen()
+                    write("\r\n")
+                    val text = line.toString().trim()
+                    line.clear()
+                    if (text.isEmpty()) showPrompt() else return TerminalInput.Line(text)
+                }
+                // The client's raw-mode pty sends these as plain bytes.
+                ch == CTRL_C || ch == CTRL_D -> {
+                    flushScreen()
+                    write("\r\n") // leave the user's shell prompt on a fresh line
+                    return TerminalInput.Quit
+                }
+                // The terminal knows best how wide the character was and where the line wrapped,
+                // so redraw instead of trying to erase it in place.
+                ch == '\u007f' || ch == '\b' -> {
+                    if (line.isNotEmpty()) {
+                        line.deleteLastChar()
+                        redraw = true
+                    }
+                }
+                // A full line drops further input, so a client can't grow the buffer without bound.
+                isDisplayable(ch) -> {
+                    if (line.length + char.length <= MAX_LINE_LENGTH) {
+                        line.append(char)
+                        echo.append(char)
+                    }
+                }
+                // Everything else (tab, other ctrl keys) is discarded.
+            }
+        }
+        flushScreen()
+        return null
+    }
+
+    fun showPrompt() = write(drawInput())
+
+    // For text at the start of a fresh line, before showPrompt.
+    fun print(text: String) = write(text)
+
+    // Shows lines above the input, which stays intact below them.
+    fun showAbove(lines: List<String>) {
+        val text = lines.joinToString("") { it + "\r\n" }
+        write(clearInput() + text + drawInput())
+    }
+
+    // Escape codes that erase the input, however many rows it has wrapped onto.
+    private fun clearInput(): String {
+        val rows = rowsAboveCursor(inputWidth, columns)
+        return (if (rows > 0) "\u001b[${rows}A" else "") + "\r\u001b[J"
+    }
+
+    // Prompt + current input, remembering how wide it is so clearInput can erase it later.
+    private fun drawInput(): String {
+        val user = prompt()
+        inputWidth = displayWidth(user.nick) + PROMPT_SUFFIX.length + displayWidth(line)
+        return colored(user) + PROMPT_SUFFIX + line
+    }
+}

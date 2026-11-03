@@ -12,7 +12,7 @@ import platform.posix.read
 import platform.posix.write
 
 // Owns an OS pipe used only to wake the reactor sleeping in ssh_event_dopoll.
-// One pipe, many writers (accept on entry, hub on outbound, signal on shutdown);
+// One pipe, many writers (accept on entry, a handshake with more to do, signal on shutdown);
 // the read end lives in the reactor's poll set. The raw fds stay private — callers
 // only see wake()/drain()/readFd/close().
 object SelfPipe {
