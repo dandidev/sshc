@@ -75,13 +75,26 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
 - Never use a fixed `sleep` for timing; wait for an event with a timeout.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug.
+- Run a new or changed functional test 20 times before accepting it: a test that passes once proves little.
+- Every assumption about libssh's behaviour gets its own test that pins down that one behaviour.
+- A bug's cause is stated only with evidence, such as a failing test, a stack trace or a trace of the run. Until then it's a hypothesis, and has to be called one.
+
+### Test layers
+Tests build on each other, so the layer that fails shows where to look:
+1. **Logic:** `Hub`, `Terminal`, `ChatSession`, filters. Runs in milliseconds, always.
+2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
+3. **Real binary:** the functional tests. Run before every commit.
+4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
+
+Layers 2 and 4 don't exist yet, and `verify.sh` doesn't run the layers separately.
 
 ## Definition of done
 A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.
 
 ## Git
 - Always run `./scripts/verify.sh` before committing (a hook enforces this). Never commit code that does not compile.
-- One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`).
+- One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`). Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
+- A version is made only after layer 4 has passed.
 - Never push, force-push or rewrite history without asking.
 
 ## Reporting back
