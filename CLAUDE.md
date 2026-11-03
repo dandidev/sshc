@@ -29,7 +29,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file]`, by default port 2222 and `./hostkey`. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
-- End-to-end test with real ssh clients: `tools/smoke_test.py [path-to-sshc.kexe]`, after building the binary.
+- Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
 - If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
 
 ## Way of working
@@ -73,6 +73,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Never delete, skip or weaken an existing test to make the build pass. If you think a test is wrong, tell me why.
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
 - Never use a fixed `sleep` for timing; wait for an event with a timeout.
+- Check that a new test can fail: break the code on purpose once and see it catch the bug.
 
 ## Definition of done
 A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.

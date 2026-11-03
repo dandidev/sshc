@@ -1,0 +1,100 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package io.github.dandidev.sshc
+
+import kotlinx.cinterop.*
+import libssh.*
+import platform.posix.SHUT_RDWR
+import platform.posix.shutdown
+import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+private const val HOST = "127.0.0.1"
+private const val READ_BUFFER_SIZE = 4096
+private const val READ_WAIT_MS = 100
+private const val CONNECT_TIMEOUT_SECONDS = 5L
+private val DEFAULT_TIMEOUT = 5.seconds
+
+/**
+ * A real SSH client, built on libssh, for functional tests.
+ *
+ * Tests need clients that do what OpenSSH won't: send hostile usernames, stop reading, or vanish
+ * without a goodbye. It still checks the server against [hostKey], as any client should.
+ */
+class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey: ssh_key) {
+    private val session = ssh_new() ?: error("ssh_new failed")
+    private val channel: ssh_channel
+    private val received = StringBuilder()
+
+    init {
+        memScoped {
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, HOST.cstr.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, user.cstr.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_BINDADDR, source.cstr.ptr)
+            ssh_options_set(
+                session,
+                ssh_options_e.SSH_OPTIONS_TIMEOUT,
+                alloc<LongVar> { value = CONNECT_TIMEOUT_SECONDS }.ptr,
+            )
+        }
+        check(ssh_connect(session) == SSH_OK) { "connect failed: ${ssh_get_error(session)?.toKString()}" }
+        checkHostKey(hostKey)
+        check(ssh_userauth_publickey(session, null, key) == SSH_AUTH_SUCCESS.toInt()) { "authentication failed" }
+        channel = ssh_channel_new(session) ?: error("ssh_channel_new failed")
+        check(ssh_channel_open_session(channel) == SSH_OK) { "channel open failed" }
+        check(ssh_channel_request_pty(channel) == SSH_OK) { "pty request failed" }
+        check(ssh_channel_request_shell(channel) == SSH_OK) { "shell request failed" }
+    }
+
+    fun send(text: String) = sendBytes(text.encodeToByteArray())
+
+    fun sendBytes(bytes: ByteArray) {
+        bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
+    }
+
+    /** Waits for [text] and returns what arrived up to and including it; later output stays for the next wait. */
+    fun await(text: String, timeout: Duration = DEFAULT_TIMEOUT): String {
+        readUntil(timeout, text) { text in received }
+        val end = received.indexOf(text) + text.length
+        return received.substring(0, end).also { received.deleteRange(0, end) }
+    }
+
+    /** Waits until every one of [texts] has arrived, and returns everything received. */
+    fun awaitAll(texts: List<String>, timeout: Duration = DEFAULT_TIMEOUT): String {
+        readUntil(timeout, "all of ${texts.size} texts") { texts.all { it in received } }
+        return received.toString().also { received.clear() }
+    }
+
+    /** Drops the connection without any goodbye, the way a crash or a lost network does. */
+    fun vanish() {
+        shutdown(ssh_get_fd(session), SHUT_RDWR)
+    }
+
+    fun close() {
+        ssh_free(session)
+    }
+
+    private fun readUntil(timeout: Duration, description: String, done: () -> Boolean) {
+        val start = TimeSource.Monotonic.markNow()
+        val buffer = ByteArray(READ_BUFFER_SIZE)
+        while (!done()) {
+            if (start.elapsedNow() > timeout) fail("no $description within $timeout in: $received")
+            val count = buffer.usePinned {
+                ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_SIZE.convert(), 0, READ_WAIT_MS)
+            }
+            if (count > 0) received.append(buffer.decodeToString(0, count))
+            else if (count < 0 || ssh_channel_is_eof(channel) != 0) fail("connection ended, no $description in: $received")
+        }
+    }
+
+    private fun checkHostKey(expected: ssh_key) = memScoped {
+        val actual = alloc<ssh_keyVar>()
+        check(ssh_get_server_publickey(session, actual.ptr) == SSH_OK) { "no server key" }
+        val same = ssh_key_cmp(actual.value, expected, SSH_KEY_CMP_PUBLIC) == 0
+        ssh_key_free(actual.value)
+        check(same) { "server key doesn't match" }
+    }
+}

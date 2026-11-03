@@ -33,3 +33,17 @@ kotlin {
         }
     }
 }
+
+val functionalTests = "*FunctionalTest*"
+
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+    filter.excludeTestsMatching(functionalTests)
+}
+
+tasks.register<Exec>("functionalTest") {
+    group = "verification"
+    description = "Runs end-to-end tests against the real server binary."
+    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
+    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
+    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$functionalTests")
+}
