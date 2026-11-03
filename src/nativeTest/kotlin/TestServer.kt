@@ -8,7 +8,10 @@ import platform.posix.*
 
 private const val LOCALHOST = "127.0.0.1"
 private const val DEFAULT_SOURCE = "127.0.0.1"
-private const val NO_FREE_PORT = 0
+private const val ANY_PORT = 0
+private const val FIRST_TEST_PORT = 20000
+private const val TEST_PORT_RANGE = 10000
+private const val MAX_LOGIN_ATTEMPTS_TRIED = 100
 private const val PRIVATE_FILE_MODE = 0x180u // 0600
 
 /** The server binary under test, which the functionalTest Gradle task provides. */
@@ -27,6 +30,7 @@ class TestServer {
     private val process: TestProcess
     private val clients = mutableListOf<TestClient>()
     private val sockets = mutableListOf<Int>()
+    private var stopped = false
 
     val port = findFreePort()
     val hostKeyPath = "$directory/hostkey"
@@ -43,8 +47,25 @@ class TestServer {
 
     val isRunning: Boolean get() = process.isRunning
 
-    fun connect(user: String, source: String = DEFAULT_SOURCE): TestClient =
-        TestClient(port, user, source, clientKey, hostKey).also { clients += it }
+    fun connect(user: String, source: String = DEFAULT_SOURCE, pty: Boolean = true): TestClient =
+        TestClient(port, user, source, clientKey, hostKey, pty).also { clients += it }
+
+    /** Keeps asking whether the client key would do, until the server stops answering. */
+    fun tryLoginsUntilRefused() = memScoped {
+        val session = ssh_new() ?: error("ssh_new failed")
+        ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, LOCALHOST.cstr.ptr)
+        ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
+        ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, "guesser".cstr.ptr)
+        check(ssh_connect(session) == SSH_OK) { "connect failed" }
+        val publicKey = alloc<ssh_keyVar>()
+        check(ssh_pki_export_privkey_to_pubkey(clientKey, publicKey.ptr) == SSH_OK) { "key export failed" }
+        var attempts = 0
+        while (ssh_userauth_try_publickey(session, null, publicKey.value) == SSH_AUTH_SUCCESS.toInt()) {
+            check(++attempts <= MAX_LOGIN_ATTEMPTS_TRIED) { "the server never stopped answering" }
+        }
+        ssh_key_free(publicKey.value)
+        ssh_free(session)
+    }
 
     /** A TCP connection that never says anything, from [source]. */
     fun openSilentConnection(source: String): Int {
@@ -64,11 +85,13 @@ class TestServer {
 
     /** Sends [signalNumber] and returns the exit code. */
     fun stop(signalNumber: Int = SIGTERM): Int {
+        stopped = true
         process.signal(signalNumber)
         return process.awaitExit()
     }
 
     fun close() {
+        val survived = stopped || process.isRunning
         clients.forEach { it.close() }
         sockets.forEach { close(it) }
         if (process.isRunning) stop(SIGKILL)
@@ -76,6 +99,7 @@ class TestServer {
         ssh_key_free(clientKey)
         listOf(hostKeyPath, clientKeyPath, knownHostsPath).forEach { unlink(it) }
         rmdir(directory)
+        check(survived) { "the server died during the test, its output: ${process.outputSoFar}" }
     }
 
     private fun writeKnownHosts() = memScoped {
@@ -122,16 +146,21 @@ private fun MemScope.addressOf(ip: String, port: Int): sockaddr_in = alloc {
 // Bound to source, so that the server sees that address as the peer.
 private fun newSocket(source: String): Int = memScoped {
     val fd = socket(AF_INET, SOCK_STREAM, 0)
-    val address = addressOf(source, NO_FREE_PORT)
+    val address = addressOf(source, ANY_PORT)
     check(bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0) { "bind failed" }
     fd
 }
 
+private var nextPort = FIRST_TEST_PORT + getpid() % TEST_PORT_RANGE
+
+// Below the range the kernel picks client ports from: a client socket could take the port otherwise.
 private fun findFreePort(): Int = memScoped {
-    val fd = newSocket(LOCALHOST)
-    val address = alloc<sockaddr_in>()
-    val length = alloc<socklen_tVar> { value = sizeOf<sockaddr_in>().convert() }
-    getsockname(fd, address.ptr.reinterpret(), length.ptr)
-    close(fd)
-    posix_htons(address.sin_port.toShort()).toUShort().toInt() // swapping the bytes also converts back
+    repeat(TEST_PORT_RANGE) {
+        val port = FIRST_TEST_PORT + (nextPort++ - FIRST_TEST_PORT) % TEST_PORT_RANGE
+        val fd = socket(AF_INET, SOCK_STREAM, 0)
+        val free = bind(fd, addressOf(LOCALHOST, port).ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0
+        close(fd)
+        if (free) return@memScoped port
+    }
+    error("no free test port")
 }

@@ -2,6 +2,8 @@ package io.github.dandidev.sshc
 
 import platform.posix.SIGINT
 import platform.posix.SIGTERM
+import platform.posix.usleep
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,6 +11,8 @@ import kotlin.test.assertTrue
 
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
+private const val STARTUP_SIGNAL_ATTEMPTS = 40
+private const val STARTUP_SIGNAL_DELAY_US = 500u
 
 /** Starting, stopping and leaving, as seen from outside the process. */
 class LifecycleFunctionalTest {
@@ -78,6 +82,19 @@ class LifecycleFunctionalTest {
     @Test
     fun `SIGINT stops the server too`() = withServer { server ->
         assertEquals(0, server.stop(SIGINT))
+    }
+
+    // Known bug, about 1% of signals in the first millisecond: the Kotlin signal handler can run on a
+    // thread that is still starting, and the server crashes. Fails often, so it can't guard commits yet.
+    @Ignore
+    @Test
+    fun `a signal right after startup exits cleanly`() {
+        repeat(STARTUP_SIGNAL_ATTEMPTS) {
+            withServer { server ->
+                usleep(STARTUP_SIGNAL_DELAY_US) // the moment the runtime's threads are still starting
+                assertEquals(0, server.stop(SIGINT))
+            }
+        }
     }
 
     @Test

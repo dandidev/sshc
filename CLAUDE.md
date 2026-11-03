@@ -20,6 +20,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - After the handshake, channel callbacks don't fire for channel requests such as window-change, which is why `Connection` sets `ssh_set_message_callback`.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshServer` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
+  - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.deliver`, outside the poll.
 - Each reactor round removes closed connections before delivering events, because nothing else would wake the loop for a departure notice.
 - The signal handler must not allocate: it only writes a preallocated byte to the `ShutdownSignal` pipe.
 

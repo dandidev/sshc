@@ -96,6 +96,37 @@ class ChatSessionTest {
     }
 
     @Test
+    fun floodingOnGetsTheUserThrownOut() {
+        val alice = Client("alice")
+        alice.read()
+        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW - 1).joinToString("") { "m$it\r" })
+        assertEquals(null, alice.session.dropReason)
+        alice.type("last\r")
+        assertEquals(DropReason.FLOODING, alice.session.dropReason)
+        assertTrue("disconnected: too many messages" in alice.read())
+    }
+
+    @Test
+    fun anAcceptedMessageResetsTheFloodCount() {
+        val alice = Client("alice")
+        alice.read()
+        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW - 1).joinToString("") { "m$it\r" })
+        now += 1.seconds
+        alice.type("accepted\r")
+        alice.type("refused again\r")
+        assertEquals(null, alice.session.dropReason)
+    }
+
+    @Test
+    fun inputAfterADropIsIgnored() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.type((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\r" } + "/nick evil\r")
+        assertEquals("alice", alice.user.profile.nick)
+    }
+
+    @Test
     fun longLineIsCapped() {
         val alice = Client("alice")
         val bob = Client("bob")

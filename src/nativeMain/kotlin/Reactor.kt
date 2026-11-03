@@ -64,13 +64,13 @@ internal class Reactor(
         val fromIp = handshakes.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
         val total = handshakes.size + connections.size
         if (!admission.allows(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
-            log.write("${now()};Reject;$ip")
+            logDrop(ip, DropReason.TOO_MANY_CONNECTIONS)
             ssh_disconnect(session)
             ssh_free(session)
             return
         }
         val hs = Handshake(session, ip, log, clock)
-        if (hs.advance() == HandshakeStatus.Failed) {
+        if (hs.advance() != HandshakeStatus.Pending) {
             hs.close()
             return
         }
@@ -86,15 +86,12 @@ internal class Reactor(
         val pending = handshakes.iterator()
         while (pending.hasNext()) {
             val hs = pending.next()
-            val status = if (hs.expired) {
-                log.write("${now()};Timeout;${hs.peerIp}")
-                HandshakeStatus.Failed
-            } else hs.advance()
-            when (status) {
+            when (val status = hs.advance()) {
                 HandshakeStatus.Pending -> continue
-                HandshakeStatus.Failed -> {
-                    ssh_event_remove_fd(event, hs.fd)
-                    hs.close()
+                HandshakeStatus.Failed -> abandon(hs)
+                is HandshakeStatus.Dropped -> {
+                    logDrop(hs.peerIp, status.reason)
+                    abandon(hs)
                 }
                 is HandshakeStatus.Ready -> {
                     ssh_event_remove_fd(event, hs.fd)
@@ -106,6 +103,13 @@ internal class Reactor(
         }
         return handshakes.any { it.hasMoreWork }
     }
+
+    private fun abandon(hs: Handshake) {
+        ssh_event_remove_fd(event, hs.fd)
+        hs.close()
+    }
+
+    private fun logDrop(ip: String, reason: DropReason) = log.write("${now()};Drop;${reason.name};$ip")
 
     private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
         val user = ChatUser(ready.fingerprint, Profile(ready.nick, ChatColor.entries.random()))
@@ -119,6 +123,7 @@ internal class Reactor(
             val conn = all.next()
             conn.refresh()
             if (conn.closed) {
+                conn.dropReason?.let { logDrop(conn.peerIp, it) }
                 conn.close(event)
                 all.remove()
             }
@@ -126,13 +131,11 @@ internal class Reactor(
     }
 
     private fun shutdown() {
-        for (hs in handshakes) {
-            ssh_event_remove_fd(event, hs.fd)
-            hs.close()
-        }
+        handshakes.forEach(::abandon)
         handshakes.clear()
         for (conn in connections) {
             conn.write(SHUTDOWN_NOTICE)
+            conn.deliver()
             conn.close(event)
         }
         connections.clear()

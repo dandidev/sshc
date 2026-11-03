@@ -3,7 +3,6 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 private const val CONNECTIONS_PER_IP_LIMIT = 16
 private const val BUSY_ROOM_SENDERS = 12
@@ -19,20 +18,52 @@ class ProtectionFunctionalTest {
     @Test
     fun `connections per IP are capped without affecting others`() = withServer { server ->
         repeat(CONNECTIONS_PER_IP_LIMIT + 1) { server.openSilentConnection("127.0.3.3") }
-        server.awaitLog("Reject;127.0.3.3")
+        server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.3")
         server.connect("other", source = "127.0.3.4").await("Welcome")
     }
 
     @Test
-    fun `control characters in a username reach nobody`() = withServer { server ->
+    fun `a name with control characters is thrown out and reaches nobody`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
-        server.connect("\u001b[2J\u0007evil\r\n* fake")
-        val seen = bob.await("joined")
-        assertTrue("evil" in seen, seen)
-        assertFalse("\u001b[2J" in seen || "\u0007" in seen, seen)
-        val log = server.awaitLog("Connect;")
+        val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
+        hostile.await("this name is not allowed")
+        val log = server.awaitLog("Drop;INVALID_NAME;127.0.3.8")
         assertFalse("\u001b[2J" in log, log)
+        val carol = server.connect("carol", source = "127.0.3.9")
+        carol.await("Welcome")
+        val seen = bob.await("joined")
+        assertFalse("evil" in seen, seen)
+    }
+
+    @Test
+    fun `a client without a terminal is thrown out`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val bot = server.connect("bot", source = "127.0.3.10", pty = false)
+        bot.await("needs a terminal")
+        server.awaitLog("Drop;NO_TERMINAL;127.0.3.10")
+        server.connect("carol", source = "127.0.3.11").await("Welcome")
+        assertFalse("bot" in bob.await("carol"))
+    }
+
+    @Test
+    fun `too many login attempts are thrown out`() = withServer { server ->
+        server.tryLoginsUntilRefused()
+        server.awaitLog("Drop;TOO_MANY_LOGIN_ATTEMPTS;127.0.0.1")
+    }
+
+    @Test
+    fun `a flooder is thrown out and the others stay`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val flooder = server.connect("flooder", source = "127.0.3.12")
+        flooder.await("Welcome")
+        flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
+        flooder.await("disconnected: too many messages")
+        server.awaitLog("Drop;FLOODING;127.0.3.12")
+        bob.await("flooder")
+        bob.await("left")
     }
 
     @Test
@@ -50,6 +81,19 @@ class ProtectionFunctionalTest {
         bob.await("Welcome")
         alice.send((1..MESSAGE_BURST).joinToString("") { "${"x".repeat(900)}-$it-\r" })
         bob.await("-$MESSAGE_BURST-")
+    }
+
+    @Test
+    fun `typing into a busy room does not bring the server down`() = withServer { server ->
+        val typer = server.connect("typer")
+        typer.await("Welcome")
+        val senders = (1..BUSY_ROOM_SENDERS).map { server.connect("s$it", source = "127.0.4.$it") }
+        senders.forEach { it.await("Welcome") }
+        repeat(BUSY_ROOM_SENDERS * MESSAGE_BURST) {
+            typer.send("x")
+            senders[it % BUSY_ROOM_SENDERS].send("m$it\r")
+        }
+        typer.await("m${BUSY_ROOM_SENDERS * MESSAGE_BURST - 1}")
     }
 
     @Test

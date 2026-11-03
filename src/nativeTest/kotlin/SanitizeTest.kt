@@ -32,6 +32,15 @@ class SanitizeTest {
     }
 
     @Test
+    fun namesWithControlCharsAreInvalid() {
+        assertFalse(isValidName("\u001b[2Jevil"))
+        assertFalse(isValidName("a\nb"))
+        assertTrue(isValidName("Őry Béla"))
+        assertTrue(isValidName("a;b"))
+        assertTrue(isValidName(""))
+    }
+
+    @Test
     fun keepsAccentedNick() = assertEquals("Őry Béla", cleanNick("  Őry Béla ", fp))
 
     @Test

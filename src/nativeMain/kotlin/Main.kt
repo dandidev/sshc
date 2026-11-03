@@ -36,11 +36,11 @@ fun main(args: Array<String>) {
     val startedAt = TimeSource.Monotonic.markNow()
     val reactor = Reactor(Hub(), Admission(), server, log, clock = { startedAt.elapsedNow() })
 
+    ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
     if (!server.listen()) {
         server.close()
         exitProcess(EXIT_STARTUP_FAILED)
     }
-    ShutdownSignal.install()
 
     runBlocking {
         val logJob = launch(newSingleThreadContext("log")) { log.run() }

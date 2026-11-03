@@ -40,6 +40,10 @@ internal class Connection(
     var closed = false
         private set
 
+    /** Why the server is throwing this client out, if it is. */
+    var dropReason: DropReason? = null
+        private set
+
     private val ref = StableRef.create(this)
     private val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>() // must outlive the channel
     private var unsent = ByteArray(0)
@@ -65,25 +69,32 @@ internal class Connection(
     fun refresh() {
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
         if (ssh_is_connected(session) == 0 || quitExpired) closed = true
-        if (closed || quitDeadline != null) chat.leave()
+        if (closed || chat.quitRequested) chat.leave()
     }
 
-    /** Shows the user what's new, and sends whatever the client's window now has room for. */
+    /**
+     * Shows the user what's new and sends whatever the client's window now has room for. The only
+     * way output leaves, and it must run outside libssh's poll: see [write].
+     */
     fun deliver() {
         if (quitDeadline != null) return
         chat.deliver()
         flush()
+        if (unsent.size > MAX_UNSENT_BYTES) drop(DropReason.NOT_READING)
+        if (chat.quitRequested && !closed) beginQuit()
     }
 
-    /** Sends [text], keeping what doesn't fit the client's window for later rounds. */
+    /**
+     * Queues [text] for the next [deliver]. It never sends by itself: ssh_channel_write runs libssh's
+     * poll, which can call back into this connection while the terminal is in the middle of its input.
+     */
     fun write(text: String) {
         unsent += text.encodeToByteArray()
-        flush()
-        if (unsent.size > MAX_UNSENT_BYTES) closed = true // not reading: don't pile up its output
     }
 
-    /** Frees all handles, after removing the session from [event]. */
+    /** Sends what it can of the output, then frees all handles, after removing the session from [event]. */
     fun close(event: ssh_event?) {
+        flush()
         ssh_event_remove_session(event, session)
         ssh_channel_close(channel)
         ssh_channel_free(channel)
@@ -95,9 +106,9 @@ internal class Connection(
 
     /** Called by libssh with the client's [bytes]. A quit starts the end of the connection. */
     internal fun receive(bytes: ByteArray) {
-        if (closed || quitDeadline != null) return
+        if (closed || chat.quitRequested) return
         chat.receive(bytes)
-        if (chat.quitRequested) beginQuit()
+        chat.dropReason?.let(::drop)
     }
 
     /** Called by libssh when the client's terminal is now [columns] wide. */
@@ -108,18 +119,26 @@ internal class Connection(
         if (quitDeadline == null) closed = true // while quitting, the client closes the connection itself
     }
 
+    private fun drop(reason: DropReason) {
+        dropReason = reason
+        closed = true
+    }
+
     // ssh_channel_write takes only what fits the client's window; the rest waits for a later round.
+    // Its poll can add output through write, which only ever adds to the end, so this keeps going
+    // until there's nothing left or no more room.
     private fun flush() {
-        if (unsent.isEmpty()) return
-        val written = unsent.usePinned { ssh_channel_write(channel, it.addressOf(0), unsent.size.convert()) }
-        if (written < 0) closed = true
-        else if (written > 0) unsent = unsent.copyOfRange(written, unsent.size)
+        while (unsent.isNotEmpty()) {
+            val written = unsent.usePinned { ssh_channel_write(channel, it.addressOf(0), unsent.size.convert()) }
+            if (written < 0) closed = true
+            if (written <= 0) return
+            unsent = unsent.copyOfRange(written, unsent.size)
+        }
     }
 
     // Lets the client finish in its own time: closing the connection first would make ssh report an
     // error instead of the exit status.
     private fun beginQuit() {
-        flush()
         ssh_channel_request_send_exit_status(channel, EXIT_STATUS_OK)
         ssh_channel_send_eof(channel)
         ssh_channel_close(channel)

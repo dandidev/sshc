@@ -23,7 +23,7 @@ private val DEFAULT_TIMEOUT = 5.seconds
  * Tests need clients that do what OpenSSH won't: send hostile usernames, stop reading, or vanish
  * without a goodbye. It still checks the server against [hostKey], as any client should.
  */
-class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey: ssh_key) {
+class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey: ssh_key, pty: Boolean) {
     private val session = ssh_new() ?: error("ssh_new failed")
     private val channel: ssh_channel
     private val received = StringBuilder()
@@ -45,7 +45,7 @@ class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey:
         check(ssh_userauth_publickey(session, null, key) == SSH_AUTH_SUCCESS.toInt()) { "authentication failed" }
         channel = ssh_channel_new(session) ?: error("ssh_channel_new failed")
         check(ssh_channel_open_session(channel) == SSH_OK) { "channel open failed" }
-        check(ssh_channel_request_pty(channel) == SSH_OK) { "pty request failed" }
+        if (pty) check(ssh_channel_request_pty(channel) == SSH_OK) { "pty request failed" }
         check(ssh_channel_request_shell(channel) == SSH_OK) { "shell request failed" }
     }
 
@@ -86,7 +86,7 @@ class TestClient(port: Int, user: String, source: String, key: ssh_key, hostKey:
                 ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_SIZE.convert(), 0, READ_WAIT_MS)
             }
             if (count > 0) received.append(buffer.decodeToString(0, count))
-            else if (count < 0 || ssh_channel_is_eof(channel) != 0) fail("connection ended, no $description in: $received")
+            else if (count == SSH_ERROR || ssh_channel_is_eof(channel) != 0) fail("connection ended, no $description in: $received")
         }
     }
 
