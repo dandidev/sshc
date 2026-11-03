@@ -3,6 +3,7 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+/** The text a terminal shows for each chat event. */
 class RenderTest {
     private val alice = Profile("alice", ChatColor.RED)
     private val paint = "\u001b[31malice\u001b[0m"

@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** What untrusted names and text are allowed to contain. */
 class SanitizeTest {
     private val fp = "SHA256:atfHV/yeRd+dZg8NnZ"
 

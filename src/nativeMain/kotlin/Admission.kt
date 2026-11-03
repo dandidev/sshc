@@ -6,7 +6,16 @@ import kotlin.time.Duration
 private const val MAX_CONNECTIONS = 256
 private const val MAX_CONNECTIONS_PER_IP = 16
 
-// Decides whether a new connection may start at all.
+// Each connection that reaches the chat is announced to everyone, so reconnecting is a way to spam.
+internal const val CONNECT_BURST = 20
+internal const val CONNECTS_PER_SECOND = 0.2
+
+/**
+ * Decides whether a new connection may start at all.
+ *
+ * It exists because anyone can connect to a public server: its limits keep one source, or many,
+ * from using up the server's sockets before they have proved anything.
+ */
 class Admission {
     private val connectAttempts = PerSourceLimiter(CONNECT_BURST, CONNECTS_PER_SECOND)
 

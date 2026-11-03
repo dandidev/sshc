@@ -13,8 +13,19 @@ private const val MAX_UNSENT_BYTES = 256 * 1024
 // How long a client that asked to quit gets to close the connection itself.
 private val QUIT_GRACE = 2.seconds
 
-// One established SSH connection: owns its libssh handles and everything their callbacks need.
-// Reactor thread only, as libssh requires.
+private const val EXIT_STATUS_OK = 0
+
+// What libssh expects a message callback to return.
+private const val MESSAGE_HANDLED = 0
+private const val MESSAGE_NOT_HANDLED = 1
+
+/**
+ * One established SSH connection: owns its libssh handles and everything their callbacks need.
+ *
+ * It's the boundary between libssh and the chat: it turns channel callbacks into calls on [chat],
+ * keeps what the client's window has no room for yet, and frees everything in the right order.
+ * Reactor thread only, as libssh requires.
+ */
 class Connection(
     val session: ssh_session,
     private val channel: ssh_channel,
@@ -95,7 +106,7 @@ class Connection(
     // error instead of the exit status.
     private fun beginQuit() {
         flush()
-        ssh_channel_request_send_exit_status(channel, 0)
+        ssh_channel_request_send_exit_status(channel, EXIT_STATUS_OK)
         ssh_channel_send_eof(channel)
         ssh_channel_close(channel)
         quitDeadline = clock() + QUIT_GRACE
@@ -112,13 +123,13 @@ private val onData = staticCFunction {
 }
 
 // SSH requests after the handshake. libssh runs channel callbacks for these only with server
-// callbacks set, so this is the way to see a resize. Returning 1 leaves libssh to refuse the rest.
+// callbacks set, so this is the way to see a resize. libssh refuses whatever isn't handled here.
 private val onMessage = staticCFunction { _: ssh_session?, msg: ssh_message?, userdata: COpaquePointer? ->
     if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
         ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_WINDOW_CHANGE.toInt()) {
         connectionOf(userdata).chat.resize(usableColumns(ssh_message_channel_request_pty_width(msg)))
-        0
-    } else 1
+        MESSAGE_HANDLED
+    } else MESSAGE_NOT_HANDLED
 }
 
 // Client sent EOF: just mark it, the reactor cleans up after the poll.

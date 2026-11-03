@@ -5,8 +5,6 @@ set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-# TODO: your cinterop tasks, separated by spaces.
-# List them with: ./gradlew tasks --all | grep -i cinterop
 CINTEROP_TASKS="cinteropLibsshNative"
 # Once you have a functional test task, put its name here (e.g. "functionalTest"). Empty = step skipped.
 FUNCTIONAL_TEST_TASK="functionalTest"

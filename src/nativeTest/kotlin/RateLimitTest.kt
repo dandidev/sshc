@@ -8,6 +8,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** The burst and refill behaviour of the limiters, without waiting for a real clock. */
 class RateLimitTest {
     private fun bucket() = TokenBucket(capacity = 3, refillPerSecond = 1.0, start = Duration.ZERO)
 

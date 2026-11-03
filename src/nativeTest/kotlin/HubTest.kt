@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
+/** The rules of the chat room, and which events each member gets. */
 class HubTest {
     private val hub = Hub()
 

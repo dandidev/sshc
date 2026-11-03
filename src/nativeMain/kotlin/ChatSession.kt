@@ -2,14 +2,22 @@ package io.github.dandidev.sshc
 
 import kotlin.time.Duration
 
-private const val HELP_TEXT =
-    "* /nick <name>   change your name\r\n" +
-    "* /color <name>  change your color (/color random picks one)\r\n" +
-    "* /quit          leave (or Ctrl-C, Ctrl-D)\r\n" +
-    "* //text         send text starting with a slash\r\n"
+internal const val MESSAGE_BURST = 8
+internal const val MESSAGES_PER_SECOND = 1.0
 
-// One user taking part in the chat: acts on what they type, and shows them what happens.
-// Connects the terminal to the hub, and knows nothing about SSH.
+private const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent$CRLF"
+private const val HELP_TEXT =
+    "* /nick <name>   change your name$CRLF" +
+    "* /color <name>  change your color (/color random picks one)$CRLF" +
+    "* /quit          leave (or Ctrl-C, Ctrl-D)$CRLF" +
+    "* //text         send text starting with a slash$CRLF"
+
+/**
+ * One user taking part in the chat: acts on what they type, and shows them what happens.
+ *
+ * It connects the [terminal] to the [hub] and applies the message limit. Knowing nothing about SSH,
+ * it lets a whole user's behaviour be tested without sockets.
+ */
 class ChatSession(
     val user: ChatUser,
     private val hub: Hub,
@@ -53,8 +61,8 @@ class ChatSession(
                 return
             }
             Input.Help -> terminal.print(HELP_TEXT)
-            is Input.Usage -> terminal.print("* usage: ${input.text}\r\n")
-            is Input.Unknown -> terminal.print("* unknown command ${input.command}, try /help\r\n")
+            is Input.Usage -> terminal.print("* usage: ${input.text}$CRLF")
+            is Input.Unknown -> terminal.print("* unknown command ${input.command}, try /help$CRLF")
             is Input.Say -> limited { hub.say(user, input.text) }
             is Input.Nick -> limited { hub.changeNick(user, input.name) }
             is Input.Color -> limited { hub.changeColor(user, input.name) }
@@ -65,6 +73,6 @@ class ChatSession(
     // Replies that concern only the sender stay outside the limit; whatever reaches the hub counts.
     private inline fun limited(action: () -> Unit) {
         if (messageTokens.tryTake(clock())) action()
-        else terminal.print("* too many messages, this one was not sent\r\n")
+        else terminal.print(TOO_MANY_MESSAGES)
     }
 }

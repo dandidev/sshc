@@ -14,11 +14,15 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
+private const val MAX_ARGUMENTS = 2
+private const val EXIT_STARTUP_FAILED = 1
+private const val EXIT_BAD_USAGE = 2
+private val LOG_FLUSH_TIMEOUT = 1.seconds
 
 fun main(args: Array<String>) {
-    if (args.size > 2) {
+    if (args.size > MAX_ARGUMENTS) {
         fputs("usage: sshc [port] [hostkey-file]\n", stderr)
-        exitProcess(2)
+        exitProcess(EXIT_BAD_USAGE)
     }
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
@@ -28,7 +32,7 @@ fun main(args: Array<String>) {
 
     if (!server.listen()) {
         server.close()
-        exitProcess(1)
+        exitProcess(EXIT_STARTUP_FAILED)
     }
     ShutdownSignal.install()
 
@@ -41,7 +45,7 @@ fun main(args: Array<String>) {
 
         log.write("Server stopped.")
         log.close()
-        withTimeoutOrNull(1.seconds) { logJob.join() } // flush, but a stalled stdout can't block exit
+        withTimeoutOrNull(LOG_FLUSH_TIMEOUT) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write
     }
 }

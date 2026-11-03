@@ -15,7 +15,18 @@ import platform.posix.socklen_tVar
 import kotlin.time.Clock.System.now
 import kotlin.time.TimeSource
 
-// The event loop. Owns all libssh sessions and the hub; everything chat-related runs on its thread.
+// Sleep limit for what no fd announces: handshake deadlines.
+private const val POLL_TIMEOUT_MS = 500
+private const val POLL_WITHOUT_WAITING = 0
+private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
+private const val UNKNOWN_PEER = "unknown"
+
+/**
+ * The event loop, and the one thread that owns all libssh sessions and all chat state.
+ *
+ * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
+ * the chat and the connection each do their own work in [Handshake], [Hub] and [Connection].
+ */
 class Reactor(
     private val hub: Hub,
     private val admission: Admission,
@@ -34,8 +45,7 @@ class Reactor(
 
         var moreWork = false
         while (true) {
-            // Sleeps until a fd is ready. The timeout is for what no fd announces: handshake deadlines.
-            ssh_event_dopoll(event, if (moreWork) 0 else 500)
+            ssh_event_dopoll(event, if (moreWork) POLL_WITHOUT_WAITING else POLL_TIMEOUT_MS)
             if (ShutdownSignal.requested()) break
 
             admitNewConnection()
@@ -125,7 +135,7 @@ class Reactor(
         }
         handshakes.clear()
         for (conn in connections) {
-            conn.write("\r\n* server shutting down\r\n")
+            conn.write(SHUTDOWN_NOTICE)
             conn.close(event)
         }
         connections.clear()
@@ -144,7 +154,7 @@ private fun peerIpOf(session: ssh_session): String = memScoped {
     val sa = addr.ptr.reinterpret<sockaddr>()
     if (getpeername(ssh_get_fd(session), sa, addrLen.ptr) != 0 ||
         getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), null, 0u, NI_NUMERICHOST) != 0) {
-        return@memScoped "unknown"
+        return@memScoped UNKNOWN_PEER
     }
     host.toKString()
 }

@@ -3,15 +3,14 @@ package io.github.dandidev.sshc
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
-const val MESSAGE_BURST = 8
-const val MESSAGES_PER_SECOND = 1.0
+private const val MAX_TRACKED_SOURCES = 4096
 
-// Each connection that reaches the chat is announced to everyone, so reconnecting is a way to spam.
-const val CONNECT_BURST = 20
-const val CONNECTS_PER_SECOND = 0.2
-
-// Token bucket: allows short bursts, and a steady rate beyond them.
-// The caller supplies the time, so the limiter itself never reads a clock.
+/**
+ * A rate limit that allows short bursts, and a steady rate beyond them.
+ *
+ * People write in bursts, so a plain "n per second" would punish normal use. The caller supplies
+ * the time, so the limiter itself never reads a clock, and tests don't have to wait.
+ */
 class TokenBucket(
     private val capacity: Int,
     private val refillPerSecond: Double,
@@ -30,13 +29,16 @@ class TokenBucket(
     }
 }
 
-
-// One token bucket per source address, for limits that must hold across connections.
-// Forgets a source once its bucket has fully refilled, so the map stays small.
+/**
+ * One [TokenBucket] per source address, for limits that must hold across connections.
+ *
+ * An attacker controls how many sources it shows, so the table is bounded: a source is forgotten
+ * once its bucket has fully refilled, which loses nothing.
+ */
 class PerSourceLimiter(
     private val capacity: Int,
     private val refillPerSecond: Double,
-    private val maxSources: Int = 4096,
+    private val maxSources: Int = MAX_TRACKED_SOURCES,
 ) {
     private class Source(val bucket: TokenBucket, var lastSeen: Duration)
 

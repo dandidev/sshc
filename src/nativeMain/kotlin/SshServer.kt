@@ -47,7 +47,18 @@ import platform.posix.stderr
 // libssh asks for only 10, and connections wait here whenever the reactor is busy with something else.
 private const val LISTEN_BACKLOG = 512
 
-// The listening socket. The reactor polls fd and takes new connections with accept().
+// Together these notice a vanished peer in about 90 seconds, idle or not.
+private const val KEEPALIVE_IDLE_SECONDS = 60
+private const val KEEPALIVE_INTERVAL_SECONDS = 10
+private const val KEEPALIVE_PROBES = 3
+private const val UNACKED_DATA_TIMEOUT_MS = 90_000
+
+/**
+ * The listening socket.
+ *
+ * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
+ * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [accept].
+ */
 class SshServer(private val port: String, private val hostkey: String, private val log: Log) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
@@ -107,9 +118,9 @@ class SshServer(private val port: String, private val hostkey: String, private v
             setsockopt(fd, level, option, v.ptr, sizeOf<IntVar>().convert())
         }
         set(SOL_SOCKET, SO_KEEPALIVE, 1)
-        set(IPPROTO_TCP, TCP_KEEPIDLE, 60)    // seconds of silence before the first probe
-        set(IPPROTO_TCP, TCP_KEEPINTVL, 10)   // seconds between probes
-        set(IPPROTO_TCP, TCP_KEEPCNT, 3)      // unanswered probes before giving up
-        set(IPPROTO_TCP, TCP_USER_TIMEOUT, 90_000) // milliseconds
+        set(IPPROTO_TCP, TCP_KEEPIDLE, KEEPALIVE_IDLE_SECONDS)
+        set(IPPROTO_TCP, TCP_KEEPINTVL, KEEPALIVE_INTERVAL_SECONDS)
+        set(IPPROTO_TCP, TCP_KEEPCNT, KEEPALIVE_PROBES)
+        set(IPPROTO_TCP, TCP_USER_TIMEOUT, UNACKED_DATA_TIMEOUT_MS)
     }
 }

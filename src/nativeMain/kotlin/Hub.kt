@@ -1,6 +1,12 @@
 package io.github.dandidev.sshc
 
-// The chat room: who is in it, and which events each member gets.
+private const val RANDOM_COLOR = "random"
+
+/**
+ * The chat room: who is in it, and which events each member gets.
+ *
+ * It holds the room's rules, such as unique nicks, apart from terminals and SSH, so it can be tested alone.
+ */
 class Hub {
     private val members = mutableSetOf<ChatUser>()
 
@@ -34,7 +40,7 @@ class Hub {
     }
 
     fun changeColor(user: ChatUser, name: String) {
-        val color = if (name.equals("random", ignoreCase = true)) ChatColor.entries.random() else ChatColor.named(name)
+        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) ChatColor.entries.random() else ChatColor.named(name)
         if (color == null) {
             user.post(ChatEvent.UnknownColor(ChatColor.entries.map { it.label }))
         } else {

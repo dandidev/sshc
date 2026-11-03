@@ -1,17 +1,34 @@
 package io.github.dandidev.sshc
 
+internal const val CRLF = "\r\n"
+internal const val MAX_LINE_LENGTH = 1024
+
 private const val CTRL_C = '\u0003'
 private const val CTRL_D = '\u0004'
+private const val CARRIAGE_RETURN = '\r'
+private const val LINE_FEED = '\n'
+private const val DELETE = '\u007f'
+private const val BACKSPACE = '\b'
 private const val PROMPT_SUFFIX = ": "
+private const val CLEAR_FROM_LINE_START = "\r\u001b[J"
 
-// What the user finished typing.
+/**
+ * What the user finished typing.
+ *
+ * It lets the terminal report finished input one piece at a time, so the caller can act on it, and
+ * redraw, before the terminal goes on.
+ */
 sealed interface TerminalInput {
     data class Line(val text: String) : TerminalInput
     data object Quit : TerminalInput
 }
 
-// One user's terminal: line editing, echo, and keeping the input line intact below incoming text.
-// Knows nothing about SSH: bytes come in through accept(), screen output goes out through write.
+/**
+ * One user's terminal: line editing, echo, and keeping the input line intact below incoming text.
+ *
+ * A raw-mode client leaves all of that to the server. It knows nothing about SSH: bytes come in
+ * through [accept], and screen output goes out through [write], so it can be tested with a string.
+ */
 class Terminal(
     private val write: (String) -> Unit,
     private val prompt: () -> Profile,
@@ -52,9 +69,9 @@ class Terminal(
             position += char.length
             if (!escapes.accept(ch)) continue
             when {
-                ch == '\r' || ch == '\n' -> {
+                ch == CARRIAGE_RETURN || ch == LINE_FEED -> {
                     flushScreen()
-                    write("\r\n")
+                    write(CRLF)
                     val text = line.toString().trim()
                     line.clear()
                     if (text.isEmpty()) showPrompt() else return TerminalInput.Line(text)
@@ -62,12 +79,12 @@ class Terminal(
                 // The client's raw-mode pty sends these as plain bytes.
                 ch == CTRL_C || ch == CTRL_D -> {
                     flushScreen()
-                    write("\r\n") // leave the user's shell prompt on a fresh line
+                    write(CRLF) // leave the user's shell prompt on a fresh line
                     return TerminalInput.Quit
                 }
                 // The terminal knows best how wide the character was and where the line wrapped,
                 // so redraw instead of trying to erase it in place.
-                ch == '\u007f' || ch == '\b' -> {
+                ch == DELETE || ch == BACKSPACE -> {
                     if (line.isNotEmpty()) {
                         line.deleteLastChar()
                         redraw = true
@@ -94,14 +111,14 @@ class Terminal(
 
     // Shows lines above the input, which stays intact below them.
     fun showAbove(lines: List<String>) {
-        val text = lines.joinToString("") { it + "\r\n" }
+        val text = lines.joinToString("") { it + CRLF }
         write(clearInput() + text + drawInput())
     }
 
     // Escape codes that erase the input, however many rows it has wrapped onto.
     private fun clearInput(): String {
         val rows = rowsAboveCursor(inputWidth, columns)
-        return (if (rows > 0) "\u001b[${rows}A" else "") + "\r\u001b[J"
+        return (if (rows > 0) "\u001b[${rows}A" else "") + CLEAR_FROM_LINE_START
     }
 
     // Prompt + current input, remembering how wide it is so clearInput can erase it later.

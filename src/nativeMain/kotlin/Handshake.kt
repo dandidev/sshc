@@ -66,6 +66,11 @@ private const val MAX_AUTH_REQUESTS = 20
 // One client's message burst must not hold up the reactor.
 private const val MAX_MESSAGES_PER_TICK = 16
 
+/**
+ * Where a [Handshake] stands after a step.
+ *
+ * It gives the event loop one exhaustive answer to act on. [Ready] carries what the chat needs from the finished login.
+ */
 sealed interface HandshakeStatus {
     data object Pending : HandshakeStatus
     data object Failed : HandshakeStatus
@@ -77,7 +82,12 @@ sealed interface HandshakeStatus {
     ) : HandshakeStatus
 }
 
-// Non-blocking handshake of one connection, driven by the reactor. Reactor thread only.
+/**
+ * The non-blocking login of one connection: key exchange, authentication, channel and shell.
+ *
+ * It exists so that a slow or silent client can't hold up anyone else: the reactor calls [advance]
+ * whenever there's data, and it never waits for more. Reactor thread only.
+ */
 class Handshake(val session: ssh_session, val peerIp: String, private val log: Log) {
     private enum class Phase { KEY_EXCHANGE, AUTH, CHANNEL_OPEN, SHELL, DONE, FAILED }
 

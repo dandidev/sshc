@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-// Whole users, typing and reading, with no threads, SSH or sockets involved.
+/** Whole users typing and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
     private val hub = Hub()
     private var now = Duration.ZERO

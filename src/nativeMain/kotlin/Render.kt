@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-// Turns chat vocabulary into text for an ANSI terminal.
+// Turns chat vocabulary into text for an ANSI terminal. The only place that knows these codes and texts.
 
 private const val RESET = "\u001b[0m"
 

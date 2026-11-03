@@ -3,6 +3,7 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+/** How input lines become commands, and which keystrokes count as text. */
 class InputTest {
     @Test
     fun plainTextIsChat() = assertEquals(Input.Say("hello /nick"), parseLine("hello /nick"))

@@ -29,7 +29,7 @@ Based on the official Kotlin coding conventions: https://kotlinlang.org/docs/cod
 - Packages: lowercase, no underscores.
 - Classes/objects: UpperCamelCase, nouns. Avoid vague names like `Manager` or `Wrapper`.
 - Functions, properties, locals: lowerCamelCase. Function names are verbs; `sort` mutates, `sorted` returns a copy.
-- Constants (`const val`, deeply immutable top-level/object `val`): SCREAMING_SNAKE_CASE.
+- Constants (`const val`, top-level/object `val` with no custom getter holding deeply immutable data): SCREAMING_SNAKE_CASE. Top-level/object properties holding objects with behavior or mutable data: lowerCamelCase.
 - Backing properties: private one prefixed with `_`.
 - Acronyms: two letters stay uppercase (`IOStream`), longer ones only first letter (`SshSession`, `XmlParser`).
 - Test methods may use backticked names: `` fun `message is delivered to second client`() ``.

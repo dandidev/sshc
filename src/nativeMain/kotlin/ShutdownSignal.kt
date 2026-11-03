@@ -14,20 +14,27 @@ import platform.posix.sigaction
 import platform.posix.write
 import platform.posix.sigaction as posixSigaction
 
-// Carries a shutdown request from SIGINT/SIGTERM to the reactor: the handler writes a byte
-// into a pipe, whose read end is in the reactor's poll. The pipe lives as long as the process,
-// because a signal can arrive at any moment.
+private const val READ_END = 0
+private const val WRITE_END = 1
+
+/**
+ * Carries a shutdown request from SIGINT/SIGTERM to the reactor.
+ *
+ * A signal can interrupt any thread at any point, so the handler only writes a byte into a pipe,
+ * whose read end is in the reactor's poll. It's an `object` because a signal handler can't be given
+ * any parameters, and the pipe stays open as long as the process, since a signal can arrive at any moment.
+ */
 object ShutdownSignal {
     private val pipeFds = IntArray(2)
     private val byte = nativeHeap.alloc<ByteVar>() // allocated up front: the handler must not allocate
 
     init {
         pipeFds.usePinned { if (pipe(it.addressOf(0)) != 0) error("pipe failed") }
-        fcntl(pipeFds[0], F_SETFL, O_NONBLOCK)
-        fcntl(pipeFds[1], F_SETFL, O_NONBLOCK)
+        fcntl(pipeFds[READ_END], F_SETFL, O_NONBLOCK)
+        fcntl(pipeFds[WRITE_END], F_SETFL, O_NONBLOCK)
     }
 
-    val fd: Int get() = pipeFds[0]
+    val fd: Int get() = pipeFds[READ_END]
 
     fun install() {
         memScoped {
@@ -41,7 +48,7 @@ object ShutdownSignal {
     fun requested(): Boolean = memScoped { read(fd, alloc<ByteVar>().ptr, 1u) > 0 }
 
     internal fun notifyFromHandler() {
-        write(pipeFds[1], byte.ptr, 1u)
+        write(pipeFds[WRITE_END], byte.ptr, 1u)
     }
 }
 

@@ -2,8 +2,33 @@ package io.github.dandidev.sshc
 
 const val DEFAULT_TERMINAL_COLUMNS = 80
 
-// Decodes a byte stream whose reads can end in the middle of a multi-byte character.
-// Holds back an unfinished character until its remaining bytes arrive.
+private const val BYTE_MASK = 0xFF
+private const val CONTINUATION_MASK = 0xC0
+private const val CONTINUATION_BITS = 0x80
+private const val MAX_BYTES_BEFORE_LAST = 3
+private val TWO_BYTE_LEADS = 0xC2..0xDF
+private val THREE_BYTE_LEADS = 0xE0..0xEF
+private val FOUR_BYTE_LEADS = 0xF0..0xF4
+
+private const val SUPPLEMENTARY_PLANES_START = 0x10000
+private const val HIGH_SURROGATE_SHIFT = 10
+
+private val ZERO_WIDTH_RANGES = listOf(
+    0x0300..0x036F, 0x1AB0..0x1AFF, 0x1DC0..0x1DFF, 0x200B..0x200F, 0x20D0..0x20FF,
+    0xFE00..0xFE0F, 0xFE20..0xFE2F, 0xFEFF..0xFEFF, 0xE0100..0xE01EF,
+)
+private val DOUBLE_WIDTH_RANGES = listOf(
+    0x1100..0x115F, 0x2E80..0x303E, 0x3040..0xA4CF, 0xAC00..0xD7A3, 0xF900..0xFAFF,
+    0xFE30..0xFE6F, 0xFF00..0xFF60, 0xFFE0..0xFFE6, 0x1F300..0x1F64F, 0x1F680..0x1F6FF,
+    0x1F900..0x1F9FF, 0x20000..0x3FFFD,
+)
+
+/**
+ * Decodes a byte stream whose reads can end in the middle of a multi-byte character.
+ *
+ * Decoding each read alone would turn such a character into replacement characters, so this holds
+ * back an unfinished one until its remaining bytes arrive.
+ */
 class Utf8Decoder {
     private var pending = ByteArray(0)
 
@@ -15,13 +40,13 @@ class Utf8Decoder {
     }
 
     private fun unfinishedTailLength(bytes: ByteArray): Int {
-        for (back in 1..minOf(3, bytes.size)) {
-            val byte = bytes[bytes.size - back].toInt() and 0xFF
-            if (byte and 0xC0 == 0x80) continue // continuation byte: keep looking for the lead byte
+        for (back in 1..minOf(MAX_BYTES_BEFORE_LAST, bytes.size)) {
+            val byte = bytes[bytes.size - back].toInt() and BYTE_MASK
+            if (byte and CONTINUATION_MASK == CONTINUATION_BITS) continue // continuation byte: keep looking for the lead byte
             val needed = when (byte) {
-                in 0xC2..0xDF -> 2
-                in 0xE0..0xEF -> 3
-                in 0xF0..0xF4 -> 4
+                in TWO_BYTE_LEADS -> 2
+                in THREE_BYTE_LEADS -> 3
+                in FOUR_BYTE_LEADS -> 4
                 else -> 1
             }
             return if (needed > back) back else 0
@@ -49,7 +74,8 @@ fun displayWidth(text: CharSequence): Int {
         val ch = text[i]
         val codePoint = if (ch.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) {
             i++
-            0x10000 + ((ch.code - 0xD800) shl 10) + (text[i].code - 0xDC00)
+            SUPPLEMENTARY_PLANES_START + ((ch.code - Char.MIN_HIGH_SURROGATE.code) shl HIGH_SURROGATE_SHIFT) +
+                (text[i].code - Char.MIN_LOW_SURROGATE.code)
         } else ch.code
         width += codePointWidth(codePoint)
         i++
@@ -57,14 +83,9 @@ fun displayWidth(text: CharSequence): Int {
     return width
 }
 
-private fun codePointWidth(codePoint: Int): Int = when (codePoint) {
-    in 0x0300..0x036F, in 0x1AB0..0x1AFF, in 0x1DC0..0x1DFF, in 0x200B..0x200F, in 0x20D0..0x20FF,
-    in 0xFE00..0xFE0F, in 0xFE20..0xFE2F, 0xFEFF, in 0xE0100..0xE01EF -> 0
-
-    in 0x1100..0x115F, in 0x2E80..0x303E, in 0x3040..0xA4CF, in 0xAC00..0xD7A3, in 0xF900..0xFAFF,
-    in 0xFE30..0xFE6F, in 0xFF00..0xFF60, in 0xFFE0..0xFFE6, in 0x1F300..0x1F64F, in 0x1F680..0x1F6FF,
-    in 0x1F900..0x1F9FF, in 0x20000..0x3FFFD -> 2
-
+private fun codePointWidth(codePoint: Int): Int = when {
+    ZERO_WIDTH_RANGES.any { codePoint in it } -> 0
+    DOUBLE_WIDTH_RANGES.any { codePoint in it } -> 2
     else -> 1
 }
 

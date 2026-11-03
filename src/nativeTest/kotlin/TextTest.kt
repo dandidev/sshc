@@ -3,6 +3,7 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+/** Decoding, width and wrapping of user text. */
 class TextTest {
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 

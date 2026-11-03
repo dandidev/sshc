@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** Which connections may start, and how the rate limit recovers. */
 class AdmissionTest {
     private val admission = Admission()
 
