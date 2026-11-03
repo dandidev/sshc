@@ -26,15 +26,11 @@ sealed interface ChatEvent {
     data class ColorSet(val name: String) : ChatEvent
 }
 
-private const val MAX_PENDING_EVENTS = 64
-
 // One participant of the chat: who they are, and what they haven't seen yet.
 class ChatUser(val id: String, var profile: Profile) {
     private val pending = ArrayDeque<ChatEvent>()
 
-    // A user who can't keep up loses the oldest events, not the server's memory.
     fun post(event: ChatEvent) {
-        if (pending.size == MAX_PENDING_EVENTS) pending.removeFirst()
         pending.addLast(event)
     }
 

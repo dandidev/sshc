@@ -36,7 +36,7 @@ class Reactor(private val hub: Hub, private val admission: Admission, private va
             admitNewConnection()
             moreWork = advanceHandshakes()
             removeClosedConnections()      // before delivering, so the others see the departure now
-            for (conn in connections) conn.chat.deliver()
+            for (conn in connections) conn.deliver()
         }
 
         shutdown()
@@ -104,6 +104,7 @@ class Reactor(private val hub: Hub, private val admission: Admission, private va
         while (all.hasNext()) {
             val conn = all.next()
             conn.checkAlive()
+            if (conn.chat.quitRequested) conn.chat.leave() // gone from the chat, even if still closing
             if (conn.closed) {
                 conn.chat.leave()
                 conn.close(event)

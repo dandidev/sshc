@@ -48,10 +48,7 @@ import platform.posix.stderr
 private const val LISTEN_BACKLOG = 512
 
 // The listening socket. The reactor polls fd and takes new connections with accept().
-class SshServer(
-    private val port: String = "2222",
-    private val hostkey: String = "hostkey",
-) {
+class SshServer(private val port: String, private val hostkey: String) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
     val fd: Int get() = ssh_bind_get_fd(bind)
@@ -86,6 +83,8 @@ class SshServer(
             return null
         }
         ssh_set_blocking(session, 0)
+        // libssh leaves the socket blocking, and a client that stops reading would then stop the reactor.
+        fcntl(ssh_get_fd(session), F_SETFL, O_NONBLOCK)
         enableDeadPeerDetection(ssh_get_fd(session))
         return session
     }

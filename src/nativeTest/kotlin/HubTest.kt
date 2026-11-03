@@ -100,13 +100,13 @@ class HubTest {
     }
 
     @Test
-    fun slowUserLosesOldestEventsOnly() {
+    fun busyRoomLosesNothing() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takePending()
         repeat(100) { hub.say(bob, "m$it") }
         val events = alice.takePending()
-        assertEquals(64, events.size)
+        assertEquals(100, events.size)
         assertEquals(ChatEvent.Said(bob.profile, "m99"), events.last())
     }
 

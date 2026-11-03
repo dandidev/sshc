@@ -5,6 +5,13 @@ package io.github.dandidev.sshc
 import kotlinx.cinterop.*
 import libssh.*
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+// Most unsent output kept for a client that isn't reading, before giving up on it.
+private const val MAX_UNSENT_BYTES = 256 * 1024
+
+// How long a client that asked to quit gets to close the connection itself.
+private val QUIT_GRACE = 2.seconds
 
 // One established SSH connection: owns its libssh handles and everything their callbacks need.
 // Reactor thread only, as libssh requires.
@@ -15,7 +22,7 @@ class Connection(
     user: ChatUser,
     columns: Int,
     hub: Hub,
-    clock: () -> Duration,
+    private val clock: () -> Duration,
 ) {
     val chat = ChatSession(user, hub, Terminal(::write, { user.profile }, columns), clock)
 
@@ -24,6 +31,8 @@ class Connection(
 
     private val ref = StableRef.create(this)
     private val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>() // must outlive the channel
+    private var unsent = ByteArray(0)
+    private var quitDeadline: Duration? = null
 
     init {
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
@@ -37,12 +46,21 @@ class Connection(
 
     // A dropped socket fires no channel callback, so it has to be checked for.
     fun checkAlive() {
-        if (ssh_is_connected(session) == 0) closed = true
+        val quitExpired = quitDeadline?.let { clock() >= it } ?: false
+        if (ssh_is_connected(session) == 0 || quitExpired) closed = true
+    }
+
+    // Shows the user what's new, and sends whatever the client's window now has room for.
+    fun deliver() {
+        if (quitDeadline != null) return
+        chat.deliver()
+        flush()
     }
 
     fun write(text: String) {
-        val bytes = text.encodeToByteArray()
-        bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
+        unsent += text.encodeToByteArray()
+        flush()
+        if (unsent.size > MAX_UNSENT_BYTES) closed = true // not reading: don't pile up its output
     }
 
     fun close(event: ssh_event?) {
@@ -56,16 +74,31 @@ class Connection(
     }
 
     internal fun receive(bytes: ByteArray) {
-        if (closed) return
+        if (closed || quitDeadline != null) return
         chat.receive(bytes)
-        if (chat.quitRequested) {
-            ssh_channel_request_send_exit_status(channel, 0) // the user asked to leave: ssh exits with 0
-            closed = true
-        }
+        if (chat.quitRequested) beginQuit()
     }
 
-    internal fun markClosed() {
-        closed = true
+    internal fun channelEnded() {
+        if (quitDeadline == null) closed = true // while quitting, the client closes the connection itself
+    }
+
+    // ssh_channel_write takes only what fits the client's window; the rest waits for a later round.
+    private fun flush() {
+        if (unsent.isEmpty()) return
+        val written = unsent.usePinned { ssh_channel_write(channel, it.addressOf(0), unsent.size.convert()) }
+        if (written < 0) closed = true
+        else if (written > 0) unsent = unsent.copyOfRange(written, unsent.size)
+    }
+
+    // Lets the client finish in its own time: closing the connection first would make ssh report an
+    // error instead of the exit status.
+    private fun beginQuit() {
+        flush()
+        ssh_channel_request_send_exit_status(channel, 0)
+        ssh_channel_send_eof(channel)
+        ssh_channel_close(channel)
+        quitDeadline = clock() + QUIT_GRACE
     }
 }
 
@@ -90,10 +123,10 @@ private val onMessage = staticCFunction { _: ssh_session?, msg: ssh_message?, us
 
 // Client sent EOF: just mark it, the reactor cleans up after the poll.
 private val onEof = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
-    connectionOf(userdata).markClosed()
+    connectionOf(userdata).channelEnded()
 }
 
 // Channel closed (covers abrupt disconnects EOF may miss).
 private val onClose = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
-    connectionOf(userdata).markClosed()
+    connectionOf(userdata).channelEnded()
 }

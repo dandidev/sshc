@@ -1,13 +1,28 @@
-@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class, ExperimentalForeignApi::class)
 
 package io.github.dandidev.sshc
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
+import platform.posix.SIGPIPE
+import platform.posix.SIG_IGN
+import platform.posix.fputs
+import platform.posix.signal
+import platform.posix.stderr
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
-fun main() {
-    val server = SshServer()
+private const val DEFAULT_PORT = "2222"
+private const val DEFAULT_HOSTKEY = "hostkey"
+
+fun main(args: Array<String>) {
+    if (args.size > 2) {
+        fputs("usage: sshc [port] [hostkey-file]\n", stderr)
+        exitProcess(2)
+    }
+    signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
+
+    val server = SshServer(args.getOrElse(0) { DEFAULT_PORT }, args.getOrElse(1) { DEFAULT_HOSTKEY })
     val reactor = Reactor(Hub(), Admission(), server)
 
     if (!server.listen()) {
