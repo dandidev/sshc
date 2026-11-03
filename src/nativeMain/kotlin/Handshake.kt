@@ -94,8 +94,13 @@ class Handshake(val session: ssh_session, val peerIp: String) {
 
     val expired: Boolean get() = deadline.hasPassedNow()
 
+    // True if the last advance() stopped at its message budget, with more possibly queued.
+    var hasMoreWork = false
+        private set
+
     // Does whatever the client's data so far allows, without ever waiting for more.
     fun advance(): HandshakeStatus {
+        hasMoreWork = false
         if (phase == Phase.KEY_EXCHANGE) {
             when (ssh_handle_key_exchange(session)) {
                 SSH_OK -> {
@@ -126,7 +131,7 @@ class Handshake(val session: ssh_session, val peerIp: String) {
                 else -> {}
             }
         }
-        SelfPipe.wake() // budget used up and more may be queued: come back without waiting for the socket
+        hasMoreWork = true
         return HandshakeStatus.Pending
     }
 

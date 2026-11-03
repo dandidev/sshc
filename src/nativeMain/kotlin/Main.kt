@@ -7,24 +7,25 @@ import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
 fun main() {
-    val reactor = Reactor(Hub(), Admission())
-    val server = SshServer(reactor)
+    val server = SshServer()
+    val reactor = Reactor(Hub(), Admission(), server)
 
     if (!server.listen()) {
-        server.shutdown()
+        server.close()
         exitProcess(1)
     }
+    ShutdownSignal.install()
 
     runBlocking {
         val logJob = launch(newSingleThreadContext("log")) { Log.run() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
-        launch(newSingleThreadContext("accept")) { server.acceptLoop() }
 
-        reactorJob.join()        // waits until the reactor's run() returns (graceful shutdown)
-        server.shutdown()        // then the server frees its bind
+        reactorJob.join() // returns once signalled, with all sessions closed
+        server.close()
+
         Log.write("Server stopped.")
         Log.close()
         withTimeoutOrNull(1.seconds) { logJob.join() } // flush, but a stalled stdout can't block exit
-        exitProcess(0)   // force exit — the blocking accept thread can't stop itself
+        exitProcess(0)   // the log thread may still be stuck in that stalled write
     }
 }

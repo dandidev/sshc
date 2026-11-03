@@ -12,9 +12,11 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
+import libssh.ssh_session
 import libssh.SSH_OK
 import libssh.ssh_bind_accept
 import libssh.ssh_bind_free
+import libssh.ssh_bind_get_fd
 import libssh.ssh_bind_listen
 import libssh.ssh_bind_new
 import libssh.ssh_bind_options_e
@@ -24,28 +26,35 @@ import libssh.ssh_get_error
 import libssh.ssh_get_fd
 import libssh.ssh_new
 import libssh.ssh_set_blocking
+import platform.posix.F_SETFL
 import platform.posix.IPPROTO_TCP
+import platform.posix.O_NONBLOCK
+import platform.posix.POLLIN
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_KEEPALIVE
 import platform.posix.TCP_KEEPCNT
 import platform.posix.TCP_KEEPIDLE
 import platform.posix.TCP_KEEPINTVL
 import platform.posix.TCP_USER_TIMEOUT
+import platform.posix.fcntl
 import platform.posix.fputs
+import platform.posix.listen
+import platform.posix.poll
+import platform.posix.pollfd
 import platform.posix.setsockopt
 import platform.posix.stderr
-import platform.posix.usleep
 
-// Pause after a failed accept, so a persistent error (e.g. out of fds) can't spin the thread.
-private const val ACCEPT_RETRY_DELAY_US = 100_000u
+// libssh asks for only 10, and connections wait here whenever the reactor is busy with something else.
+private const val LISTEN_BACKLOG = 512
 
-// Accepts SSH connections and hands them straight to the reactor, which runs the handshake.
+// The listening socket. The reactor polls fd and takes new connections with accept().
 class SshServer(
-    private val reactor: Reactor,
     private val port: String = "2222",
     private val hostkey: String = "hostkey",
 ) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
+
+    val fd: Int get() = ssh_bind_get_fd(bind)
 
     // Binds the port and loads the host key. False means the server can't run at all.
     fun listen(): Boolean {
@@ -57,31 +66,38 @@ class SshServer(
             fputs("listen error: " + ssh_get_error(bind)?.toKString() + "\n", stderr)
             return false
         }
+        fcntl(fd, F_SETFL, O_NONBLOCK) // a connection can vanish between the poll and the accept
+        listen(fd, LISTEN_BACKLOG)
         println("Listening on :$port")
         return true
     }
 
-    fun acceptLoop() {
-        while (!Signals.shutdownRequested) {
-            val session = ssh_new()
-            if (session == null) {
-                Log.write("accept error: ssh_new failed")
-                usleep(ACCEPT_RETRY_DELAY_US)
-                continue
-            }
-            if (ssh_bind_accept(bind, session) != SSH_OK) {
-                Log.write("accept error: " + ssh_get_error(bind)?.toKString())
-                ssh_free(session)
-                usleep(ACCEPT_RETRY_DELAY_US)
-                continue
-            }
-            ssh_set_blocking(session, 0)
-            enableDeadPeerDetection(ssh_get_fd(session))
-            reactor.submit(session)
+    // The next waiting connection, or null if there is none.
+    fun accept(): ssh_session? {
+        if (!hasWaitingConnection()) return null
+        val session = ssh_new()
+        if (session == null) {
+            Log.write("accept error: ssh_new failed")
+            return null
         }
+        if (ssh_bind_accept(bind, session) != SSH_OK) {
+            Log.write("accept error: " + ssh_get_error(bind)?.toKString())
+            ssh_free(session)
+            return null
+        }
+        ssh_set_blocking(session, 0)
+        enableDeadPeerDetection(ssh_get_fd(session))
+        return session
     }
 
-    fun shutdown() { ssh_bind_free(bind) }
+    fun close() { ssh_bind_free(bind) }
+
+    private fun hasWaitingConnection(): Boolean = memScoped {
+        val listening = alloc<pollfd>()
+        listening.fd = fd
+        listening.events = POLLIN.toShort()
+        poll(listening.ptr, 1u, 0) > 0
+    }
 
     // A peer that vanishes without a FIN (network loss, power cut) looks connected forever, so
     // let the kernel fail the socket: keepalive covers idle links, the user timeout unacked data.
