@@ -231,7 +231,10 @@ val onData = staticCFunction {
                 val line = st.lineBuf.toString().trim(); st.lineBuf.clear()
                 if (line == "/quit") quit(st)
                 else {
-                    if (line.isNotEmpty()) hubInbox.trySend(parseLine(st, line))   // was: HubMsg.Say(st, line)
+                    if (line.isNotEmpty()) {
+                        if (st.tryTakeMessageToken()) hubInbox.trySend(parseLine(st, line))
+                        else channelWrite(channel, "* too many messages, this one was not sent\r\n")
+                    }
                     writePrompt(st)
                 }
             }
