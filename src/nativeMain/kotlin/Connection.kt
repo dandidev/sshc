@@ -26,7 +26,7 @@ private const val MESSAGE_NOT_HANDLED = 1
  * keeps what the client's window has no room for yet, and frees everything in the right order.
  * Reactor thread only, as libssh requires.
  */
-class Connection(
+internal class Connection(
     val session: ssh_session,
     private val channel: ssh_channel,
     val peerIp: String,
@@ -35,7 +35,7 @@ class Connection(
     hub: Hub,
     private val clock: () -> Duration,
 ) {
-    val chat = ChatSession(user, hub, Terminal(::write, { user.profile }, columns), clock)
+    private val chat = ChatSession(user, hub, Terminal(::write, { user.profile }, columns), clock)
 
     var closed = false
         private set
@@ -55,25 +55,34 @@ class Connection(
         ssh_set_message_callback(session, onMessage, ref.asCPointer())
     }
 
-    // A dropped socket fires no channel callback, so it has to be checked for.
-    fun checkAlive() {
+    /** Puts the user in the chat, which settles their final nick and queues the welcome. */
+    fun joinChat() = chat.join()
+
+    /**
+     * Brings the state up to date, once per round. A dropped socket fires no channel callback, so it
+     * has to be checked for. A user who quit is gone from the chat, even while the connection closes.
+     */
+    fun refresh() {
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
         if (ssh_is_connected(session) == 0 || quitExpired) closed = true
+        if (closed || quitDeadline != null) chat.leave()
     }
 
-    // Shows the user what's new, and sends whatever the client's window now has room for.
+    /** Shows the user what's new, and sends whatever the client's window now has room for. */
     fun deliver() {
         if (quitDeadline != null) return
         chat.deliver()
         flush()
     }
 
+    /** Sends [text], keeping what doesn't fit the client's window for later rounds. */
     fun write(text: String) {
         unsent += text.encodeToByteArray()
         flush()
         if (unsent.size > MAX_UNSENT_BYTES) closed = true // not reading: don't pile up its output
     }
 
+    /** Frees all handles, after removing the session from [event]. */
     fun close(event: ssh_event?) {
         ssh_event_remove_session(event, session)
         ssh_channel_close(channel)
@@ -84,12 +93,17 @@ class Connection(
         ref.dispose()
     }
 
+    /** Called by libssh with the client's [bytes]. A quit starts the end of the connection. */
     internal fun receive(bytes: ByteArray) {
         if (closed || quitDeadline != null) return
         chat.receive(bytes)
         if (chat.quitRequested) beginQuit()
     }
 
+    /** Called by libssh when the client's terminal is now [columns] wide. */
+    internal fun resize(columns: Int) = chat.resize(columns)
+
+    /** Called by libssh when the client ends the channel. */
     internal fun channelEnded() {
         if (quitDeadline == null) closed = true // while quitting, the client closes the connection itself
     }
@@ -127,7 +141,7 @@ private val onData = staticCFunction {
 private val onMessage = staticCFunction { _: ssh_session?, msg: ssh_message?, userdata: COpaquePointer? ->
     if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
         ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_WINDOW_CHANGE.toInt()) {
-        connectionOf(userdata).chat.resize(usableColumns(ssh_message_channel_request_pty_width(msg)))
+        connectionOf(userdata).resize(usableColumns(ssh_message_channel_request_pty_width(msg)))
         MESSAGE_HANDLED
     } else MESSAGE_NOT_HANDLED
 }

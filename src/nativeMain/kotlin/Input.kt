@@ -13,7 +13,7 @@ private const val COMMAND_COLOR = "/color"
  *
  * It separates reading a line from acting on it, so all commands are decided in one tested place.
  */
-sealed interface Input {
+internal sealed interface Input {
     data object Quit : Input
     data object Help : Input
     data class Say(val text: String) : Input
@@ -23,9 +23,11 @@ sealed interface Input {
     data class Unknown(val command: String) : Input
 }
 
-// A line starting with "/" is always a command, so a typo can't leak to the chat.
-// "//" sends a literal leading slash.
-fun parseLine(line: String): Input {
+/**
+ * A line starting with "/" is always a command, so a typo can't leak to the chat.
+ * "//" sends a literal leading slash.
+ */
+internal fun parseLine(line: String): Input {
     if (!line.startsWith(COMMAND_PREFIX)) return Input.Say(line)
     if (line.startsWith(LITERAL_SLASH_PREFIX)) return Input.Say(line.removePrefix(COMMAND_PREFIX))
 
@@ -46,12 +48,12 @@ fun parseLine(line: String): Input {
  * Without it their tail would end up in messages as text like "[A". It keeps its state between
  * calls, because a sequence can span two reads.
  */
-class EscapeFilter {
+internal class EscapeFilter {
     private enum class State { TEXT, ESCAPE, CSI, SS3 }
 
     private var state = State.TEXT
 
-    // True if ch is ordinary input, false if it belongs to an escape sequence.
+    /** True if ch is ordinary input, false if it belongs to an escape sequence. */
     fun accept(ch: Char): Boolean {
         // A control char can't be part of a sequence: Enter or Ctrl-C after a lone ESC still counts.
         if (ch != ESC && ch.code < FIRST_PRINTABLE) {

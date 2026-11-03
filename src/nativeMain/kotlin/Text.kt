@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-const val DEFAULT_TERMINAL_COLUMNS = 80
+internal const val DEFAULT_TERMINAL_COLUMNS = 80
 
 private const val BYTE_MASK = 0xFF
 private const val CONTINUATION_MASK = 0xC0
@@ -29,9 +29,10 @@ private val DOUBLE_WIDTH_RANGES = listOf(
  * Decoding each read alone would turn such a character into replacement characters, so this holds
  * back an unfinished one until its remaining bytes arrive.
  */
-class Utf8Decoder {
+internal class Utf8Decoder {
     private var pending = ByteArray(0)
 
+    /** Returns the complete characters so far, holding back any unfinished one at the end of [chunk]. */
     fun decode(chunk: ByteArray): String {
         val bytes = pending + chunk
         val complete = bytes.size - unfinishedTailLength(bytes)
@@ -55,19 +56,22 @@ class Utf8Decoder {
     }
 }
 
-// Number of UTF-16 units of the character starting at index.
-fun String.charSizeAt(index: Int): Int =
+/** Number of UTF-16 units of the character starting at index. */
+internal fun String.charSizeAt(index: Int): Int =
     if (this[index].isHighSurrogate() && index + 1 < length && this[index + 1].isLowSurrogate()) 2 else 1
 
-fun StringBuilder.deleteLastChar() {
+/** Removes the last character, both halves of it if it's a surrogate pair. */
+internal fun StringBuilder.deleteLastChar() {
     if (isEmpty()) return
     val pair = length >= 2 && this[length - 1].isLowSurrogate() && this[length - 2].isHighSurrogate()
     setLength(length - if (pair) 2 else 1)
 }
 
-// Terminal columns taken up by text. An approximation of wcwidth: it covers combining marks,
-// CJK and emoji, but terminals disagree on the rarer cases, such as joined emoji sequences.
-fun displayWidth(text: CharSequence): Int {
+/**
+ * Terminal columns taken up by text. An approximation of wcwidth: it covers combining marks,
+ * CJK and emoji, but terminals disagree on the rarer cases, such as joined emoji sequences.
+ */
+internal fun displayWidth(text: CharSequence): Int {
     var width = 0
     var i = 0
     while (i < text.length) {
@@ -89,9 +93,11 @@ private fun codePointWidth(codePoint: Int): Int = when {
     else -> 1
 }
 
-// Rows between the first row of the input and the cursor at its end. A line that exactly fills
-// a row hasn't wrapped yet: terminals wait for the next character before moving down.
-fun rowsAboveCursor(width: Int, columns: Int): Int = if (width <= 0) 0 else (width - 1) / columns
+/**
+ * Rows between the first row of the input and the cursor at its end. A line that exactly fills
+ * a row hasn't wrapped yet: terminals wait for the next character before moving down.
+ */
+internal fun rowsAboveCursor(width: Int, columns: Int): Int = if (width <= 0) 0 else (width - 1) / columns
 
-// A pty may report 0 columns, meaning "unknown".
-fun usableColumns(reported: Int): Int = if (reported > 0) reported else DEFAULT_TERMINAL_COLUMNS
+/** A pty may report 0 columns, meaning "unknown". */
+internal fun usableColumns(reported: Int): Int = if (reported > 0) reported else DEFAULT_TERMINAL_COLUMNS

@@ -59,19 +59,20 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
  * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [accept].
  */
-class SshServer(private val port: String, private val hostkey: String, private val log: Log) {
+internal class SshServer(private val port: String, private val hostkey: String, private val log: Log) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
+    /** The listening socket, for the reactor to poll. */
     val fd: Int get() = ssh_bind_get_fd(bind)
 
-    // Binds the port and loads the host key. False means the server can't run at all.
+    /** Binds the port and loads the host key. False means the server can't run at all. */
     fun listen(): Boolean {
         memScoped {
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_BINDPORT_STR, port.cstr.ptr)
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
         }
         if (ssh_bind_listen(bind) != SSH_OK) {
-            fputs("listen error: " + ssh_get_error(bind)?.toKString() + "\n", stderr)
+            fputs("listen error: ${ssh_get_error(bind)?.toKString()}\n", stderr)
             return false
         }
         fcntl(fd, F_SETFL, O_NONBLOCK) // a connection can vanish between the poll and the accept
@@ -80,7 +81,7 @@ class SshServer(private val port: String, private val hostkey: String, private v
         return true
     }
 
-    // The next waiting connection, or null if there is none.
+    /** The next waiting connection, or null if there is none. */
     fun accept(): ssh_session? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
@@ -89,7 +90,7 @@ class SshServer(private val port: String, private val hostkey: String, private v
             return null
         }
         if (ssh_bind_accept(bind, session) != SSH_OK) {
-            log.write("accept error: " + ssh_get_error(bind)?.toKString())
+            log.write("accept error: ${ssh_get_error(bind)?.toKString()}")
             ssh_free(session)
             return null
         }
@@ -100,7 +101,8 @@ class SshServer(private val port: String, private val hostkey: String, private v
         return session
     }
 
-    fun close() { ssh_bind_free(bind) }
+    /** Frees the bind, which also closes the listening socket. */
+    fun close() = ssh_bind_free(bind)
 
     private fun hasWaitingConnection(): Boolean = memScoped {
         val listening = alloc<pollfd>()

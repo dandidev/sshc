@@ -18,7 +18,7 @@ private const val CLEAR_FROM_LINE_START = "\r\u001b[J"
  * It lets the terminal report finished input one piece at a time, so the caller can act on it, and
  * redraw, before the terminal goes on.
  */
-sealed interface TerminalInput {
+internal sealed interface TerminalInput {
     data class Line(val text: String) : TerminalInput
     data object Quit : TerminalInput
 }
@@ -29,7 +29,7 @@ sealed interface TerminalInput {
  * A raw-mode client leaves all of that to the server. It knows nothing about SSH: bytes come in
  * through [accept], and screen output goes out through [write], so it can be tested with a string.
  */
-class Terminal(
+internal class Terminal(
     private val write: (String) -> Unit,
     private val prompt: () -> Profile,
     var columns: Int = DEFAULT_TERMINAL_COLUMNS,
@@ -41,14 +41,17 @@ class Terminal(
     private var pending = ""
     private var position = 0
 
+    /** Takes newly read [bytes]; [next] then goes through them. */
     fun accept(bytes: ByteArray) {
         pending = utf8.decode(bytes)
         position = 0
     }
 
-    // Applies accepted input up to the next finished line, null if it runs out first.
-    // Screen output is collected and sent in one go: a redraw costs a whole line, so it must not
-    // be something each byte of input can trigger.
+    /**
+     * Applies accepted input up to the next finished line, null if it runs out first.
+     * Screen output is collected and sent in one go: a redraw costs a whole line, so it must not
+     * be something each byte of input can trigger.
+     */
     fun next(): TerminalInput? {
         val echo = StringBuilder()
         var redraw = false
@@ -104,12 +107,13 @@ class Terminal(
         return null
     }
 
+    /** Draws the prompt and the current input at the cursor. */
     fun showPrompt() = write(drawInput())
 
-    // For text at the start of a fresh line, before showPrompt.
+    /** For text at the start of a fresh line, before showPrompt. */
     fun print(text: String) = write(text)
 
-    // Shows lines above the input, which stays intact below them.
+    /** Shows lines above the input, which stays intact below them. */
     fun showAbove(lines: List<String>) {
         val text = lines.joinToString("") { it + CRLF }
         write(clearInput() + text + drawInput())
@@ -117,7 +121,7 @@ class Terminal(
 
     // Escape codes that erase the input, however many rows it has wrapped onto.
     private fun clearInput(): String {
-        val rows = rowsAboveCursor(inputWidth, columns)
+        val rows = rowsAboveCursor(width = inputWidth, columns = columns)
         return (if (rows > 0) "\u001b[${rows}A" else "") + CLEAR_FROM_LINE_START
     }
 

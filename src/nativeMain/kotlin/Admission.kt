@@ -16,11 +16,15 @@ internal const val CONNECTS_PER_SECOND = 0.2
  * It exists because anyone can connect to a public server: its limits keep one source, or many,
  * from using up the server's sockets before they have proved anything.
  */
-class Admission {
+internal class Admission {
     private val connectAttempts = PerSourceLimiter(CONNECT_BURST, CONNECTS_PER_SECOND)
 
+    /**
+     * Whether a connection from [ip] may start at time [now], given the [totalConnections] the server
+     * holds and the [connectionsFromIp] that [ip] holds. Every call counts as an attempt.
+     */
     fun allows(ip: String, totalConnections: Int, connectionsFromIp: Int, now: Duration): Boolean {
-        val withinRate = connectAttempts.tryTake(ip, now) // every attempt counts, even a refused one
+        val withinRate = connectAttempts.tryTake(ip, now)
         return withinRate && totalConnections < MAX_CONNECTIONS && connectionsFromIp < MAX_CONNECTIONS_PER_IP
     }
 }

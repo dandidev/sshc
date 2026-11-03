@@ -15,9 +15,11 @@ private fun ChatColor.ansi(): String = when (this) {
     ChatColor.PINK -> "\u001b[38;5;213m"
 }
 
-fun colored(user: Profile): String = "${user.color.ansi()}${user.nick}$RESET"
+/** The name of [user] in their color. */
+internal fun colored(user: Profile): String = "${user.color.ansi()}${user.nick}$RESET"
 
-fun render(event: ChatEvent): String = when (event) {
+/** The line a terminal shows for [event]. */
+internal fun render(event: ChatEvent): String = when (event) {
     is ChatEvent.Welcome -> "Welcome, ${colored(event.user)}! Type /help for commands."
     is ChatEvent.Joined -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) joined"
     is ChatEvent.Left -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) left"

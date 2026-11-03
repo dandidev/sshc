@@ -7,11 +7,12 @@ package io.github.dandidev.sshc
  *
  * It names them by meaning, so that only the rendering has to know how a terminal shows a color.
  */
-enum class ChatColor(val label: String) {
+internal enum class ChatColor(val label: String) {
     RED("red"), GREEN("green"), YELLOW("yellow"), BLUE("blue"),
     MAGENTA("magenta"), CYAN("cyan"), ORANGE("orange"), PINK("pink");
 
     companion object {
+        /** The color called [name] in any letter case, or null if there is none. */
         fun named(name: String): ChatColor? = entries.firstOrNull { it.label == name.lowercase() }
     }
 }
@@ -21,7 +22,7 @@ enum class ChatColor(val label: String) {
  *
  * It's immutable, so an event can keep the name and color its sender had when it happened.
  */
-data class Profile(val nick: String, val color: ChatColor)
+internal data class Profile(val nick: String, val color: ChatColor)
 
 /**
  * What happened in the chat, from one user's point of view.
@@ -29,7 +30,7 @@ data class Profile(val nick: String, val color: ChatColor)
  * It keeps the chat logic free of terminal text: [Hub] decides what happened, `render` how it looks.
  * Each event carries the profile as it was at that moment, so later changes can't alter a past event.
  */
-sealed interface ChatEvent {
+internal sealed interface ChatEvent {
     data class Welcome(val user: Profile) : ChatEvent
     data class Joined(val user: Profile, val id: String) : ChatEvent
     data class Left(val user: Profile, val id: String) : ChatEvent
@@ -46,13 +47,13 @@ sealed interface ChatEvent {
  * It exists so the room can address users without knowing how they're connected. The events wait
  * here until the event loop delivers them, at the end of the same round.
  */
-class ChatUser(val id: String, var profile: Profile) {
+internal class ChatUser(val id: String, var profile: Profile) {
     private val pending = ArrayDeque<ChatEvent>()
 
-    fun post(event: ChatEvent) {
-        pending.addLast(event)
-    }
+    /** Queues [event] until the user is shown it. */
+    fun post(event: ChatEvent) = pending.addLast(event)
 
+    /** Returns the queued events, oldest first, and empties the queue. */
     fun takePending(): List<ChatEvent> {
         val events = pending.toList()
         pending.clear()

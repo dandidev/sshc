@@ -55,7 +55,7 @@ import libssh.ssh_string_free_char
 import platform.posix.size_tVar
 import kotlin.time.Clock.System.now
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
+import kotlin.time.Duration
 
 // Generous enough for a user typing a key passphrase, which happens mid-handshake.
 private val HANDSHAKE_TIMEOUT = 60.seconds
@@ -71,7 +71,7 @@ private const val MAX_MESSAGES_PER_TICK = 16
  *
  * It gives the event loop one exhaustive answer to act on. [Ready] carries what the chat needs from the finished login.
  */
-sealed interface HandshakeStatus {
+internal sealed interface HandshakeStatus {
     data object Pending : HandshakeStatus
     data object Failed : HandshakeStatus
     data class Ready(
@@ -88,27 +88,33 @@ sealed interface HandshakeStatus {
  * It exists so that a slow or silent client can't hold up anyone else: the reactor calls [advance]
  * whenever there's data, and it never waits for more. Reactor thread only.
  */
-class Handshake(val session: ssh_session, val peerIp: String, private val log: Log) {
+internal class Handshake(
+    val session: ssh_session,
+    val peerIp: String,
+    private val log: Log,
+    private val clock: () -> Duration,
+) {
     private enum class Phase { KEY_EXCHANGE, AUTH, CHANNEL_OPEN, SHELL, DONE, FAILED }
 
     // Kept from the start: libssh forgets the fd once the socket fails, yet the event still holds it.
     val fd: Int = ssh_get_fd(session)
 
     private var phase = Phase.KEY_EXCHANGE
-    private val deadline = TimeSource.Monotonic.markNow() + HANDSHAKE_TIMEOUT
+    private val deadline = clock() + HANDSHAKE_TIMEOUT
     private var nick: String? = null
     private var fingerprint: String? = null
     private var authRequests = 0
     private var channel: ssh_channel? = null
     private var columns = DEFAULT_TERMINAL_COLUMNS
 
-    val expired: Boolean get() = deadline.hasPassedNow()
+    /** Whether the client has run out of time to finish logging in. */
+    val expired: Boolean get() = clock() >= deadline
 
-    // True if the last advance() stopped at its message budget, with more possibly queued.
+    /** True if the last advance() stopped at its message budget, with more possibly queued. */
     var hasMoreWork = false
         private set
 
-    // Does whatever the client's data so far allows, without ever waiting for more.
+    /** Does whatever the client's data so far allows, without ever waiting for more. */
     fun advance(): HandshakeStatus {
         hasMoreWork = false
         if (phase == Phase.KEY_EXCHANGE) {
@@ -120,7 +126,7 @@ class Handshake(val session: ssh_session, val peerIp: String, private val log: L
                 SSH_AGAIN -> return if (ssh_is_connected(session) == 0) HandshakeStatus.Failed
                                     else HandshakeStatus.Pending
                 else -> {
-                    log.write("kex error: " + ssh_get_error(session)?.toKString())
+                    log.write("kex error: ${ssh_get_error(session)?.toKString()}")
                     return HandshakeStatus.Failed
                 }
             }
@@ -145,9 +151,12 @@ class Handshake(val session: ssh_session, val peerIp: String, private val log: L
         return HandshakeStatus.Pending
     }
 
-    // Abandons an unfinished handshake. The caller removes the fd from the event first.
+    /** Abandons an unfinished handshake. The caller removes the fd from the event first. */
     fun close() {
-        channel?.let { ssh_channel_close(it); ssh_channel_free(it) }
+        channel?.let {
+            ssh_channel_close(it)
+            ssh_channel_free(it)
+        }
         ssh_disconnect(session)
         ssh_free(session)
     }

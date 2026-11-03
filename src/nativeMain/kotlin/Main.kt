@@ -11,6 +11,7 @@ import platform.posix.signal
 import platform.posix.stderr
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
@@ -27,8 +28,13 @@ fun main(args: Array<String>) {
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     val log = Log()
-    val server = SshServer(args.getOrElse(0) { DEFAULT_PORT }, args.getOrElse(1) { DEFAULT_HOSTKEY }, log)
-    val reactor = Reactor(Hub(), Admission(), server, log)
+    val server = SshServer(
+        port = args.getOrElse(0) { DEFAULT_PORT },
+        hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
+        log = log,
+    )
+    val startedAt = TimeSource.Monotonic.markNow()
+    val reactor = Reactor(Hub(), Admission(), server, log, clock = { startedAt.elapsedNow() })
 
     if (!server.listen()) {
         server.close()

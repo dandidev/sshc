@@ -13,7 +13,7 @@ import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_tVar
 import kotlin.time.Clock.System.now
-import kotlin.time.TimeSource
+import kotlin.time.Duration
 
 // Sleep limit for what no fd announces: handshake deadlines.
 private const val POLL_TIMEOUT_MS = 500
@@ -27,18 +27,18 @@ private const val UNKNOWN_PEER = "unknown"
  * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
  * the chat and the connection each do their own work in [Handshake], [Hub] and [Connection].
  */
-class Reactor(
+internal class Reactor(
     private val hub: Hub,
     private val admission: Admission,
     private val server: SshServer,
     private val log: Log,
+    private val clock: () -> Duration,
 ) {
-    private val startedAt = TimeSource.Monotonic.markNow()
     private val event = ssh_event_new()
     private val handshakes = mutableListOf<Handshake>()
     private val connections = mutableListOf<Connection>()
 
-    // Runs on the reactor thread until shutdown is requested.
+    /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
         ssh_event_add_fd(event, ShutdownSignal.fd, POLLIN.toShort(), onReadable, null)
         ssh_event_add_fd(event, server.fd, POLLIN.toShort(), onReadable, null)
@@ -57,19 +57,19 @@ class Reactor(
         shutdown()
     }
 
-    private fun elapsed() = startedAt.elapsedNow()
-
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
         val session = server.accept() ?: return
         val ip = peerIpOf(session)
         val fromIp = handshakes.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
-        if (!admission.allows(ip, handshakes.size + connections.size, fromIp, elapsed())) {
+        val total = handshakes.size + connections.size
+        if (!admission.allows(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
             log.write("${now()};Reject;$ip")
-            ssh_disconnect(session); ssh_free(session)
+            ssh_disconnect(session)
+            ssh_free(session)
             return
         }
-        val hs = Handshake(session, ip, log)
+        val hs = Handshake(session, ip, log, clock)
         if (hs.advance() == HandshakeStatus.Failed) {
             hs.close()
             return
@@ -109,19 +109,16 @@ class Reactor(
 
     private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
         val user = ChatUser(ready.fingerprint, Profile(ready.nick, ChatColor.entries.random()))
-        val conn = Connection(hs.session, ready.channel, hs.peerIp, user, ready.columns, hub, ::elapsed)
-        conn.chat.join() // settles the final nick and queues the welcome
-        return conn
+        return Connection(hs.session, ready.channel, hs.peerIp, user, ready.columns, hub, clock)
+            .also { it.joinChat() }
     }
 
     private fun removeClosedConnections() {
         val all = connections.iterator()
         while (all.hasNext()) {
             val conn = all.next()
-            conn.checkAlive()
-            if (conn.chat.quitRequested) conn.chat.leave() // gone from the chat, even if still closing
+            conn.refresh()
             if (conn.closed) {
-                conn.chat.leave()
                 conn.close(event)
                 all.remove()
             }

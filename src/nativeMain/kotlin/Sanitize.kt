@@ -16,21 +16,23 @@ private val LINE_SEPARATORS = 0x2028..0x2029
 private val BIDI_OVERRIDES = 0x202A..0x202E
 private val BIDI_ISOLATES = 0x2066..0x2069
 
-// The one rule for what may reach another user's terminal or the server log.
-// Rejects anything a terminal could act on, or that could fake or reorder a line.
-fun isDisplayable(ch: Char): Boolean = when (ch.code) {
+/**
+ * The one rule for what may reach another user's terminal or the server log.
+ * Rejects anything a terminal could act on, or that could fake or reorder a line.
+ */
+internal fun isDisplayable(ch: Char): Boolean = when (ch.code) {
     in C0_CONTROLS, in DEL_AND_C1_CONTROLS, in LINE_SEPARATORS, in BIDI_OVERRIDES, in BIDI_ISOLATES -> false
     else -> true
 }
 
-// Turns an untrusted name (SSH username or /nick argument) into a safe nick.
-fun cleanNick(raw: String, fingerprint: String): String =
+/** Turns an untrusted name (SSH username or /nick argument) into a safe nick. */
+internal fun cleanNick(raw: String, fingerprint: String): String =
     raw.filter(::isDisplayable).trim().trimStart(NOTICE_MARK, ' ') // it would pass for a server notice
         .truncate(MAX_NICK_LENGTH).trimEnd()
         .ifEmpty { "$GUEST_PREFIX${shortFingerprint(fingerprint)}" }
 
-// Returns wanted if it's free, otherwise wanted with the first free numeric suffix ("alice-2").
-fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
+/** Returns wanted if it's free, otherwise wanted with the first free numeric suffix ("alice-2"). */
+internal fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
     if (!isTaken(wanted)) return wanted
     var n = FIRST_NICK_SUFFIX
     while (true) {
@@ -41,10 +43,11 @@ fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
     }
 }
 
-// Log lines are ";"-separated, and a nick may contain that character.
-fun logField(value: String): String = value.replace(LOG_FIELD_SEPARATOR, LOG_SEPARATOR_REPLACEMENT)
+/** Log lines are ";"-separated, and a nick may contain that character. */
+internal fun logField(value: String): String = value.replace(LOG_FIELD_SEPARATOR, LOG_SEPARATOR_REPLACEMENT)
 
-fun shortFingerprint(fingerprint: String): String =
+/** The part of [fingerprint] that's short enough to show next to a name. */
+internal fun shortFingerprint(fingerprint: String): String =
     fingerprint.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 
 // Cuts to at most maxLength chars without leaving half of a surrogate pair behind.

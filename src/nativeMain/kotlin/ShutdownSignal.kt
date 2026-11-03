@@ -24,7 +24,7 @@ private const val WRITE_END = 1
  * whose read end is in the reactor's poll. It's an `object` because a signal handler can't be given
  * any parameters, and the pipe stays open as long as the process, since a signal can arrive at any moment.
  */
-object ShutdownSignal {
+internal object ShutdownSignal {
     private val pipeFds = IntArray(2)
     private val byte = nativeHeap.alloc<ByteVar>() // allocated up front: the handler must not allocate
 
@@ -34,8 +34,10 @@ object ShutdownSignal {
         fcntl(pipeFds[WRITE_END], F_SETFL, O_NONBLOCK)
     }
 
+    /** Becomes readable when a shutdown is requested, for the reactor to poll. */
     val fd: Int get() = pipeFds[READ_END]
 
+    /** Starts handling SIGINT and SIGTERM. */
     fun install() {
         memScoped {
             val action = alloc<sigaction>()
@@ -45,8 +47,10 @@ object ShutdownSignal {
         }
     }
 
+    /** Whether a signal has arrived since the last call. */
     fun requested(): Boolean = memScoped { read(fd, alloc<ByteVar>().ptr, 1u) > 0 }
 
+    /** Called by the signal handler, which is why it must not allocate. */
     internal fun notifyFromHandler() {
         write(pipeFds[WRITE_END], byte.ptr, 1u)
     }

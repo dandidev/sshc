@@ -7,9 +7,10 @@ private const val RANDOM_COLOR = "random"
  *
  * It holds the room's rules, such as unique nicks, apart from terminals and SSH, so it can be tested alone.
  */
-class Hub {
+internal class Hub {
     private val members = mutableSetOf<ChatUser>()
 
+    /** Adds [user], with a suffix on their nick if it's taken, and tells everyone. */
     fun join(user: ChatUser) {
         val nick = uniqueNick(user.profile.nick, ::isTaken)
         user.profile = user.profile.copy(nick = nick)
@@ -18,14 +19,17 @@ class Hub {
         broadcast(ChatEvent.Joined(user.profile, user.id), except = user)
     }
 
+    /** Removes [user] and tells the others. Does nothing if they're not in the room. */
     fun leave(user: ChatUser) {
         if (members.remove(user)) broadcast(ChatEvent.Left(user.profile, user.id))
     }
 
+    /** Passes [text] from [user] to everyone else. */
     fun say(user: ChatUser, text: String) {
         broadcast(ChatEvent.Said(user.profile, text), except = user)
     }
 
+    /** Renames [user] to a cleaned-up [wanted], unless someone else has that name. */
     fun changeNick(user: ChatUser, wanted: String) {
         val old = user.profile.nick
         val clean = cleanNick(wanted, user.id)
@@ -39,6 +43,7 @@ class Hub {
         }
     }
 
+    /** Sets the color of [user] to the one called [name], or to a random one if [name] says so. */
     fun changeColor(user: ChatUser, name: String) {
         val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) ChatColor.entries.random() else ChatColor.named(name)
         if (color == null) {

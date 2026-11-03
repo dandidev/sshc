@@ -18,25 +18,30 @@ private const val HELP_TEXT =
  * It connects the [terminal] to the [hub] and applies the message limit. Knowing nothing about SSH,
  * it lets a whole user's behaviour be tested without sockets.
  */
-class ChatSession(
-    val user: ChatUser,
+internal class ChatSession(
+    private val user: ChatUser,
     private val hub: Hub,
     private val terminal: Terminal,
     private val clock: () -> Duration,
 ) {
     private val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
 
+    /** Whether the user has asked to leave. */
     var quitRequested = false
         private set
 
+    /** Enters the room. */
     fun join() = hub.join(user)
 
+    /** Leaves the room. Calling it again does nothing. */
     fun leave() = hub.leave(user)
 
+    /** Tells the terminal it's now [columns] wide. */
     fun resize(columns: Int) {
         terminal.columns = columns
     }
 
+    /** Acts on what the user typed, stopping at a quit, which sets [quitRequested]. */
     fun receive(bytes: ByteArray) {
         terminal.accept(bytes)
         while (!quitRequested) { // after a quit, ignore the rest
@@ -48,7 +53,7 @@ class ChatSession(
         }
     }
 
-    // Shows everything that happened since the last call.
+    /** Shows everything that happened since the last call. */
     fun deliver() {
         val events = user.takePending()
         if (events.isNotEmpty()) terminal.showAbove(events.map(::render))
