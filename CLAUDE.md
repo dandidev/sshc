@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+# SSH Chat – Kotlin/Native (cinterop)
+
+SSH-based chat application built with Kotlin/Native, using a native library through cinterop.
+Single Gradle module with one target, `linuxX64("native")`: sources are in `src/nativeMain` and `src/nativeTest`. libssh is bound through `src/nativeInterop/cinterop/libssh.def` and must be installed on the system. It is meant to run as a public server: treat every client as hostile.
+
+## Architecture
+- Layers: UI / CLI → domain (chat logic) → SSH adapter → cinterop bindings. Dependencies point inwards only.
+- All code lives in `nativeMain`; add `commonMain` only when a second target exists.
+- Layers in the code:
+  - Chat domain, without libssh or ANSI: `Hub`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
+  - Terminal, without libssh: `Terminal`, `Render.kt`. `ChatSession` joins terminal input to the hub. All of these can be unit tested without sockets.
+  - SSH adapter: `Reactor` (event loop), `SshServer` (listening socket), `Handshake` (state machine for one login), `Connection` (an established session and its callbacks).
+- Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, bind, log.
+- libssh behaviour that the design depends on:
+  - A handshaking session stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The event only watches its fd.
+  - After the handshake, channel callbacks don't fire for channel requests such as window-change, which is why `Connection` sets `ssh_set_message_callback`.
+  - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshServer` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
+  - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
+- Each reactor round removes closed connections before delivering events, because nothing else would wake the loop for a departure notice.
+- The signal handler must not allocate: it only writes a preallocated byte to the `ShutdownSignal` pipe.
+
+## Commands
+- Full check (cinterop → build → tests): `./scripts/verify.sh`
+- Unit tests only: `./gradlew allTests`
+- One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
+- Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
+- Run: `sshc.kexe [port] [hostkey-file]`, by default port 2222 and `./hostkey`. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
+- End-to-end test with real ssh clients: `tools/smoke_test.py [path-to-sshc.kexe]`, after building the binary.
+- If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
+
+## Way of working
+- New functionality that needs classes that don't exist yet: **discuss it with me first**. The plan contains:
+  - the package and where it sits in the layers,
+  - each class with a one-line responsibility and how it is modelled (interface, sealed type, data class, regular class),
+  - the simplest alternative you considered, and why you chose what you chose,
+  - the test plan (unit and, if user-visible, functional).
+  Implement only after I approve it.
+- If a request is ambiguous, ask instead of guessing.
+- Work in small, self-contained steps; the code must compile at the end of every step.
+- Stay in scope: don't refactor or reformat unrelated code. If you notice something worth improving, mention it instead.
+- Don't add new dependencies (Gradle libraries, native libraries) without asking.
+
+## Design principles
+- **Thread ownership:** every piece of mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads.
+- **KISS comes first:** the simplest solution that solves today's task. No speculative abstractions, no interface with a single implementation unless it is needed for testing or for the native boundary.
+- **SOLID**, applied pragmatically: one reason to change per class; if a class grows a second responsibility, flag it and propose a split.
+- **Object-oriented design the Kotlin way** (from the official Kotlin docs):
+  - Composition over inheritance. Classes stay final; use `open` only for a class deliberately designed for extension. Reuse behaviour through interfaces and delegation (`by`), not base classes.
+  - Interfaces define contracts and carry no state; an abstract class only when subclasses really share state.
+  - Closed sets of variants (connection states, protocol messages, errors) are `sealed` types handled with exhaustive `when`; plain constant sets are `enum class`; values are immutable `data class`es.
+  - Dependencies come in through the constructor, so they can be faked in tests. No singletons holding mutable global state.
+  - Narrowest visibility that works: `private` → `internal` → `public` only for real module API. Expose read-only views of mutable state.
+  - Classic design patterns only where they solve a real problem; many (Strategy, Decorator, Singleton, Visitor) map to a lambda, delegation, an `object` or a sealed `when` in Kotlin — prefer that lighter form.
+- Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
+- Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
+
+## Security
+- Never log passwords, private keys, passphrases or session secrets, not even at debug level.
+- Never hardcode credentials; never disable host key verification, not even "temporarily".
+
+## Documentation in code
+- Every new class gets a KDoc block in `/** ... */` form: what it does, **why it exists** and its responsibility. Explain intent, don't restate the code.
+- For public functions, describe parameters and return values in the KDoc text, linking them with `[name]`.
+- Code, comments and commit messages are in English.
+
+## Tests
+- Every new class with behaviour comes with unit tests (`kotlin.test`), testing through its public API with the native layer replaced by fakes. Pure data holders don't need their own tests.
+- Bug fix: first write a test that reproduces the bug and fails, then fix it.
+- Never delete, skip or weaken an existing test to make the build pass. If you think a test is wrong, tell me why.
+- User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
+- Never use a fixed `sleep` for timing; wait for an event with a timeout.
+
+## Definition of done
+A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.
+
+## Git
+- Always run `./scripts/verify.sh` before committing (a hook enforces this). Never commit code that does not compile.
+- One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`).
+- Never push, force-push or rewrite history without asking.
+
+## Reporting back
+At the end of every task, briefly and in Hungarian:
+1. **New classes:** for each, what it does, why it was created, what purpose it serves.
+2. **Changes:** which files changed and why (one sentence each).
+3. **Decisions:** if you chose between alternatives, what you chose and why.
+4. **Watch out for:** anything I should review, or any future risk.
+5. **Instruction updates:** if a new convention emerged during the task, propose a line for this file.
+
+# Compact instructions
+When compacting, preserve: approved plans and decisions, open tasks, and the essence of failing build/test output. Details of finished subtasks can be dropped.
