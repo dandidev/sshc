@@ -50,6 +50,7 @@ tasks.register<Exec>("functionalTest") {
 
 // As many runs as CLAUDE.md requires before a new or changed functional test is accepted.
 val defaultRepeatRuns = 10
+val minRepeatRuns = 1
 
 tasks.register("repeatFunctionalTest") {
     group = "verification"
@@ -65,6 +66,8 @@ tasks.register("repeatFunctionalTest") {
     val logDirectory = layout.buildDirectory.dir("reports/repeatFunctionalTest").get().asFile
 
     doLast {
+        // No runs would prove nothing, yet look like a success.
+        if (runs < minRepeatRuns) throw GradleException("runs must be at least $minRepeatRuns, got $runs")
         val failedTest = Regex("""\[  FAILED  ] (.+) \(\d+ ms\)""")
         val passedTests = Regex("""\[  PASSED  ] (\d+) tests?""")
         logDirectory.deleteRecursively()
