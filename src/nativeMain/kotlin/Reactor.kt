@@ -15,8 +15,8 @@ import platform.posix.socklen_tVar
 import kotlin.time.Clock.System.now
 import kotlin.time.Duration
 
-// Sleep limit for what no fd announces: handshake deadlines.
-private const val POLL_TIMEOUT_MS = 500
+// How often to check what gives no signal: dropped sockets, deadlines and output that had no room.
+private const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
 private const val UNKNOWN_PEER = "unknown"
@@ -39,6 +39,7 @@ internal class Reactor(
     private val connections = mutableListOf<Connection>()
     private val connectionsWithInput = ArrayDeque<Connection>()
     private val connectionsWithEvents = ArrayDeque<Connection>()
+    private var lastHousekeeping = clock()
 
     /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
@@ -49,15 +50,14 @@ internal class Reactor(
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = moreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
-            ssh_event_dopoll(event, if (hasWork) POLL_WITHOUT_WAITING else POLL_TIMEOUT_MS)
+            ssh_event_dopoll(event, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (ShutdownSignal.requested()) break
 
             admitNewConnection()
             moreWork = advanceHandshakes()
-            serveInputs()
-            removeClosedConnections()      // before serving events, so the others see the departure now
+            serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
-            for (conn in connections) conn.sendOutput()
+            if (untilHousekeeping() == 0) doHousekeeping()
         }
 
         shutdown()
@@ -132,7 +132,12 @@ internal class Reactor(
     // Only those signalled before this started, as in serveEvents.
     private fun serveInputs() {
         repeat(connectionsWithInput.size) {
-            connectionsWithInput.removeFirst().processInput()
+            val connection = connectionsWithInput.removeFirst()
+            if (!connection.released) {
+                connection.processInput()
+                connection.sendOutput()
+                finishIfClosed(connection)
+            }
         }
     }
 
@@ -140,20 +145,32 @@ internal class Reactor(
     private fun serveEvents() {
         repeat(connectionsWithEvents.size) {
             val connection = connectionsWithEvents.removeFirst()
-            if (!connection.closed) connection.deliverEvents()
+            if (!connection.closed) {
+                connection.deliverEvents()
+                connection.sendOutput()
+            }
         }
     }
 
-    private fun removeClosedConnections() {
-        val all = connections.iterator()
-        while (all.hasNext()) {
-            val conn = all.next()
-            conn.refresh()
-            if (conn.closed) {
-                conn.dropReason?.let { logDrop(conn.peerIp, it) }
-                conn.close(event)
-                all.remove()
-            }
+    private fun finishIfClosed(connection: Connection) {
+        connection.refresh()
+        if (connection.closed) {
+            connection.dropReason?.let { logDrop(connection.peerIp, it) }
+            connection.close(event)
+            connections.remove(connection)
+        }
+    }
+
+    private fun untilHousekeeping(): Int {
+        val elapsed = (clock() - lastHousekeeping).inWholeMilliseconds
+        return (HOUSEKEEPING_INTERVAL_MS - elapsed).coerceAtLeast(0).toInt()
+    }
+
+    private fun doHousekeeping() {
+        lastHousekeeping = clock()
+        for (connection in connections.toList()) {
+            connection.sendOutput()
+            finishIfClosed(connection)
         }
     }
 

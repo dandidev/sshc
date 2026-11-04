@@ -49,7 +49,9 @@ internal class Connection(
     private var unsent = ByteArray(0)
     private var quitDeadline: Duration? = null
     private var clientFinishedSending = false
-    private var released = false
+    /** Whether [close] has freed the handles, after which nothing else may be called. */
+    var released = false
+        private set
 
     init {
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
