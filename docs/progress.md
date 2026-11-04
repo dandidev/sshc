@@ -24,6 +24,14 @@ Then:
 8. **Layer 4, repetition and load:** a version is made only after this has passed.
 
 ### 0.2 (next)
+- **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
+  - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
+  - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`; a login that fails without a reason leaves no line. Check refused password logins, `exec` and pty requests too.
+  - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.
+  - **Linking IP and hash:** the `Connect` line holds the hash, the nick and the IP together, and later lines with a hash leave the IP out. So a failing attempt from an IP can be traced to a user who logged in from it. It's only likely, not proof: users behind one NAT share an IP.
+  - **Nick changes:** a line with the old and new nick.
+  - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `logField` and `Log.write` do today.
+  - **Log limit:** `QUEUE_CAPACITY` stays: under an attack the oldest lines may be lost.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README**
 - **LICENSE**
