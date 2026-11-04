@@ -75,6 +75,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
 - Never use a fixed `sleep` for timing; wait for an event with a timeout.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug.
+- Run tests only through `./scripts/verify.sh` or Gradle tasks. Don't write ad-hoc scripts (Python or other) to run or check the server without asking first: they use up usage.
 - Run a new or changed functional test 20 times before accepting it: a test that passes once proves little.
 - Every assumption about libssh's behaviour gets its own test that pins down that one behaviour.
 - A bug's cause is stated only with evidence, such as a failing test, a stack trace or a trace of the run. Until then it's a hypothesis, and has to be called one.
@@ -96,6 +97,10 @@ A task is finished only when: `./scripts/verify.sh` passes, new classes have KDo
 - One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`). Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
 - A version is made only after layer 4 has passed.
 - Never push, force-push or rewrite history without asking.
+
+## Communication
+- Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
+- Keep answers short. Explain in detail only when asked a question.
 
 ## Reporting back
 At the end of every task, briefly and in Hungarian:
