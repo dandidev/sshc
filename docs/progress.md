@@ -1,16 +1,46 @@
-# Handoff notes
+# Progress
 
-State: commit `e26d020`, 2026-11-04.
+State: commit `86329d6`, 2026-11-04, version `0.1.0`.
+
+This file holds the only task list. A task moves out of it into "What's done" when it's finished. A new item goes in only after the user has decided on it.
 
 ## Goal of the current task
 Put the tests in order and build them up in layers. Whatever isn't covered gets a test, so that after a bug it's quickly clear which change caused it.
 
+## Tasks by version
+
+### 0.1 (current)
+Tests for uncovered behaviour, after approval, in this order:
+1. `QUIT_GRACE`
+2. Refusing a bad banner, password login and `exec`
+3. The limit of 256 connections on a running server
+4. A stalled stdout
+
+Then:
+
+5. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
+6. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
+7. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
+8. **Repeated test runs:** a Gradle task that repeats tests and prints a summary, with its output read by a cheap model.
+9. **Layer 4, repetition and load:** a version is made only after this has passed.
+
+### 0.2 (next)
+- **Reactor loop:** the more readable structure the user asked for isn't fully done.
+- **README**
+- **LICENSE**
+
+### Not decided yet
+These stay here so they don't get lost. They aren't tasks until the user decides on them.
+- **Known bug:** a signal about 1 ms after startup can crash the server (exit code -11). Its test is disabled with `@Ignore`, and the user rejected a C handler.
+- **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
+
 ## What's done
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
+- **Prompt:** the client sees `nick: ` before their text, after every line it's shown and with the current nick and color.
 - **Stubs:** `Stub<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 120 tests: 81 unit and 38 functional pass, 1 is ignored. New ones cover reset storms, a full window, `NOT_READING` and SIGINT in separate cases.
+- **Tests:** 135 tests: 93 unit and 41 functional pass, 1 is ignored. They cover reset storms, a full window, `NOT_READING` and SIGINT in separate cases.
 - **Rules:** `CLAUDE.md` now has working, testing and design rules.
 
 ## Decisions and why
@@ -23,24 +53,9 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 | Callbacks don't call chat logic | a callback running during a send caused a crash |
 | The Kotlin signal handler stays, no C code | the user's decision; the bug only appears about 1 ms after startup |
 | 2 s ramp-up in the idle SIGINT test | that test has no event to wait for; it's the one exception to the `sleep` rule |
-
-## Open questions
-- **Known bug:** a signal about 1 ms after startup can crash the server (exit code -11). Its test is disabled with `@Ignore`, and the user rejected a C handler.
-- **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
-- **libssh assumption:** it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-- **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
-- **Reactor loop:** the more readable structure the user asked for isn't fully done.
-
-## Next steps
-Tests for uncovered behaviour, after approval, in this order:
-1. `QUIT_GRACE`
-2. refusing a bad banner, password login and `exec`
-3. the limit of 256 connections on a running server
-4. a stalled stdout
-
-After that: tests for the libssh assumptions (layer 2), then repetition and load (layer 4).
+| An incoming message clears the current line | no old prompts stay on the screen; the price is that a half-typed text disappears from the screen, though Enter still sends it |
 
 ## Files involved
-- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Handshake`, `ChatSession`, `Hub`, `Chat`, `Stub`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Main`
-- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `StubTest`, `LineReaderTest`, `ChatSessionTest`
+- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Handshake`, `ChatSession`, `Hub`, `Chat`, `Stub`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
+- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `StubTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`
 - **Build and rules:** `build.gradle.kts`, `scripts/verify.sh`, `CLAUDE.md`
