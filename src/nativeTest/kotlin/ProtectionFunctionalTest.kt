@@ -13,6 +13,8 @@ private const val RESETS_PER_SOURCE = 10
 // A /help reply is outside the message limit and much longer than the request, so one client can
 // fill its own SSH window by not reading. libssh clients have a window of about 11000 replies. These
 // come to more than that, by less or by more than the server is willing to keep for it.
+private const val REFUSED_PASSWORD = "never-valid-password"
+
 private const val HELP_REQUESTS_OVER_WINDOW = 11600
 private const val HELP_REQUESTS_FAR_OVER_WINDOW = 20000
 private const val HELP_LAST_LINE = "send text starting with a slash"
@@ -95,6 +97,46 @@ class ProtectionFunctionalTest {
         carol.await("Welcome")
         val seen = bob.await("joined")
         assertFalse("evil" in seen, seen)
+    }
+
+    @Test
+    fun `a bad banner is hung up on and frees its place`() = withServer(maxConnections = 2) { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val notSsh = server.openSilentConnection("127.0.3.13")
+        server.awaitBanner(notSsh)
+        server.sendRaw(notSsh, "not ssh\r\n")
+        server.awaitHangUp(notSsh)
+        // The limit is 2, so Carol only gets in if the server has let go of the connection above.
+        server.connect("carol", source = "127.0.3.14").await("Welcome")
+        bob.await("carol")
+    }
+
+    @Test
+    fun `a password login is refused and not logged and the key still works`() = withServer { server ->
+        val client = server.connectWithoutLogin("alice", source = "127.0.3.15")
+        assertFalse(client.tryPassword(REFUSED_PASSWORD))
+        client.login()
+        client.await("Welcome")
+        val log = server.awaitLog("Connect;alice")
+        assertFalse(REFUSED_PASSWORD in log, log)
+    }
+
+    @Test
+    fun `exec is refused and the shell still works`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val client = server.connectWithoutLogin("sneaky", source = "127.0.3.16")
+        client.authenticate()
+        client.openChannel()
+        assertFalse(client.tryExec("id"))
+        // Carol comes after the refusal, so seeing her shows what the refusal led to.
+        server.connect("carol", source = "127.0.3.17").await("Welcome")
+        val seen = bob.await("carol")
+        assertFalse("sneaky" in seen, seen)
+        client.requestShell()
+        client.await("Welcome")
+        bob.await("sneaky")
     }
 
     @Test

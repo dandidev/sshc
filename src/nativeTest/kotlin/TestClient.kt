@@ -67,12 +67,31 @@ class TestClient(
 
     /** Finishes a login that was left at the point right after the key exchange. */
     fun login() {
+        authenticate()
+        openChannel()
+        if (askForPty) check(ssh_channel_request_pty(channel) != SSH_OK) { "the server gave a pty" }
+        requestShell()
+    }
+
+    fun authenticate() {
         check(ssh_userauth_publickey(session, null, key) == SSH_AUTH_SUCCESS.toInt()) { "authentication failed" }
+    }
+
+    fun openChannel() {
         channel = ssh_channel_new(session) ?: error("ssh_channel_new failed")
         check(ssh_channel_open_session(channel) == SSH_OK) { "channel open failed" }
-        if (askForPty) check(ssh_channel_request_pty(channel) != SSH_OK) { "the server gave a pty" }
+    }
+
+    fun requestShell() {
         check(ssh_channel_request_shell(channel) == SSH_OK) { "shell request failed" }
     }
+
+    /** Tries to log in with [password]. Returns whether the server accepted it. */
+    fun tryPassword(password: String): Boolean =
+        ssh_userauth_password(session, null, password) == SSH_AUTH_SUCCESS.toInt()
+
+    /** Asks the server to run [command] on the open channel. Returns whether the server accepted it. */
+    fun tryExec(command: String): Boolean = ssh_channel_request_exec(channel, command) == SSH_OK
 
     fun send(text: String) = sendBytes(text.encodeToByteArray())
 
@@ -126,21 +145,7 @@ class TestClient(
      * Waits until the server closes the connection, and fails if that takes longer than [timeout]. It reads
      * the socket itself, past libssh, so this client stays silent and can't be the one to end anything.
      */
-    fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = memScoped {
-        val start = TimeSource.Monotonic.markNow()
-        val fd = ssh_get_fd(session)
-        val readable = alloc<pollfd> {
-            this.fd = fd
-            events = POLLIN.toShort()
-        }
-        val discarded = allocArray<ByteVar>(READ_BUFFER_SIZE)
-        while (true) {
-            if (start.elapsedNow() > timeout) fail("the server still hadn't closed the connection after $timeout")
-            if (poll(readable.ptr, 1u, READ_WAIT_MS) <= 0) continue
-            val count = read(fd, discarded, READ_BUFFER_SIZE.convert())
-            if (count == 0L || (count < 0 && errno != EAGAIN && errno != EINTR)) break
-        }
-    }
+    fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = waitForHangUp(ssh_get_fd(session), timeout)
 
     fun close() {
         ssh_free(session)
@@ -165,5 +170,21 @@ class TestClient(
         val same = ssh_key_cmp(actual.value, expected, SSH_KEY_CMP_PUBLIC) == 0
         ssh_key_free(actual.value)
         check(same) { "server key doesn't match" }
+    }
+}
+
+/** Reads and discards what arrives on [fd] until the server closes it, and fails after [timeout]. */
+fun waitForHangUp(fd: Int, timeout: Duration = DEFAULT_TIMEOUT) = memScoped {
+    val start = TimeSource.Monotonic.markNow()
+    val readable = alloc<pollfd> {
+        this.fd = fd
+        events = POLLIN.toShort()
+    }
+    val discarded = allocArray<ByteVar>(READ_BUFFER_SIZE)
+    while (true) {
+        if (start.elapsedNow() > timeout) fail("the server still hadn't closed the connection after $timeout")
+        if (poll(readable.ptr, 1u, READ_WAIT_MS) <= 0) continue
+        val count = read(fd, discarded, READ_BUFFER_SIZE.convert())
+        if (count == 0L || (count < 0 && errno != EAGAIN && errno != EINTR)) break
     }
 }

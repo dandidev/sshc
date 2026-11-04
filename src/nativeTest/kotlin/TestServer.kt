@@ -76,6 +76,15 @@ class TestServer(maxConnections: Int? = null) {
         check(poll(ready.ptr, 1u, BANNER_TIMEOUT_MS) == 1) { "no banner from the server" }
     }
 
+    /** Sends [text] over the connection [fd] as it is, outside the SSH protocol. */
+    fun sendRaw(fd: Int, text: String) {
+        val bytes = text.encodeToByteArray()
+        check(bytes.usePinned { write(fd, it.addressOf(0), bytes.size.convert()) } == bytes.size.toLong()) { "write failed" }
+    }
+
+    /** Waits until the server closes the connection [fd]. */
+    fun awaitHangUp(fd: Int) = waitForHangUp(fd)
+
     /** Ends the connection [fd] with a reset instead of a normal close. */
     fun reset(fd: Int) = memScoped {
         val noLinger = alloc<linger> {
