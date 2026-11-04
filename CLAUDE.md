@@ -20,7 +20,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshServer` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.deliver`, outside the poll.
-- Each reactor round removes closed connections before delivering events, because nothing else would wake the loop for a departure notice.
+- A reactor round serves input, then events, and only for connections that signalled through a `Stub`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
 - The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
 - The signal handler must not allocate: it only writes a preallocated byte to the `ShutdownSignal` pipe.
 

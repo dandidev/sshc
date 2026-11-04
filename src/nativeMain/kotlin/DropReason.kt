@@ -13,5 +13,6 @@ internal enum class DropReason(val userMessage: String? = null) {
     TOO_MANY_LOGIN_ATTEMPTS,
     INVALID_NAME("* this name is not allowed, please connect with another one"),
     FLOODING("* disconnected: too many messages"),
+    INPUT_OVERFLOW("* disconnected: too much input"),
     NOT_READING,
 }

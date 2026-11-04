@@ -10,6 +10,10 @@ import kotlin.time.Duration.Companion.seconds
 // Most unsent output kept for a client that isn't reading, before giving up on it.
 private const val MAX_UNSENT_BYTES = 256 * 1024
 
+// Most input waiting for the reactor. It only fills up if a client sends faster than the reactor
+// gets around to it, so this bounds memory: the limits on messages guard against flooding.
+private const val MAX_INPUT_BYTES = 64 * 1024
+
 // How long a client that asked to quit gets to close the connection itself.
 private val QUIT_GRACE = 2.seconds
 
@@ -33,8 +37,9 @@ internal class Connection(
     private val clock: () -> Duration,
     private val onInput: () -> Unit,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
+    maxInputBytes: Int = MAX_INPUT_BYTES,
 ) {
-    private val input = Stub<ByteArray>(onInput)
+    private val input = Stub<ByteArray>(onInput, maxWeight = maxInputBytes, weight = { it.size })
     private val chat = ChatSession(user, hub, ::write, clock)
 
     var closed = false
@@ -73,7 +78,7 @@ internal class Connection(
         while (true) {
             val count = buffer.usePinned { ssh_channel_read_nonblocking(channel, it.addressOf(0), buffer.size.convert(), 0) }
             if (count <= 0) break
-            input.put(buffer.copyOf(count))
+            store(buffer.copyOf(count))
         }
         if (ssh_channel_is_eof(channel) != 0) inputEnded()
     }
@@ -141,7 +146,10 @@ internal class Connection(
 
     /** Called by libssh with the client's [bytes]. Only stores them: see [write]. */
     internal fun store(bytes: ByteArray) {
-        input.put(bytes)
+        if (input.put(bytes)) return
+        write("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
+        drop(DropReason.INPUT_OVERFLOW)
+        onInput()
     }
 
     /**
