@@ -41,12 +41,18 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - the test plan (unit and, if user-visible, functional).
   Implement only after I approve it.
 - If a request is ambiguous, ask instead of guessing.
+- A proposal is not a task: do only what I have decided, and never add a new item on your own.
+- Ask one question at a time, unless the questions belong together.
 - Work in small, self-contained steps; the code must compile at the end of every step.
 - Stay in scope: don't refactor or reformat unrelated code. If you notice something worth improving, mention it instead.
 - Don't add new dependencies (Gradle libraries, native libraries) without asking.
 
 ## Design principles
 - **Thread ownership:** every piece of mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads.
+- **libssh callbacks only store and signal:** never write from a callback, and never run chat logic in one.
+- **A new thread only for something that blocks:** everything else runs on the reactor.
+- **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
+- **Optimize only after measuring:** no per-round budgets, subscriptions or the like in advance.
 - **KISS comes first:** the simplest solution that solves today's task. No speculative abstractions, no interface with a single implementation unless it is needed for testing or for the native boundary.
 - **SOLID**, applied pragmatically: one reason to change per class; if a class grows a second responsibility, flag it and propose a split.
 - **Object-oriented design the Kotlin way** (from the official Kotlin docs):
@@ -76,7 +82,10 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Never use a fixed `sleep` for timing; wait for an event with a timeout. The one exception is `TestServer.waitForRampUp`, for tests that have no event to wait for after startup.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug.
 - Run tests only through `./scripts/verify.sh` or Gradle tasks. Don't write ad-hoc scripts (Python or other) to run or check the server without asking first: they use up usage.
-- Run a new or changed functional test 20 times before accepting it: a test that passes once proves little.
+- Run a new or changed functional test 20 times before accepting it: a test that passes once proves little. If even one run fails, don't commit: find out why first.
+- A test must prove it reached the state it's about, otherwise it passes for the wrong reason.
+- After a crash, look at the evidence first, the server's output or the core dump, and only then form a theory.
+- Stop only processes you started yourself. Never kill by name.
 - Every assumption about libssh's behaviour gets its own test that pins down that one behaviour.
 - A bug's cause is stated only with evidence, such as a failing test, a stack trace or a trace of the run. Until then it's a hypothesis, and has to be called one.
 
@@ -97,6 +106,7 @@ A task is finished only when: `./scripts/verify.sh` passes, new classes have KDo
 - One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`). Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
 - A version is made only after layer 4 has passed.
 - Never push, force-push or rewrite history without asking.
+- Commit only when I ask, or when an approved plan says so.
 
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
