@@ -53,7 +53,7 @@ Then:
 - **Code structure:** refactor the structure of the code and form packages.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README:** in English and short, linking to the other documents instead of repeating them. Outline:
-  - **Intro:** what the program is, a hobby project, practice with Claude Code, and its state: not a finished version, with the known signal bug, so not for production use yet.
+  - **Intro:** what the program is, a hobby project, practice with Claude Code, and its state: not a finished version, so not for production use yet.
   - **Quick start:** requirements (`linuxX64`, libssh on the system), build, creating a host key, starting the server.
   - **Connecting:** the `ssh -T` command, why `-T` (`PTY allocation request failed`), the need for a public key, and the chat commands (`/nick`, `/color`, `/help`, `/quit`). Optionally a terminal example or screenshot of a chat.
   - **Development:** the tools and technologies, running the tests (`./scripts/verify.sh`, `./gradlew functionalTest`), and links to `docs/parameters.md`, `docs/progress.md` and `CLAUDE.md`.
@@ -63,7 +63,6 @@ Then:
 
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
-- **Known bug:** a signal about 1 ms after startup can crash the server (exit code -11). Its test is disabled with `@Ignore`, and the user rejected a C handler.
 - **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
 
 ## What's done
@@ -72,8 +71,9 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Stubs:** `Stub<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 140 tests: 93 unit and 46 functional pass, 1 is ignored. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE` and the connection limit in separate cases.
+- **Tests:** 140 tests: 93 unit and 47 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE` and the connection limit in separate cases.
 - **Repeated test runs:** the `repeatFunctionalTest` Gradle task prints only a summary, and the `test-runner` agent runs it with a cheap model.
+- **Signal handler:** it's in C, so a signal on a thread that is still starting no longer crashes the server. The startup signal test failed in 8 of 25 runs before the fix and in 0 of 25 after it.
 - **Connection limit:** `max-connections` is a command-line argument, by default 256.
 - **Rules:** `CLAUDE.md` now has working, testing and design rules.
 
@@ -85,8 +85,8 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | Chat runs on one thread (`reactor`), with only a `log` thread beside it | no data races or thread hell; `log` is separate because stdout can block |
 | One shared `Stub<T>` on both sides | same behaviour, so both sides evolve together |
 | Callbacks don't call chat logic | a callback running during a send caused a crash |
-| The Kotlin signal handler stays, no C code | the user's decision; the bug only appears about 1 ms after startup |
-| 2 s ramp-up in the idle SIGINT test | that test has no event to wait for; it's the one exception to the `sleep` rule |
+| The signal handler is in C (`shutdownsignal.def`) and only writes to the pipe | a Kotlin `staticCFunction` enters the runtime on whichever thread gets the signal, and crashed a worker that was still starting; reordering startup would only close that one window, and `signalfd` would need C before the runtime starts because the GC threads don't block signals |
+| 2 s ramp-up in the idle SIGINT test | it checks a fully started server waiting in its poll, and has no event to wait for; the startup signal test covers the moments before that; it's the one exception to the `sleep` rule |
 | An incoming message clears the current line | no old prompts stay on the screen; the price is that a half-typed text disappears from the screen, though Enter still sends it |
 | The log keeps its bounded queue and own thread (work in progress: its design is still being shaped) | a stalled stdout must not stop the chat; it came in with `b314f58` without a separate decision, and the user chose on 2026-11-04 to keep it |
 | Internal constants stay next to the code that uses them, with no central constants file; a further runtime parameter goes into a `ServerConfig` data class, which `Main` fills from the command line and passes on through constructors | a central file would join unrelated topics and widen visibility, and `docs/parameters.md` already gives the overview; only `max-connections` needs setting at runtime today, so `ServerConfig` waits for a second one |
