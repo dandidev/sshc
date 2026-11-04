@@ -4,7 +4,14 @@ package io.github.dandidev.sshc
 
 import kotlinx.cinterop.*
 import libssh.*
+import platform.posix.EAGAIN
+import platform.posix.EINTR
+import platform.posix.POLLIN
 import platform.posix.SHUT_RDWR
+import platform.posix.errno
+import platform.posix.poll
+import platform.posix.pollfd
+import platform.posix.read
 import platform.posix.shutdown
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -113,6 +120,26 @@ class TestClient(
     /** Drops the connection without any goodbye, the way a crash or a lost network does. */
     fun vanish() {
         shutdown(ssh_get_fd(session), SHUT_RDWR)
+    }
+
+    /**
+     * Waits until the server closes the connection, and fails if that takes longer than [timeout]. It reads
+     * the socket itself, past libssh, so this client stays silent and can't be the one to end anything.
+     */
+    fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = memScoped {
+        val start = TimeSource.Monotonic.markNow()
+        val fd = ssh_get_fd(session)
+        val readable = alloc<pollfd> {
+            this.fd = fd
+            events = POLLIN.toShort()
+        }
+        val discarded = allocArray<ByteVar>(READ_BUFFER_SIZE)
+        while (true) {
+            if (start.elapsedNow() > timeout) fail("the server still hadn't closed the connection after $timeout")
+            if (poll(readable.ptr, 1u, READ_WAIT_MS) <= 0) continue
+            val count = read(fd, discarded, READ_BUFFER_SIZE.convert())
+            if (count == 0L || (count < 0 && errno != EAGAIN && errno != EINTR)) break
+        }
     }
 
     fun close() {
