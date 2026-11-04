@@ -16,6 +16,10 @@ kotlin {
                 definitionFile.set(project.file("src/nativeInterop/cinterop/libssh.def"))
                 packageName("libssh")
             }
+            val shutdownsignal by creating {
+                definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
+                packageName("shutdownsignal")
+            }
         }
         binaries {
             executable {

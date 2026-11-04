@@ -1,0 +1,27 @@
+# The shutdown signal handler, in C because a Kotlin one enters the Kotlin runtime on whichever thread
+# the kernel picks. On a thread that is still starting, that breaks the thread: see ShutdownSignal.
+excludedFunctions = on_shutdown_signal
+
+---
+#include <errno.h>
+#include <signal.h>
+#include <unistd.h>
+
+static int shutdown_write_fd = -1;
+
+static void on_shutdown_signal(int signal_number) {
+    int saved_errno = errno; // the interrupted code may be about to read it
+    char byte = 1;
+    (void) write(shutdown_write_fd, &byte, 1); // a full pipe already holds the request
+    errno = saved_errno;
+}
+
+// Returns 0 on success. The write end must stay open for as long as the process runs.
+static int install_shutdown_handler(int write_fd) {
+    struct sigaction action = {0};
+    shutdown_write_fd = write_fd; // before the handler can run
+    action.sa_handler = on_shutdown_signal;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGINT, &action, NULL) != 0) return -1;
+    return sigaction(SIGTERM, &action, NULL);
+}

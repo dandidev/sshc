@@ -3,7 +3,6 @@ package io.github.dandidev.sshc
 import platform.posix.SIGINT
 import platform.posix.SIGTERM
 import platform.posix.usleep
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -158,9 +157,6 @@ class LifecycleFunctionalTest {
         bob.await("shutting down")
     }
 
-    // Known bug, about 1% of signals in the first millisecond: the Kotlin signal handler can run on a
-    // thread that is still starting, and the server crashes. Fails often, so it can't guard commits yet.
-    @Ignore
     @Test
     fun `a signal right after startup exits cleanly`() {
         repeat(STARTUP_SIGNAL_ATTEMPTS) {

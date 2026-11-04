@@ -5,7 +5,7 @@ set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-CINTEROP_TASKS="cinteropLibsshNative"
+CINTEROP_TASKS="cinteropLibsshNative cinteropShutdownsignalNative"
 # Once you have a functional test task, put its name here (e.g. "functionalTest"). Empty = step skipped.
 FUNCTIONAL_TEST_TASK="functionalTest"
 
