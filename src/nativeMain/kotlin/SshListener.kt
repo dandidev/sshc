@@ -59,7 +59,7 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
  * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [accept].
  */
-internal class SshServer(private val port: String, private val hostkey: String, private val logQueue: LogQueue) {
+internal class SshListener(private val port: String, private val hostkey: String, private val logQueue: LogQueue) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
     /** The listening socket, for the reactor to poll. */

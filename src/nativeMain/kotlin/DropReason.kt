@@ -3,7 +3,7 @@ package io.github.dandidev.sshc
 /**
  * Why the server threw a client out.
  *
- * The rules themselves live where their data is, in [Admission], [Handshake], [ChatSession] and
+ * The rules themselves live where their data is, in [Admission], [Login], [ChatSession] and
  * [Connection]. This closed list is what makes them one system: every drop is logged the same way,
  * and [userMessage] holds what to tell the client, when there's a channel to tell it on.
  */

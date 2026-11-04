@@ -60,33 +60,33 @@ import kotlin.time.Clock.System.now
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration
 
-// Generous enough for a user typing a key passphrase, which happens mid-handshake.
-private val HANDSHAKE_TIMEOUT = 60.seconds
+// Generous enough for a user typing a key passphrase, which happens mid-login.
+private val LOGIN_TIMEOUT = 60.seconds
 
 // Each signed request costs a signature check on the reactor thread.
 private const val MAX_AUTH_REQUESTS = 20
 
 // One client's message burst must not hold up the reactor.
-private const val MAX_MESSAGES_PER_TICK = 16
+private const val MAX_SSH_MESSAGES_PER_ROUND = 16
 
 private const val EXIT_STATUS_REFUSED = 1
 
 /**
- * Where a [Handshake] stands after a step.
+ * Where a [Login] stands after a step.
  *
  * It gives the event loop one exhaustive answer to act on. [Ready] carries what the chat needs from
  * the finished login, [Dropped] says which rule the client broke, and [Failed] means the connection
  * itself is gone.
  */
-internal sealed interface HandshakeStatus {
-    data object Pending : HandshakeStatus
-    data object Failed : HandshakeStatus
-    data class Dropped(val reason: DropReason) : HandshakeStatus
+internal sealed interface LoginStatus {
+    data object Pending : LoginStatus
+    data object Failed : LoginStatus
+    data class Dropped(val reason: DropReason) : LoginStatus
     data class Ready(
         val channel: ssh_channel,
         val nick: String,
         val fingerprint: String,
-    ) : HandshakeStatus
+    ) : LoginStatus
 }
 
 /**
@@ -97,7 +97,7 @@ internal sealed interface HandshakeStatus {
  * checks at the shell request because only then can the client be told why it's refused.
  * Reactor thread only.
  */
-internal class Handshake(
+internal class Login(
     val session: ssh_session,
     val peerIp: String,
     private val logQueue: LogQueue,
@@ -113,13 +113,13 @@ internal class Handshake(
             val fingerprint: String,
             val channel: ssh_channel,
         ) : Phase
-        data class Ended(val status: HandshakeStatus, val channel: ssh_channel?) : Phase
+        data class Ended(val status: LoginStatus, val channel: ssh_channel?) : Phase
     }
 
-    /** Kept from the start: libssh forgets the fd once the socket fails, yet the event still holds it. */
+    /** Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it. */
     val fd: Int = ssh_get_fd(session)
 
-    private val deadline = clock() + HANDSHAKE_TIMEOUT
+    private val deadline = clock() + LOGIN_TIMEOUT
     private var phase: Phase = Phase.KeyExchange
 
     /** True if the last [advance] stopped at its message budget, with more possibly queued. */
@@ -127,38 +127,38 @@ internal class Handshake(
         private set
 
     /** Does whatever the client's data so far allows, without ever waiting for more. */
-    fun advance(): HandshakeStatus {
+    fun advance(): LoginStatus {
         hasMoreWork = false
-        if (clock() >= deadline) return HandshakeStatus.Dropped(DropReason.LOGIN_TIMEOUT).also(::end)
+        if (clock() >= deadline) return LoginStatus.Dropped(DropReason.LOGIN_TIMEOUT).also(::end)
         if (phase == Phase.KeyExchange) {
             when (ssh_handle_key_exchange(session)) {
                 SSH_OK -> {
                     ssh_set_auth_methods(session, SSH_AUTH_METHOD_PUBLICKEY.toInt())
                     phase = Phase.Auth()
                 }
-                SSH_AGAIN -> return if (ssh_is_connected(session) == 0) HandshakeStatus.Failed
-                                    else HandshakeStatus.Pending
+                SSH_AGAIN -> return if (ssh_is_connected(session) == 0) LoginStatus.Failed
+                                    else LoginStatus.Pending
                 else -> {
                     logQueue.enqueue("kex error: ${ssh_get_error(session)?.toKString()}")
-                    return HandshakeStatus.Failed
+                    return LoginStatus.Failed
                 }
             }
         }
 
-        repeat(MAX_MESSAGES_PER_TICK) {
+        repeat(MAX_SSH_MESSAGES_PER_ROUND) {
             // Null means "nothing queued yet" unless the connection is gone.
             val msg = ssh_message_get(session)
-                ?: return if (ssh_is_connected(session) == 0) HandshakeStatus.Failed
-                          else HandshakeStatus.Pending
+                ?: return if (ssh_is_connected(session) == 0) LoginStatus.Failed
+                          else LoginStatus.Pending
             handle(msg)
             ssh_message_free(msg)
             (phase as? Phase.Ended)?.let { return it.status }
         }
         hasMoreWork = true
-        return HandshakeStatus.Pending
+        return LoginStatus.Pending
     }
 
-    /** Abandons an unfinished handshake. The caller removes the fd from the event first. */
+    /** Abandons an unfinished login. The caller removes the fd from the poller first. */
     fun close() {
         openChannel()?.let {
             ssh_channel_close(it)
@@ -174,7 +174,7 @@ internal class Handshake(
         Phase.KeyExchange, is Phase.Auth, is Phase.ChannelOpen -> null
     }
 
-    private fun end(status: HandshakeStatus) {
+    private fun end(status: LoginStatus) {
         phase = Phase.Ended(status, openChannel())
     }
 
@@ -194,7 +194,7 @@ internal class Handshake(
             return
         }
         if (auth.requests >= MAX_AUTH_REQUESTS) {
-            end(HandshakeStatus.Dropped(DropReason.TOO_MANY_LOGIN_ATTEMPTS))
+            end(LoginStatus.Dropped(DropReason.TOO_MANY_LOGIN_ATTEMPTS))
             return
         }
         phase = auth.copy(requests = auth.requests + 1)
@@ -205,7 +205,7 @@ internal class Handshake(
                 val name = ssh_message_auth_user(msg)?.toKString()
                 val fingerprint = ssh_message_auth_pubkey(msg)?.let(::fingerprintOf) // signature already verified
                 if (name == null || fingerprint == null) {
-                    end(HandshakeStatus.Failed)
+                    end(LoginStatus.Failed)
                     return
                 }
                 ssh_message_auth_reply_success(msg, 0)
@@ -223,7 +223,7 @@ internal class Handshake(
             return
         }
         val channel = ssh_message_channel_request_open_reply_accept(msg)
-        if (channel == null) end(HandshakeStatus.Failed)
+        if (channel == null) end(LoginStatus.Failed)
         else phase = Phase.Shell(open.rawName, open.fingerprint, channel)
     }
 
@@ -241,7 +241,7 @@ internal class Handshake(
     private fun enterChat(shell: Phase.Shell) {
         if (isValidName(shell.rawName)) {
             val nick = cleanNick(shell.rawName, shell.fingerprint)
-            end(HandshakeStatus.Ready(shell.channel, nick, shell.fingerprint))
+            end(LoginStatus.Ready(shell.channel, nick, shell.fingerprint))
         } else refuse(shell.channel, DropReason.INVALID_NAME)
     }
 
@@ -249,7 +249,7 @@ internal class Handshake(
         val bytes = "${reason.userMessage}$CRLF".encodeToByteArray()
         bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
         ssh_channel_request_send_exit_status(channel, EXIT_STATUS_REFUSED)
-        end(HandshakeStatus.Dropped(reason))
+        end(LoginStatus.Dropped(reason))
     }
 
     // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.

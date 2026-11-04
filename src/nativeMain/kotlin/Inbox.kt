@@ -5,12 +5,12 @@ package io.github.dandidev.sshc
  *
  * It exists so the event loop decides when work runs: whoever produces something only stores it, and
  * the loop takes it at its own time. Both sides of the chat use it, the client's input and the user's
- * events, so they work the same way. [onActivity] runs only when the store stops being empty, so an
+ * events, so they work the same way. [onFirstItem] runs only when the store stops being empty, so an
  * owner is told once however much arrives. [put] refuses what would take the store over [maxWeight],
  * as measured by [weight]. Reactor thread only.
  */
-internal class Stub<T>(
-    private val onActivity: () -> Unit,
+internal class Inbox<T>(
+    private val onFirstItem: () -> Unit,
     private val maxWeight: Int = Int.MAX_VALUE,
     private val weight: (T) -> Int = { 1 },
 ) {
@@ -24,7 +24,7 @@ internal class Stub<T>(
         val wasEmpty = items.isEmpty()
         items.addLast(item)
         storedWeight += itemWeight
-        if (wasEmpty) onActivity()
+        if (wasEmpty) onFirstItem()
         return true
     }
 

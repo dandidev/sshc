@@ -23,7 +23,7 @@ Then:
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
-  - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`HandshakeStatus.Failed`) and a refused password login or `exec` leave no line.
+  - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`LoginStatus.Failed`) and a refused password login or `exec` leave no line.
   - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.
   - **Linking IP and hash:** the `Connect` line holds the hash, the nick and the IP together, and later lines with a hash leave the IP out. So a failing attempt from an IP can be traced to a user who logged in from it. It's only likely, not proof: users behind one NAT share an IP.
   - **Nick changes:** a line with the old and new nick.
@@ -35,7 +35,7 @@ Then:
     - **`LeaveReason` (enum):** `QUIT`, `EOF`, `CONNECTION_LOST`, `SERVER_SHUTDOWN`. `Connection` decides it, so `ChatSession` has to tell `/quit` and EOF apart. A connection ends with exactly one line: `Left` or `Dropped`.
     - **`LogQueue`:** a new `enqueue(event: LogEvent)` adds the time, and the free-text `enqueue` stays for lines such as `Server stopped.`
     - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `LogQueue`.
-    - **Simplest alternative:** more `logQueue.enqueue` strings where things happen. Rejected: the format is already spread over `Reactor` and `Handshake`, and each new line would spread it further, without one tested place.
+    - **Simplest alternative:** more `logQueue.enqueue` strings where things happen. Rejected: the format is already spread over `Reactor` and `Login`, and each new line would spread it further, without one tested place.
     - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.startChat`, after `joinChat`.
     - **Exception to the IP rule:** a drop after authentication but before `Connect` has no `Connect` line to link to, so it holds both the hash and the IP.
     - **Log flood:** non-public-key auth requests don't count towards `MAX_AUTH_REQUESTS`, so a client could push useful lines out of the queue. At most one `Refused` line per login. A refused pty isn't logged, because it's normal for every client that doesn't use `-T`.
@@ -67,7 +67,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 ## What's done
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
 - **Prompt:** the client sees `nick: ` before their text, after every line it's shown and with the current nick and color.
-- **Stubs:** `Stub<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
+- **Inboxes:** `Inbox<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
 - **Tests:** 143 tests: 93 unit and 50 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
@@ -82,7 +82,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | Line mode without a pty | waking the server for every key is needless load, and chat messages are short |
 | No custom client | not worth maintaining; the price is the `PTY allocation request failed` warning and a simpler experience |
 | Chat runs on one thread (`reactor`), with only a `log` thread beside it | no data races or thread hell; `log` is separate because stdout can block |
-| One shared `Stub<T>` on both sides | same behaviour, so both sides evolve together |
+| One shared `Inbox<T>` on both sides | same behaviour, so both sides evolve together |
 | Callbacks don't call chat logic | a callback running during a send caused a crash |
 | The signal handler is in C (`shutdownsignal.def`) and only writes to the pipe | a Kotlin `staticCFunction` enters the runtime on whichever thread gets the signal, and crashed a worker that was still starting; reordering startup would only close that one window, and `signalfd` would need C before the runtime starts because the GC threads don't block signals |
 | 2 s ramp-up in the idle SIGINT test | it checks a fully started server waiting in its poll, and has no event to wait for; the startup signal test covers the moments before that; it's the one exception to the `sleep` rule |
@@ -91,6 +91,6 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | Internal constants stay next to the code that uses them, with no central constants file; a further runtime parameter goes into a `ServerConfig` data class, which `Main` fills from the command line and passes on through constructors | a central file would join unrelated topics and widen visibility, and `docs/parameters.md` already gives the overview; only `max-connections` needs setting at runtime today, so `ServerConfig` waits for a second one |
 
 ## Files involved
-- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Handshake`, `ChatSession`, `Hub`, `Chat`, `Stub`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
-- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `StubTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`
+- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Login`, `ChatSession`, `Hub`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
+- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `InboxTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`
 - **Build and rules:** `build.gradle.kts`, `scripts/verify.sh`, `.claude/agents/test-runner.md`, `CLAUDE.md`

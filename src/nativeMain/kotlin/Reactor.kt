@@ -25,17 +25,17 @@ private const val UNKNOWN_PEER = "unknown"
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
  * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
- * the chat and the connection each do their own work in [Handshake], [Hub] and [Connection].
+ * the chat and the connection each do their own work in [Login], [Hub] and [Connection].
  */
 internal class Reactor(
     private val hub: Hub,
     private val admission: Admission,
-    private val server: SshServer,
+    private val listener: SshListener,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
-    private val event = ssh_event_new()
-    private val handshakes = mutableListOf<Handshake>()
+    private val poller = ssh_event_new()
+    private val logins = mutableListOf<Login>()
     private val connections = mutableListOf<Connection>()
     private val connectionsWithInput = ArrayDeque<Connection>()
     private val connectionsWithEvents = ArrayDeque<Connection>()
@@ -43,18 +43,18 @@ internal class Reactor(
 
     /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
-        ssh_event_add_fd(event, ShutdownSignal.fd, POLLIN.toShort(), onReadable, null)
-        ssh_event_add_fd(event, server.fd, POLLIN.toShort(), onReadable, null)
+        ssh_event_add_fd(poller, ShutdownSignal.fd, POLLIN.toShort(), onReadable, null)
+        ssh_event_add_fd(poller, listener.fd, POLLIN.toShort(), onReadable, null)
 
         var moreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = moreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
-            ssh_event_dopoll(event, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
+            ssh_event_dopoll(poller, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (ShutdownSignal.requested()) break
 
             admitNewConnection()
-            moreWork = advanceHandshakes()
+            moreWork = advanceLogins()
             serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
             if (untilHousekeeping() == 0) doHousekeeping()
@@ -65,64 +65,64 @@ internal class Reactor(
 
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
-        val session = server.accept() ?: return
+        val session = listener.accept() ?: return
         val ip = peerIpOf(session)
-        val fromIp = handshakes.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
-        val total = handshakes.size + connections.size
-        if (!admission.allows(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
+        val fromIp = logins.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
+        val total = logins.size + connections.size
+        if (!admission.tryAdmit(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
             logDrop(ip, DropReason.TOO_MANY_CONNECTIONS)
             ssh_disconnect(session)
             ssh_free(session)
             return
         }
-        val hs = Handshake(session, ip, logQueue, clock)
-        if (hs.advance() != HandshakeStatus.Pending) {
-            hs.close()
+        val login = Login(session, ip, logQueue, clock)
+        if (login.advance() != LoginStatus.Pending) {
+            login.close()
             return
         }
-        // A handshaking session stays out of the event: libssh would poll the shared context
+        // A session still logging in stays out of the poller: libssh would poll the shared context
         // from ssh_message_get and blame this session for any other session's socket error.
-        // The event only watches the fd, to wake the loop; advance() does the actual reading.
-        ssh_event_add_fd(event, hs.fd, POLLIN.toShort(), onReadable, null)
-        handshakes += hs
+        // The poller only watches the fd, to wake the loop; advance() does the actual reading.
+        ssh_event_add_fd(poller, login.fd, POLLIN.toShort(), onReadable, null)
+        logins += login
     }
 
-    // True if a handshake has more to do right away, without waiting for its socket.
-    private fun advanceHandshakes(): Boolean {
-        val pending = handshakes.iterator()
+    // True if a login has more to do right away, without waiting for its socket.
+    private fun advanceLogins(): Boolean {
+        val pending = logins.iterator()
         while (pending.hasNext()) {
-            val hs = pending.next()
-            when (val status = hs.advance()) {
-                HandshakeStatus.Pending -> continue
-                HandshakeStatus.Failed -> abandon(hs)
-                is HandshakeStatus.Dropped -> {
-                    logDrop(hs.peerIp, status.reason)
-                    abandon(hs)
+            val login = pending.next()
+            when (val status = login.advance()) {
+                LoginStatus.Pending -> continue
+                LoginStatus.Failed -> abandon(login)
+                is LoginStatus.Dropped -> {
+                    logDrop(login.peerIp, status.reason)
+                    abandon(login)
                 }
-                is HandshakeStatus.Ready -> {
-                    ssh_event_remove_fd(event, hs.fd)
-                    connections += startChat(hs, status)
-                    ssh_event_add_session(event, hs.session)
+                is LoginStatus.Ready -> {
+                    ssh_event_remove_fd(poller, login.fd)
+                    connections += startChat(login, status)
+                    ssh_event_add_session(poller, login.session)
                 }
             }
             pending.remove()
         }
-        return handshakes.any { it.hasMoreWork }
+        return logins.any { it.hasMoreWork }
     }
 
-    private fun abandon(hs: Handshake) {
-        ssh_event_remove_fd(event, hs.fd)
-        hs.close()
+    private fun abandon(login: Login) {
+        ssh_event_remove_fd(poller, login.fd)
+        login.close()
     }
 
     private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${now()};Drop;${reason.name};$ip")
 
-    private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
+    private fun startChat(login: Login, ready: LoginStatus.Ready): Connection {
         lateinit var connection: Connection
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
         connection = Connection(
-            hs.session, ready.channel, hs.peerIp, user, hub, clock,
+            login.session, ready.channel, login.peerIp, user, hub, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
@@ -145,7 +145,7 @@ internal class Reactor(
     private fun serveEvents() {
         repeat(connectionsWithEvents.size) {
             val connection = connectionsWithEvents.removeFirst()
-            if (!connection.closed) {
+            if (!connection.shouldClose) {
                 connection.deliverEvents()
                 connection.sendOutput()
             }
@@ -154,9 +154,9 @@ internal class Reactor(
 
     private fun finishIfClosed(connection: Connection) {
         connection.refresh()
-        if (connection.closed) {
+        if (connection.shouldClose) {
             connection.dropReason?.let { logDrop(connection.peerIp, it) }
-            connection.close(event)
+            connection.close(poller)
             connections.remove(connection)
         }
     }
@@ -175,17 +175,17 @@ internal class Reactor(
     }
 
     private fun shutdown() {
-        handshakes.forEach(::abandon)
-        handshakes.clear()
+        logins.forEach(::abandon)
+        logins.clear()
         for (conn in connections) {
-            conn.write(SHUTDOWN_NOTICE)
+            conn.enqueueOutput(SHUTDOWN_NOTICE)
             conn.sendOutput()
-            conn.close(event)
+            conn.close(poller)
         }
         connections.clear()
-        ssh_event_remove_fd(event, ShutdownSignal.fd)
-        ssh_event_remove_fd(event, server.fd)
-        ssh_event_free(event)
+        ssh_event_remove_fd(poller, ShutdownSignal.fd)
+        ssh_event_remove_fd(poller, listener.fd)
+        ssh_event_free(poller)
         logQueue.enqueue("Reactor stopped.")
     }
 }

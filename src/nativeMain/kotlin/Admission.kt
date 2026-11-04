@@ -2,7 +2,7 @@ package io.github.dandidev.sshc
 
 import kotlin.time.Duration
 
-// Handshakes count too: an unauthenticated peer holds a socket and a slot just the same.
+// Logins in progress count too: an unauthenticated peer holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MAX_CONNECTIONS_PER_IP = 16
 
@@ -28,7 +28,7 @@ internal class Admission(
      * Whether a connection from [ip] may start at time [now], given the [totalConnections] the server
      * holds and the [connectionsFromIp] that [ip] holds. Every call counts as an attempt.
      */
-    fun allows(ip: String, totalConnections: Int, connectionsFromIp: Int, now: Duration): Boolean {
+    fun tryAdmit(ip: String, totalConnections: Int, connectionsFromIp: Int, now: Duration): Boolean {
         val withinRate = connectAttempts.tryTake(ip, now)
         return withinRate && totalConnections < maxConnections && connectionsFromIp < maxConnectionsPerIp
     }

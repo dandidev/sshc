@@ -39,10 +39,10 @@ internal class Connection(
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
     maxInputBytes: Int = MAX_INPUT_BYTES,
 ) {
-    private val input = Stub<ByteArray>(onInput, maxWeight = maxInputBytes, weight = { it.size })
-    private val chat = ChatSession(user, hub, ::write, clock)
+    private val input = Inbox<ByteArray>(onInput, maxWeight = maxInputBytes, weight = { it.size })
+    private val chat = ChatSession(user, hub, ::enqueueOutput, clock)
 
-    var closed = false
+    var shouldClose = false
         private set
 
     /** Why the server is throwing this client out, if it is. */
@@ -70,7 +70,7 @@ internal class Connection(
     /**
      * Puts the user in the chat, which settles their final nick and queues the welcome. A client can
      * send right after its shell request, before the callbacks were set, so that's picked up here. Call
-     * it before the session joins the shared event: reading can poll, and only then is that poll its own.
+     * it before the session joins the shared poller: reading can poll, and only then is that poll its own.
      */
     fun joinChat() {
         chat.join()
@@ -89,8 +89,8 @@ internal class Connection(
      */
     fun refresh() {
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
-        if (ssh_is_connected(session) == 0 || quitExpired) closed = true
-        if (closed || chat.quitRequested) chat.leave()
+        if (ssh_is_connected(session) == 0 || quitExpired) shouldClose = true
+        if (shouldClose || chat.quitRequested) chat.leave()
     }
 
     /**
@@ -100,7 +100,7 @@ internal class Connection(
     fun processInput() {
         if (released) return
         for (bytes in input.takeAll()) {
-            if (closed) break
+            if (shouldClose) break
             chat.receive(bytes)
             chat.dropReason?.let(::drop)
         }
@@ -114,27 +114,27 @@ internal class Connection(
 
     /**
      * Sends whatever the client's window now has room for. The only way output leaves, and it must
-     * run outside libssh's poll: see [write].
+     * run outside libssh's poll: see [enqueueOutput].
      */
     fun sendOutput() {
         if (quitDeadline != null) return
         flush()
         if (unsent.size > maxUnsentBytes) drop(DropReason.NOT_READING)
-        if (chat.quitRequested && !closed) beginQuit()
+        if (chat.quitRequested && !shouldClose) beginQuit()
     }
 
     /**
      * Queues [text] for the next [sendOutput]. It never sends by itself: ssh_channel_write runs libssh's
      * poll, which can call back into this connection while it's in the middle of handling input.
      */
-    fun write(text: String) {
+    fun enqueueOutput(text: String) {
         unsent += text.encodeToByteArray()
     }
 
-    /** Sends what it can of the output, then frees all handles, after removing the session from [event]. */
-    fun close(event: ssh_event?) {
+    /** Sends what it can of the output, then frees all handles, after removing the session from [poller]. */
+    fun close(poller: ssh_event?) {
         flush()
-        ssh_event_remove_session(event, session)
+        ssh_event_remove_session(poller, session)
         ssh_channel_close(channel)
         ssh_channel_free(channel)
         ssh_disconnect(session)
@@ -144,10 +144,10 @@ internal class Connection(
         released = true
     }
 
-    /** Called by libssh with the client's [bytes]. Only stores them: see [write]. */
+    /** Called by libssh with the client's [bytes]. Only stores them: see [enqueueOutput]. */
     internal fun store(bytes: ByteArray) {
         if (input.put(bytes)) return
-        write("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
+        enqueueOutput("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
         drop(DropReason.INPUT_OVERFLOW)
         onInput()
     }
@@ -163,22 +163,22 @@ internal class Connection(
 
     /** Called by libssh when the client ends the channel. */
     internal fun channelEnded() {
-        if (quitDeadline == null) closed = true // while quitting, the client closes the connection itself
+        if (quitDeadline == null) shouldClose = true // while quitting, the client closes the connection itself
         onInput()
     }
 
     private fun drop(reason: DropReason) {
         dropReason = reason
-        closed = true
+        shouldClose = true
     }
 
     // ssh_channel_write takes only what fits the client's window; the rest waits for a later round.
-    // Its poll can add output through write, which only ever adds to the end, so this keeps going
+    // Its poll can add output through enqueueOutput, which only ever adds to the end, so this keeps going
     // until there's nothing left or no more room.
     private fun flush() {
         while (unsent.isNotEmpty()) {
             val written = unsent.usePinned { ssh_channel_write(channel, it.addressOf(0), unsent.size.convert()) }
-            if (written < 0) closed = true
+            if (written < 0) shouldClose = true
             if (written <= 0) return
             unsent = unsent.copyOfRange(written, unsent.size)
         }

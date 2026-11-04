@@ -56,7 +56,7 @@ class TestServer(maxConnections: Int? = null) {
     fun connect(user: String, source: String = DEFAULT_SOURCE, askForPty: Boolean = false): TestClient =
         TestClient(port, user, source, clientKey, hostKey, askForPty, loginNow = true).also { clients += it }
 
-    /** A client that has done the key exchange, and is in the middle of its handshake until [TestClient.login]. */
+    /** A client that has done the key exchange, and is in the middle of its login until [TestClient.login]. */
     fun connectWithoutLogin(user: String, source: String): TestClient =
         TestClient(port, user, source, clientKey, hostKey, askForPty = false, loginNow = false).also { clients += it }
 
