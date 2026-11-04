@@ -27,15 +27,15 @@ Then:
   - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.
   - **Linking IP and hash:** the `Connect` line holds the hash, the nick and the IP together, and later lines with a hash leave the IP out. So a failing attempt from an IP can be traced to a user who logged in from it. It's only likely, not proof: users behind one NAT share an IP.
   - **Nick changes:** a line with the old and new nick.
-  - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `logField` and `Log.write` do today.
+  - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `logField` and `LogQueue.enqueue` do today.
   - **Log limit:** `QUEUE_CAPACITY` stays: under an attack the oldest lines may be lost.
   - **Design (proposed, not approved yet):**
-    - **Tool (work in progress):** keep our own `Log` with its queue, with no new dependency: a library wouldn't replace its bounded queue and own thread, which keep a stalled stdout from blocking the reactor. It keeps writing to stdout, and whatever runs the server (such as systemd's journal) stores and rotates the output.
-    - **`LogEvent` (sealed interface, in `LogEvent.kt`, next to `Log`, without libssh):** the closed list of what can be logged, in data classes: `Connected`, `Left`, `Dropped`, `Refused`, `LoginFailed`, `NickChanged`. Its one formatting function is the only place that knows the line format.
+    - **Tool (work in progress):** keep our own `LogQueue`, with no new dependency: a library wouldn't replace its bounded queue and own thread, which keep a stalled stdout from blocking the reactor. It keeps writing to stdout, and whatever runs the server (such as systemd's journal) stores and rotates the output.
+    - **`LogEvent` (sealed interface, in `LogEvent.kt`, next to `LogQueue`, without libssh):** the closed list of what can be logged, in data classes: `Connected`, `Left`, `Dropped`, `Refused`, `LoginFailed`, `NickChanged`. Its one formatting function is the only place that knows the line format.
     - **`LeaveReason` (enum):** `QUIT`, `EOF`, `CONNECTION_LOST`, `SERVER_SHUTDOWN`. `Connection` decides it, so `ChatSession` has to tell `/quit` and EOF apart. A connection ends with exactly one line: `Left` or `Dropped`.
-    - **`Log`:** a new `write(event: LogEvent)` adds the time, and the free-text `write` stays for lines such as `Server stopped.`
-    - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `Log`.
-    - **Simplest alternative:** more `log.write` strings where things happen. Rejected: the format is already spread over `Reactor` and `Handshake`, and each new line would spread it further, without one tested place.
+    - **`LogQueue`:** a new `enqueue(event: LogEvent)` adds the time, and the free-text `enqueue` stays for lines such as `Server stopped.`
+    - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `LogQueue`.
+    - **Simplest alternative:** more `logQueue.enqueue` strings where things happen. Rejected: the format is already spread over `Reactor` and `Handshake`, and each new line would spread it further, without one tested place.
     - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.startChat`, after `joinChat`.
     - **Exception to the IP rule:** a drop after authentication but before `Connect` has no `Connect` line to link to, so it holds both the hash and the IP.
     - **Log flood:** non-public-key auth requests don't count towards `MAX_AUTH_REQUESTS`, so a client could push useful lines out of the queue. At most one `Refused` line per login. A refused pty isn't logged, because it's normal for every client that doesn't use `-T`.

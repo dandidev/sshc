@@ -100,7 +100,7 @@ internal sealed interface HandshakeStatus {
 internal class Handshake(
     val session: ssh_session,
     val peerIp: String,
-    private val log: Log,
+    private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
     /** What the login has established so far: each step holds exactly what it needs. */
@@ -139,7 +139,7 @@ internal class Handshake(
                 SSH_AGAIN -> return if (ssh_is_connected(session) == 0) HandshakeStatus.Failed
                                     else HandshakeStatus.Pending
                 else -> {
-                    log.write("kex error: ${ssh_get_error(session)?.toKString()}")
+                    logQueue.enqueue("kex error: ${ssh_get_error(session)?.toKString()}")
                     return HandshakeStatus.Failed
                 }
             }
@@ -209,7 +209,7 @@ internal class Handshake(
                     return
                 }
                 ssh_message_auth_reply_success(msg, 0)
-                log.write("${now()};Connect;${logField(cleanNick(name, fingerprint))};$fingerprint")
+                logQueue.enqueue("${now()};Connect;${logField(cleanNick(name, fingerprint))};$fingerprint")
                 phase = Phase.ChannelOpen(name, fingerprint)
             }
             else -> ssh_message_reply_default(msg)

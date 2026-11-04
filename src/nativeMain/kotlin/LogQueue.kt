@@ -6,25 +6,25 @@ import kotlinx.coroutines.channels.Channel
 private const val QUEUE_CAPACITY = 1024
 
 /**
- * The server's log, written to stdout by its own thread.
+ * The bounded queue that log lines wait in until the log thread writes them to stdout.
  *
  * It exists because writing to stdout can block (full pipe, paused terminal), and the reactor must
- * never wait on that. Lines go through a bounded queue; if stdout stalls, the oldest are dropped.
+ * never wait on that. If stdout stalls and the queue fills up, the oldest lines are dropped.
  */
-internal class Log(private val output: (String) -> Unit = ::println) {
+internal class LogQueue(private val output: (String) -> Unit = ::println) {
     private val lines = Channel<String>(QUEUE_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Lines can quote what a client sent (libssh errors do), so control chars are removed centrally. */
-    fun write(line: String) {
+    fun enqueue(line: String) {
         lines.trySend(line.filter(::isDisplayable))
     }
 
-    /** Writes lines until [close] is called. Runs on the log thread. */
-    suspend fun run() {
+    /** Writes lines to the output until [close] is called. Runs on the log thread. */
+    suspend fun drain() {
         for (line in lines) output(line)
     }
 
-    /** Ends [run] once the queued lines are written. */
+    /** Ends [drain] once the queued lines are written. */
     fun close() {
         lines.close()
     }

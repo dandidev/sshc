@@ -31,7 +31,7 @@ internal class Reactor(
     private val hub: Hub,
     private val admission: Admission,
     private val server: SshServer,
-    private val log: Log,
+    private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
     private val event = ssh_event_new()
@@ -75,7 +75,7 @@ internal class Reactor(
             ssh_free(session)
             return
         }
-        val hs = Handshake(session, ip, log, clock)
+        val hs = Handshake(session, ip, logQueue, clock)
         if (hs.advance() != HandshakeStatus.Pending) {
             hs.close()
             return
@@ -115,7 +115,7 @@ internal class Reactor(
         hs.close()
     }
 
-    private fun logDrop(ip: String, reason: DropReason) = log.write("${now()};Drop;${reason.name};$ip")
+    private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${now()};Drop;${reason.name};$ip")
 
     private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
         lateinit var connection: Connection
@@ -186,7 +186,7 @@ internal class Reactor(
         ssh_event_remove_fd(event, ShutdownSignal.fd)
         ssh_event_remove_fd(event, server.fd)
         ssh_event_free(event)
-        log.write("Reactor stopped.")
+        logQueue.enqueue("Reactor stopped.")
     }
 }
 

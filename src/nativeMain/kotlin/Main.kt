@@ -32,14 +32,14 @@ fun main(args: Array<String>) {
         ?: DEFAULT_MAX_CONNECTIONS
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
-    val log = Log()
+    val logQueue = LogQueue()
     val server = SshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
-        log = log,
+        logQueue = logQueue,
     )
     val startedAt = TimeSource.Monotonic.markNow()
-    val reactor = Reactor(Hub(), Admission(maxConnections), server, log, clock = { startedAt.elapsedNow() })
+    val reactor = Reactor(Hub(), Admission(maxConnections), server, logQueue, clock = { startedAt.elapsedNow() })
 
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
     if (!server.listen()) {
@@ -48,14 +48,14 @@ fun main(args: Array<String>) {
     }
 
     runBlocking {
-        val logJob = launch(newSingleThreadContext("log")) { log.run() }
+        val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
 
         reactorJob.join() // returns once signalled, with all sessions closed
         server.close()
 
-        log.write("Server stopped.")
-        log.close()
+        logQueue.enqueue("Server stopped.")
+        logQueue.close()
         withTimeoutOrNull(LOG_FLUSH_TIMEOUT) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write
     }
