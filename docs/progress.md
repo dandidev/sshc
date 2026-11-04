@@ -11,15 +11,14 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 
 ### 0.1 (current)
 Tests for uncovered behaviour, after approval, in this order:
-1. Refusing a bad banner, password login and `exec`
-2. A stalled stdout
+1. A stalled stdout
 
 Then:
 
-3. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
-4. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-5. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
-6. **Layer 4, repetition and load:** a version is made only after this has passed.
+2. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
+3. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
+4. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
+5. **Layer 4, repetition and load:** a version is made only after this has passed.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
@@ -71,7 +70,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Stubs:** `Stub<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 140 tests: 93 unit and 47 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE` and the connection limit in separate cases.
+- **Tests:** 143 tests: 93 unit and 50 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
 - **Repeated test runs:** the `repeatFunctionalTest` Gradle task prints only a summary, and the `test-runner` agent runs it with a cheap model.
 - **Signal handler:** it's in C, so a signal on a thread that is still starting no longer crashes the server. The startup signal test failed in 8 of 25 runs before the fix and in 0 of 25 after it.
 - **Connection limit:** `max-connections` is a command-line argument, by default 256.
