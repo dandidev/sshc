@@ -22,6 +22,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.deliver`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through a `Stub`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
 - The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
+- After each line the client sees, `ChatSession` writes a new prompt. An incoming message clears the current line first: a half-typed text disappears from the screen, but stays in the client's terminal buffer and is still sent on Enter.
 - The signal handler must not allocate: it only writes a preallocated byte to the `ShutdownSignal` pipe.
 
 ## Commands
