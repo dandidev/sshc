@@ -56,6 +56,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring:** no per-round budgets, subscriptions or the like in advance.
 - **KISS comes first:** the simplest solution that solves today's task. No speculative abstractions, no interface with a single implementation unless it is needed for testing or for the native boundary.
+- **KISS is the default, not a reason for silence:** if a more complex solution is professionally better, a task should be broken down further, or something is technically incomplete, raise it with the options. Raising it isn't doing it: I decide.
 - **SOLID**, applied pragmatically: one reason to change per class; if a class grows a second responsibility, flag it and propose a split.
 - **Object-oriented design the Kotlin way** (from the official Kotlin docs):
   - Composition over inheritance. Classes stay final; use `open` only for a class deliberately designed for extension. Reuse behaviour through interfaces and delegation (`by`), not base classes.
@@ -82,8 +83,8 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Never delete, skip or weaken an existing test to make the build pass. If you think a test is wrong, tell me why.
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
 - Never use a fixed `sleep` for timing; wait for an event with a timeout. The one exception is `TestServer.waitForRampUp`, for tests that have no event to wait for after startup.
-- Check that a new test can fail: break the code on purpose once and see it catch the bug.
-- Run tests only through `./scripts/verify.sh` or Gradle tasks. Don't write ad-hoc scripts (Python or other) to run or check the server without asking first: they use up usage.
+- Check that a new test can fail: break the code on purpose once and see it catch the bug. It must fail for the reason the test is about: read the failure message, not just the result.
+- Run the code's tests through `./scripts/verify.sh` or Gradle tasks. For something no test covers yet, an ad-hoc check is allowed without asking if it only reads, or only uses processes you started yourself; otherwise ask first. Mention it in the report, and if it shows a bug or a behaviour worth keeping, turn it into a real test.
 - Run a new or changed functional test 10 times before accepting it: a test that passes once proves little. If even one run fails, don't commit: find out why first.
 - A test must prove it reached the state it's about, otherwise it passes for the wrong reason.
 - After a crash, look at the evidence first, the server's output or the core dump, and only then form a theory.
@@ -105,7 +106,7 @@ A task is finished only when: `./scripts/verify.sh` passes, new classes have KDo
 
 ## Git
 - Always run `./scripts/verify.sh` before committing (a hook enforces this). Never commit code that does not compile.
-- One logical change per commit, with a short imperative message (e.g. `Add reconnect handling to SshSession`). Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
+- One commit per task, with a short imperative message (e.g. `Add reconnect handling to SshSession`): code, tests, `.claude` files and docs (including `docs/progress.md`) go together. Split a task only when the approved plan says so, for example a large refactoring, and every commit must still pass `verify.sh`. Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
 - A version is made only after layer 4 has passed.
 - Never push, force-push or rewrite history without asking.
 - Commit only when I ask, or when an approved plan says so.
@@ -113,6 +114,7 @@ A task is finished only when: `./scripts/verify.sh` passes, new classes have KDo
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
 - Keep answers short. Explain in detail only when asked a question.
+- When you mention the next task, give its name, what it fixes or solves, and a few sentences to refresh my memory. Don't start it.
 
 ## Reporting back
 At the end of every task, briefly and in Hungarian:
