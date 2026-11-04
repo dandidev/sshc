@@ -87,8 +87,17 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `SIGINT stops the server too`() = withServer { server ->
+    fun `SIGINT stops an idle server`() = withServer { server ->
+        server.waitForRampUp()
         assertEquals(0, server.stop(SIGINT))
+    }
+
+    @Test
+    fun `SIGINT stops a server with a client and tells the client`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        assertEquals(0, server.stop(SIGINT))
+        bob.await("shutting down")
     }
 
     // Known bug, about 1% of signals in the first millisecond: the Kotlin signal handler can run on a

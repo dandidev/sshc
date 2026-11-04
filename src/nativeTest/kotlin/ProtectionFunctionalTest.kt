@@ -3,9 +3,20 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.seconds
 
 private const val CONNECTIONS_PER_IP_LIMIT = 16
 private const val BUSY_ROOM_SENDERS = 12
+private const val RESET_SOURCES = 16
+private const val RESETS_PER_SOURCE = 10
+
+// A /help reply is outside the message limit and much longer than the request, so one client can
+// fill its own SSH window by not reading. libssh clients have a window of about 11000 replies. These
+// come to more than that, by less or by more than the server is willing to keep for it.
+private const val HELP_REQUESTS_OVER_WINDOW = 11600
+private const val HELP_REQUESTS_FAR_OVER_WINDOW = 20000
+private const val HELP_LAST_LINE = "send text starting with a slash"
+private val LARGE_OUTPUT_TIMEOUT = 30.seconds
 
 /** How the server stands up to clients that misbehave. */
 class ProtectionFunctionalTest {
@@ -13,6 +24,46 @@ class ProtectionFunctionalTest {
     fun `silent connections do not block logins`() = withServer { server ->
         repeat(3) { server.openSilentConnection("127.0.3.1") }
         server.connect("late", source = "127.0.3.2").await("Welcome")
+    }
+
+    @Test
+    fun `a storm of reset connections disturbs nobody else`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val midKeyExchange = server.openSilentConnection("127.0.6.199")
+        server.awaitBanner(midKeyExchange)
+        val midLogin = server.connectWithoutLogin("alice", source = "127.0.6.200")
+        val resets = (1..RESET_SOURCES).flatMap { source ->
+            List(RESETS_PER_SOURCE) { server.openSilentConnection("127.0.6.$source") }
+        }
+        resets.forEach(server::awaitBanner)
+        resets.forEach(server::reset)
+        midLogin.login()
+        midLogin.await("Welcome")
+        midLogin.send("still here\r")
+        bob.await("still here")
+        server.loginOver(midKeyExchange).await("Welcome")
+    }
+
+    @Test
+    fun `output beyond the window waits and arrives complete`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val client = server.connect("reader", source = "127.0.6.202")
+        // The message comes after the requests, so seeing it means they've all been handled.
+        client.send("/help\r".repeat(HELP_REQUESTS_OVER_WINDOW) + "all handled\r")
+        bob.await("all handled", LARGE_OUTPUT_TIMEOUT)
+        client.awaitCount(HELP_LAST_LINE, HELP_REQUESTS_OVER_WINDOW, LARGE_OUTPUT_TIMEOUT)
+    }
+
+    @Test
+    fun `a client that lets too much output pile up is thrown out`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val client = server.connect("notreading", source = "127.0.6.201")
+        client.send("/help\r".repeat(HELP_REQUESTS_FAR_OVER_WINDOW))
+        server.awaitLog("Drop;NOT_READING;127.0.6.201")
+        bob.await("left")
     }
 
     @Test

@@ -5,10 +5,13 @@ package io.github.dandidev.sshc
 import kotlinx.cinterop.*
 import libssh.*
 import platform.posix.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private const val LOCALHOST = "127.0.0.1"
 private const val DEFAULT_SOURCE = "127.0.0.1"
 private const val ANY_PORT = 0
+private const val BANNER_TIMEOUT_MS = 5000
 private const val FIRST_TEST_PORT = 20000
 private const val TEST_PORT_RANGE = 10000
 private const val MAX_LOGIN_ATTEMPTS_TRIED = 100
@@ -17,6 +20,9 @@ private const val PRIVATE_FILE_MODE = 0x180u // 0600
 /** The server binary under test, which the functionalTest Gradle task provides. */
 val SERVER_BINARY: String
     get() = getenv("SSHC_BINARY")?.toKString() ?: error("SSHC_BINARY isn't set: run the functionalTest task")
+
+/** How long a server gets to finish starting, when a test has no event to wait for. */
+val RAMP_UP = 2.seconds
 
 /**
  * The real server binary on a free port, with temporary keys.
@@ -48,7 +54,38 @@ class TestServer {
     val isRunning: Boolean get() = process.isRunning
 
     fun connect(user: String, source: String = DEFAULT_SOURCE, askForPty: Boolean = false): TestClient =
-        TestClient(port, user, source, clientKey, hostKey, askForPty).also { clients += it }
+        TestClient(port, user, source, clientKey, hostKey, askForPty, loginNow = true).also { clients += it }
+
+    /** A client that has done the key exchange, and is in the middle of its handshake until [TestClient.login]. */
+    fun connectWithoutLogin(user: String, source: String): TestClient =
+        TestClient(port, user, source, clientKey, hostKey, askForPty = false, loginNow = false).also { clients += it }
+
+    /** Carries on with a real login on [fd], a connection so far silent, to show the server hasn't given up on it. */
+    fun loginOver(fd: Int): TestClient {
+        sockets.remove(fd) // the client owns it from here on
+        return TestClient(port, "survivor", DEFAULT_SOURCE, clientKey, hostKey, askForPty = false, loginNow = true, existingSocket = fd)
+            .also { clients += it }
+    }
+
+    /** Waits until the server has taken up the connection [fd]: its first act is to send its banner. */
+    fun awaitBanner(fd: Int) = memScoped {
+        val ready = alloc<pollfd> {
+            this.fd = fd
+            events = POLLIN.toShort()
+        }
+        check(poll(ready.ptr, 1u, BANNER_TIMEOUT_MS) == 1) { "no banner from the server" }
+    }
+
+    /** Ends the connection [fd] with a reset instead of a normal close. */
+    fun reset(fd: Int) = memScoped {
+        val noLinger = alloc<linger> {
+            l_onoff = 1
+            l_linger = 0
+        }
+        setsockopt(fd, SOL_SOCKET, SO_LINGER, noLinger.ptr, sizeOf<linger>().convert())
+        close(fd)
+        sockets.remove(fd)
+    }
 
     /** Keeps asking whether the client key would do, until the server stops answering. */
     fun tryLoginsUntilRefused() = memScoped {
@@ -82,6 +119,11 @@ class TestServer {
 
     /** Closes the server's stdout from the reading side. */
     fun closeLog() = process.closeOutput()
+
+    /** Gives the server [duration] to finish starting: the test isn't about the moments right after startup. */
+    fun waitForRampUp(duration: Duration = RAMP_UP) {
+        usleep(duration.inWholeMicroseconds.toUInt())
+    }
 
     /** Sends [signalNumber] and returns the exit code. */
     fun stop(signalNumber: Int = SIGTERM): Int {

@@ -73,7 +73,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Bug fix: first write a test that reproduces the bug and fails, then fix it.
 - Never delete, skip or weaken an existing test to make the build pass. If you think a test is wrong, tell me why.
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
-- Never use a fixed `sleep` for timing; wait for an event with a timeout.
+- Never use a fixed `sleep` for timing; wait for an event with a timeout. The one exception is `TestServer.waitForRampUp`, for tests that have no event to wait for after startup.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug.
 - Run tests only through `./scripts/verify.sh` or Gradle tasks. Don't write ad-hoc scripts (Python or other) to run or check the server without asking first: they use up usage.
 - Run a new or changed functional test 20 times before accepting it: a test that passes once proves little.
