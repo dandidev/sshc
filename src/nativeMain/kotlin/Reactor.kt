@@ -37,6 +37,7 @@ internal class Reactor(
     private val event = ssh_event_new()
     private val handshakes = mutableListOf<Handshake>()
     private val connections = mutableListOf<Connection>()
+    private val connectionsWithInput = ArrayDeque<Connection>()
     private val connectionsWithEvents = ArrayDeque<Connection>()
 
     /** Runs on the reactor thread until shutdown is requested. */
@@ -46,13 +47,14 @@ internal class Reactor(
 
         var moreWork = false
         while (true) {
-            // Sending can run the poll, so events can have arrived since they were last served.
-            val hasWork = moreWork || connectionsWithEvents.isNotEmpty()
+            // Sending can run the poll, so signals can have arrived since they were last served.
+            val hasWork = moreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
             ssh_event_dopoll(event, if (hasWork) POLL_WITHOUT_WAITING else POLL_TIMEOUT_MS)
             if (ShutdownSignal.requested()) break
 
             admitNewConnection()
             moreWork = advanceHandshakes()
+            serveInputs()
             removeClosedConnections()      // before serving events, so the others see the departure now
             serveEvents()
             for (conn in connections) conn.sendOutput()
@@ -119,9 +121,19 @@ internal class Reactor(
         lateinit var connection: Connection
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
-        connection = Connection(hs.session, ready.channel, hs.peerIp, user, hub, clock)
+        connection = Connection(
+            hs.session, ready.channel, hs.peerIp, user, hub, clock,
+            onInput = { connectionsWithInput += connection },
+        )
         connection.joinChat()
         return connection
+    }
+
+    // Only those signalled before this started, as in serveEvents.
+    private fun serveInputs() {
+        repeat(connectionsWithInput.size) {
+            connectionsWithInput.removeFirst().processInput()
+        }
     }
 
     // Only those signalled before this started: sending can't add to this round.

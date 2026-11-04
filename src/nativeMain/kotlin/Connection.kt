@@ -31,8 +31,10 @@ internal class Connection(
     user: ChatUser,
     hub: Hub,
     private val clock: () -> Duration,
+    private val onInput: () -> Unit,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
 ) {
+    private val input = Stub<ByteArray>(onInput)
     private val chat = ChatSession(user, hub, ::write, clock)
 
     var closed = false
@@ -47,6 +49,7 @@ internal class Connection(
     private var unsent = ByteArray(0)
     private var quitDeadline: Duration? = null
     private var clientFinishedSending = false
+    private var released = false
 
     init {
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
@@ -68,7 +71,7 @@ internal class Connection(
         while (true) {
             val count = buffer.usePinned { ssh_channel_read_nonblocking(channel, it.addressOf(0), buffer.size.convert(), 0) }
             if (count <= 0) break
-            receive(buffer.copyOf(count))
+            input.put(buffer.copyOf(count))
         }
         if (ssh_channel_is_eof(channel) != 0) inputEnded()
     }
@@ -78,10 +81,23 @@ internal class Connection(
      * has to be checked for. A user who quit is gone from the chat, even while the connection closes.
      */
     fun refresh() {
-        if (clientFinishedSending) chat.endOfInput()
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
         if (ssh_is_connected(session) == 0 || quitExpired) closed = true
         if (closed || chat.quitRequested) chat.leave()
+    }
+
+    /**
+     * Acts on what the client has sent. Runs even if the client has hung up since, because what it
+     * sent before that still counts. Only then does the end of its input take effect.
+     */
+    fun processInput() {
+        if (released) return
+        for (bytes in input.takeAll()) {
+            if (closed) break
+            chat.receive(bytes)
+            chat.dropReason?.let(::drop)
+        }
+        if (clientFinishedSending) chat.endOfInput()
     }
 
     /** Turns the user's waiting events into output. */
@@ -118,26 +134,27 @@ internal class Connection(
         ssh_free(session)
         nativeHeap.free(callbacks)
         ref.dispose()
+        released = true
     }
 
-    /** Called by libssh with the client's [bytes]. A quit starts the end of the connection. */
-    internal fun receive(bytes: ByteArray) {
-        if (closed || chat.quitRequested) return
-        chat.receive(bytes)
-        chat.dropReason?.let(::drop)
+    /** Called by libssh with the client's [bytes]. Only stores them: see [write]. */
+    internal fun store(bytes: ByteArray) {
+        input.put(bytes)
     }
 
     /**
      * Called by libssh when the client won't send anything more, as with Ctrl-D. It takes effect in
-     * [refresh]: libssh can report this while what the client sent before it is still being read.
+     * [processInput], after what the client sent before it.
      */
     internal fun inputEnded() {
         clientFinishedSending = true
+        onInput()
     }
 
     /** Called by libssh when the client ends the channel. */
     internal fun channelEnded() {
         if (quitDeadline == null) closed = true // while quitting, the client closes the connection itself
+        onInput()
     }
 
     private fun drop(reason: DropReason) {
@@ -172,7 +189,7 @@ private fun connectionOf(userdata: COpaquePointer?): Connection = userdata!!.asS
 private val onData = staticCFunction {
         _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,
         _: Int, userdata: COpaquePointer? ->
-    connectionOf(userdata).receive(data!!.reinterpret<ByteVar>().readBytes(len.toInt()))
+    connectionOf(userdata).store(data!!.reinterpret<ByteVar>().readBytes(len.toInt()))
     len.toInt()
 }
 

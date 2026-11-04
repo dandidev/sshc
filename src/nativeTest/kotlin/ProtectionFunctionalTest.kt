@@ -86,6 +86,22 @@ class ProtectionFunctionalTest {
     }
 
     @Test
+    fun `what a client sends while the server is sending to it is not lost`() = withServer { server ->
+        val reader = server.connect("reader")
+        reader.await("Welcome")
+        val talker = server.connect("talker", source = "127.0.4.100")
+        talker.await("Welcome")
+        val senders = (1..BUSY_ROOM_SENDERS).map { server.connect("s$it", source = "127.0.4.$it") }
+        senders.forEach { it.await("Welcome") }
+        val wanted = (1..MESSAGE_BURST).map { "<talker.$it>" }
+        wanted.forEachIndexed { i, line ->
+            repeat(BUSY_ROOM_SENDERS) { senders[it].send("noise$i\r") }
+            talker.send("$line\r")
+        }
+        reader.awaitAll(wanted)
+    }
+
+    @Test
     fun `a busy room loses no messages`() = withServer { server ->
         val reader = server.connect("reader")
         reader.await("Welcome")
