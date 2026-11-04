@@ -26,12 +26,32 @@ Then:
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
-  - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`; a login that fails without a reason leaves no line. Check refused password logins, `exec` and pty requests too.
+  - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`HandshakeStatus.Failed`) and a refused password login or `exec` leave no line.
   - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.
   - **Linking IP and hash:** the `Connect` line holds the hash, the nick and the IP together, and later lines with a hash leave the IP out. So a failing attempt from an IP can be traced to a user who logged in from it. It's only likely, not proof: users behind one NAT share an IP.
   - **Nick changes:** a line with the old and new nick.
   - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `logField` and `Log.write` do today.
   - **Log limit:** `QUEUE_CAPACITY` stays: under an attack the oldest lines may be lost.
+  - **Design (proposed, not approved yet):**
+    - **Tool (work in progress):** keep our own `Log` with its queue, with no new dependency: a library wouldn't replace its bounded queue and own thread, which keep a stalled stdout from blocking the reactor. It keeps writing to stdout, and whatever runs the server (such as systemd's journal) stores and rotates the output.
+    - **`LogEvent` (sealed interface, in `LogEvent.kt`, next to `Log`, without libssh):** the closed list of what can be logged, in data classes: `Connected`, `Left`, `Dropped`, `Refused`, `LoginFailed`, `NickChanged`. Its one formatting function is the only place that knows the line format.
+    - **`LeaveReason` (enum):** `QUIT`, `EOF`, `CONNECTION_LOST`, `SERVER_SHUTDOWN`. `Connection` decides it, so `ChatSession` has to tell `/quit` and EOF apart. A connection ends with exactly one line: `Left` or `Dropped`.
+    - **`Log`:** a new `write(event: LogEvent)` adds the time, and the free-text `write` stays for lines such as `Server stopped.`
+    - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `Log`.
+    - **Simplest alternative:** more `log.write` strings where things happen. Rejected: the format is already spread over `Reactor` and `Handshake`, and each new line would spread it further, without one tested place.
+    - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.startChat`, after `joinChat`.
+    - **Exception to the IP rule:** a drop after authentication but before `Connect` has no `Connect` line to link to, so it holds both the hash and the IP.
+    - **Log flood:** non-public-key auth requests don't count towards `MAX_AUTH_REQUESTS`, so a client could push useful lines out of the queue. At most one `Refused` line per login. A refused pty isn't logged, because it's normal for every client that doesn't use `-T`.
+    - **Lines:**
+      - `Connect;alice-2;SHA256:abc;203.0.113.7`
+      - `Left;QUIT;alice-2;SHA256:abc`
+      - `Drop;FLOODING;alice-2;SHA256:abc`
+      - `Drop;TOO_MANY_CONNECTIONS;203.0.113.7`
+      - `Drop;INVALID_NAME;SHA256:abc;203.0.113.7`
+      - `Refused;PASSWORD;203.0.113.7`
+      - `LoginFailed;203.0.113.7`
+      - `NickChanged;alice;carol;SHA256:abc`
+    - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README**
 - **LICENSE**
@@ -62,6 +82,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | The Kotlin signal handler stays, no C code | the user's decision; the bug only appears about 1 ms after startup |
 | 2 s ramp-up in the idle SIGINT test | that test has no event to wait for; it's the one exception to the `sleep` rule |
 | An incoming message clears the current line | no old prompts stay on the screen; the price is that a half-typed text disappears from the screen, though Enter still sends it |
+| The log keeps its bounded queue and own thread (work in progress: its design is still being shaped) | a stalled stdout must not stop the chat; it came in with `b314f58` without a separate decision, and the user chose on 2026-11-04 to keep it |
 
 ## Files involved
 - **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Handshake`, `ChatSession`, `Hub`, `Chat`, `Stub`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
