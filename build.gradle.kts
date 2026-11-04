@@ -47,3 +47,52 @@ tasks.register<Exec>("functionalTest") {
     environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
     commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$functionalTests")
 }
+
+// As many runs as CLAUDE.md requires before a new or changed functional test is accepted.
+val defaultRepeatRuns = 10
+
+tasks.register("repeatFunctionalTest") {
+    group = "verification"
+    description = "Repeats functional tests and prints only a summary: -Pruns=<count> -Pfilter=<ktest filter>."
+    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
+    // Not cached: a repeat exists to run again, even when nothing has changed.
+    outputs.upToDateWhen { false }
+
+    val runs = providers.gradleProperty("runs").map(String::toInt).getOrElse(defaultRepeatRuns)
+    val filter = providers.gradleProperty("filter").getOrElse(functionalTests)
+    val testBinary = layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile
+    val serverBinary = layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile
+    val logDirectory = layout.buildDirectory.dir("reports/repeatFunctionalTest").get().asFile
+
+    doLast {
+        val failedTest = Regex("""\[  FAILED  ] (.+) \(\d+ ms\)""")
+        val passedTests = Regex("""\[  PASSED  ] (\d+) tests?""")
+        logDirectory.deleteRecursively()
+        logDirectory.mkdirs()
+
+        var failedRuns = 0
+        var testsPerRun = 0
+        for (run in 1..runs) {
+            val log = logDirectory.resolve("run-$run.log")
+            val process = ProcessBuilder(testBinary.path, "--ktest_filter=$filter")
+                .redirectErrorStream(true)
+                .redirectOutput(log)
+                .apply { environment()["SSHC_BINARY"] = serverBinary.path }
+                .start()
+            val exitCode = process.waitFor()
+            val output = log.readText()
+            val passed = passedTests.find(output)?.groupValues?.get(1)?.toInt() ?: 0
+            testsPerRun = maxOf(testsPerRun, passed)
+            // A filter that matches nothing also exits with 0, but it proves nothing.
+            if (exitCode != 0 || passed == 0) {
+                failedRuns++
+                val failed = failedTest.findAll(output).map { it.groupValues[1] }.toList()
+                println("run $run FAILED: exit=$exitCode tests=$failed log=${log.path}")
+            } else {
+                log.delete()
+            }
+        }
+        println("repeatFunctionalTest: filter=$filter tests=$testsPerRun pass=${runs - failedRuns} fail=$failedRuns")
+        if (failedRuns > 0) throw GradleException("$failedRuns of $runs runs failed")
+    }
+}

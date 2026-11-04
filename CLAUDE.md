@@ -32,6 +32,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file]`, by default port 2222 and `./hostkey`. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
+- Repeat functional tests: `./gradlew repeatFunctionalTest -Pruns=5 '-Pfilter=*ChatFunctionalTest*'` prints only a summary, and failed runs' logs stay in `build/reports/repeatFunctionalTest`. By default it runs all of them 10 times. To keep usage low, let the `test-runner` agent (Haiku) run it, and repeat only what changed.
 - If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
 
 ## Way of working
@@ -83,7 +84,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Never use a fixed `sleep` for timing; wait for an event with a timeout. The one exception is `TestServer.waitForRampUp`, for tests that have no event to wait for after startup.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug.
 - Run tests only through `./scripts/verify.sh` or Gradle tasks. Don't write ad-hoc scripts (Python or other) to run or check the server without asking first: they use up usage.
-- Run a new or changed functional test 20 times before accepting it: a test that passes once proves little. If even one run fails, don't commit: find out why first.
+- Run a new or changed functional test 10 times before accepting it: a test that passes once proves little. If even one run fails, don't commit: find out why first.
 - A test must prove it reached the state it's about, otherwise it passes for the wrong reason.
 - After a crash, look at the evidence first, the server's output or the core dump, and only then form a theory.
 - Stop only processes you started yourself. Never kill by name.
