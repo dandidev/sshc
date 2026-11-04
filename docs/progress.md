@@ -52,7 +52,13 @@ Then:
     - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
 - **Code structure:** refactor the structure of the code and form packages.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
-- **README**
+- **README:** in English and short, linking to the other documents instead of repeating them. Outline:
+  - **Intro:** what the program is, a hobby project, practice with Claude Code, and its state: not a finished version, with the known signal bug, so not for production use yet.
+  - **Quick start:** requirements (`linuxX64`, libssh on the system), build, creating a host key, starting the server.
+  - **Connecting:** the `ssh -T` command, why `-T` (`PTY allocation request failed`), the need for a public key, and the chat commands (`/nick`, `/color`, `/help`, `/quit`). Optionally a terminal example or screenshot of a chat.
+  - **Development:** the tools and technologies, running the tests (`./scripts/verify.sh`, `./gradlew functionalTest`), and links to `docs/parameters.md`, `docs/progress.md` and `CLAUDE.md`.
+  - **Security:** a public server with no allow-list that accepts any key and treats every client as hostile, and what it logs and doesn't (never message contents).
+  - **License:** goes together with the `LICENSE` task.
 - **LICENSE**
 
 ### Not decided yet
