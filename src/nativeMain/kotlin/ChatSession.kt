@@ -48,23 +48,32 @@ internal class ChatSession(
     /** Leaves the room. Calling it again does nothing. */
     fun leave() = hub.leave(user)
 
-    /** Acts on what the user sent, stopping at a quit, which sets [quitRequested]. */
+    /**
+     * Acts on what the user sent, stopping at a quit, which sets [quitRequested]. Enter moved their
+     * cursor to a new line, so that line gets a prompt: one per call, however many lines [bytes] hold.
+     */
     fun receive(bytes: ByteArray) {
         for (line in lines.accept(bytes)) {
-            if (quitRequested || dropReason != null) return // after either, ignore the rest
+            if (quitRequested || dropReason != null) break // after either, ignore the rest
             handleLine(line)
         }
+        if (containsLineEnd(bytes) && !quitRequested && dropReason == null) write(CLEAR_LINE + prompt(user.profile))
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
     fun endOfInput() {
+        if (!quitRequested) write(CRLF) // so that what the client prints next doesn't follow the prompt
         quitRequested = true
     }
 
-    /** Shows everything that happened since the last call. */
+    /**
+     * Shows everything that happened since the last call, then a new prompt. The server can't see a
+     * half-typed line: clearing removes it from the screen only, and the terminal still sends it on Enter.
+     */
     fun deliver() {
         val events = user.takePending()
-        if (events.isNotEmpty()) write(events.joinToString("") { render(it) + CRLF })
+        if (events.isEmpty()) return
+        write(events.joinToString("", CLEAR_LINE, prompt(user.profile)) { render(it) + CRLF })
     }
 
     private fun handleLine(line: String) {

@@ -22,6 +22,11 @@ class RenderTest {
     }
 
     @Test
+    fun promptIsTheColoredNickAndAColon() {
+        assertEquals("$paint: ", prompt(alice))
+    }
+
+    @Test
     fun everyColorHasItsOwnCode() {
         val codes = ChatColor.entries.map { colored(Profile("x", it)) }
         assertEquals(codes.size, codes.toSet().size)

@@ -5,6 +5,10 @@ internal const val MAX_LINE_LENGTH = 1024
 private const val CARRIAGE_RETURN = '\r'
 private const val LINE_FEED = '\n'
 
+/** Whether [bytes] contain a line end, even of an empty line, which [LineReader.accept] doesn't report. */
+internal fun containsLineEnd(bytes: ByteArray): Boolean =
+    bytes.any { it == CARRIAGE_RETURN.code.toByte() || it == LINE_FEED.code.toByte() }
+
 /**
  * Puts the bytes a client sends together into finished lines.
  *

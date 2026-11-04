@@ -6,10 +6,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private const val CLEAR = "\r\u001b[K"
+
 /** Whole users sending lines and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
     private val hub = Hub()
     private var now = Duration.ZERO
+    private val alicePrompt = "\u001b[31malice\u001b[0m: "
+    private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
     private inner class Client(nick: String) {
         val screen = StringBuilder()
@@ -31,8 +35,89 @@ class ChatSessionTest {
         val bob = Client("bob")
         alice.read(); bob.read()
         alice.send("hello\n")
-        assertEquals("\u001b[31malice\u001b[0m: hello\r\n", bob.read())
+        assertEquals("$CLEAR\u001b[31malice\u001b[0m: hello\r\n$bobPrompt", bob.read())
+        assertEquals("$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `joining ends with a prompt`() {
+        val alice = Client("alice")
+        assertTrue(alice.read().endsWith("commands.\r\n$alicePrompt"))
+    }
+
+    @Test
+    fun `an empty line gets a new prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("\r")
+        assertEquals("$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `an unfinished line gets no prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("hal")
         assertEquals("", alice.read())
+    }
+
+    @Test
+    fun `several lines at once get one prompt`() {
+        val alice = Client("alice")
+        Client("bob")
+        alice.read()
+        alice.send("one\ntwo\n")
+        assertEquals("$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `a reply comes before the prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/foo\n")
+        assertEquals("* unknown command /foo, try /help\r\n$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `a rename changes the prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/nick carol\n")
+        assertTrue(alice.read().endsWith("is now \u001b[31mcarol\u001b[0m\r\n\u001b[31mcarol\u001b[0m: "))
+    }
+
+    @Test
+    fun `a new color changes the prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/color blue\n")
+        assertTrue(alice.read().endsWith("color set to blue\r\n\u001b[34malice\u001b[0m: "))
+    }
+
+    @Test
+    fun `quitting leaves no prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/quit\n")
+        assertEquals("", alice.read())
+    }
+
+    @Test
+    fun `being thrown out leaves no prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
+        assertEquals(DropReason.FLOODING, alice.session.dropReason)
+        assertTrue(alice.read().endsWith("${DropReason.FLOODING.userMessage}\r\n"))
+    }
+
+    @Test
+    fun `the end of input leaves the prompt line once`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.session.endOfInput()
+        alice.session.endOfInput()
+        assertEquals("\r\n", alice.read())
     }
 
     @Test

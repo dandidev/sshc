@@ -5,6 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+// How a prompt ends: the color reset after the nick, then the separator.
+private const val PROMPT_END = "\u001b[0m: "
+
 /** What users see of each other through real SSH connections. */
 class ChatFunctionalTest {
     private fun twoUsers(test: (TestServer, TestClient, TestClient) -> Unit) = withServer { server ->
@@ -14,6 +17,37 @@ class ChatFunctionalTest {
         alice.await("Welcome")
         bob.await("joined")
         test(server, alice, bob)
+    }
+
+    // Each wait consumes what it read, so a match can only be a prompt that wasn't seen yet.
+    private fun TestClient.awaitPrompt(nick: String) {
+        val seen = await(PROMPT_END)
+        assertTrue(seen.endsWith("$nick$PROMPT_END"), seen)
+    }
+
+    @Test
+    fun `the prompt follows the welcome and every Enter`() = withServer { server ->
+        val alice = server.connect("alice")
+        alice.await("Welcome")
+        alice.awaitPrompt("alice")
+        alice.send("hello\r")
+        alice.awaitPrompt("alice")
+        alice.send("\r")
+        alice.awaitPrompt("alice")
+    }
+
+    @Test
+    fun `the prompt returns after an incoming message`() = twoUsers { _, alice, bob ->
+        alice.send("hello\r")
+        bob.await("hello")
+        bob.awaitPrompt("bob")
+    }
+
+    @Test
+    fun `the prompt shows the new nick after a rename`() = twoUsers { _, alice, _ ->
+        alice.send("/nick carol\r")
+        alice.await("is now")
+        alice.awaitPrompt("carol")
     }
 
     @Test

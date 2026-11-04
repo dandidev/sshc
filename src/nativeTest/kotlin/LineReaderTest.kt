@@ -2,6 +2,8 @@ package io.github.dandidev.sshc
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** What the server makes of the bytes a client sends, however oddly they arrive. */
 class LineReaderTest {
@@ -12,6 +14,14 @@ class LineReaderTest {
     @Test
     fun `a line ends at a newline or a carriage return`() {
         assertEquals(listOf("a", "b", "c"), read("a\nb\rc\r\n"))
+    }
+
+    @Test
+    fun `a line end is found even in an empty line`() {
+        assertTrue(containsLineEnd("\r".encodeToByteArray()))
+        assertTrue(containsLineEnd("a\nb".encodeToByteArray()))
+        assertFalse(containsLineEnd("abc".encodeToByteArray()))
+        assertFalse(containsLineEnd("árvíztűrő 中 😀".encodeToByteArray()))
     }
 
     @Test
