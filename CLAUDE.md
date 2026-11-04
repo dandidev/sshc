@@ -72,7 +72,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 ## Documentation in code
 - Every new class gets a KDoc block in `/** ... */` form: what it does, **why it exists** and its responsibility. Explain intent, don't restate the code.
 - For public functions, describe parameters and return values in the KDoc text, linking them with `[name]`.
-- Code, comments and commit messages are in English.
+- Everything that goes into the repository is in English: code, comments, commit messages and documents.
 
 ## Tests
 - Every new class with behaviour comes with unit tests (`kotlin.test`), testing through its public API with the native layer replaced by fakes. Pure data holders don't need their own tests.
