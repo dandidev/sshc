@@ -35,7 +35,14 @@ class LifecycleFunctionalTest {
 
     @Test
     fun `too many arguments are refused`() {
-        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3"))
+        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3", "4"))
+    }
+
+    @Test
+    fun `a connection limit that is not a positive number is refused`() {
+        listOf("0", "-1", "many", "99999999999").forEach { limit ->
+            assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", limit), limit)
+        }
     }
 
     @Test

@@ -3,7 +3,7 @@ package io.github.dandidev.sshc
 import kotlin.time.Duration
 
 // Handshakes count too: an unauthenticated peer holds a socket and a slot just the same.
-private const val MAX_CONNECTIONS = 256
+internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MAX_CONNECTIONS_PER_IP = 16
 
 // Each connection that reaches the chat is announced to everyone, so reconnecting is a way to spam.
@@ -17,7 +17,7 @@ internal const val CONNECTS_PER_SECOND = 0.2
  * from using up the server's sockets before they have proved anything.
  */
 internal class Admission(
-    private val maxConnections: Int = MAX_CONNECTIONS,
+    private val maxConnections: Int = DEFAULT_MAX_CONNECTIONS,
     private val maxConnectionsPerIp: Int = MAX_CONNECTIONS_PER_IP,
     connectBurst: Int = CONNECT_BURST,
     connectsPerSecond: Double = CONNECTS_PER_SECOND,

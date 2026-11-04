@@ -29,7 +29,7 @@ val RAMP_UP = 2.seconds
  *
  * It keeps functional tests free of setup details, and cleans up after them through [withServer].
  */
-class TestServer {
+class TestServer(maxConnections: Int? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKey = generateKey()
@@ -47,7 +47,7 @@ class TestServer {
         exportPrivateKey(hostKey, hostKeyPath)
         exportPrivateKey(clientKey, clientKeyPath)
         writeKnownHosts()
-        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath))
+        process = TestProcess(listOfNotNull(SERVER_BINARY, port.toString(), hostKeyPath, maxConnections?.toString()))
         process.awaitOutput("Listening on")
     }
 
@@ -154,9 +154,9 @@ class TestServer {
     }
 }
 
-/** Runs [test] against a fresh server, and always cleans up. */
-fun withServer(test: (TestServer) -> Unit) {
-    val server = TestServer()
+/** Runs [test] against a fresh server, limited to [maxConnections] if given, and always cleans up. */
+fun withServer(maxConnections: Int? = null, test: (TestServer) -> Unit) {
+    val server = TestServer(maxConnections)
     try {
         test(server)
     } finally {

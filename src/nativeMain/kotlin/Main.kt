@@ -15,16 +15,21 @@ import kotlin.time.TimeSource
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
-private const val MAX_ARGUMENTS = 2
+private const val MAX_ARGUMENTS = 3
+private const val MIN_CONNECTION_LIMIT = 1
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private val LOG_FLUSH_TIMEOUT = 1.seconds
 
+private fun exitWithUsage(): Nothing {
+    fputs("usage: sshc [port] [hostkey-file] [max-connections]\n", stderr)
+    exitProcess(EXIT_BAD_USAGE)
+}
+
 fun main(args: Array<String>) {
-    if (args.size > MAX_ARGUMENTS) {
-        fputs("usage: sshc [port] [hostkey-file]\n", stderr)
-        exitProcess(EXIT_BAD_USAGE)
-    }
+    if (args.size > MAX_ARGUMENTS) exitWithUsage()
+    val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
+        ?: DEFAULT_MAX_CONNECTIONS
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     val log = Log()
@@ -34,7 +39,7 @@ fun main(args: Array<String>) {
         log = log,
     )
     val startedAt = TimeSource.Monotonic.markNow()
-    val reactor = Reactor(Hub(), Admission(), server, log, clock = { startedAt.elapsedNow() })
+    val reactor = Reactor(Hub(), Admission(maxConnections), server, log, clock = { startedAt.elapsedNow() })
 
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
     if (!server.listen()) {

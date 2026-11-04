@@ -30,7 +30,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
-- Run: `sshc.kexe [port] [hostkey-file]`, by default port 2222 and `./hostkey`. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
+- Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
 - Repeat functional tests: `./gradlew repeatFunctionalTest -Pruns=5 '-Pfilter=*ChatFunctionalTest*'` prints only a summary, and failed runs' logs stay in `build/reports/repeatFunctionalTest`. By default it runs all of them 10 times. To keep usage low, let the `test-runner` agent (Haiku) run it, and repeat only what changed.
 - If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.

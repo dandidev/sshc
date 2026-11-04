@@ -74,6 +74,16 @@ class ProtectionFunctionalTest {
     }
 
     @Test
+    fun `connections over the given limit are dropped and those within it stay`() = withServer(maxConnections = 2) { server ->
+        val first = server.openSilentConnection("127.0.3.5")
+        val second = server.openSilentConnection("127.0.3.6")
+        server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
+        server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.7")
+        server.loginOver(first).await("Welcome")
+        server.loginOver(second).await("Welcome")
+    }
+
+    @Test
     fun `a name with control characters is thrown out and reaches nobody`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")

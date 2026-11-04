@@ -9,12 +9,15 @@ The values you can set or tune in sshc: command-line arguments, Gradle propertie
 Left out on purpose: internal technical constants that aren't worth tuning, such as `READ_BUFFER_BYTES`, `SHORT_FINGERPRINT_LENGTH`, `FIRST_NICK_SUFFIX`, `MAX_ARGUMENTS`, exit codes and bit masks.
 
 ## Command line
-`sshc.kexe [port] [hostkey-file]`
+`sshc.kexe [port] [hostkey-file] [max-connections]`
+
+A bad `max-connections` value or too many arguments print the usage and exit with 2.
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
 | `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshServer.listen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
 | `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshServer.listen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
+| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Admission.kt`) | Most connections on the server, handshakes included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.allows` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
 
 ## Gradle
 `./gradlew repeatFunctionalTest -Pruns=<count> '-Pfilter=<pattern>'`
@@ -28,8 +31,7 @@ Left out on purpose: internal technical constants that aren't worth tuning, such
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_CONNECTIONS` (`Admission.kt`) | 256 | Most connections on the server, handshakes included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.allows` | Enforced: none. Recommended (estimate): 16 – 1024, and below the process's open file limit |
-| `MAX_CONNECTIONS_PER_IP` (`Admission.kt`) | 16 | Most connections from one IP address, handshakes included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.allows` | Enforced: none. Recommended (estimate): 1 – 64, and at most `MAX_CONNECTIONS`. Users behind one NAT share an IP |
+| `MAX_CONNECTIONS_PER_IP` (`Admission.kt`) | 16 | Most connections from one IP address, handshakes included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.allows` | Enforced: none. Recommended (estimate): 1 – 64, and at most `max-connections`. Users behind one NAT share an IP |
 | `CONNECT_BURST` (`Admission.kt`) | 20 | Connection attempts one IP can make at once. When they run out, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Admission.allows` → `PerSourceLimiter` | Enforced: none. Recommended (estimate): 5 – 50 |
 | `CONNECTS_PER_SECOND` (`Admission.kt`) | 0.2 (one per 5 s) | How fast an IP regains connection attempts. | Admission: `Admission.allows` → `PerSourceLimiter` | Enforced: none. Must be above 0, because the limiter divides by it. Recommended (estimate): 0.05 – 1 |
 | `MAX_TRACKED_SOURCES` (`RateLimit.kt`) | 4096 | Most IP addresses the connection limit remembers. When full, it forgets the idle ones, or all of them if none is idle. | Admission: `PerSourceLimiter.tryTake` | Enforced: none. Recommended (estimate): 1024 – 65536 |
@@ -57,7 +59,7 @@ Left out on purpose: internal technical constants that aren't worth tuning, such
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_UNSENT_BYTES` (`Connection.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. | Sending output: `Connection.sendOutput`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections, this can reach about 256 MiB in total |
+| `MAX_UNSENT_BYTES` (`Connection.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. | Sending output: `Connection.sendOutput`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections (`max-connections`), this can reach about 256 MiB in total |
 | `MAX_INPUT_BYTES` (`Connection.kt`) | 64 KiB | Most client input waiting for the reactor. Above this, the client is dropped with `INPUT_OVERFLOW`. | Receiving input: `Connection.store` | Enforced: none. Recommended (estimate): 16 – 256 KiB |
 | `QUIT_GRACE` (`Connection.kt`) | 2 s | Time a client that quit gets to close the connection itself, before the server closes it. | Closing: `Connection.beginQuit`, `Connection.refresh` | Enforced: none. Recommended (estimate): 1 – 10 s, and at least twice `HOUSEKEEPING_INTERVAL_MS` |
 | `HOUSEKEEPING_INTERVAL_MS` (`Reactor.kt`) | 500 ms | How often the reactor checks what gives no signal: dropped sockets, deadlines and output that had no room. It's also how late these can be noticed. | Event loop: `Reactor.doHousekeeping` | Enforced: none. Recommended (estimate): 100 – 2000 ms |
