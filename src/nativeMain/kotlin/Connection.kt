@@ -84,20 +84,24 @@ internal class Connection(
         if (closed || chat.quitRequested) chat.leave()
     }
 
+    /** Turns the user's waiting events into output. */
+    fun deliverEvents() {
+        if (quitDeadline == null) chat.deliver()
+    }
+
     /**
-     * Shows the user what's new and sends whatever the client's window now has room for. The only
-     * way output leaves, and it must run outside libssh's poll: see [write].
+     * Sends whatever the client's window now has room for. The only way output leaves, and it must
+     * run outside libssh's poll: see [write].
      */
-    fun deliver() {
+    fun sendOutput() {
         if (quitDeadline != null) return
-        chat.deliver()
         flush()
         if (unsent.size > maxUnsentBytes) drop(DropReason.NOT_READING)
         if (chat.quitRequested && !closed) beginQuit()
     }
 
     /**
-     * Queues [text] for the next [deliver]. It never sends by itself: ssh_channel_write runs libssh's
+     * Queues [text] for the next [sendOutput]. It never sends by itself: ssh_channel_write runs libssh's
      * poll, which can call back into this connection while it's in the middle of handling input.
      */
     fun write(text: String) {

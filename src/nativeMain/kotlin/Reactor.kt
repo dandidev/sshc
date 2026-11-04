@@ -37,6 +37,7 @@ internal class Reactor(
     private val event = ssh_event_new()
     private val handshakes = mutableListOf<Handshake>()
     private val connections = mutableListOf<Connection>()
+    private val connectionsWithEvents = ArrayDeque<Connection>()
 
     /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
@@ -45,13 +46,16 @@ internal class Reactor(
 
         var moreWork = false
         while (true) {
-            ssh_event_dopoll(event, if (moreWork) POLL_WITHOUT_WAITING else POLL_TIMEOUT_MS)
+            // Sending can run the poll, so events can have arrived since they were last served.
+            val hasWork = moreWork || connectionsWithEvents.isNotEmpty()
+            ssh_event_dopoll(event, if (hasWork) POLL_WITHOUT_WAITING else POLL_TIMEOUT_MS)
             if (ShutdownSignal.requested()) break
 
             admitNewConnection()
             moreWork = advanceHandshakes()
-            removeClosedConnections()      // before delivering, so the others see the departure now
-            for (conn in connections) conn.deliver()
+            removeClosedConnections()      // before serving events, so the others see the departure now
+            serveEvents()
+            for (conn in connections) conn.sendOutput()
         }
 
         shutdown()
@@ -112,9 +116,20 @@ internal class Reactor(
     private fun logDrop(ip: String, reason: DropReason) = log.write("${now()};Drop;${reason.name};$ip")
 
     private fun startChat(hs: Handshake, ready: HandshakeStatus.Ready): Connection {
-        val user = ChatUser(ready.fingerprint, Profile(ready.nick, ChatColor.entries.random()))
-        return Connection(hs.session, ready.channel, hs.peerIp, user, hub, clock)
-            .also { it.joinChat() }
+        lateinit var connection: Connection
+        val profile = Profile(ready.nick, ChatColor.entries.random())
+        val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
+        connection = Connection(hs.session, ready.channel, hs.peerIp, user, hub, clock)
+        connection.joinChat()
+        return connection
+    }
+
+    // Only those signalled before this started: sending can't add to this round.
+    private fun serveEvents() {
+        repeat(connectionsWithEvents.size) {
+            val connection = connectionsWithEvents.removeFirst()
+            if (!connection.closed) connection.deliverEvents()
+        }
     }
 
     private fun removeClosedConnections() {
@@ -135,7 +150,7 @@ internal class Reactor(
         handshakes.clear()
         for (conn in connections) {
             conn.write(SHUTDOWN_NOTICE)
-            conn.deliver()
+            conn.sendOutput()
             conn.close(event)
         }
         connections.clear()

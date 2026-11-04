@@ -44,19 +44,17 @@ internal sealed interface ChatEvent {
 /**
  * One participant of the chat: who they are, and what they haven't seen yet.
  *
- * It exists so the room can address users without knowing how they're connected. The events wait
- * here until the event loop delivers them, at the end of the same round.
+ * It exists so the room can address users without knowing how they're connected. The events wait in
+ * a [Stub], which runs [onEvents] when the first one arrives, until the event loop delivers them.
  */
-internal class ChatUser(val id: String, var profile: Profile) {
-    private val pending = ArrayDeque<ChatEvent>()
+internal class ChatUser(val id: String, var profile: Profile, onEvents: () -> Unit = {}) {
+    private val events = Stub<ChatEvent>(onEvents)
 
     /** Queues [event] until the user is shown it. */
-    fun post(event: ChatEvent) = pending.addLast(event)
+    fun post(event: ChatEvent) {
+        events.put(event)
+    }
 
     /** Returns the queued events, oldest first, and empties the queue. */
-    fun takePending(): List<ChatEvent> {
-        val events = pending.toList()
-        pending.clear()
-        return events
-    }
+    fun takePending(): List<ChatEvent> = events.takeAll()
 }

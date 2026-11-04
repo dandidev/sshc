@@ -101,6 +101,19 @@ class HubTest {
     }
 
     @Test
+    fun aUserIsSignalledOnceUntilTheirEventsAreTaken() {
+        var signals = 0
+        val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED), onEvents = { signals++ })
+        hub.join(alice)
+        val bob = joined("bob")
+        assertEquals(1, signals)
+        alice.takePending()
+        hub.say(bob, "one")
+        hub.say(bob, "two")
+        assertEquals(2, signals)
+    }
+
+    @Test
     fun busyRoomLosesNothing() {
         val alice = joined("alice")
         val bob = joined("bob")
