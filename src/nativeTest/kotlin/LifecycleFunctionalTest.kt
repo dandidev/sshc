@@ -18,6 +18,9 @@ private const val STARTUP_SIGNAL_DELAY_US = 500u
 private val QUIT_GRACE = 2.seconds
 private val QUIT_HANG_UP_LIMIT = 5.seconds
 
+// More than the log queue holds, which is 1024 lines.
+private const val LOG_LINES_OVER_QUEUE = 1100
+
 /** Starting, stopping and leaving, as seen from outside the process. */
 class LifecycleFunctionalTest {
     private fun exitCodeOf(vararg arguments: String) = TestProcess(listOf(SERVER_BINARY) + arguments).awaitExit()
@@ -173,6 +176,34 @@ class LifecycleFunctionalTest {
         repeat(3) { server.connect("user$it").await("Welcome") }
         assertTrue(server.isRunning)
         assertEquals(0, server.stop())
+    }
+
+    @Test
+    fun `a stalled stdout does not stop the chat even with a full log queue`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val alice = server.connect("alice")
+        alice.await("Welcome")
+        bob.await("alice")
+
+        server.stallLog(source = "127.0.5.1")
+        alice.send("still here\n")
+        bob.await("still here")
+
+        repeat(LOG_LINES_OVER_QUEUE) { server.makeLogLine(source = "127.0.5.1") }
+        alice.send("and after the queue is full\n")
+        bob.await("and after the queue is full")
+        server.connect("carol", source = "127.0.5.2").await("Welcome")
+        bob.await("carol")
+    }
+
+    @Test
+    fun `a stalled stdout does not hold up the shutdown`() = withServer { server ->
+        val alice = server.connect("alice")
+        alice.await("Welcome")
+        server.stallLog(source = "127.0.5.3")
+        assertEquals(0, server.stop())
+        alice.await("server shutting down")
     }
 
     private fun openSsh(server: TestServer, vararg options: String) = TestProcess(

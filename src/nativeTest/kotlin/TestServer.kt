@@ -15,6 +15,7 @@ private const val BANNER_TIMEOUT_MS = 5000
 private const val FIRST_TEST_PORT = 20000
 private const val TEST_PORT_RANGE = 10000
 private const val MAX_LOGIN_ATTEMPTS_TRIED = 100
+private const val MAX_CONNECTIONS_TO_STALL_LOG = 20_000
 private const val PRIVATE_FILE_MODE = 0x180u // 0600
 
 /** The server binary under test, which the functionalTest Gradle task provides. */
@@ -143,6 +144,22 @@ class TestServer(maxConnections: Int? = null) {
 
     /** Closes the server's stdout from the reading side. */
     fun closeLog() = process.closeOutput()
+
+    /**
+     * Stops reading the log and makes the server write it, with connections from [source], until a thread of
+     * the server is blocked on the full pipe. From here on the log can't be read, so don't call [awaitLog].
+     */
+    fun stallLog(source: String) {
+        process.stallOutput()
+        var connections = 0
+        while (!process.isBlockedWritingOutput) {
+            check(++connections <= MAX_CONNECTIONS_TO_STALL_LOG) { "the log never stalled" }
+            makeLogLine(source)
+        }
+    }
+
+    /** Makes the server log one more line: past the limit on connection attempts, each one is a refusal. */
+    fun makeLogLine(source: String) = resetConnection(openSilentConnection(source))
 
     /** Gives the server [duration] to finish starting: the test isn't about the moments right after startup. */
     fun waitForRampUp(duration: Duration = RAMP_UP) {

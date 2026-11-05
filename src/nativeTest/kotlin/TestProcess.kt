@@ -13,6 +13,8 @@ private const val POLL_INTERVAL_MS = 50
 private const val READ_BUFFER_BYTES = 4096
 private const val STATUS_LINE_BYTES = 256
 private const val RESIDENT_MEMORY_FIELD = "VmRSS:"
+private const val WAIT_CHANNEL_BYTES = 64
+private const val PIPE_WRITE_WAIT = "pipe_write" // the kernel function a thread sleeps in when a pipe is full
 private const val NO_FD = -1
 private const val EXEC_FAILED = 127
 private val DEFAULT_TIMEOUT = 10.seconds
@@ -29,6 +31,7 @@ class TestProcess(command: List<String>) {
     private var output: Int
     private val received = StringBuilder()
     private var exitCode: Int? = null
+    private var isOutputStalled = false
 
     init {
         signal(SIGPIPE, SIG_IGN) // writing to a child that has exited must fail the test, not kill it
@@ -88,6 +91,25 @@ class TestProcess(command: List<String>) {
         output = NO_FD
     }
 
+    /** Stops reading the output but keeps it open, so the process blocks in its write once the pipe is full. */
+    fun stallOutput() {
+        isOutputStalled = true
+    }
+
+    /** Whether a thread of the process is asleep in a write to a full pipe, as the kernel reports it. */
+    val isBlockedWritingOutput: Boolean
+        get() {
+            val tasks = opendir("/proc/$pid/task") ?: return false
+            try {
+                while (true) {
+                    val task = readdir(tasks)?.pointed?.d_name?.toKString() ?: return false
+                    if (PIPE_WRITE_WAIT in waitChannelOf(task)) return true
+                }
+            } finally {
+                closedir(tasks)
+            }
+        }
+
     fun signal(signalNumber: Int) {
         kill(pid, signalNumber)
     }
@@ -143,13 +165,25 @@ class TestProcess(command: List<String>) {
         }
     }
 
-    // Waits for output for at most waitMillis. With the output closed, it only waits.
+    private fun waitChannelOf(task: String): String {
+        val file = fopen("/proc/$pid/task/$task/wchan", "r") ?: return "" // "." and ".." have none
+        try {
+            return memScoped {
+                val text = allocArray<ByteVar>(WAIT_CHANNEL_BYTES)
+                fgets(text, WAIT_CHANNEL_BYTES, file)?.toKString().orEmpty()
+            }
+        } finally {
+            fclose(file)
+        }
+    }
+
+    // Waits for output for at most waitMillis. With the output closed or stalled, it only waits.
     private fun readAvailable(waitMillis: Int) {
         memScoped {
             val fd = alloc<pollfd>()
-            fd.fd = output
+            fd.fd = if (isOutputStalled) NO_FD else output
             fd.events = POLLIN.toShort()
-            if (poll(fd.ptr, 1u, waitMillis) <= 0 || output == NO_FD) return
+            if (poll(fd.ptr, 1u, waitMillis) <= 0 || fd.fd == NO_FD) return
         }
         val buffer = ByteArray(READ_BUFFER_BYTES)
         val count = buffer.usePinned { read(output, it.addressOf(0), READ_BUFFER_BYTES.convert()) }.toInt()
