@@ -19,12 +19,12 @@ private const val HELP_TEXT =
  * One user taking part in the chat: acts on the lines they send, and shows them what happens.
  *
  * It connects the client's bytes to the [hub] and applies the message limits. Knowing nothing about
- * SSH, it lets a whole user's behaviour be tested without sockets. Output goes out through [write].
+ * SSH, it lets a whole user's behaviour be tested without sockets. Output goes out through [enqueueOutput].
  */
 internal class ChatSession(
     private val user: ChatUser,
     private val hub: Hub,
-    private val write: (String) -> Unit,
+    private val enqueueOutput: (String) -> Unit,
     private val clock: () -> Duration,
     messageBurst: Int = MESSAGE_BURST,
     messagesPerSecond: Double = MESSAGES_PER_SECOND,
@@ -57,12 +57,12 @@ internal class ChatSession(
             if (quitRequested || dropReason != null) break // after either, ignore the rest
             handleLine(line)
         }
-        if (containsLineEnd(bytes) && !quitRequested && dropReason == null) write(CLEAR_LINE + prompt(user.profile))
+        if (containsLineEnd(bytes) && !quitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + prompt(user.profile))
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
     fun endOfInput() {
-        if (!quitRequested) write(CRLF) // so that what the client prints next doesn't follow the prompt
+        if (!quitRequested) enqueueOutput(CRLF) // so that what the client prints next doesn't follow the prompt
         quitRequested = true
     }
 
@@ -73,18 +73,18 @@ internal class ChatSession(
     fun deliver() {
         val events = user.takePending()
         if (events.isEmpty()) return
-        write(events.joinToString("", CLEAR_LINE, prompt(user.profile)) { render(it) + CRLF })
+        enqueueOutput(events.joinToString("", CLEAR_LINE, prompt(user.profile)) { render(it) + CRLF })
     }
 
     private fun handleLine(line: String) {
-        when (val input = parseLine(line)) {
-            Input.Quit -> quitRequested = true
-            Input.Help -> write(HELP_TEXT)
-            is Input.Usage -> write("* usage: ${input.text}$CRLF")
-            is Input.Unknown -> write("* unknown command ${input.command}, try /help$CRLF")
-            is Input.Say -> limited { hub.say(user, input.text) }
-            is Input.Nick -> limited { hub.changeNick(user, input.name) }
-            is Input.Color -> limited { hub.changeColor(user, input.name) }
+        when (val parsed = parseLine(line)) {
+            ParsedLine.Quit -> quitRequested = true
+            ParsedLine.Help -> enqueueOutput(HELP_TEXT)
+            is ParsedLine.Usage -> enqueueOutput("* usage: ${parsed.text}$CRLF")
+            is ParsedLine.Unknown -> enqueueOutput("* unknown command ${parsed.command}, try /help$CRLF")
+            is ParsedLine.Say -> limited { hub.say(user, parsed.text) }
+            is ParsedLine.Nick -> limited { hub.changeNick(user, parsed.name) }
+            is ParsedLine.Color -> limited { hub.changeColor(user, parsed.name) }
         }
     }
 
@@ -94,10 +94,10 @@ internal class ChatSession(
             refusedInARow = 0
             action()
         } else if (++refusedInARow < maxRefusedInARow) {
-            write(TOO_MANY_MESSAGES)
+            enqueueOutput(TOO_MANY_MESSAGES)
         } else {
             dropReason = DropReason.FLOODING
-            write("${DropReason.FLOODING.userMessage}$CRLF")
+            enqueueOutput("${DropReason.FLOODING.userMessage}$CRLF")
         }
     }
 }

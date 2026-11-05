@@ -32,10 +32,10 @@ internal data class Profile(val nick: String, val color: ChatColor)
  */
 internal sealed interface ChatEvent {
     data class Welcome(val user: Profile) : ChatEvent
-    data class Joined(val user: Profile, val id: String) : ChatEvent
-    data class Left(val user: Profile, val id: String) : ChatEvent
+    data class Joined(val user: Profile, val fingerprint: String) : ChatEvent
+    data class Left(val user: Profile, val fingerprint: String) : ChatEvent
     data class Said(val user: Profile, val text: String) : ChatEvent
-    data class Renamed(val oldNick: String, val id: String, val user: Profile) : ChatEvent
+    data class Renamed(val oldNick: String, val fingerprint: String, val user: Profile) : ChatEvent
     data class NickTaken(val nick: String) : ChatEvent
     data class UnknownColor(val known: List<String>) : ChatEvent
     data class ColorSet(val name: String) : ChatEvent
@@ -47,7 +47,7 @@ internal sealed interface ChatEvent {
  * It exists so the room can address users without knowing how they're connected. The events wait in
  * a [Inbox], which runs [onEvents] when the first one arrives, until the event loop delivers them.
  */
-internal class ChatUser(val id: String, var profile: Profile, onEvents: () -> Unit = {}) {
+internal class ChatUser(val fingerprint: String, var profile: Profile, onEvents: () -> Unit = {}) {
     private val events = Inbox<ChatEvent>(onEvents)
 
     /** Queues [event] until the user is shown it. */

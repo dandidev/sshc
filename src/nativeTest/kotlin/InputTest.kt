@@ -6,30 +6,30 @@ import kotlin.test.assertEquals
 /** How input lines become commands, and which keystrokes count as text. */
 class InputTest {
     @Test
-    fun plainTextIsChat() = assertEquals(Input.Say("hello /nick"), parseLine("hello /nick"))
+    fun plainTextIsChat() = assertEquals(ParsedLine.Say("hello /nick"), parseLine("hello /nick"))
 
     @Test
-    fun doubleSlashSendsLiteralSlash() = assertEquals(Input.Say("/etc/passwd"), parseLine("//etc/passwd"))
+    fun doubleSlashSendsLiteralSlash() = assertEquals(ParsedLine.Say("/etc/passwd"), parseLine("//etc/passwd"))
 
     @Test
     fun unknownCommandsDoNotBecomeChat() {
-        assertEquals(Input.Unknown("/foo"), parseLine("/foo secret"))
-        assertEquals(Input.Unknown("/quitter"), parseLine("/quitter"))
-        assertEquals(Input.Unknown("/"), parseLine("/"))
+        assertEquals(ParsedLine.Unknown("/foo"), parseLine("/foo secret"))
+        assertEquals(ParsedLine.Unknown("/quitter"), parseLine("/quitter"))
+        assertEquals(ParsedLine.Unknown("/"), parseLine("/"))
     }
 
     @Test
     fun commandsWithoutArgumentAskForUsage() {
-        assertEquals(Input.Usage("/nick <name>"), parseLine("/nick"))
-        assertEquals(Input.Usage("/color <name>"), parseLine("/color   "))
+        assertEquals(ParsedLine.Usage("/nick <name>"), parseLine("/nick"))
+        assertEquals(ParsedLine.Usage("/color <name>"), parseLine("/color   "))
     }
 
     @Test
     fun parsesCommands() {
-        assertEquals(Input.Nick("Őry Béla"), parseLine("/nick   Őry Béla "))
-        assertEquals(Input.Color("red"), parseLine("/color red"))
-        assertEquals(Input.Quit, parseLine("/quit"))
-        assertEquals(Input.Help, parseLine("/help"))
+        assertEquals(ParsedLine.Nick("Őry Béla"), parseLine("/nick   Őry Béla "))
+        assertEquals(ParsedLine.Color("red"), parseLine("/color red"))
+        assertEquals(ParsedLine.Quit, parseLine("/quit"))
+        assertEquals(ParsedLine.Help, parseLine("/help"))
     }
 
     private fun filter(input: String, f: EscapeFilter = EscapeFilter()) = input.filter(f::accept)

@@ -36,7 +36,7 @@ In this order, after approval:
     - **`LogQueue`:** a new `enqueue(event: LogEvent)` adds the time, and the free-text `enqueue` stays for lines such as `Server stopped.`
     - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `LogQueue`.
     - **Simplest alternative:** more `logQueue.enqueue` strings where things happen. Rejected: the format is already spread over `Reactor` and `Login`, and each new line would spread it further, without one tested place.
-    - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.startChat`, after `joinChat`.
+    - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.createConnection`, after `joinChat`.
     - **Exception to the IP rule:** a drop after authentication but before `Connect` has no `Connect` line to link to, so it holds both the hash and the IP.
     - **Log flood:** non-public-key auth requests don't count towards `MAX_AUTH_REQUESTS`, so a client could push useful lines out of the queue. At most one `Refused` line per login. A refused pty isn't logged, because it's normal for every client that doesn't use `-T`.
     - **Lines:**

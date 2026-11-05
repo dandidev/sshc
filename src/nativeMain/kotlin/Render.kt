@@ -29,11 +29,11 @@ internal fun prompt(user: Profile): String = "${colored(user)}: "
 /** The line a terminal shows for [event]. */
 internal fun render(event: ChatEvent): String = when (event) {
     is ChatEvent.Welcome -> "Welcome, ${colored(event.user)}! Type /help for commands."
-    is ChatEvent.Joined -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) joined"
-    is ChatEvent.Left -> "* ${colored(event.user)} (${shortFingerprint(event.id)}) left"
+    is ChatEvent.Joined -> "* ${colored(event.user)} (${shortFingerprint(event.fingerprint)}) joined"
+    is ChatEvent.Left -> "* ${colored(event.user)} (${shortFingerprint(event.fingerprint)}) left"
     is ChatEvent.Said -> "${colored(event.user)}: ${event.text}"
-    // the id shows it's the same person
-    is ChatEvent.Renamed -> "* ${event.oldNick} (${shortFingerprint(event.id)}) is now ${colored(event.user)}"
+    // the fingerprint shows it's the same person
+    is ChatEvent.Renamed -> "* ${event.oldNick} (${shortFingerprint(event.fingerprint)}) is now ${colored(event.user)}"
     is ChatEvent.NickTaken -> "* name '${event.nick}' is taken"
     is ChatEvent.UnknownColor -> "* unknown color — try: ${event.known.joinToString(", ")}"
     is ChatEvent.ColorSet -> "* color set to ${event.name}"

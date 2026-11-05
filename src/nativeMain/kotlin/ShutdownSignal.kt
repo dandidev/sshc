@@ -40,5 +40,5 @@ internal object ShutdownSignal {
     }
 
     /** Whether a signal has arrived since the last call. */
-    fun requested(): Boolean = memScoped { read(fd, alloc<ByteVar>().ptr, 1u) > 0 }
+    fun tryConsumeRequest(): Boolean = memScoped { read(fd, alloc<ByteVar>().ptr, 1u) > 0 }
 }

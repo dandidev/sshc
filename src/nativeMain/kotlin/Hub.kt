@@ -16,12 +16,12 @@ internal class Hub {
         user.profile = user.profile.copy(nick = nick)
         members += user
         user.post(ChatEvent.Welcome(user.profile))
-        broadcast(ChatEvent.Joined(user.profile, user.id), except = user)
+        broadcast(ChatEvent.Joined(user.profile, user.fingerprint), except = user)
     }
 
     /** Removes [user] and tells the others. Does nothing if they're not in the room. */
     fun leave(user: ChatUser) {
-        if (members.remove(user)) broadcast(ChatEvent.Left(user.profile, user.id))
+        if (members.remove(user)) broadcast(ChatEvent.Left(user.profile, user.fingerprint))
     }
 
     /** Passes [text] from [user] to everyone else. */
@@ -32,13 +32,13 @@ internal class Hub {
     /** Renames [user] to a cleaned-up [wanted], unless someone else has that name. */
     fun changeNick(user: ChatUser, wanted: String) {
         val old = user.profile.nick
-        val clean = cleanNick(wanted, user.id)
+        val clean = cleanNick(wanted, user.fingerprint)
         when {
             clean == old -> {} // no change
             isTaken(clean, ignoring = user) -> user.post(ChatEvent.NickTaken(clean))
             else -> {
                 user.profile = user.profile.copy(nick = clean)
-                broadcast(ChatEvent.Renamed(old, user.id, user.profile))
+                broadcast(ChatEvent.Renamed(old, user.fingerprint, user.profile))
             }
         }
     }

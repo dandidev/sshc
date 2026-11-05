@@ -160,7 +160,7 @@ internal class Login(
 
     /** Abandons an unfinished login. The caller removes the fd from the poller first. */
     fun close() {
-        openChannel()?.let {
+        currentChannelOrNull()?.let {
             ssh_channel_close(it)
             ssh_channel_free(it)
         }
@@ -168,14 +168,14 @@ internal class Login(
         ssh_free(session)
     }
 
-    private fun openChannel(): ssh_channel? = when (val current = phase) {
+    private fun currentChannelOrNull(): ssh_channel? = when (val current = phase) {
         is Phase.Shell -> current.channel
         is Phase.Ended -> current.channel
         Phase.KeyExchange, is Phase.Auth, is Phase.ChannelOpen -> null
     }
 
     private fun end(status: LoginStatus) {
-        phase = Phase.Ended(status, openChannel())
+        phase = Phase.Ended(status, currentChannelOrNull())
     }
 
     private fun handle(msg: ssh_message) {
@@ -233,19 +233,19 @@ internal class Login(
         if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
             ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_SHELL.toInt()) {
             ssh_message_channel_request_reply_success(msg)
-            enterChat(shell)
+            finishLogin(shell)
         } else ssh_message_reply_default(msg)
     }
 
     // The login rules: everything is known by now, and there's a channel to tell the client on.
-    private fun enterChat(shell: Phase.Shell) {
+    private fun finishLogin(shell: Phase.Shell) {
         if (isValidName(shell.rawName)) {
             val nick = cleanNick(shell.rawName, shell.fingerprint)
             end(LoginStatus.Ready(shell.channel, nick, shell.fingerprint))
-        } else refuse(shell.channel, DropReason.INVALID_NAME)
+        } else dropForRule(shell.channel, DropReason.INVALID_NAME)
     }
 
-    private fun refuse(channel: ssh_channel, reason: DropReason) {
+    private fun dropForRule(channel: ssh_channel, reason: DropReason) {
         val bytes = "${reason.userMessage}$CRLF".encodeToByteArray()
         bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
         ssh_channel_request_send_exit_status(channel, EXIT_STATUS_REFUSED)

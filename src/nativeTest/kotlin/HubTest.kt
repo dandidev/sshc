@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
 class HubTest {
     private val hub = Hub()
 
-    private fun user(nick: String, id: String = "SHA256:$nick") =
-        ChatUser(id, Profile(nick, ChatColor.RED))
+    private fun user(nick: String, fingerprint: String = "SHA256:$nick") =
+        ChatUser(fingerprint, Profile(nick, ChatColor.RED))
 
     private fun joined(nick: String) = user(nick).also { hub.join(it); it.takePending() }
 
@@ -20,7 +20,7 @@ class HubTest {
         val bob = user("bob")
         hub.join(bob)
         assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(bob.profile)), bob.takePending())
-        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.id)), alice.takePending())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takePending())
     }
 
     @Test
@@ -47,7 +47,7 @@ class HubTest {
         val bob = joined("bob")
         alice.takePending()
         hub.changeNick(alice, "carol")
-        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.id, Profile("carol", ChatColor.RED)))
+        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.fingerprint, Profile("carol", ChatColor.RED)))
         assertEquals(expected, alice.takePending())
         assertEquals(expected, bob.takePending())
     }

@@ -51,7 +51,7 @@ internal class Reactor(
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = moreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
             ssh_event_dopoll(poller, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
-            if (ShutdownSignal.requested()) break
+            if (ShutdownSignal.tryConsumeRequest()) break
 
             admitNewConnection()
             moreWork = advanceLogins()
@@ -101,7 +101,7 @@ internal class Reactor(
                 }
                 is LoginStatus.Ready -> {
                     ssh_event_remove_fd(poller, login.fd)
-                    connections += startChat(login, status)
+                    connections += createConnection(login, status)
                     ssh_event_add_session(poller, login.session)
                 }
             }
@@ -117,7 +117,7 @@ internal class Reactor(
 
     private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${now()};Drop;${reason.name};$ip")
 
-    private fun startChat(login: Login, ready: LoginStatus.Ready): Connection {
+    private fun createConnection(login: Login, ready: LoginStatus.Ready): Connection {
         lateinit var connection: Connection
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })

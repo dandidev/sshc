@@ -102,7 +102,7 @@ internal class Connection(
         for (bytes in input.takeAll()) {
             if (shouldClose) break
             chat.receive(bytes)
-            chat.dropReason?.let(::drop)
+            chat.dropReason?.let(::markDropped)
         }
         if (clientFinishedSending) chat.endOfInput()
     }
@@ -119,7 +119,7 @@ internal class Connection(
     fun sendOutput() {
         if (quitDeadline != null) return
         flush()
-        if (unsent.size > maxUnsentBytes) drop(DropReason.NOT_READING)
+        if (unsent.size > maxUnsentBytes) markDropped(DropReason.NOT_READING)
         if (chat.quitRequested && !shouldClose) beginQuit()
     }
 
@@ -148,7 +148,7 @@ internal class Connection(
     internal fun store(bytes: ByteArray) {
         if (input.put(bytes)) return
         enqueueOutput("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
-        drop(DropReason.INPUT_OVERFLOW)
+        markDropped(DropReason.INPUT_OVERFLOW)
         onInput()
     }
 
@@ -167,7 +167,7 @@ internal class Connection(
         onInput()
     }
 
-    private fun drop(reason: DropReason) {
+    private fun markDropped(reason: DropReason) {
         dropReason = reason
         shouldClose = true
     }
