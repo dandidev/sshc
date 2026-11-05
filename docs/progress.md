@@ -10,15 +10,15 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 ## Tasks by version
 
 ### 0.1 (current)
-Tests for uncovered behaviour, after approval, in this order:
-1. A stalled stdout
+In this order, after approval:
 
-Then:
-
-2. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
-3. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-4. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
-5. **Layer 4, repetition and load:** a version is made only after this has passed.
+1. **Memory growth after login:** one logged-in client can grow the server's memory by sending channel-open packets, with no drop and no log line. Measured on 2026-11-05 with an ad-hoc client: RSS went from 16 MB to 176 MB over 500,000 packets (about 320 bytes each), while the same number of `SSH_MSG_IGNORE` packets stayed around 20 MB. The cause is still a hypothesis: nothing calls `ssh_message_get` after login, so libssh may keep the unanswered messages.
+2. **A stalled stdout:** a test that a stalled stdout doesn't stop the chat. Today a functional test covers only a closed stdout, and `LogQueueTest` fills the queue before draining it, without a real stall.
+3. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
+4. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
+5. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
+6. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
+7. **Layer 4, repetition and load:** a version is made only after this has passed.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
@@ -49,6 +49,7 @@ Then:
       - `LoginFailed;203.0.113.7`
       - `NickChanged;alice;carol;SHA256:abc`
     - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
+- **Ban command:** a `ban` command on the server side. What it bans and how it's given are still to be decided.
 - **Code structure:** refactor the structure of the code and form packages.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README:** in English and short, linking to the other documents instead of repeating them. Outline:
@@ -63,6 +64,24 @@ Then:
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
 - **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
+- **Release binary:** `functionalTest` runs only the debug binary, so nothing tests the release one.
+- **Missing tests:**
+  - `Connection`, `Login`, `Reactor` and `SshListener` have no unit tests, only functional ones.
+  - No test mentions `LOGIN_TIMEOUT` or `INPUT_OVERFLOW` by name.
+  - Nothing tests rekeying.
+- **Gaps in the log design:**
+  - `kex error` and `accept error` lines have no time or IP, and aren't in the `LogEvent` list.
+  - Many `Drop;TOO_MANY_CONNECTIONS` lines could push useful lines out of the queue.
+- **Outdated notes in this file:** the state line names an old commit, and "Files involved" misses several files, such as `SshListener`, `LogQueue` and `Sanitize`.
+- **Key exchange on the reactor (hypothesis, needs measuring):** an expensive algorithm, such as 8192-bit DH, could hold up everyone while it runs.
+- **Bad startup arguments (hypotheses):**
+  - The result of `ssh_bind_options_set` isn't checked, so a bad port value might fall back to the default port.
+  - With `max-connections` above the open file limit, a failing `accept` might make the server spin and flood the log.
+- **Moderation beyond the ban command:** there is no ignore or kick.
+- **Idle connections:** the chat has no idle timeout, so an idle client can hold its place forever.
+- **Deployment:** there is no systemd unit, and nothing describes running as a non-root user.
+- **Publishing:** there is no git remote or CI, although the README and LICENSE are planned.
+- **More commands:** for example `/who`.
 
 ## What's done
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
