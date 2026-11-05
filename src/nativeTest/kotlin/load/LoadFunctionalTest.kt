@@ -1,0 +1,72 @@
+package io.github.dandidev.sshc.load
+
+import io.github.dandidev.sshc.withServer
+import platform.posix._SC_CLK_TCK
+import platform.posix.sysconf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val ROWS_BEFORE_STOP = 3
+
+/** Whole load runs against the real server, shortened: the generator must reach the state it claims to measure. */
+class LoadFunctionalTest {
+    // The same room as the real run, only faster: within the server's limit of one message a second per user.
+    private val config = LoadConfig(duration = 8.seconds, joinWindow = 2.seconds, minGap = 200.milliseconds, maxGap = 300.milliseconds)
+
+    @Test
+    fun `twenty bots chat while a person watches from 127_0_0_1 and every message reaches everyone present`() =
+        withServer(maxConnections = config.maxConnections) { server ->
+            val person = server.connect("person")
+            person.await("Welcome")
+            val rows = mutableListOf<StatusRow>()
+
+            val summary = LoadRunner(
+                config = config,
+                connect = { bot -> server.connect("bot-$bot", config.sourceOf(bot)) },
+                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = { rows += it },
+            ).run()
+
+            assertEquals(config.users, summary.joined, summary.toSummaryText())
+            assertTrue(summary.isFinished)
+            // Enough was said for a clean result to mean something: every bot that talks had a chance.
+            assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
+            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
+            assertEquals(config.users, rows.last().botsPresent)
+            val server = assertNotNull(rows.last().server)
+            assertNotNull(server.cpuPercent)
+            assertTrue(server.residentKib > 0)
+            person.await(POEM_LINES[0]) // the person sees the conversation, from its first line
+            person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
+        }
+
+    @Test
+    fun `a stop request ends the run early and every bot still leaves`() =
+        withServer(maxConnections = config.maxConnections) { server ->
+            val person = server.connect("person")
+            person.await("Welcome")
+            var rows = 0
+
+            val summary = LoadRunner(
+                config = config.copy(duration = 60.seconds),
+                connect = { bot -> server.connect("bot-$bot", config.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { rows >= ROWS_BEFORE_STOP },
+                onRow = { rows++ },
+            ).run()
+
+            assertFalse(summary.isFinished)
+            assertTrue(summary.ranFor < 15.seconds, summary.toSummaryText())
+            assertTrue(summary.joined > 0, summary.toSummaryText())
+            person.awaitCount("left", times = summary.joined, timeout = 5.seconds)
+        }
+}

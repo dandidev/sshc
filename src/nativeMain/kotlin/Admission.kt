@@ -4,7 +4,7 @@ import kotlin.time.Duration
 
 // Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
-private const val MAX_CONNECTIONS_PER_IP = 16
+internal const val MAX_CONNECTIONS_PER_IP = 16
 
 // Each connection that reaches the chat is announced to everyone, so reconnecting is a way to spam.
 internal const val CONNECT_BURST = 20

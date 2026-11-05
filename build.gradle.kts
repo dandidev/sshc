@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+
 plugins {
     kotlin("multiplatform") version "2.3.20"
 }
@@ -24,6 +26,11 @@ kotlin {
         binaries {
             executable {
                 entryPoint = "io.github.dandidev.sshc.main"
+            }
+            // Built from the test sources for TestClient, and optimized so that it doesn't limit what it measures.
+            executable("load", listOf(NativeBuildType.RELEASE)) {
+                compilation = compilations.getByName("test")
+                entryPoint = "io.github.dandidev.sshc.load.main"
             }
         }
     }

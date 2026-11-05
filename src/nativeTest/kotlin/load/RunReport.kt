@@ -1,0 +1,168 @@
+package io.github.dandidev.sshc.load
+
+import kotlin.math.roundToLong
+import kotlin.time.Duration
+import kotlin.time.DurationUnit
+
+private const val P50 = 0.5
+private const val P95 = 0.95
+private const val P99 = 0.99
+private const val KIB_PER_MIB = 1024.0
+private const val SECONDS_PER_MINUTE = 60
+private const val TENTHS = 10
+private const val NO_VALUE = "-"
+private const val HEX_DIGITS_OF_A_CONTROL_CHARACTER = 4
+private const val LAST_CONTROL_CHARACTER = 0x1f
+
+/** Latency percentiles at one moment. Each is null if there were no samples. */
+internal data class LatencySummary(val count: Long, val p50: Duration?, val p95: Duration?, val p99: Duration?)
+
+/** Freezes the current state of the histogram. */
+internal fun LatencyHistogram.summarize() =
+    LatencySummary(count, percentileOrNull(P50), percentileOrNull(P95), percentileOrNull(P99))
+
+/**
+ * One second of a run, as the live line shows it and the report draws it.
+ *
+ * @property second seconds since the start.
+ * @property messages messages sent in the room so far.
+ * @property messagesPerMinute messages sent in the last minute.
+ * @property latency the latency of what arrived in the last minute.
+ * @property server the server process, or null if it couldn't be read.
+ * @property generator the load generator's own process.
+ */
+internal data class StatusRow(
+    val second: Int,
+    val botsPresent: Int,
+    val bots: Int,
+    val messages: Long,
+    val messagesPerMinute: Int,
+    val latency: LatencySummary,
+    val server: ProcessSample?,
+    val generator: ProcessSample?,
+)
+
+/** All that a finished run found. */
+internal data class RunSummary(
+    val config: LoadConfig,
+    val joined: Int,
+    val failedLogins: Int,
+    val firstLoginFailure: String?,
+    val lostConnections: Int,
+    val delivery: DeliveryStats,
+    val latency: LatencySummary,
+    val ranFor: Duration,
+    val isFinished: Boolean,
+) {
+    /** Whether every bot got in and stayed, and every message reached everyone it should have, once and in order. */
+    val isClean: Boolean
+        get() = joined == config.users && failedLogins == 0 && lostConnections == 0 && delivery.isClean
+}
+
+internal const val STATUS_HEADER =
+    "time   bots     msgs  msg/min  p50 ms  p95 ms  CPU %  thread %  RSS MiB  generator CPU %"
+
+/** This second as a line under [STATUS_HEADER]. */
+internal fun StatusRow.toStatusLine(): String = listOf(
+    clockOf(second) to 7,
+    "$botsPresent/$bots" to 9,
+    "$messages" to 6,
+    "$messagesPerMinute" to 9,
+    millisOf(latency.p50) to 8,
+    millisOf(latency.p95) to 8,
+    tenthsOf(server?.cpuPercent) to 7,
+    tenthsOf(server?.busiestThreadCpuPercent) to 10,
+    tenthsOf(server?.residentKib?.let { it / KIB_PER_MIB }) to 9,
+    tenthsOf(generator?.cpuPercent) to 0,
+).joinToString("") { (text, width) -> text.padEnd(width) }.trimEnd()
+
+/** The run in a few lines, for the end of the live output. */
+internal fun RunSummary.toSummaryText(): String = buildString {
+    appendLine("result: ${if (isClean) "CLEAN" else "PROBLEMS FOUND"}${if (isFinished) "" else " (stopped early)"}")
+    appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of ${config.users}, failed logins $failedLogins")
+    firstLoginFailure?.let { appendLine("first login failure: $it") }
+    appendLine("lost connections: $lostConnections")
+    with(delivery) {
+        appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
+        appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
+    }
+    appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
+}
+
+/** The data of the report page, as the script `report.html` loads: `window.SSHC_LOAD = {...};`. */
+internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String = buildString {
+    append("window.SSHC_LOAD = {\"summary\":{")
+    with(summary) {
+        append(listOf(
+            "users" to json(config.users),
+            "durationSeconds" to json(config.duration.inWholeSeconds),
+            "joinWindowSeconds" to json(config.joinWindow.inWholeSeconds),
+            "minGapSeconds" to json(config.minGap.toDouble(DurationUnit.SECONDS)),
+            "maxGapSeconds" to json(config.maxGap.toDouble(DurationUnit.SECONDS)),
+            "talkers" to json(config.talkers),
+            "occasionals" to json(config.occasionals),
+            "readers" to json(config.readers),
+            "seed" to json(config.seed),
+            "joined" to json(joined),
+            "failedLogins" to json(failedLogins),
+            "firstLoginFailure" to json(firstLoginFailure),
+            "lostConnections" to json(lostConnections),
+            "sent" to json(delivery.sent),
+            "expected" to json(delivery.expected),
+            "delivered" to json(delivery.delivered),
+            "missing" to json(delivery.missing),
+            "duplicates" to json(delivery.duplicates),
+            "reordered" to json(delivery.reordered),
+            "extra" to json(delivery.extra),
+            "p50Ms" to json(latency.p50?.toDouble(DurationUnit.MILLISECONDS)),
+            "p95Ms" to json(latency.p95?.toDouble(DurationUnit.MILLISECONDS)),
+            "p99Ms" to json(latency.p99?.toDouble(DurationUnit.MILLISECONDS)),
+            "ranForSeconds" to json(ranFor.inWholeSeconds),
+            "finished" to isFinished.toString(),
+            "clean" to isClean.toString(),
+        ).joinToString(",") { (name, value) -> "${json(name)}:$value" })
+    }
+    append("},\"rows\":[")
+    append(rows.joinToString(",") { row ->
+        listOf(
+            json(row.second), json(row.botsPresent), json(row.messages), json(row.messagesPerMinute),
+            json(row.latency.p50?.toDouble(DurationUnit.MILLISECONDS)),
+            json(row.latency.p95?.toDouble(DurationUnit.MILLISECONDS)),
+            json(row.server?.cpuPercent), json(row.server?.busiestThreadCpuPercent),
+            json(row.server?.residentKib?.let { it / KIB_PER_MIB }), json(row.generator?.cpuPercent),
+        ).joinToString(",", "[", "]")
+    })
+    append("]};\n")
+}
+
+/** The columns of each row in the report data, in order. */
+internal val REPORT_ROW_COLUMNS = listOf(
+    "second", "botsPresent", "messages", "messagesPerMinute", "p50Ms", "p95Ms",
+    "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu",
+)
+
+private fun json(value: Int) = value.toString()
+private fun json(value: Long) = value.toString()
+private fun json(value: Double?) = value?.takeIf { it.isFinite() }?.toString() ?: "null"
+private fun json(value: String?): String = value?.let { text ->
+    buildString {
+        append('"')
+        for (c in text) when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c.code <= LAST_CONTROL_CHARACTER -> append("\\u").append(c.code.toString(16).padStart(HEX_DIGITS_OF_A_CONTROL_CHARACTER, '0'))
+            else -> append(c)
+        }
+        append('"')
+    }
+} ?: "null"
+
+private fun clockOf(seconds: Int) =
+    "${(seconds / SECONDS_PER_MINUTE).toString().padStart(2, '0')}:${(seconds % SECONDS_PER_MINUTE).toString().padStart(2, '0')}"
+
+private fun millisOf(value: Duration?) = tenthsOf(value?.toDouble(DurationUnit.MILLISECONDS))
+
+private fun tenthsOf(value: Double?): String = value?.let {
+    val tenths = (it * TENTHS).roundToLong()
+    "${tenths / TENTHS}.${tenths % TENTHS}"
+} ?: NO_VALUE

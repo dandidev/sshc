@@ -1,0 +1,58 @@
+package io.github.dandidev.sshc.load
+
+/**
+ * What the simulated users say: the first canto of Arany János's Toldi (1846), so in the public domain.
+ *
+ * Real Hungarian text sends the accented and typographic characters of everyday use through the server.
+ * Source: https://hu.wikisource.org/wiki/Toldi/Első_ének
+ */
+internal val POEM_LINES: List<String> = listOf(
+    "Ég a napmelegtől a kopár szík sarja,",
+    "Tikkadt szöcskenyájak legelésznek rajta;",
+    "Nincs egy árva fűszál a tors közt kelőben,",
+    "Nincs tenyérnyi zöld hely nagy határ mezőben.",
+    "Boglyák hűvösében tíz-tizenkét szolga",
+    "Hortyog, mintha legjobb rendin menne dolga;",
+    "Hej, pedig üresen, vagy félig rakottan,",
+    "Nagy szénás szekerek álldogálnak ottan.",
+    "Ösztövér kútágas, hórihorgas gémmel",
+    "Mélyen néz a kútba s benne vizet kémel:",
+    "Óriás szunyognak képzelné valaki,",
+    "Mely az öreg földnek vérit most szíja ki.",
+    "Válunál az ökrök szomjasan delelnek,",
+    "Bőgölyök hadával háborúra kelnek:",
+    "De felült Lackó a béresek nyakára,",
+    "Nincs, ki vizet merjen hosszu csatornára.",
+    "Egy, csak egy legény van talpon a vidéken,",
+    "Meddig a szem ellát puszta földön, égen;",
+    "Szörnyű vendégoldal reng araszos vállán,",
+    "Pedig még legénytoll sem pehelyzik állán.",
+    "Széles országútra messze, messze bámul,",
+    "Mintha más mezőkre vágyna e határrul;",
+    "Azt hinné az ember: élő tilalomfa,",
+    "Ütve ‚általútnál’ egy csekély halomba.",
+    "Szép öcsém, miért állsz ott a nap tüzében?",
+    "Ládd, a többi horkol boglya hűvösében;",
+    "Nyelvel a kuvasz is földre hengeredve,",
+    "A világért sincs most egerészni kedve:",
+    "Vagy sohasem láttál olyan forgó szelet,",
+    "Mint az, aki mindjárt megbirkózik veled,",
+    "És az útat nyalja sebesen haladva,",
+    "Mintha füstokádó nagy kémény szaladna?",
+    "Nem is, nem is azt a forgószelet nézi,",
+    "Mely a hamvas útat véges-végig méri:",
+    "Túl a tornyon, melyet porbul rakott a szél,",
+    "Büszke fegyver csillog, büszke hadsereg kél.",
+    "És amint sereg kél szürke por ködéből,",
+    "Úgy kel a sohajtás a fiú szivéből;",
+    "Aztán csak néz, csak néz előre hajolva,",
+    "Mintha szive-lelke a szemében volna.",
+    "„Szép magyar leventék, aranyos vitézek!",
+    "Jaj be keservesen, jaj be búsan nézlek.",
+    "Merre, meddig mentek? Harcra? Háborúba?",
+    "Hírvirágot szedni gyöngyös koszorúba?",
+    "Mentek-é tatárra? mentek-é törökre,",
+    "Nekik jóéjszakát mondani örökre?",
+    "Hej! ha én is, én is köztetek mehetnék,",
+    "Szép magyar vitézek, aranyos leventék!”",
+)

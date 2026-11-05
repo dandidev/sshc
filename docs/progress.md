@@ -16,7 +16,7 @@ In this order, after approval:
 2. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
 3. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
 4. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
-5. **Layer 4, repetition and load:** a version is made only after this has passed.
+5. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
@@ -59,6 +59,9 @@ In this order, after approval:
   - **License:** goes together with the `LICENSE` task.
 - **LICENSE**
 
+### 0.3
+- **Several rooms:** today there is one room. More rooms need their own design for scaling, and their own load testing.
+
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
 - **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
@@ -82,12 +85,13 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **Load run:** `scripts/load.sh` starts a release server and a room of 20 bots that join at random in the first 2 minutes and say the lines of Toldi in turn, a message every 1–5 s, with a few talkers, many occasional users and some readers. A person can join from 127.0.0.1 with `ssh -T`. A line each second shows the bots, messages, latency, and the server's CPU and memory; at the end or on Ctrl-C the bots leave, the server stops, and `report.html` shows charts. Two 20-minute runs, with 20 and 60 users, were clean: every message reached everyone, p95 latency 2.7 and 6.9 ms, server memory flat at 17 and 19 MiB. How to run it and the saved results: [load-run.md](load-run.md).
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
 - **Prompt:** the client sees `nick: ` before their text, after every line it's shown and with the current nick and color.
 - **Inboxes:** `Inbox<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 146 tests: 93 unit and 53 functional, all passing. They cover reset storms, a full window, `NOT_READING`, a stalled stdout, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
+- **Tests:** 191 tests: 131 unit and 60 functional, all passing. They cover reset storms, a full window, `NOT_READING`, a stalled stdout, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
 - **Repeated test runs:** the `repeatFunctionalTest` Gradle task prints only a summary, and the `test-runner` agent runs it with a cheap model.
 - **Signal handler:** it's in C, so a signal on a thread that is still starting no longer crashes the server. The startup signal test failed in 8 of 25 runs before the fix and in 0 of 25 after it.
 - **Memory growth after login:** a logged-in client could grow the server's memory with channel-open packets, because libssh keeps every request nobody takes. `Connection` now discards them through a message callback. 300,000 packets took the server to 120 MB before and 27 MB after, the same as packets that libssh doesn't keep.
@@ -108,8 +112,15 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | An incoming message clears the current line | no old prompts stay on the screen; the price is that a half-typed text disappears from the screen, though Enter still sends it |
 | The log keeps its bounded queue and own thread (work in progress: its design is still being shaped) | a stalled stdout must not stop the chat; it came in with `b314f58` without a separate decision, and the user chose on 2026-11-04 to keep it |
 | Internal constants stay next to the code that uses them, with no central constants file; a further runtime parameter goes into a `ServerConfig` data class, which `Main` fills from the command line and passes on through constructors | a central file would join unrelated topics and widen visibility, and `docs/parameters.md` already gives the overview; only `max-connections` needs setting at runtime today, so `ServerConfig` waits for a second one |
+| The load run is a realistic chat, not a stress test: 20 users, a message every 1–5 s in the room, without a marker in the text | the user wants to watch it from inside the room; the price is a light load, so capacity needs a separate run |
+| The bots keep the server's limits, connect from 127.0.0.2 on, and the server gets 5 spare connections | a person can join from 127.0.0.1 with nothing changed in the server |
+| Messages are recognized by sender and text, through the poem's order | no marker spoils the chat; a line repeats only after the whole poem, minutes later |
+| CPU and memory come from `/proc` in the generator, not from `pidstat` | the live line needs them beside the chat's own numbers, and no extra tool is needed |
+| The load generator is a release executable built from the test compilation | it reuses `TestClient` and is optimized, so it doesn't limit what it measures; the price is about 40 s more link time when the test sources change |
+| A login runs on its own thread in the generator | it blocks, and on the traffic thread it would delay reading and look like the server's latency |
 
 ## Files involved
 - **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Login`, `ChatSession`, `Hub`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
 - **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `InboxTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`
+- **Load run:** `scripts/load.sh`, `src/nativeTest/kotlin/load/`
 - **Build and rules:** `build.gradle.kts`, `scripts/verify.sh`, `.claude/agents/test-runner.md`, `CLAUDE.md`

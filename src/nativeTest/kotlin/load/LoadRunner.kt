@@ -1,0 +1,217 @@
+@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class, ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
+
+package io.github.dandidev.sshc.load
+
+import io.github.dandidev.sshc.TestClient
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.runBlocking
+import platform.posix.POLLIN
+import platform.posix.poll
+import platform.posix.pollfd
+import platform.posix.usleep
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+private const val POLL_WAIT_MS = 10
+private const val SECONDS_IN_A_MINUTE = 60
+private val DRAIN = 5.seconds
+private val QUIT_WAIT = 3.seconds // the server closes a quitting connection after its QUIT_GRACE of 2 s
+private val JOIN_WAIT_STEP = 100.milliseconds
+private val ROW_STEP = 1.seconds
+
+/** What came of one login, on its way from the connecting thread to the chat thread. */
+private sealed interface LoginOutcome {
+    data class Joined(val bot: Int, val connection: TestClient) : LoginOutcome
+    data class Failed(val reason: String) : LoginOutcome
+}
+
+/**
+ * Runs one load run: lets the bots join, keeps the conversation going, measures it, and ends it.
+ *
+ * A login blocks, so it gets a thread of its own: waiting for one on the chat thread would hold up
+ * everyone's messages, and that would look like the server's latency. A bot that has logged in moves over
+ * through a queue that the number of bots bounds, and from then on only the chat thread touches it.
+ *
+ * @param connect logs in the bot of the given number and returns its client. The caller owns what it returns.
+ * @param serverSampler measures the server process, if it can be read.
+ * @param generatorSampler measures this process.
+ * @param isStopRequested says whether someone asked to stop the run early.
+ * @param onRow receives a row for each second of the run.
+ */
+internal class LoadRunner(
+    private val config: LoadConfig,
+    private val connect: (Int) -> TestClient,
+    private val serverSampler: ProcessSampler?,
+    private val generatorSampler: ProcessSampler?,
+    private val isStopRequested: () -> Boolean,
+    private val onRow: (StatusRow) -> Unit,
+) {
+    private val startedAt = TimeSource.Monotonic.markNow()
+    private val scenario = ChatScenario(config, Random(config.seed))
+    private val outcomes = Channel<LoginOutcome>(Channel.UNLIMITED)
+    private val stopConnecting = AtomicBoolean(false)
+    private val clients = mutableListOf<LoadClient>()
+    private val ledger = DeliveryLedger(config.users)
+    private val latency = LatencyHistogram()
+    // The last minute, one slot a second: what the live line shows.
+    private val minuteLatency = List(SECONDS_IN_A_MINUTE) { LatencyHistogram() }
+    private val minuteSent = IntArray(SECONDS_IN_A_MINUTE)
+
+    private var failedLogins = 0
+    private var firstLoginFailure: String? = null
+    private var sequence = 0
+    private var nextMessageAt = Duration.ZERO
+    private var second = 0
+
+    /** Runs to the end, or until a stop is requested, and returns what it found. */
+    fun run(): RunSummary {
+        val connector = newSingleThreadContext("connector")
+        val connecting = CoroutineScope(connector).launch { connectAll() }
+
+        var drainUntil: Duration? = null
+        var isFinished = false
+        while (true) {
+            takeOutcomes()
+            if (drainUntil == null && (clock() >= config.duration || isStopRequested())) {
+                isFinished = clock() >= config.duration
+                drainUntil = clock() + DRAIN
+                stopConnecting.store(true)
+            }
+            receiveFromReadable()
+            if (drainUntil == null) speakIfDue()
+            if (clock() >= ROW_STEP * (second + 1)) emitRow()
+            if (drainUntil != null && (ledger.isSettled || clock() >= drainUntil)) break
+        }
+        val ranFor = clock()
+        runBlocking { connecting.join() }
+        connector.close()
+        takeOutcomes()
+        val lostConnections = clients.count { !it.isConnected }
+        quitAll()
+        return RunSummary(
+            config = config,
+            joined = clients.size,
+            failedLogins = failedLogins,
+            firstLoginFailure = firstLoginFailure,
+            lostConnections = lostConnections,
+            delivery = ledger.stats(),
+            latency = latency.summarize(),
+            ranFor = ranFor,
+            isFinished = isFinished,
+        )
+    }
+
+    // Each bot joins at its own random moment, in the order of those moments.
+    private fun connectAll() {
+        val joinTimes = scenario.joinTimes()
+        for (bot in joinTimes.indices.sortedBy { joinTimes[it] }) {
+            while (!stopConnecting.load() && clock() < joinTimes[bot]) {
+                usleep(minOf(joinTimes[bot] - clock(), JOIN_WAIT_STEP).inWholeMicroseconds.coerceAtLeast(0).toUInt())
+            }
+            if (stopConnecting.load()) break
+            val outcome = try {
+                LoginOutcome.Joined(bot, connect(bot))
+            } catch (e: IllegalStateException) {
+                LoginOutcome.Failed(e.message.orEmpty())
+            }
+            outcomes.trySend(outcome)
+        }
+        outcomes.close()
+    }
+
+    private fun takeOutcomes() {
+        while (true) {
+            when (val outcome = outcomes.tryReceive().getOrNull() ?: return) {
+                is LoginOutcome.Joined -> LoadClient(outcome.bot, outcome.connection).also {
+                    clients += it
+                    receiveFrom(it) // the login may have left output in libssh, and no socket event would tell about it
+                }
+                is LoginOutcome.Failed -> {
+                    failedLogins++
+                    if (firstLoginFailure == null) firstLoginFailure = outcome.reason
+                }
+            }
+        }
+    }
+
+    private fun speakIfDue() {
+        if (clock() < nextMessageAt) return
+        val present = clients.filter { it.isPresent }
+        val speaker = scenario.nextSpeakerOrNull(present.map { it.number }) ?: return
+        val client = present.first { it.number == speaker }
+        val text = POEM_LINES[sequence % POEM_LINES.size]
+        val recipients = present.mapTo(mutableSetOf()) { it.number } - speaker
+        ledger.recordSent(sequence++, speaker, text, clock(), recipients)
+        client.say(text)
+        minuteSent[second % SECONDS_IN_A_MINUTE]++
+        nextMessageAt = clock() + scenario.nextGap()
+        receiveFrom(client) // writing runs libssh's poll, which may have taken in output without a socket event
+    }
+
+    private fun receiveFromReadable() {
+        val waiting = clients.filter { it.isConnected }
+        val readable = memScoped {
+            val fds = allocArray<pollfd>(waiting.size)
+            waiting.forEachIndexed { i, client ->
+                fds[i].fd = client.socketFd
+                fds[i].events = POLLIN.toShort()
+            }
+            poll(fds, waiting.size.toULong(), POLL_WAIT_MS)
+            waiting.filterIndexed { i, _ -> fds[i].revents.toInt() != 0 }
+        }
+        readable.forEach(::receiveFrom)
+    }
+
+    private fun receiveFrom(client: LoadClient) {
+        client.receiveAvailable { line ->
+            val spoken = spokenLineOrNull(line) ?: return@receiveAvailable
+            val sender = clients.firstOrNull { it.nick == spoken.nick }?.number ?: return@receiveAvailable // a person
+            ledger.recordReceived(client.number, sender, spoken.text, clock())?.let {
+                latency.record(it)
+                minuteLatency[second % SECONDS_IN_A_MINUTE].record(it)
+            }
+        }
+    }
+
+    private fun emitRow() {
+        val lastMinute = LatencyHistogram().apply { minuteLatency.forEach(::addAll) }
+        val now = clock()
+        onRow(
+            StatusRow(
+                second = ++second,
+                botsPresent = clients.count { it.isPresent },
+                bots = config.users,
+                messages = sequence.toLong(),
+                messagesPerMinute = minuteSent.sum(),
+                latency = lastMinute.summarize(),
+                server = serverSampler?.sampleOrNull(now),
+                generator = generatorSampler?.sampleOrNull(now),
+            ),
+        )
+        minuteSent[second % SECONDS_IN_A_MINUTE] = 0
+        minuteLatency[second % SECONDS_IN_A_MINUTE].reset()
+    }
+
+    // Every bot leaves as a user would, and the server closes each connection; one that doesn't is left behind.
+    private fun quitAll() {
+        clients.filter { it.isConnected }.forEach { it.quit() }
+        val deadline = clock() + QUIT_WAIT
+        while (clients.any { it.isConnected } && clock() < deadline) receiveFromReadable()
+    }
+
+    private fun clock(): Duration = startedAt.elapsedNow()
+}

@@ -1,0 +1,94 @@
+package io.github.dandidev.sshc.load
+
+import io.github.dandidev.sshc.CONNECT_BURST
+import io.github.dandidev.sshc.MAX_CONNECTIONS_PER_IP
+import io.github.dandidev.sshc.MESSAGES_PER_SECOND
+import kotlin.math.roundToInt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
+
+private const val LOOPBACK_PREFIX = "127.0.0."
+private const val FIRST_BOT_HOST = 2 // 127.0.0.1 is left to the people who join
+private const val LAST_LOOPBACK_HOST = 254
+private const val SPARE_CONNECTIONS = 5
+private const val TALKER_SHARE_OF_USERS = 0.15
+private const val READER_SHARE_OF_USERS = 0.25
+
+/** The share of the messages that the talkers write together; the occasional users write the rest. */
+internal const val TALKER_MESSAGE_SHARE = 0.6
+
+/** What a simulated user does in the room. */
+internal enum class Role { TALKER, OCCASIONAL, READER }
+
+/**
+ * What one load run does: a realistic chat of bots in one room, on an unmodified server, from one machine.
+ *
+ * The server limits each address, so the bots spread over loopback addresses from 127.0.0.2, leaving
+ * 127.0.0.1 and a few spare connections to the people who join and watch. A few users talk a lot, most
+ * now and then, and some only read, as in a real room. Each run needs a freshly started server.
+ *
+ * @property users how many bots take part.
+ * @property duration how long the whole run lasts, joining included.
+ * @property joinWindow the time from the start within which every bot joins, each at a random moment.
+ * @property minGap the shortest pause between two messages in the room.
+ * @property maxGap the longest pause between two messages in the room.
+ * @property seed what the random choices derive from, so that a run can be repeated.
+ */
+internal data class LoadConfig(
+    val users: Int = DEFAULT_USERS,
+    val duration: Duration = 20.minutes,
+    val joinWindow: Duration = 2.minutes,
+    val minGap: Duration = 1.seconds,
+    val maxGap: Duration = 5.seconds,
+    val seed: Int = 1,
+) {
+    init {
+        require(users in MIN_USERS..MAX_USERS) { "users must be between $MIN_USERS and $MAX_USERS, got $users" }
+        require(duration.isPositive()) { "the duration must be positive, got $duration" }
+        require(!joinWindow.isNegative() && joinWindow < duration) { "the join window must fit in the duration, got $joinWindow" }
+        require(minGap.isPositive() && maxGap >= minGap) { "the gaps must be positive and in order, got $minGap - $maxGap" }
+        require(busiestUserMessagesPerSecond <= MESSAGES_PER_SECOND) {
+            "a talker would send $busiestUserMessagesPerSecond messages/s, above the server's limit of $MESSAGES_PER_SECOND"
+        }
+        check(MAX_CONNECTIONS_PER_IP <= CONNECT_BURST) { "one address can't connect all its bots at once" }
+    }
+
+    /** How many bots talk a lot. */
+    val talkers: Int get() = (users * TALKER_SHARE_OF_USERS).roundToInt().coerceAtLeast(1)
+
+    /** How many bots only read. */
+    val readers: Int get() = (users * READER_SHARE_OF_USERS).roundToInt().coerceAtMost(users - talkers)
+
+    /** How many bots talk now and then. */
+    val occasionals: Int get() = users - talkers - readers
+
+    /** The server's connection limit for this run: the bots, and room for the people who join. */
+    val maxConnections: Int get() = users + SPARE_CONNECTIONS
+
+    /** Messages per second in the room, on average. */
+    val messagesPerSecond: Double get() = 1 / ((minGap + maxGap) / 2).toDouble(DurationUnit.SECONDS)
+
+    /** What the bot numbered [bot] does in the room. */
+    fun roleOf(bot: Int): Role = when {
+        bot < talkers -> Role.TALKER
+        bot < talkers + occasionals -> Role.OCCASIONAL
+        else -> Role.READER
+    }
+
+    /** The address the bot numbered [bot] connects from. */
+    fun sourceOf(bot: Int): String = "$LOOPBACK_PREFIX${FIRST_BOT_HOST + bot / MAX_CONNECTIONS_PER_IP}"
+
+    private val busiestUserMessagesPerSecond: Double
+        get() = messagesPerSecond * maxOf(
+            TALKER_MESSAGE_SHARE / talkers,
+            if (occasionals > 0) (1 - TALKER_MESSAGE_SHARE) / occasionals else 0.0,
+        )
+
+    companion object {
+        const val DEFAULT_USERS = 20
+        const val MIN_USERS = 2
+        const val MAX_USERS = MAX_CONNECTIONS_PER_IP * (LAST_LOOPBACK_HOST - FIRST_BOT_HOST + 1)
+    }
+}

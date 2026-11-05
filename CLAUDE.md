@@ -34,6 +34,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
 - Repeat functional tests: `./gradlew repeatFunctionalTest -Pruns=5 '-Pfilter=*ChatFunctionalTest*'` prints only a summary, and failed runs' logs stay in `build/reports/repeatFunctionalTest`. By default it runs all of them 10 times. To keep usage low, let the `test-runner` agent (Haiku) run it, and repeat only what changed.
+- Load run on this machine: `./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]` starts a release server and a room of chatting bots, prints a live line each second and the command to join from another terminal. At the end or on Ctrl-C the bots leave, the server stops, and `build/reports/load/<time>/report.html` shows the run in charts. The exit code is 0 only for a clean run. How to run and read it, and the saved results: `docs/load-run.md`.
 - If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
 
 ## Way of working
@@ -139,7 +140,7 @@ Tests build on each other, so the layer that fails shows where to look:
 3. **Real binary:** the functional tests. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
 
-Layers 2 and 4 don't exist yet, and `verify.sh` doesn't run the layers separately.
+Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which `verify.sh` doesn't run. `verify.sh` doesn't run the layers separately.
 
 ## Definition of done
 A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.

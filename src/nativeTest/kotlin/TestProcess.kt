@@ -58,6 +58,9 @@ class TestProcess(command: List<String>) {
         output = fromChild[0]
     }
 
+    /** The process ID, for reading the process's own files in /proc. */
+    val processId: Int get() = pid
+
     /** Everything the process has printed so far. */
     val outputSoFar: String
         get() {

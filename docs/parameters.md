@@ -27,6 +27,23 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 | `runs` (`build.gradle.kts`) | Default: 10 (`defaultRepeatRuns`) | How many times the tests run. | Repeating tests: `repeatFunctionalTest` | Enforced: must be an integer of at least 1, otherwise the task fails. Recommended (estimate): 1 – 100; the `test-runner` agent has a 10-minute limit |
 | `filter` (`build.gradle.kts`) | Default: `*FunctionalTest*` | Which tests run, as a `--ktest_filter` pattern. It can also match unit tests, so include the class name. | Repeating tests: `repeatFunctionalTest` | Enforced: a pattern that matches no test counts as a failed run |
 
+## Load run
+`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]`
+
+Each run starts a fresh server with `max-connections` set to the bots and 5 spare connections, for the people who join from 127.0.0.1. The server's other limits stay as they are.
+
+| Parameter | Value | Meaning | Used in | Range |
+|---|---|---|---|---|
+| `--users` (`LoadConfig.kt`) | Default: 20 | Bots in the room: 15% talk a lot and write 60% of the messages (`TALKER_MESSAGE_SHARE`), 25% only read, the rest write now and then. They connect from 127.0.0.2 on, at most `MAX_CONNECTIONS_PER_IP` from each address. | `LoadConfig.roleOf`, `LoadConfig.sourceOf` | Enforced: 2 – 4048 (16 bots on each of 253 addresses) |
+| `--duration` (`LoadConfig.kt`) | Default: 20 min | The whole run, joining included. | `LoadRunner.run` | Enforced: must be positive and longer than the join window |
+| `--join-window` (`LoadConfig.kt`) | Default: 2 min | Each bot joins at a random moment within this time from the start. | `ChatScenario.joinTimes` | Enforced: not negative, and shorter than the duration |
+| `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `ChatScenario.nextGap` | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |
+| `--seed` (`LoadConfig.kt`) | Default: 1 | What the random joins, pauses and speakers derive from, so that a run can be repeated. | `ChatScenario` | Enforced: an integer |
+| `SSHC_LOAD_PORT` (`scripts/load.sh`) | Default: 22222 | Port of the server in the run. | `scripts/load.sh` | Enforced: not checked; if binding fails, the script stops |
+| `SPARE_CONNECTIONS` (`LoadConfig.kt`) | 5 | Connections left for people besides the bots. | `LoadConfig.maxConnections` | Enforced: none |
+| `DRAIN` (`LoadRunner.kt`) | 5 s | Time at the end for messages still on their way. One that arrives later counts as missing. | `LoadRunner.run` | Enforced: none. Recommended (estimate): above the highest latency measured |
+| `QUIT_WAIT` (`LoadRunner.kt`) | 3 s | Time the bots get to leave before the generator gives up on them. | `LoadRunner.quitAll` | Enforced: none. Must be above the server's `QUIT_GRACE` |
+
 ## Accepting connections
 
 | Parameter | Value | Meaning | Used in | Range |

@@ -1,0 +1,73 @@
+# Load run
+
+A realistic chat on this machine: one release server and a room of bots that talk for 20 minutes, while you watch from inside the room. It shows whether every message reaches everyone, how long it takes, and what the server uses in CPU and memory. It is not a stress test: the traffic stays at about 20 messages a minute however many bots there are.
+
+The parameters and their limits are in [parameters.md](parameters.md#load-run), the code in `scripts/load.sh` and `src/nativeTest/kotlin/load/`.
+
+## Running it
+
+1. **Start it** in terminal 1, from the repository root:
+   ```
+   ./scripts/load.sh                 # 20 bots, 20 minutes
+   ./scripts/load.sh --users 60      # more bots, same traffic
+   ```
+   The first build takes about a minute. Then the script prints the command to join, the server's host key fingerprint, and a status line each second.
+2. **Join** from terminal 2, with any name:
+   ```
+   ssh -T -p 22222 <name>@127.0.0.1
+   ```
+   - The server accepts only public key logins: create a key with `ssh-keygen -t ed25519` if you don't have one.
+   - On the first connection compare the fingerprint with the one in terminal 1 before answering `yes`. Never turn off host key checking.
+   - You can write too; your messages aren't counted or checked.
+   - The host key is kept in `build/load/hostkey`. After `./gradlew clean` a new one is made, and `ssh` warns that it changed: remove the old one with `ssh-keygen -R '[127.0.0.1]:22222'`.
+3. **Wait.** Don't run heavy programs, such as a build, at the same time: they would show in the figures.
+4. **Stop early** with Ctrl-C in terminal 1, if needed. The bots leave, the server stops and the report is still written, marked as stopped early.
+5. **Read the result.** The last lines in terminal 1 give the summary and the report's address: `build/reports/load/<time>/report.html`. The exit code is 0 only for a clean run.
+
+What happens during the run:
+- Bots join at random moments in the first 2 minutes, from 127.0.0.2 on, and stay until the end.
+- Once two bots are in, a message goes out every 1–5 s at random: the next line of Toldi, first canto, from a randomly chosen bot. 15% of the bots write 60% of the messages, 25% only read, the rest write now and then.
+- At the end the bots stop talking, wait 5 s for messages still on their way, and quit. Then the server stops: you see `* server shutting down`.
+
+## Reading the result
+
+**Status line**, once a second in terminal 1:
+
+| Column | Meaning |
+|---|---|
+| `time` | Since the start |
+| `bots` | Bots in the room |
+| `msgs` | Messages sent so far |
+| `msg/min` | Messages in the last minute |
+| `p50 ms`, `p95 ms` | Delivery latency in the last minute: from sending to arriving at a bot |
+| `CPU %` | The server process; 100% is one core. The resolution is 1%, so at low load the values jump between 0 and 2 |
+| `thread %` | The server's busiest thread, in practice the reactor |
+| `RSS MiB` | The server's resident memory |
+| `generator CPU %` | The bots' own process, to see that it doesn't limit the run |
+
+**Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. `extra` is a message a bot got without being expected to, for example one sent just as it joined: this alone doesn't make a run unclean.
+
+**report.html** shows the same figures for the whole run, in charts: bots in the room, messages per minute, latency, server CPU, server memory and generator CPU. Point at a chart to see the values at that second. Its data is in `data.js` next to it, and the server's output in `server.log`.
+
+What to look for:
+- Memory should stay flat once all the bots are in. Growing steadily for the whole run would point to a leak.
+- Latency should stay in milliseconds. A rise together with CPU means the server is busy; a rise without it, that the machine is.
+- A single CPU spike can come from another program on the machine. It only means something if it comes back.
+
+## Saved results
+
+A copy of the report of each run worth keeping is in [load-results](load-results). Open its `report.html` in a browser; it needs the `data.js` beside it.
+
+| Run | Bots | Messages | Deliveries | Latency p50 / p95 / p99 | Server CPU average / highest | Server memory when all in → end / highest | Result |
+|---|---|---|---|---|---|---|---|
+| [2026-11-05, 20 users](load-results/2026-11-05-20-users/report.html) | 20 of 20 | 390 | 7 021 of 7 021 | 1.4 / 2.7 / 3.2 ms | 0.2% / 2% | 16.8 → 16.9 MiB / 17.5 MiB | Clean |
+| [2026-11-05, 60 users](load-results/2026-11-05-60-users/report.html) | 60 of 60 | 394 | 21 934 of 21 934 | 2.9 / 6.9 / 8.2 ms | 0.3% / 34.8% | 18.6 → 18.6 MiB / 22.4 MiB | Clean |
+
+Both ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
+
+What they show:
+- With three times as many users the same messages go to three times as many receivers, and latency roughly doubles. It stays under 10 ms.
+- Memory stays flat after the join: no sign of a leak in 18 minutes. With 60 bots it grows to 22.4 MiB while they join, then settles at 18.6 MiB.
+- In the 60-user run the server's CPU went to 34.8% for one second, at 1:14, while bots were joining. Latency didn't move, and the next second it was back at 0. Its cause is unknown; a login's key exchange or another program on the machine are only hypotheses. Worth watching in later runs.
+
+To add a run: copy its `report.html` and `data.js` into a new folder under `load-results`, named `<date>-<what differs>`, and add a row here.

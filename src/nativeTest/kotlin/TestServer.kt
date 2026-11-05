@@ -54,6 +54,9 @@ class TestServer(maxConnections: Int? = null) {
 
     val isRunning: Boolean get() = process.isRunning
 
+    /** The server's process ID. */
+    val pid: Int get() = process.processId
+
     /** How much memory the server holds right now, in KiB. */
     val residentMemoryKib: Long get() = process.residentMemoryKib
 

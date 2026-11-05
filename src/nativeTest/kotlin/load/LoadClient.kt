@@ -1,0 +1,57 @@
+package io.github.dandidev.sshc.load
+
+import io.github.dandidev.sshc.TestClient
+
+private const val LINE_FEED = '\n'
+private const val ENTER = "\r"
+private const val QUIT = "/quit"
+
+/**
+ * One bot's connection: says what it is told to, and hands on each whole line that arrives.
+ *
+ * It reads the nick from the server's welcome, since the server may give another nick than the username:
+ * only with it can the bot's messages be told apart from those of a person with a similar name. It never
+ * waits for the server, so one thread can serve every bot.
+ *
+ * @property number which bot this is in the run.
+ */
+internal class LoadClient(val number: Int, private val connection: TestClient) {
+    private val partialLine = StringBuilder()
+
+    /** The nick the server gave this bot in its welcome, or null before the welcome has arrived. */
+    var nick: String? = null
+        private set
+
+    /** Whether the connection still lives. */
+    var isConnected = true
+        private set
+
+    /** Whether the bot is in the room and can be expected to get its messages. */
+    val isPresent: Boolean get() = isConnected && nick != null
+
+    /** The socket to wait on. */
+    val socketFd: Int get() = connection.socketFd
+
+    /** Sends [text] as a line typed in the chat. */
+    fun say(text: String) = connection.send(text + ENTER)
+
+    /** Asks to leave, as a user typing `/quit`. */
+    fun quit() = say(QUIT)
+
+    /** Gives [onLine] each whole line that has arrived, and notes the welcome and the end of the connection. */
+    fun receiveAvailable(onLine: (String) -> Unit) {
+        while (isConnected) {
+            val bytes = connection.takeAvailableOrNull()
+            if (bytes == null) isConnected = false
+            if (bytes == null || bytes.isEmpty()) break
+            partialLine.append(bytes.decodeToString()) // a character cut in two only spoils that text
+        }
+        val end = partialLine.lastIndexOf(LINE_FEED)
+        if (end < 0) return
+        for (line in partialLine.substring(0, end).split(LINE_FEED)) {
+            if (nick == null) nick = welcomedNickOrNull(line)
+            onLine(line)
+        }
+        partialLine.deleteRange(0, end + 1)
+    }
+}

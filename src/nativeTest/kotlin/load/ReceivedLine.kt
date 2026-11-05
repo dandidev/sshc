@@ -1,0 +1,38 @@
+package io.github.dandidev.sshc.load
+
+private val TERMINAL_CODE = Regex("\u001b\\[[0-9;]*[A-Za-z]")
+private const val CARRIAGE_RETURN = '\r'
+private const val NOTICE_PREFIX = "* "
+private const val NICK_SEPARATOR = ": "
+private const val WELCOME_PREFIX = "Welcome, "
+private const val WELCOME_SUFFIX = "! Type /help for commands."
+
+/** A chat message as a user's terminal shows it: who said it, and what. */
+internal data class SpokenLine(val nick: String, val text: String)
+
+/**
+ * The message in a [line] the server sent, without the colors and the cursor moves around it, or null if
+ * the line is a notice, a prompt or anything else.
+ */
+internal fun spokenLineOrNull(line: String): SpokenLine? {
+    val visible = visibleTextOf(line)
+    if (visible.startsWith(NOTICE_PREFIX)) return null
+    val separator = visible.indexOf(NICK_SEPARATOR)
+    if (separator <= 0) return null
+    val text = visible.substring(separator + NICK_SEPARATOR.length)
+    return if (text.isEmpty()) null else SpokenLine(visible.substring(0, separator), text)
+}
+
+/**
+ * The nick the server gave the user in its welcome, or null if [line] isn't the welcome. It can differ from
+ * the SSH username, when someone else already has that nick.
+ */
+internal fun welcomedNickOrNull(line: String): String? {
+    val visible = visibleTextOf(line)
+    if (!visible.startsWith(WELCOME_PREFIX) || !visible.endsWith(WELCOME_SUFFIX)) return null
+    return visible.removePrefix(WELCOME_PREFIX).removeSuffix(WELCOME_SUFFIX)
+}
+
+// What stands on the screen is what follows the last return: the server clears the line before it writes.
+private fun visibleTextOf(line: String) =
+    line.trimEnd(CARRIAGE_RETURN).substringAfterLast(CARRIAGE_RETURN).replace(TERMINAL_CODE, "")

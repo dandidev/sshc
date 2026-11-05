@@ -104,6 +104,22 @@ class TestClient(
         bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
     }
 
+    /** The socket of this connection, for a caller that waits on many clients at once. */
+    val socketFd: Int get() = ssh_get_fd(session)
+
+    /** What has arrived by now, without waiting: an empty array if nothing has, and null once the connection has ended. */
+    fun takeAvailableOrNull(): ByteArray? {
+        val buffer = ByteArray(READ_BUFFER_BYTES)
+        val count = buffer.usePinned {
+            ssh_channel_read_nonblocking(channel, it.addressOf(0), READ_BUFFER_BYTES.convert(), 0)
+        }
+        return when {
+            count > 0 -> buffer.copyOf(count)
+            count == 0 && ssh_channel_is_eof(channel) == 0 -> ByteArray(0)
+            else -> null
+        }
+    }
+
     /** Waits for [text] and returns what arrived up to and including it; later output stays for the next wait. */
     fun await(text: String, timeout: Duration = DEFAULT_TIMEOUT): String {
         readUntil(timeout, text) { text in received }
