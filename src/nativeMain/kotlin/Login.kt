@@ -99,7 +99,7 @@ internal sealed interface LoginStatus {
  */
 internal class Login(
     val session: ssh_session,
-    val peerIp: String,
+    val clientIp: String,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
@@ -107,9 +107,9 @@ internal class Login(
     private sealed interface Phase {
         data object KeyExchange : Phase
         data class Auth(val requests: Int = 0) : Phase
-        data class ChannelOpen(val rawName: String, val fingerprint: String) : Phase
+        data class ChannelOpen(val username: String, val fingerprint: String) : Phase
         data class Shell(
-            val rawName: String,
+            val username: String,
             val fingerprint: String,
             val channel: ssh_channel,
         ) : Phase
@@ -147,18 +147,18 @@ internal class Login(
 
         repeat(MAX_SSH_MESSAGES_PER_ROUND) {
             // Null means "nothing queued yet" unless the connection is gone.
-            val msg = ssh_message_get(session)
+            val sshMessage = ssh_message_get(session)
                 ?: return if (ssh_is_connected(session) == 0) LoginStatus.Failed
                           else LoginStatus.Pending
-            handle(msg)
-            ssh_message_free(msg)
+            handle(sshMessage)
+            ssh_message_free(sshMessage)
             (phase as? Phase.Ended)?.let { return it.status }
         }
         hasMoreWork = true
         return LoginStatus.Pending
     }
 
-    /** Abandons an unfinished login. The caller removes the fd from the poller first. */
+    /** Closes an unfinished login. The caller removes the fd from the poller first. */
     fun close() {
         currentChannelOrNull()?.let {
             ssh_channel_close(it)
@@ -178,69 +178,69 @@ internal class Login(
         phase = Phase.Ended(status, currentChannelOrNull())
     }
 
-    private fun handle(msg: ssh_message) {
+    private fun handle(sshMessage: ssh_message) {
         when (val current = phase) {
-            is Phase.Auth -> handleAuth(msg, current)
-            is Phase.ChannelOpen -> handleChannelOpen(msg, current)
-            is Phase.Shell -> handleShell(msg, current)
-            Phase.KeyExchange, is Phase.Ended -> ssh_message_reply_default(msg)
+            is Phase.Auth -> handleAuth(sshMessage, current)
+            is Phase.ChannelOpen -> handleChannelOpen(sshMessage, current)
+            is Phase.Shell -> handleShell(sshMessage, current)
+            Phase.KeyExchange, is Phase.Ended -> ssh_message_reply_default(sshMessage)
         }
     }
 
-    private fun handleAuth(msg: ssh_message, auth: Phase.Auth) {
-        if (ssh_message_type(msg).toUInt() != SSH_REQUEST_AUTH ||
-            ssh_message_subtype(msg) != SSH_AUTH_METHOD_PUBLICKEY.toInt()) {
-            ssh_message_reply_default(msg)
+    private fun handleAuth(sshMessage: ssh_message, auth: Phase.Auth) {
+        if (ssh_message_type(sshMessage).toUInt() != SSH_REQUEST_AUTH ||
+            ssh_message_subtype(sshMessage) != SSH_AUTH_METHOD_PUBLICKEY.toInt()) {
+            ssh_message_reply_default(sshMessage)
             return
         }
         if (auth.requests >= MAX_AUTH_REQUESTS) {
-            end(LoginStatus.Dropped(DropReason.TOO_MANY_LOGIN_ATTEMPTS))
+            end(LoginStatus.Dropped(DropReason.TOO_MANY_AUTH_REQUESTS))
             return
         }
         phase = auth.copy(requests = auth.requests + 1)
-        when (ssh_message_auth_publickey_state(msg)) {
+        when (ssh_message_auth_publickey_state(sshMessage)) {
             SSH_PUBLICKEY_STATE_NONE ->
-                ssh_message_auth_reply_pk_ok_simple(msg) // probe → ask for signature
+                ssh_message_auth_reply_pk_ok_simple(sshMessage) // probe → ask for signature
             SSH_PUBLICKEY_STATE_VALID -> {
-                val name = ssh_message_auth_user(msg)?.toKString()
-                val fingerprint = ssh_message_auth_pubkey(msg)?.let(::fingerprintOrNull) // signature already verified
-                if (name == null || fingerprint == null) {
+                val username = ssh_message_auth_user(sshMessage)?.toKString()
+                val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull) // signature already verified
+                if (username == null || fingerprint == null) {
                     end(LoginStatus.Failed)
                     return
                 }
-                ssh_message_auth_reply_success(msg, 0)
-                logQueue.enqueue("${now()};Connect;${logField(cleanNick(name, fingerprint))};$fingerprint")
-                phase = Phase.ChannelOpen(name, fingerprint)
+                ssh_message_auth_reply_success(sshMessage, 0)
+                logQueue.enqueue("${now()};Connect;${toLogField(cleanNick(username, fingerprint))};$fingerprint")
+                phase = Phase.ChannelOpen(username, fingerprint)
             }
-            else -> ssh_message_reply_default(msg)
+            else -> ssh_message_reply_default(sshMessage)
         }
     }
 
-    private fun handleChannelOpen(msg: ssh_message, open: Phase.ChannelOpen) {
-        if (ssh_message_type(msg) != SSH_REQUEST_CHANNEL_OPEN.toInt() ||
-            ssh_message_subtype(msg) != SSH_CHANNEL_SESSION.toInt()) {
-            ssh_message_reply_default(msg)
+    private fun handleChannelOpen(sshMessage: ssh_message, open: Phase.ChannelOpen) {
+        if (ssh_message_type(sshMessage) != SSH_REQUEST_CHANNEL_OPEN.toInt() ||
+            ssh_message_subtype(sshMessage) != SSH_CHANNEL_SESSION.toInt()) {
+            ssh_message_reply_default(sshMessage)
             return
         }
-        val channel = ssh_message_channel_request_open_reply_accept(msg)
+        val channel = ssh_message_channel_request_open_reply_accept(sshMessage)
         if (channel == null) end(LoginStatus.Failed)
-        else phase = Phase.Shell(open.rawName, open.fingerprint, channel)
+        else phase = Phase.Shell(open.username, open.fingerprint, channel)
     }
 
     // Accepts only the shell: a refused pty keeps the client's terminal in line mode, so the server
     // gets whole lines instead of being woken for every key.
-    private fun handleShell(msg: ssh_message, shell: Phase.Shell) {
-        if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL.toInt() &&
-            ssh_message_subtype(msg) == SSH_CHANNEL_REQUEST_SHELL.toInt()) {
-            ssh_message_channel_request_reply_success(msg)
+    private fun handleShell(sshMessage: ssh_message, shell: Phase.Shell) {
+        if (ssh_message_type(sshMessage) == SSH_REQUEST_CHANNEL.toInt() &&
+            ssh_message_subtype(sshMessage) == SSH_CHANNEL_REQUEST_SHELL.toInt()) {
+            ssh_message_channel_request_reply_success(sshMessage)
             finishLogin(shell)
-        } else ssh_message_reply_default(msg)
+        } else ssh_message_reply_default(sshMessage)
     }
 
     // The login rules: everything is known by now, and there's a channel to tell the client on.
     private fun finishLogin(shell: Phase.Shell) {
-        if (isValidName(shell.rawName)) {
-            val nick = cleanNick(shell.rawName, shell.fingerprint)
+        if (isValidName(shell.username)) {
+            val nick = cleanNick(shell.username, shell.fingerprint)
             end(LoginStatus.Ready(shell.channel, nick, shell.fingerprint))
         } else dropForRule(shell.channel, DropReason.INVALID_NAME)
     }

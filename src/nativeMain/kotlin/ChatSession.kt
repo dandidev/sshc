@@ -53,15 +53,15 @@ internal class ChatSession(
      * cursor to a new line, so that line gets a prompt: one per call, however many lines [bytes] hold.
      */
     fun receive(bytes: ByteArray) {
-        for (line in lines.accept(bytes)) {
+        for (line in lines.readLines(bytes)) {
             if (isQuitRequested || dropReason != null) break // after either, ignore the rest
             handleLine(line)
         }
-        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + prompt(user.profile))
+        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + promptOf(user.profile))
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
-    fun endOfInput() {
+    fun handleInputEnd() {
         if (!isQuitRequested) enqueueOutput(CRLF) // so that what the client prints next doesn't follow the prompt
         isQuitRequested = true
     }
@@ -71,9 +71,9 @@ internal class ChatSession(
      * half-typed line: clearing removes it from the screen only, and the terminal still sends it on Enter.
      */
     fun deliver() {
-        val events = user.takePending()
+        val events = user.takeAll()
         if (events.isEmpty()) return
-        enqueueOutput(events.joinToString("", CLEAR_LINE, prompt(user.profile)) { render(it) + CRLF })
+        enqueueOutput(events.joinToString("", CLEAR_LINE, promptOf(user.profile)) { render(it) + CRLF })
     }
 
     private fun handleLine(line: String) {

@@ -42,7 +42,7 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
 | `LOGIN_TIMEOUT` (`Login.kt`) | 60 s | Time allowed to finish logging in, including typing a key passphrase. After this, the client is dropped with `LOGIN_TIMEOUT`. | Login: `Login.advance` | Enforced: none. Recommended (estimate): 20 – 120 s |
-| `MAX_AUTH_REQUESTS` (`Login.kt`) | 20 | Public key requests allowed in one login. Above this, the client is dropped with `TOO_MANY_LOGIN_ATTEMPTS`. Each signed request costs a signature check on the reactor thread. | Login: `Login.handleAuth` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
+| `MAX_AUTH_REQUESTS` (`Login.kt`) | 20 | Public key requests allowed in one login. Above this, the client is dropped with `TOO_MANY_AUTH_REQUESTS`. Each signed request costs a signature check on the reactor thread. | Login: `Login.handleAuth` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
 | `MAX_SSH_MESSAGES_PER_ROUND` (`Login.kt`) | 16 | SSH messages handled for one login per reactor round, so that one client can't hold up the reactor. The rest wait for the next round. | Login: `Login.advance` | Enforced: none. Recommended (estimate): 4 – 64 |
 
 ## Chat
@@ -53,7 +53,7 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 | `MESSAGES_PER_SECOND` (`ChatSession.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 0.5 – 5 |
 | `MAX_REFUSED_IN_A_ROW` (`ChatSession.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 20 – 500 |
 | `MAX_LINE_LENGTH` (`LineReader.kt`) | 1024 characters | Longest line kept. Whatever goes over it is discarded without notice. | Handling input: `LineReader.accept` | Enforced: none. Recommended (estimate): 256 – 4096 characters |
-| `MAX_NICK_LENGTH` (`Sanitize.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Login and `/nick`: `cleanNick`, `uniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
+| `MAX_NICK_LENGTH` (`Sanitize.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Login and `/nick`: `cleanNick`, `findUniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
 
 ## Connection buffers and closing
 

@@ -27,7 +27,7 @@ In this order, after approval:
   - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.
   - **Linking IP and hash:** the `Connect` line holds the hash, the nick and the IP together, and later lines with a hash leave the IP out. So a failing attempt from an IP can be traced to a user who logged in from it. It's only likely, not proof: users behind one NAT share an IP.
   - **Nick changes:** a line with the old and new nick.
-  - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `logField` and `LogQueue.enqueue` do today.
+  - **Never logged:** message contents, in line with the rules on secrets. Client text stays sanitized, as `toLogField` and `LogQueue.enqueue` do today.
   - **Log limit:** `QUEUE_CAPACITY` stays: under an attack the oldest lines may be lost.
   - **Design (proposed, not approved yet):**
     - **Tool (work in progress):** keep our own `LogQueue`, with no new dependency: a library wouldn't replace its bounded queue and own thread, which keep a stalled stdout from blocking the reactor. It keeps writing to stdout, and whatever runs the server (such as systemd's journal) stores and rotates the output.

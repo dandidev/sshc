@@ -23,7 +23,7 @@ class RenderTest {
 
     @Test
     fun promptIsTheColoredNickAndAColon() {
-        assertEquals("$paint: ", prompt(alice))
+        assertEquals("$paint: ", promptOf(alice))
     }
 
     @Test

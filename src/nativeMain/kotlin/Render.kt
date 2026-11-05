@@ -9,7 +9,7 @@ internal const val CLEAR_LINE = "\r\u001b[K"
 
 private const val RESET = "\u001b[0m"
 
-private fun ChatColor.ansi(): String = when (this) {
+private fun ChatColor.toAnsi(): String = when (this) {
     ChatColor.RED -> "\u001b[31m"
     ChatColor.GREEN -> "\u001b[32m"
     ChatColor.YELLOW -> "\u001b[33m"
@@ -21,10 +21,10 @@ private fun ChatColor.ansi(): String = when (this) {
 }
 
 /** The name of [user] in their color. */
-internal fun colored(user: Profile): String = "${user.color.ansi()}${user.nick}$RESET"
+internal fun colored(user: Profile): String = "${user.color.toAnsi()}${user.nick}$RESET"
 
 /** What stands before the text [user] types. */
-internal fun prompt(user: Profile): String = "${colored(user)}: "
+internal fun promptOf(user: Profile): String = "${colored(user)}: "
 
 /** The line a terminal shows for [event]. */
 internal fun render(event: ChatEvent): String = when (event) {

@@ -67,21 +67,21 @@ class SanitizeTest {
     fun onlyStarsFallBackToFingerprint() = assertEquals("guest-atfHV/ye", cleanNick("***", fp))
 
     @Test
-    fun uniqueNickKeepsFreeName() = assertEquals("alice", uniqueNick("alice") { false })
+    fun uniqueNickKeepsFreeName() = assertEquals("alice", findUniqueNick("alice") { false })
 
     @Test
     fun uniqueNickAddsFirstFreeSuffix() {
         val taken = setOf("alice", "alice-2")
-        assertEquals("alice-3", uniqueNick("alice") { it in taken })
+        assertEquals("alice-3", findUniqueNick("alice") { it in taken })
     }
 
     @Test
     fun uniqueNickStaysWithinLimit() {
         val long = "a".repeat(MAX_NICK_LENGTH)
-        val nick = uniqueNick(long) { it == long }
+        val nick = findUniqueNick(long) { it == long }
         assertEquals("a".repeat(MAX_NICK_LENGTH - 2) + "-2", nick)
     }
 
     @Test
-    fun logFieldCannotAddFields() = assertEquals("a_b", logField("a;b"))
+    fun logFieldCannotAddFields() = assertEquals("a_b", toLogField("a;b"))
 }

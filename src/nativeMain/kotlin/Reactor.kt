@@ -19,7 +19,7 @@ import kotlin.time.Duration
 private const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
-private const val UNKNOWN_PEER = "unknown"
+private const val UNKNOWN_CLIENT_IP = "unknown"
 
 /**
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
@@ -66,8 +66,8 @@ internal class Reactor(
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
         val session = listener.acceptOrNull() ?: return
-        val ip = peerIpOf(session)
-        val fromIp = logins.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
+        val ip = clientIpOf(session)
+        val fromIp = logins.count { it.clientIp == ip } + connections.count { it.clientIp == ip }
         val total = logins.size + connections.size
         if (!admission.tryAdmit(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
             logDrop(ip, DropReason.TOO_MANY_CONNECTIONS)
@@ -94,10 +94,10 @@ internal class Reactor(
             val login = pending.next()
             when (val status = login.advance()) {
                 LoginStatus.Pending -> continue
-                LoginStatus.Failed -> abandon(login)
+                LoginStatus.Failed -> closeLogin(login)
                 is LoginStatus.Dropped -> {
-                    logDrop(login.peerIp, status.reason)
-                    abandon(login)
+                    logDrop(login.clientIp, status.reason)
+                    closeLogin(login)
                 }
                 is LoginStatus.Ready -> {
                     ssh_event_remove_fd(poller, login.fd)
@@ -110,7 +110,7 @@ internal class Reactor(
         return logins.any { it.hasMoreWork }
     }
 
-    private fun abandon(login: Login) {
+    private fun closeLogin(login: Login) {
         ssh_event_remove_fd(poller, login.fd)
         login.close()
     }
@@ -122,7 +122,7 @@ internal class Reactor(
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
         connection = Connection(
-            login.session, ready.channel, login.peerIp, user, hub, clock,
+            login.session, ready.channel, login.clientIp, user, hub, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
@@ -155,7 +155,7 @@ internal class Reactor(
     private fun closeIfNeeded(connection: Connection) {
         connection.refresh()
         if (connection.shouldClose) {
-            connection.dropReason?.let { logDrop(connection.peerIp, it) }
+            connection.dropReason?.let { logDrop(connection.clientIp, it) }
             connection.close(poller)
             connections.remove(connection)
         }
@@ -175,12 +175,12 @@ internal class Reactor(
     }
 
     private fun shutdown() {
-        logins.forEach(::abandon)
+        logins.forEach(::closeLogin)
         logins.clear()
-        for (conn in connections) {
-            conn.enqueueOutput(SHUTDOWN_NOTICE)
-            conn.sendOutput()
-            conn.close(poller)
+        for (connection in connections) {
+            connection.enqueueOutput(SHUTDOWN_NOTICE)
+            connection.sendOutput()
+            connection.close(poller)
         }
         connections.clear()
         ssh_event_remove_fd(poller, ShutdownSignal.fd)
@@ -190,15 +190,15 @@ internal class Reactor(
     }
 }
 
-// Numeric address of the connected peer; limits count "unknown" peers as one source.
-private fun peerIpOf(session: ssh_session): String = memScoped {
+// Numeric address of the connected client; limits count "unknown" clients as one source.
+private fun clientIpOf(session: ssh_session): String = memScoped {
     val addr = alloc<sockaddr_storage>()
     val addrLen = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }
     val host = allocArray<ByteVar>(NI_MAXHOST)
     val sa = addr.ptr.reinterpret<sockaddr>()
     if (getpeername(ssh_get_fd(session), sa, addrLen.ptr) != 0 ||
         getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), null, 0u, NI_NUMERICHOST) != 0) {
-        return@memScoped UNKNOWN_PEER
+        return@memScoped UNKNOWN_CLIENT_IP
     }
     host.toKString()
 }

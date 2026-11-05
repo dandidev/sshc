@@ -115,8 +115,8 @@ class ChatSessionTest {
     fun `the end of input leaves the prompt line once`() {
         val alice = Client("alice")
         alice.read()
-        alice.session.endOfInput()
-        alice.session.endOfInput()
+        alice.session.handleInputEnd()
+        alice.session.handleInputEnd()
         assertEquals("\r\n", alice.read())
     }
 
@@ -153,7 +153,7 @@ class ChatSessionTest {
     @Test
     fun `the end of input counts as a quit`() {
         val alice = Client("alice")
-        alice.session.endOfInput()
+        alice.session.handleInputEnd()
         assertTrue(alice.session.isQuitRequested)
     }
 

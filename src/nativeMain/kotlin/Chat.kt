@@ -56,5 +56,5 @@ internal class ChatUser(val fingerprint: String, var profile: Profile, onEvents:
     }
 
     /** Returns the queued events, oldest first, and empties the queue. */
-    fun takePending(): List<ChatEvent> = events.takeAll()
+    fun takeAll(): List<ChatEvent> = events.takeAll()
 }

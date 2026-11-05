@@ -12,7 +12,7 @@ internal class Hub {
 
     /** Adds [user], with a suffix on their nick if it's taken, and tells everyone. */
     fun join(user: ChatUser) {
-        val nick = uniqueNick(user.profile.nick, ::isTaken)
+        val nick = findUniqueNick(user.profile.nick, ::isTaken)
         user.profile = user.profile.copy(nick = nick)
         members += user
         user.post(ChatEvent.Welcome(user.profile))

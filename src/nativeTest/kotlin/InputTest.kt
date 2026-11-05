@@ -32,7 +32,7 @@ class InputTest {
         assertEquals(ParsedLine.Help, parseLine("/help"))
     }
 
-    private fun filter(input: String, f: EscapeFilter = EscapeFilter()) = input.filter(f::accept)
+    private fun filter(input: String, f: EscapeFilter = EscapeFilter()) = input.filter(f::isTextAfter)
 
     @Test
     fun dropsArrowAndFunctionKeys() {

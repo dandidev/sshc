@@ -5,7 +5,7 @@ internal const val MAX_LINE_LENGTH = 1024
 private const val CARRIAGE_RETURN = '\r'
 private const val LINE_FEED = '\n'
 
-/** Whether [bytes] contain a line end, even of an empty line, which [LineReader.accept] doesn't report. */
+/** Whether [bytes] contain a line end, even of an empty line, which [LineReader.readLines] doesn't report. */
 internal fun containsLineEnd(bytes: ByteArray): Boolean =
     bytes.any { it == CARRIAGE_RETURN.code.toByte() || it == LINE_FEED.code.toByte() }
 
@@ -22,10 +22,10 @@ internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
     private val line = StringBuilder()
 
     /** Takes newly read [bytes], and returns the non-empty lines they finish. */
-    fun accept(bytes: ByteArray): List<String> {
+    fun readLines(bytes: ByteArray): List<String> {
         val finished = mutableListOf<String>()
         for (ch in utf8.decode(bytes)) {
-            if (!escapes.accept(ch)) continue
+            if (!escapes.isTextAfter(ch)) continue
             when {
                 ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLineOrNull()?.let { finished += it }
                 isDisplayable(ch) && line.length < maxLineLength -> line.append(ch)

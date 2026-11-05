@@ -38,7 +38,7 @@ internal fun cleanNick(raw: String, fingerprint: String): String =
         .ifEmpty { "$GUEST_PREFIX${shortFingerprint(fingerprint)}" }
 
 /** Returns wanted if it's free, otherwise wanted with the first free numeric suffix ("alice-2"). */
-internal fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
+internal fun findUniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
     if (!isTaken(wanted)) return wanted
     var n = FIRST_NICK_SUFFIX
     while (true) {
@@ -50,7 +50,7 @@ internal fun uniqueNick(wanted: String, isTaken: (String) -> Boolean): String {
 }
 
 /** Log lines are ";"-separated, and a nick may contain that character. */
-internal fun logField(value: String): String = value.replace(LOG_FIELD_SEPARATOR, LOG_SEPARATOR_REPLACEMENT)
+internal fun toLogField(value: String): String = value.replace(LOG_FIELD_SEPARATOR, LOG_SEPARATOR_REPLACEMENT)
 
 /** The part of [fingerprint] that's short enough to show next to a name. */
 internal fun shortFingerprint(fingerprint: String): String =

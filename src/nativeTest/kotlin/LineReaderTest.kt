@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class LineReaderTest {
     private val reader = LineReader()
 
-    private fun read(text: String) = reader.accept(text.encodeToByteArray())
+    private fun read(text: String) = reader.readLines(text.encodeToByteArray())
 
     @Test
     fun `a line ends at a newline or a carriage return`() {
@@ -38,8 +38,8 @@ class LineReaderTest {
     @Test
     fun `a character split across reads arrives whole`() {
         val bytes = "á\n".encodeToByteArray()
-        assertEquals(emptyList(), reader.accept(bytes.copyOfRange(0, 1)))
-        assertEquals(listOf("á"), reader.accept(bytes.copyOfRange(1, bytes.size)))
+        assertEquals(emptyList(), reader.readLines(bytes.copyOfRange(0, 1)))
+        assertEquals(listOf("á"), reader.readLines(bytes.copyOfRange(1, bytes.size)))
     }
 
     @Test

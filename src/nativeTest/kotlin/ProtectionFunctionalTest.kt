@@ -142,7 +142,7 @@ class ProtectionFunctionalTest {
     @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         server.tryLoginsUntilRefused()
-        server.awaitLog("Drop;TOO_MANY_LOGIN_ATTEMPTS;127.0.0.1")
+        server.awaitLog("Drop;TOO_MANY_AUTH_REQUESTS;127.0.0.1")
     }
 
     @Test

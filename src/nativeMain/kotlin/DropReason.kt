@@ -10,7 +10,7 @@ package io.github.dandidev.sshc
 internal enum class DropReason(val userMessage: String? = null) {
     TOO_MANY_CONNECTIONS,
     LOGIN_TIMEOUT,
-    TOO_MANY_LOGIN_ATTEMPTS,
+    TOO_MANY_AUTH_REQUESTS,
     INVALID_NAME("* this name is not allowed, please connect with another one"),
     FLOODING("* disconnected: too many messages"),
     INPUT_OVERFLOW("* disconnected: too much input"),

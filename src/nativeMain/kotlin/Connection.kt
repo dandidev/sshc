@@ -31,7 +31,7 @@ private const val READ_BUFFER_BYTES = 4096
 internal class Connection(
     val session: ssh_session,
     private val channel: ssh_channel,
-    val peerIp: String,
+    val clientIp: String,
     user: ChatUser,
     hub: Hub,
     private val clock: () -> Duration,
@@ -80,7 +80,7 @@ internal class Connection(
             if (count <= 0) break
             store(buffer.copyOf(count))
         }
-        if (ssh_channel_is_eof(channel) != 0) inputEnded()
+        if (ssh_channel_is_eof(channel) != 0) handleInputEnd()
     }
 
     /**
@@ -104,7 +104,7 @@ internal class Connection(
             chat.receive(bytes)
             chat.dropReason?.let(::markDropped)
         }
-        if (hasInputEnded) chat.endOfInput()
+        if (hasInputEnded) chat.handleInputEnd()
     }
 
     /** Turns the user's waiting events into output. */
@@ -156,13 +156,13 @@ internal class Connection(
      * Called by libssh when the client won't send anything more, as with Ctrl-D. It takes effect in
      * [processInput], after what the client sent before it.
      */
-    internal fun inputEnded() {
+    internal fun handleInputEnd() {
         hasInputEnded = true
         onInput()
     }
 
     /** Called by libssh when the client ends the channel. */
-    internal fun channelEnded() {
+    internal fun handleChannelEnd() {
         if (quitDeadline == null) shouldClose = true // while quitting, the client closes the connection itself
         onInput()
     }
@@ -205,10 +205,10 @@ private val onData = staticCFunction {
 
 // Client sent EOF: it still has to read our exit status, so this ends the connection the way a quit does.
 private val onEof = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
-    connectionOf(userdata).inputEnded()
+    connectionOf(userdata).handleInputEnd()
 }
 
 // Channel closed (covers abrupt disconnects EOF may miss).
 private val onClose = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
-    connectionOf(userdata).channelEnded()
+    connectionOf(userdata).handleChannelEnd()
 }
