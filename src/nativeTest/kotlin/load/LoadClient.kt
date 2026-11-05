@@ -2,7 +2,9 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
 
-private const val LINE_FEED = '\n'
+// A line ends with a line feed, or, when the server put it above the line being typed, with the restore
+// of the cursor that takes the user back there.
+private val LINE_END = Regex("\n|\u001b8")
 private const val ENTER = "\r"
 private const val QUIT = "/quit"
 
@@ -46,12 +48,13 @@ internal class LoadClient(val number: Int, private val connection: TestClient) {
             if (bytes == null || bytes.isEmpty()) break
             partialLine.append(bytes.decodeToString()) // a character cut in two only spoils that text
         }
-        val end = partialLine.lastIndexOf(LINE_FEED)
-        if (end < 0) return
-        for (line in partialLine.substring(0, end).split(LINE_FEED)) {
+        val ends = LINE_END.findAll(partialLine).toList()
+        if (ends.isEmpty()) return
+        val end = ends.last().range.last + 1
+        for (line in partialLine.substring(0, ends.last().range.first).split(LINE_END)) {
             if (nick == null) nick = welcomedNickOrNull(line)
             onLine(line)
         }
-        partialLine.deleteRange(0, end + 1)
+        partialLine.deleteRange(0, end)
     }
 }

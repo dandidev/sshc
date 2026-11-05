@@ -8,6 +8,12 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val CLEAR = "\r\u001b[K"
 
+// What the server sends around incoming lines once the prompt is shown: make room above the line being typed,
+// write there, and go back to where the user was typing.
+private fun insertedAbove(vararg lines: String) =
+    "\u001bD".repeat(lines.size) + "\u001b[${lines.size}A\u001b7\r\u001b[${lines.size}L" +
+        lines.joinToString("\r\n") + "\u001b8\u001b[${lines.size}B"
+
 /** Whole users sending lines and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
     private val hub = Hub()
@@ -35,8 +41,17 @@ class ChatSessionTest {
         val bob = Client("bob")
         alice.read(); bob.read()
         alice.send("hello\n")
-        assertEquals("$CLEAR\u001b[31malice\u001b[0m: hello\r\n$bobPrompt", bob.read())
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: hello"), bob.read())
         assertEquals("$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `several messages go above the typed line together`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.send("one\ntwo\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: one", "\u001b[31malice\u001b[0m: two"), bob.read())
     }
 
     @Test
@@ -83,7 +98,10 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send("/nick carol\n")
-        assertTrue(alice.read().endsWith("is now \u001b[31mcarol\u001b[0m\r\n\u001b[31mcarol\u001b[0m: "))
+        val seen = alice.read()
+        assertTrue(seen.startsWith("$CLEAR\u001b[31mcarol\u001b[0m: "), seen)
+        assertTrue("\u001b7\r\u001b[1L* alice (" in seen, seen)
+        assertTrue(seen.endsWith("is now \u001b[31mcarol\u001b[0m\u001b8\u001b[1B"), seen)
     }
 
     @Test
@@ -91,7 +109,9 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send("/color blue\n")
-        assertTrue(alice.read().endsWith("color set to blue\r\n\u001b[34malice\u001b[0m: "))
+        val seen = alice.read()
+        assertTrue(seen.startsWith("$CLEAR\u001b[34malice\u001b[0m: "), seen)
+        assertTrue("color set to blue" in seen, seen)
     }
 
     @Test

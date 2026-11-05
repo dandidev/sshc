@@ -8,6 +8,11 @@ import kotlin.test.assertTrue
 // How a prompt ends: the color reset after the nick, then the separator.
 private const val PROMPT_END = "\u001b[0m: "
 
+// Around an incoming line: save the cursor, insert a line above the typed one, and later go back down to it.
+private const val INSERT_LINE_ABOVE = "\u001b7\r\u001b[1L"
+private const val BACK_TO_TYPED_LINE = "\u001b8\u001b[1B"
+private const val CLEAR_TO_END = "\u001b[K"
+
 /** What users see of each other through real SSH connections. */
 class ChatFunctionalTest {
     private fun twoUsers(test: (TestServer, TestClient, TestClient) -> Unit) = withServer { server ->
@@ -37,17 +42,20 @@ class ChatFunctionalTest {
     }
 
     @Test
-    fun `the prompt returns after an incoming message`() = twoUsers { _, alice, bob ->
+    fun `an incoming message goes above the line being typed and leaves it alone`() = twoUsers { _, alice, bob ->
         alice.send("hello\r")
-        bob.await("hello")
-        bob.awaitPrompt("bob")
+        val seen = bob.await("hello")
+        assertTrue(INSERT_LINE_ABOVE in seen && seen.endsWith("alice$PROMPT_END" + "hello"), seen)
+        assertFalse(CLEAR_TO_END in seen, seen)
+        bob.await(BACK_TO_TYPED_LINE)
     }
 
     @Test
     fun `the prompt shows the new nick after a rename`() = twoUsers { _, alice, _ ->
+        alice.awaitPrompt("alice")
         alice.send("/nick carol\r")
-        alice.await("is now")
         alice.awaitPrompt("carol")
+        alice.await("is now")
     }
 
     @Test

@@ -14,7 +14,7 @@ In this order, after approval:
 
 1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
 2. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-3. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
+3. **Prompt in a real terminal:** try it with two `ssh -T` clients, at the bottom of the screen too. The tests only check the bytes the server sends. Moving the typed line down was tried in a terminal with `bash`'s `read`, not yet with the server.
 4. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
 5. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
 
@@ -87,7 +87,8 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 ## What's done
 - **Load run:** `scripts/load.sh` starts a release server and a room of 20 bots that join at random in the first 2 minutes and say the lines of Toldi in turn, a message every 1–5 s, with a few talkers, many occasional users and some readers. A person can join from 127.0.0.1 with `ssh -T`. A line each second shows the bots, messages, latency, and the server's CPU and memory; at the end or on Ctrl-C the bots leave, the server stops, and `report.html` shows charts. Two 20-minute runs, with 20 and 60 users, were clean: every message reached everyone, p95 latency 2.7 and 6.9 ms, server memory flat at 17 and 19 MiB. How to run it and the saved results: [load-run.md](load-run.md).
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
-- **Prompt:** the client sees `nick: ` before their text, after every line it's shown and with the current nick and color.
+- **Prompt:** the client sees `nick: ` before their text, after the welcome and after every Enter, with the current nick and color.
+- **Typed line kept:** an incoming message goes above the line being typed, which moves down unchanged. Before, the server cleared it: the text vanished from the screen but stayed in the client's terminal, so erasing it ate the new prompt.
 - **Inboxes:** `Inbox<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
@@ -103,6 +104,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 |---|---|
 | After the login, other SSH requests are discarded without a reply | the simplest fix: nothing is kept and no output is added. A reply would be more correct, but could pile up for a client that doesn't read. A limit with a drop would give little, because a client can send `SSH_MSG_IGNORE` packets instead, which libssh handles without any callback. The price is that a client asking for a second session gets no answer, as before |
 | Line mode without a pty | waking the server for every key is needless load, and chat messages are short |
+| An incoming message goes above the typed line instead of clearing it | the client's terminal holds the line, so clearing it only hid it, and redrawing it would need keystrokes. The price: the server doesn't know the screen width, so a message or typed text longer than a row overwrites part of the typed line |
 | No custom client | not worth maintaining; the price is the `PTY allocation request failed` warning and a simpler experience |
 | Chat runs on one thread (`reactor`), with only a `log` thread beside it | no data races or thread hell; `log` is separate because stdout can block |
 | One shared `Inbox<T>` on both sides | same behaviour, so both sides evolve together |

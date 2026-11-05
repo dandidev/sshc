@@ -33,6 +33,7 @@ internal class ChatSession(
     private val lines = LineReader()
     private val messageTokens = TokenBucket(messageBurst, messagesPerSecond, clock())
     private var refusedInARow = 0
+    private var isPromptShown = false
 
     /** Whether the user has asked to leave. */
     var isQuitRequested = false
@@ -57,7 +58,10 @@ internal class ChatSession(
             if (isQuitRequested || dropReason != null) break // after either, ignore the rest
             handleLine(line)
         }
-        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + promptOf(user.profile))
+        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) {
+            enqueueOutput(CLEAR_LINE + promptOf(user.profile))
+            isPromptShown = true
+        }
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
@@ -67,13 +71,20 @@ internal class ChatSession(
     }
 
     /**
-     * Shows everything that happened since the last call, then a new prompt. The server can't see a
-     * half-typed line: clearing removes it from the screen only, and the terminal still sends it on Enter.
+     * Shows everything that happened since the last call. Until the first prompt, as with the welcome, the
+     * events are followed by one. After that the user may be typing a line the server can't see, so the
+     * events go above it and the line moves down unchanged: clearing it would leave text on the client
+     * that it can't see but still erases and sends.
      */
     fun deliver() {
         val events = user.takeAll()
         if (events.isEmpty()) return
-        enqueueOutput(events.joinToString("", CLEAR_LINE, promptOf(user.profile)) { render(it) + CRLF })
+        if (isPromptShown) {
+            enqueueOutput(insertAboveTypedLine(events.map(::render)))
+        } else {
+            enqueueOutput(events.joinToString("", postfix = promptOf(user.profile)) { render(it) + CRLF })
+            isPromptShown = true
+        }
     }
 
     private fun handleLine(line: String) {

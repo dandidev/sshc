@@ -33,6 +33,7 @@ internal fun welcomedNickOrNull(line: String): String? {
     return visible.removePrefix(WELCOME_PREFIX).removeSuffix(WELCOME_SUFFIX)
 }
 
-// What stands on the screen is what follows the last return: the server clears the line before it writes.
+// What stands on the screen is what follows the last return: the server goes to the start of the line before
+// it writes.
 private fun visibleTextOf(line: String) =
     line.trimEnd(CARRIAGE_RETURN).substringAfterLast(CARRIAGE_RETURN).replace(TERMINAL_CODE, "")
