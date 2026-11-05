@@ -15,8 +15,8 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshListener.listen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
-| `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshListener.listen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
+| `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshListener.tryListen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
+| `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshListener.tryListen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
 | `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Admission.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.tryAdmit` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
 
 ## Gradle
@@ -35,7 +35,7 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 | `CONNECT_BURST` (`Admission.kt`) | 20 | Connection attempts one IP can make at once. When they run out, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Recommended (estimate): 5 – 50 |
 | `CONNECTS_PER_SECOND` (`Admission.kt`) | 0.2 (one per 5 s) | How fast an IP regains connection attempts. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Must be above 0, because the limiter divides by it. Recommended (estimate): 0.05 – 1 |
 | `MAX_TRACKED_SOURCES` (`RateLimit.kt`) | 4096 | Most IP addresses the connection limit remembers. When full, it forgets the idle ones, or all of them if none is idle. | Admission: `PerSourceLimiter.tryTake` | Enforced: none. Recommended (estimate): 1024 – 65536 |
-| `LISTEN_BACKLOG` (`SshListener.kt`) | 512 | Connections that can wait for the reactor to accept them. | Startup: `SshListener.listen` | Enforced: the kernel caps it at `net.core.somaxconn`. Recommended (estimate): 128 – 4096 |
+| `LISTEN_BACKLOG` (`SshListener.kt`) | 512 | Connections that can wait for the reactor to accept them. | Startup: `SshListener.tryListen` | Enforced: the kernel caps it at `net.core.somaxconn`. Recommended (estimate): 128 – 4096 |
 
 ## Login
 
@@ -49,9 +49,9 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MESSAGE_BURST` (`ChatSession.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `ChatSession.limited` | Enforced: none. Recommended (estimate): 3 – 20 |
-| `MESSAGES_PER_SECOND` (`ChatSession.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ChatSession.limited` | Enforced: none. Recommended (estimate): 0.5 – 5 |
-| `MAX_REFUSED_IN_A_ROW` (`ChatSession.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ChatSession.limited` | Enforced: none. Recommended (estimate): 20 – 500 |
+| `MESSAGE_BURST` (`ChatSession.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 3 – 20 |
+| `MESSAGES_PER_SECOND` (`ChatSession.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 0.5 – 5 |
+| `MAX_REFUSED_IN_A_ROW` (`ChatSession.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 20 – 500 |
 | `MAX_LINE_LENGTH` (`LineReader.kt`) | 1024 characters | Longest line kept. Whatever goes over it is discarded without notice. | Handling input: `LineReader.accept` | Enforced: none. Recommended (estimate): 256 – 4096 characters |
 | `MAX_NICK_LENGTH` (`Sanitize.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Login and `/nick`: `cleanNick`, `uniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
 

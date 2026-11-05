@@ -13,7 +13,7 @@ internal enum class ChatColor(val label: String) {
 
     companion object {
         /** The color called [name] in any letter case, or null if there is none. */
-        fun named(name: String): ChatColor? = entries.firstOrNull { it.label == name.lowercase() }
+        fun namedOrNull(name: String): ChatColor? = entries.firstOrNull { it.label == name.lowercase() }
     }
 }
 
@@ -52,7 +52,7 @@ internal class ChatUser(val fingerprint: String, var profile: Profile, onEvents:
 
     /** Queues [event] until the user is shown it. */
     fun post(event: ChatEvent) {
-        events.put(event)
+        events.tryPut(event)
     }
 
     /** Returns the queued events, oldest first, and empties the queue. */

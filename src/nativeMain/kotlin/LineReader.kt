@@ -27,14 +27,14 @@ internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
         for (ch in utf8.decode(bytes)) {
             if (!escapes.accept(ch)) continue
             when {
-                ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLine()?.let { finished += it }
+                ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLineOrNull()?.let { finished += it }
                 isDisplayable(ch) && line.length < maxLineLength -> line.append(ch)
             }
         }
         return finished
     }
 
-    private fun finishLine(): String? {
+    private fun finishLineOrNull(): String? {
         // The length limit can cut a surrogate pair in half.
         if (line.lastOrNull()?.isHighSurrogate() == true) line.setLength(line.length - 1)
         val text = line.toString().trim()

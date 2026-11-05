@@ -6,7 +6,7 @@ package io.github.dandidev.sshc
  * It exists so the event loop decides when work runs: whoever produces something only stores it, and
  * the loop takes it at its own time. Both sides of the chat use it, the client's input and the user's
  * events, so they work the same way. [onFirstItem] runs only when the store stops being empty, so an
- * owner is told once however much arrives. [put] refuses what would take the store over [maxWeight],
+ * owner is told once however much arrives. [tryPut] refuses what would take the store over [maxWeight],
  * as measured by [weight]. Reactor thread only.
  */
 internal class Inbox<T>(
@@ -18,7 +18,7 @@ internal class Inbox<T>(
     private var storedWeight = 0
 
     /** Stores [item] and returns true, or returns false if it doesn't fit. */
-    fun put(item: T): Boolean {
+    fun tryPut(item: T): Boolean {
         val itemWeight = weight(item)
         if (itemWeight > maxWeight - storedWeight) return false
         val wasEmpty = items.isEmpty()

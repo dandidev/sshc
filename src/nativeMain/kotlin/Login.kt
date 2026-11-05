@@ -203,7 +203,7 @@ internal class Login(
                 ssh_message_auth_reply_pk_ok_simple(msg) // probe → ask for signature
             SSH_PUBLICKEY_STATE_VALID -> {
                 val name = ssh_message_auth_user(msg)?.toKString()
-                val fingerprint = ssh_message_auth_pubkey(msg)?.let(::fingerprintOf) // signature already verified
+                val fingerprint = ssh_message_auth_pubkey(msg)?.let(::fingerprintOrNull) // signature already verified
                 if (name == null || fingerprint == null) {
                     end(LoginStatus.Failed)
                     return
@@ -254,7 +254,7 @@ internal class Login(
 
     // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.
     // The signature is already verified by libssh before this is called.
-    private fun fingerprintOf(key: ssh_key): String? = memScoped {
+    private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
         val hash = alloc<CPointerVar<UByteVar>>()
         val hashLen = alloc<size_tVar>()
 

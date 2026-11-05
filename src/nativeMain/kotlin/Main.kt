@@ -42,7 +42,7 @@ fun main(args: Array<String>) {
     val reactor = Reactor(Hub(), Admission(maxConnections), listener, logQueue, clock = { startedAt.elapsedNow() })
 
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    if (!listener.listen()) {
+    if (!listener.tryListen()) {
         listener.close()
         exitProcess(EXIT_STARTUP_FAILED)
     }

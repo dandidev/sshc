@@ -53,9 +53,9 @@ internal class Connection(
     private val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>() // must outlive the channel
     private var unsent = ByteArray(0)
     private var quitDeadline: Duration? = null
-    private var clientFinishedSending = false
+    private var hasInputEnded = false
     /** Whether [close] has freed the handles, after which nothing else may be called. */
-    var released = false
+    var isReleased = false
         private set
 
     init {
@@ -90,7 +90,7 @@ internal class Connection(
     fun refresh() {
         val quitExpired = quitDeadline?.let { clock() >= it } ?: false
         if (ssh_is_connected(session) == 0 || quitExpired) shouldClose = true
-        if (shouldClose || chat.quitRequested) chat.leave()
+        if (shouldClose || chat.isQuitRequested) chat.leave()
     }
 
     /**
@@ -98,13 +98,13 @@ internal class Connection(
      * sent before that still counts. Only then does the end of its input take effect.
      */
     fun processInput() {
-        if (released) return
+        if (isReleased) return
         for (bytes in input.takeAll()) {
             if (shouldClose) break
             chat.receive(bytes)
             chat.dropReason?.let(::markDropped)
         }
-        if (clientFinishedSending) chat.endOfInput()
+        if (hasInputEnded) chat.endOfInput()
     }
 
     /** Turns the user's waiting events into output. */
@@ -120,7 +120,7 @@ internal class Connection(
         if (quitDeadline != null) return
         flush()
         if (unsent.size > maxUnsentBytes) markDropped(DropReason.NOT_READING)
-        if (chat.quitRequested && !shouldClose) beginQuit()
+        if (chat.isQuitRequested && !shouldClose) beginQuit()
     }
 
     /**
@@ -141,12 +141,12 @@ internal class Connection(
         ssh_free(session)
         nativeHeap.free(callbacks)
         ref.dispose()
-        released = true
+        isReleased = true
     }
 
     /** Called by libssh with the client's [bytes]. Only stores them: see [enqueueOutput]. */
     internal fun store(bytes: ByteArray) {
-        if (input.put(bytes)) return
+        if (input.tryPut(bytes)) return
         enqueueOutput("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
         markDropped(DropReason.INPUT_OVERFLOW)
         onInput()
@@ -157,7 +157,7 @@ internal class Connection(
      * [processInput], after what the client sent before it.
      */
     internal fun inputEnded() {
-        clientFinishedSending = true
+        hasInputEnded = true
         onInput()
     }
 

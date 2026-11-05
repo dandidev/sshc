@@ -36,7 +36,7 @@ class TestServer(maxConnections: Int? = null) {
     private val process: TestProcess
     private val clients = mutableListOf<TestClient>()
     private val sockets = mutableListOf<Int>()
-    private var stopped = false
+    private var isStopped = false
 
     val port = findFreePort()
     val hostKeyPath = "$directory/hostkey"
@@ -136,13 +136,13 @@ class TestServer(maxConnections: Int? = null) {
 
     /** Sends [signalNumber] and returns the exit code. */
     fun stop(signalNumber: Int = SIGTERM): Int {
-        stopped = true
+        isStopped = true
         process.signal(signalNumber)
         return process.awaitExit()
     }
 
     fun close() {
-        val survived = stopped || process.isRunning
+        val survived = isStopped || process.isRunning
         clients.forEach { it.close() }
         sockets.forEach { close(it) }
         if (process.isRunning) stop(SIGKILL)

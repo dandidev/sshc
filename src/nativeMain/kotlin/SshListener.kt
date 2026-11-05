@@ -57,7 +57,7 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  * The listening socket.
  *
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
- * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [accept].
+ * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [acceptOrNull].
  */
 internal class SshListener(private val port: String, private val hostkey: String, private val logQueue: LogQueue) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
@@ -66,7 +66,7 @@ internal class SshListener(private val port: String, private val hostkey: String
     val fd: Int get() = ssh_bind_get_fd(bind)
 
     /** Binds the port and loads the host key. False means the server can't run at all. */
-    fun listen(): Boolean {
+    fun tryListen(): Boolean {
         memScoped {
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_BINDPORT_STR, port.cstr.ptr)
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
@@ -82,7 +82,7 @@ internal class SshListener(private val port: String, private val hostkey: String
     }
 
     /** The next waiting connection, or null if there is none. */
-    fun accept(): ssh_session? {
+    fun acceptOrNull(): ssh_session? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
         if (session == null) {

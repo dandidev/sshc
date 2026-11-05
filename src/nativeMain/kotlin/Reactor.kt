@@ -46,15 +46,15 @@ internal class Reactor(
         ssh_event_add_fd(poller, ShutdownSignal.fd, POLLIN.toShort(), onReadable, null)
         ssh_event_add_fd(poller, listener.fd, POLLIN.toShort(), onReadable, null)
 
-        var moreWork = false
+        var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = moreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
+            val hasWork = hasMoreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
             ssh_event_dopoll(poller, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (ShutdownSignal.tryConsumeRequest()) break
 
             admitNewConnection()
-            moreWork = advanceLogins()
+            hasMoreWork = advanceLogins()
             serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
             if (untilHousekeeping() == 0) doHousekeeping()
@@ -65,7 +65,7 @@ internal class Reactor(
 
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
-        val session = listener.accept() ?: return
+        val session = listener.acceptOrNull() ?: return
         val ip = peerIpOf(session)
         val fromIp = logins.count { it.peerIp == ip } + connections.count { it.peerIp == ip }
         val total = logins.size + connections.size
@@ -133,7 +133,7 @@ internal class Reactor(
     private fun serveInputs() {
         repeat(connectionsWithInput.size) {
             val connection = connectionsWithInput.removeFirst()
-            if (!connection.released) {
+            if (!connection.isReleased) {
                 connection.processInput()
                 connection.sendOutput()
                 closeIfNeeded(connection)

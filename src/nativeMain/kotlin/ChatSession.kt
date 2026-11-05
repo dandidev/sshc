@@ -35,7 +35,7 @@ internal class ChatSession(
     private var refusedInARow = 0
 
     /** Whether the user has asked to leave. */
-    var quitRequested = false
+    var isQuitRequested = false
         private set
 
     /** Which rule the user broke, if they're to be thrown out. */
@@ -49,21 +49,21 @@ internal class ChatSession(
     fun leave() = hub.leave(user)
 
     /**
-     * Acts on what the user sent, stopping at a quit, which sets [quitRequested]. Enter moved their
+     * Acts on what the user sent, stopping at a quit, which sets [isQuitRequested]. Enter moved their
      * cursor to a new line, so that line gets a prompt: one per call, however many lines [bytes] hold.
      */
     fun receive(bytes: ByteArray) {
         for (line in lines.accept(bytes)) {
-            if (quitRequested || dropReason != null) break // after either, ignore the rest
+            if (isQuitRequested || dropReason != null) break // after either, ignore the rest
             handleLine(line)
         }
-        if (containsLineEnd(bytes) && !quitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + prompt(user.profile))
+        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) enqueueOutput(CLEAR_LINE + prompt(user.profile))
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
     fun endOfInput() {
-        if (!quitRequested) enqueueOutput(CRLF) // so that what the client prints next doesn't follow the prompt
-        quitRequested = true
+        if (!isQuitRequested) enqueueOutput(CRLF) // so that what the client prints next doesn't follow the prompt
+        isQuitRequested = true
     }
 
     /**
@@ -78,18 +78,18 @@ internal class ChatSession(
 
     private fun handleLine(line: String) {
         when (val parsed = parseLine(line)) {
-            ParsedLine.Quit -> quitRequested = true
+            ParsedLine.Quit -> isQuitRequested = true
             ParsedLine.Help -> enqueueOutput(HELP_TEXT)
             is ParsedLine.Usage -> enqueueOutput("* usage: ${parsed.text}$CRLF")
             is ParsedLine.Unknown -> enqueueOutput("* unknown command ${parsed.command}, try /help$CRLF")
-            is ParsedLine.Say -> limited { hub.say(user, parsed.text) }
-            is ParsedLine.Nick -> limited { hub.changeNick(user, parsed.name) }
-            is ParsedLine.Color -> limited { hub.changeColor(user, parsed.name) }
+            is ParsedLine.Say -> withinMessageLimit { hub.say(user, parsed.text) }
+            is ParsedLine.Nick -> withinMessageLimit { hub.changeNick(user, parsed.name) }
+            is ParsedLine.Color -> withinMessageLimit { hub.changeColor(user, parsed.name) }
         }
     }
 
     // Replies that concern only the sender stay outside the limit; whatever reaches the hub counts.
-    private inline fun limited(action: () -> Unit) {
+    private inline fun withinMessageLimit(action: () -> Unit) {
         if (messageTokens.tryTake(clock())) {
             refusedInARow = 0
             action()

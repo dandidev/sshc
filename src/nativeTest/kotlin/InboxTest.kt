@@ -13,32 +13,32 @@ class InboxTest {
 
     @Test
     fun `signals when something arrives`() {
-        inbox().put("a")
+        inbox().tryPut("a")
         assertEquals(1, signals)
     }
 
     @Test
     fun `signals once however much arrives`() {
         val inbox = inbox()
-        repeat(5) { inbox.put("x") }
+        repeat(5) { inbox.tryPut("x") }
         assertEquals(1, signals)
     }
 
     @Test
     fun `signals again after being emptied`() {
         val inbox = inbox()
-        inbox.put("a")
+        inbox.tryPut("a")
         inbox.takeAll()
-        inbox.put("b")
+        inbox.tryPut("b")
         assertEquals(2, signals)
     }
 
     @Test
     fun `something stored while the earlier items are handled is signalled and kept`() {
         val inbox = inbox()
-        inbox.put("a")
+        inbox.tryPut("a")
         val handled = inbox.takeAll()
-        inbox.put("arrived meanwhile")
+        inbox.tryPut("arrived meanwhile")
         assertEquals(listOf("a"), handled)
         assertEquals(2, signals)
         assertEquals(listOf("arrived meanwhile"), inbox.takeAll())
@@ -47,8 +47,8 @@ class InboxTest {
     @Test
     fun `gives items back oldest first and empties`() {
         val inbox = inbox()
-        inbox.put("a")
-        inbox.put("b")
+        inbox.tryPut("a")
+        inbox.tryPut("b")
         assertEquals(listOf("a", "b"), inbox.takeAll())
         assertEquals(emptyList(), inbox.takeAll())
     }
@@ -56,8 +56,8 @@ class InboxTest {
     @Test
     fun `a signal can store more without losing anything`() {
         lateinit var inbox: Inbox<String>
-        inbox = Inbox({ inbox.put("from the signal") })
-        inbox.put("first")
+        inbox = Inbox({ inbox.tryPut("from the signal") })
+        inbox.tryPut("first")
         assertEquals(listOf("first", "from the signal"), inbox.takeAll())
     }
 
@@ -66,23 +66,23 @@ class InboxTest {
     @Test
     fun `refuses what would go over the limit and keeps the rest`() {
         val inbox = limited()
-        assertTrue(inbox.put(ByteArray(6)))
-        assertFalse(inbox.put(ByteArray(5)))
-        assertTrue(inbox.put(ByteArray(4)))
+        assertTrue(inbox.tryPut(ByteArray(6)))
+        assertFalse(inbox.tryPut(ByteArray(5)))
+        assertTrue(inbox.tryPut(ByteArray(4)))
         assertEquals(listOf(6, 4), inbox.takeAll().map { it.size })
     }
 
     @Test
     fun `emptying frees the limit`() {
         val inbox = limited()
-        inbox.put(ByteArray(10))
+        inbox.tryPut(ByteArray(10))
         inbox.takeAll()
-        assertTrue(inbox.put(ByteArray(10)))
+        assertTrue(inbox.tryPut(ByteArray(10)))
     }
 
     @Test
     fun `a refused item alone gives no signal`() {
-        assertFalse(limited().put(ByteArray(11)))
+        assertFalse(limited().tryPut(ByteArray(11)))
         assertEquals(0, signals)
     }
 }

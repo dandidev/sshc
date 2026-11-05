@@ -146,7 +146,7 @@ class ChatSessionTest {
         val bob = Client("bob")
         bob.read()
         alice.send("/quit\nleak\n")
-        assertTrue(alice.session.quitRequested)
+        assertTrue(alice.session.isQuitRequested)
         assertEquals("", bob.read())
     }
 
@@ -154,7 +154,7 @@ class ChatSessionTest {
     fun `the end of input counts as a quit`() {
         val alice = Client("alice")
         alice.session.endOfInput()
-        assertTrue(alice.session.quitRequested)
+        assertTrue(alice.session.isQuitRequested)
     }
 
     @Test
