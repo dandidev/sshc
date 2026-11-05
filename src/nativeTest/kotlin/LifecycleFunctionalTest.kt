@@ -197,7 +197,7 @@ class LifecycleFunctionalTest {
 
     @Test
     fun `a client asking for a terminal is refused one and still gets in`() = withServer { server ->
-        server.connect("alice", askForPty = true).await("Welcome")
+        server.connectAskingForPty("alice").await("Welcome")
     }
 
     @Test

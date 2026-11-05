@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 private const val POLL_INTERVAL_MS = 50
-private const val READ_BUFFER_SIZE = 4096
+private const val READ_BUFFER_BYTES = 4096
 private const val NO_FD = -1
 private const val EXEC_FAILED = 127
 private val DEFAULT_TIMEOUT = 10.seconds
@@ -129,8 +129,8 @@ class TestProcess(command: List<String>) {
             fd.events = POLLIN.toShort()
             if (poll(fd.ptr, 1u, waitMillis) <= 0 || output == NO_FD) return
         }
-        val buffer = ByteArray(READ_BUFFER_SIZE)
-        val count = buffer.usePinned { read(output, it.addressOf(0), READ_BUFFER_SIZE.convert()) }.toInt()
+        val buffer = ByteArray(READ_BUFFER_BYTES)
+        val count = buffer.usePinned { read(output, it.addressOf(0), READ_BUFFER_BYTES.convert()) }.toInt()
         if (count > 0) received.append(buffer.decodeToString(0, count))
         else closeOutput()
     }

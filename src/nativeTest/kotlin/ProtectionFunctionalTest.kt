@@ -39,7 +39,7 @@ class ProtectionFunctionalTest {
             List(RESETS_PER_SOURCE) { server.openSilentConnection("127.0.6.$source") }
         }
         resets.forEach(server::awaitBanner)
-        resets.forEach(server::reset)
+        resets.forEach(server::resetConnection)
         midLogin.login()
         midLogin.await("Welcome")
         midLogin.send("still here\r")

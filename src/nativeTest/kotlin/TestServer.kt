@@ -53,18 +53,30 @@ class TestServer(maxConnections: Int? = null) {
 
     val isRunning: Boolean get() = process.isRunning
 
-    fun connect(user: String, source: String = DEFAULT_SOURCE, askForPty: Boolean = false): TestClient =
-        TestClient(port, user, source, clientKey, hostKey, askForPty, loginNow = true).also { clients += it }
+    fun connect(user: String, source: String = DEFAULT_SOURCE): TestClient =
+        newClient(user, source).also {
+            it.login()
+            clients += it
+        }
+
+    /** A client that asks for a pty during its login, as OpenSSH does without `-T`. */
+    fun connectAskingForPty(user: String): TestClient =
+        newClient(user, DEFAULT_SOURCE).also {
+            it.loginAskingForPty()
+            clients += it
+        }
 
     /** A client that has done the key exchange, and is in the middle of its login until [TestClient.login]. */
     fun connectWithoutLogin(user: String, source: String): TestClient =
-        TestClient(port, user, source, clientKey, hostKey, askForPty = false, loginNow = false).also { clients += it }
+        newClient(user, source).also { clients += it }
 
     /** Carries on with a real login on [fd], a connection so far silent, to show the server hasn't given up on it. */
     fun loginOver(fd: Int): TestClient {
         sockets.remove(fd) // the client owns it from here on
-        return TestClient(port, "survivor", DEFAULT_SOURCE, clientKey, hostKey, askForPty = false, loginNow = true, existingSocket = fd)
-            .also { clients += it }
+        return newClient("survivor", DEFAULT_SOURCE, existingSocket = fd).also {
+            it.login()
+            clients += it
+        }
     }
 
     /** Waits until the server has taken up the connection [fd]: its first act is to send its banner. */
@@ -83,10 +95,10 @@ class TestServer(maxConnections: Int? = null) {
     }
 
     /** Waits until the server closes the connection [fd]. */
-    fun awaitHangUp(fd: Int) = waitForHangUp(fd)
+    fun awaitHangUp(fd: Int) = io.github.dandidev.sshc.awaitHangUp(fd) // the plain name would call this member
 
     /** Ends the connection [fd] with a reset instead of a normal close. */
-    fun reset(fd: Int) = memScoped {
+    fun resetConnection(fd: Int) = memScoped {
         val noLinger = alloc<linger> {
             l_onoff = 1
             l_linger = 0
@@ -152,6 +164,9 @@ class TestServer(maxConnections: Int? = null) {
         rmdir(directory)
         check(survived) { "the server died during the test, its output: ${process.outputSoFar}" }
     }
+
+    private fun newClient(user: String, source: String, existingSocket: Int? = null) =
+        TestClient(port, user, source, clientKey, hostKey, existingSocket)
 
     private fun writeKnownHosts() = memScoped {
         val encoded = alloc<CPointerVar<ByteVar>>()

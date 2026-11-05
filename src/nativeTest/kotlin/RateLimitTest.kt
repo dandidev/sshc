@@ -13,13 +13,13 @@ class RateLimitTest {
     private fun bucket() = TokenBucket(capacity = 3, refillPerSecond = 1.0, start = Duration.ZERO)
 
     @Test
-    fun allowsBurstThenRefuses() {
+    fun `allows burst then refuses`() {
         val b = bucket()
         assertEquals(3, (1..10).count { b.tryTake(Duration.ZERO) })
     }
 
     @Test
-    fun refillsOverTime() {
+    fun `refills over time`() {
         val b = bucket()
         repeat(3) { b.tryTake(Duration.ZERO) }
         assertFalse(b.tryTake(500.milliseconds))
@@ -28,7 +28,7 @@ class RateLimitTest {
     }
 
     @Test
-    fun refusedAttemptsDoNotDelayRefill() {
+    fun `refused attempts do not delay refill`() {
         val b = bucket()
         repeat(3) { b.tryTake(Duration.ZERO) }
         repeat(5) { assertFalse(b.tryTake(100.milliseconds * it)) }
@@ -36,13 +36,13 @@ class RateLimitTest {
     }
 
     @Test
-    fun longIdleDoesNotExceedCapacity() {
+    fun `long idle does not exceed capacity`() {
         val b = bucket()
         assertEquals(3, (1..10).count { b.tryTake(1000.seconds) })
     }
 
     @Test
-    fun sourcesHaveSeparateBudgets() {
+    fun `sources have separate budgets`() {
         val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0)
         assertTrue(l.tryTake("a", Duration.ZERO))
         assertFalse(l.tryTake("a", Duration.ZERO))
@@ -50,7 +50,7 @@ class RateLimitTest {
     }
 
     @Test
-    fun forgetsIdleSourcesWhenFull() {
+    fun `forgets idle sources when full`() {
         val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0, maxSources = 2)
         l.tryTake("a", Duration.ZERO)
         l.tryTake("b", 5.seconds)
@@ -60,7 +60,7 @@ class RateLimitTest {
     }
 
     @Test
-    fun tableStaysBoundedWhenAllSourcesAreActive() {
+    fun `table stays bounded when all sources are active`() {
         val l = PerSourceLimiter(capacity = 1, refillPerSecond = 1.0, maxSources = 10)
         repeat(1000) { l.tryTake("ip$it", Duration.ZERO) }
         assertTrue(l.trackedSources <= 10)

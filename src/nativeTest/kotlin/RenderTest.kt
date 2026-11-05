@@ -10,7 +10,7 @@ class RenderTest {
     private val fingerprint = "SHA256:atfHV/yeRd+dZg"
 
     @Test
-    fun rendersEveryEvent() {
+    fun `renders every event`() {
         assertEquals("Welcome, $paint! Type /help for commands.", render(ChatEvent.Welcome(alice)))
         assertEquals("* $paint (atfHV/ye) joined", render(ChatEvent.Joined(alice, fingerprint)))
         assertEquals("* $paint (atfHV/ye) left", render(ChatEvent.Left(alice, fingerprint)))
@@ -22,12 +22,12 @@ class RenderTest {
     }
 
     @Test
-    fun promptIsTheColoredNickAndAColon() {
+    fun `prompt is the colored nick and aColon`() {
         assertEquals("$paint: ", promptOf(alice))
     }
 
     @Test
-    fun everyColorHasItsOwnCode() {
+    fun `every color has its own code`() {
         val codes = ChatColor.entries.map { colored(Profile("x", it)) }
         assertEquals(codes.size, codes.toSet().size)
     }

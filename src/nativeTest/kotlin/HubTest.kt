@@ -15,7 +15,7 @@ class HubTest {
     private fun joined(nick: String) = user(nick).also { hub.join(it); it.takeAll() }
 
     @Test
-    fun joinWelcomesTheUserAndAnnouncesToOthers() {
+    fun `join welcomes the user and announces to others`() {
         val alice = joined("alice")
         val bob = user("bob")
         hub.join(bob)
@@ -24,7 +24,7 @@ class HubTest {
     }
 
     @Test
-    fun takenNickGetsSuffixOnJoin() {
+    fun `taken nick gets suffix on join`() {
         joined("bob")
         val second = user("BOB", "SHA256:other")
         hub.join(second)
@@ -32,7 +32,7 @@ class HubTest {
     }
 
     @Test
-    fun saySkipsTheSender() {
+    fun `say skips the sender`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeAll()
@@ -42,7 +42,7 @@ class HubTest {
     }
 
     @Test
-    fun renameReachesEveryoneIncludingTheUser() {
+    fun `rename reaches everyone including the user`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeAll()
@@ -53,7 +53,7 @@ class HubTest {
     }
 
     @Test
-    fun cannotTakeSomeoneElsesNick() {
+    fun `cannot take someone elses nick`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeAll()
@@ -64,21 +64,21 @@ class HubTest {
     }
 
     @Test
-    fun canChangeCaseOfOwnNick() {
+    fun `can change case of own nick`() {
         val alice = joined("alice")
         hub.changeNick(alice, "Alice")
         assertEquals("Alice", alice.profile.nick)
     }
 
     @Test
-    fun sameNickIsNoChange() {
+    fun `same nick is no change`() {
         val alice = joined("alice")
         hub.changeNick(alice, "alice")
         assertTrue(alice.takeAll().isEmpty())
     }
 
     @Test
-    fun changesColorOnlyForKnownNames() {
+    fun `changes color only for known names`() {
         val alice = joined("alice")
         hub.changeColor(alice, "Green")
         assertEquals(ChatColor.GREEN, alice.profile.color)
@@ -89,7 +89,7 @@ class HubTest {
     }
 
     @Test
-    fun leaveIsAnnouncedOnceAndFreesTheNick() {
+    fun `leave is announced once and frees the nick`() {
         val alice = joined("alice")
         val bob = joined("bob")
         hub.leave(alice)
@@ -101,7 +101,7 @@ class HubTest {
     }
 
     @Test
-    fun aUserIsSignalledOnceUntilTheirEventsAreTaken() {
+    fun `a user is signalled once until their events are taken`() {
         var signals = 0
         val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED), onEvents = { signals++ })
         hub.join(alice)
@@ -114,7 +114,7 @@ class HubTest {
     }
 
     @Test
-    fun busyRoomLosesNothing() {
+    fun `busy room loses nothing`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeAll()
@@ -125,7 +125,7 @@ class HubTest {
     }
 
     @Test
-    fun pastEventKeepsTheNameItHappenedUnder() {
+    fun `past event keeps the name it happened under`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeAll()

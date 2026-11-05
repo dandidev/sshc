@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 private const val HOST = "127.0.0.1"
-private const val READ_BUFFER_SIZE = 4096
+private const val READ_BUFFER_BYTES = 4096
 private const val READ_WAIT_MS = 100
 private const val CONNECT_TIMEOUT_SECONDS = 5L
 private val DEFAULT_TIMEOUT = 5.seconds
@@ -36,8 +36,6 @@ class TestClient(
     source: String,
     private val key: ssh_key,
     hostKey: ssh_key,
-    private val askForPty: Boolean,
-    loginNow: Boolean,
     existingSocket: Int? = null,
 ) {
     private val session = ssh_new() ?: error("ssh_new failed")
@@ -62,14 +60,20 @@ class TestClient(
         }
         check(ssh_connect(session) == SSH_OK) { "connect failed: ${ssh_get_error(session)?.toKString()}" }
         checkHostKey(hostKey)
-        if (loginNow) login()
     }
 
     /** Finishes a login that was left at the point right after the key exchange. */
     fun login() {
         authenticate()
         openChannel()
-        if (askForPty) check(ssh_channel_request_pty(channel) != SSH_OK) { "the server gave a pty" }
+        requestShell()
+    }
+
+    /** Like [login], but first asks for a pty, as OpenSSH does without `-T`, and checks that it's refused. */
+    fun loginAskingForPty() {
+        authenticate()
+        openChannel()
+        check(ssh_channel_request_pty(channel) != SSH_OK) { "the server gave a pty" }
         requestShell()
     }
 
@@ -115,12 +119,12 @@ class TestClient(
     /** Waits until [text] has arrived [times] times in all, then forgets what arrived. */
     fun awaitCount(text: String, times: Int, timeout: Duration) {
         val start = TimeSource.Monotonic.markNow()
-        val buffer = ByteArray(READ_BUFFER_SIZE)
+        val buffer = ByteArray(READ_BUFFER_BYTES)
         var seen = 0
         while (seen < times) {
             if (start.elapsedNow() > timeout) fail("only $seen of $times '$text' within $timeout")
             val count = buffer.usePinned {
-                ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_SIZE.convert(), 0, READ_WAIT_MS)
+                ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_BYTES.convert(), 0, READ_WAIT_MS)
             }
             if (count > 0) received.append(buffer.decodeToString(0, count))
             else if (count == SSH_ERROR || ssh_channel_is_eof(channel) != 0) fail("connection ended after $seen of $times '$text'")
@@ -145,7 +149,7 @@ class TestClient(
      * Waits until the server closes the connection, and fails if that takes longer than [timeout]. It reads
      * the socket itself, past libssh, so this client stays silent and can't be the one to end anything.
      */
-    fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = waitForHangUp(ssh_get_fd(session), timeout)
+    fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = awaitHangUp(ssh_get_fd(session), timeout)
 
     fun close() {
         ssh_free(session)
@@ -153,11 +157,11 @@ class TestClient(
 
     private fun readUntil(timeout: Duration, description: String, done: () -> Boolean) {
         val start = TimeSource.Monotonic.markNow()
-        val buffer = ByteArray(READ_BUFFER_SIZE)
+        val buffer = ByteArray(READ_BUFFER_BYTES)
         while (!done()) {
             if (start.elapsedNow() > timeout) fail("no $description within $timeout in: $received")
             val count = buffer.usePinned {
-                ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_SIZE.convert(), 0, READ_WAIT_MS)
+                ssh_channel_read_timeout(channel, it.addressOf(0), READ_BUFFER_BYTES.convert(), 0, READ_WAIT_MS)
             }
             if (count > 0) received.append(buffer.decodeToString(0, count))
             else if (count == SSH_ERROR || ssh_channel_is_eof(channel) != 0) fail("connection ended, no $description in: $received")
@@ -174,17 +178,17 @@ class TestClient(
 }
 
 /** Reads and discards what arrives on [fd] until the server closes it, and fails after [timeout]. */
-fun waitForHangUp(fd: Int, timeout: Duration = DEFAULT_TIMEOUT) = memScoped {
+fun awaitHangUp(fd: Int, timeout: Duration = DEFAULT_TIMEOUT) = memScoped {
     val start = TimeSource.Monotonic.markNow()
     val readable = alloc<pollfd> {
         this.fd = fd
         events = POLLIN.toShort()
     }
-    val discarded = allocArray<ByteVar>(READ_BUFFER_SIZE)
+    val discarded = allocArray<ByteVar>(READ_BUFFER_BYTES)
     while (true) {
         if (start.elapsedNow() > timeout) fail("the server still hadn't closed the connection after $timeout")
         if (poll(readable.ptr, 1u, READ_WAIT_MS) <= 0) continue
-        val count = read(fd, discarded, READ_BUFFER_SIZE.convert())
+        val count = read(fd, discarded, READ_BUFFER_BYTES.convert())
         if (count == 0L || (count < 0 && errno != EAGAIN && errno != EINTR)) break
     }
 }

@@ -12,16 +12,16 @@ class AdmissionTest {
     private val admission = Admission()
 
     @Test
-    fun allowsOrdinaryConnection() = assertTrue(admission.tryAdmit("a", 0, 0, Duration.ZERO))
+    fun `allows ordinary connection`() = assertTrue(admission.tryAdmit("a", 0, 0, Duration.ZERO))
 
     @Test
-    fun refusesWhenServerIsFull() = assertFalse(admission.tryAdmit("a", 256, 0, Duration.ZERO))
+    fun `refuses when server is full`() = assertFalse(admission.tryAdmit("a", 256, 0, Duration.ZERO))
 
     @Test
-    fun refusesWhenIpHasTooMany() = assertFalse(admission.tryAdmit("a", 16, 16, Duration.ZERO))
+    fun `refuses when ip has too many`() = assertFalse(admission.tryAdmit("a", 16, 16, Duration.ZERO))
 
     @Test
-    fun limitsAttemptRateAndRecovers() {
+    fun `limits attempt rate and recovers`() {
         val allowed = (1..40).count { admission.tryAdmit("a", 0, 0, Duration.ZERO) }
         assertEquals(CONNECT_BURST, allowed)
         assertTrue(admission.tryAdmit("b", 0, 0, Duration.ZERO))
