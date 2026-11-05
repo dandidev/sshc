@@ -66,6 +66,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - Narrowest visibility that works: `private` → `internal` → `public` only for real module API. Expose read-only views of mutable state.
   - Classic design patterns only where they solve a real problem; many (Strategy, Decorator, Singleton, Visitor) map to a lambda, delegation, an `object` or a sealed `when` in Kotlin — prefer that lighter form.
 - Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
+- A name says what the code actually does: a function that only queues isn't `write`, and one with a side effect doesn't read like a question.
 - Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
 
 ## Security

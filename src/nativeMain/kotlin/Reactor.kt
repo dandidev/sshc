@@ -136,7 +136,7 @@ internal class Reactor(
             if (!connection.released) {
                 connection.processInput()
                 connection.sendOutput()
-                finishIfClosed(connection)
+                closeIfNeeded(connection)
             }
         }
     }
@@ -152,7 +152,7 @@ internal class Reactor(
         }
     }
 
-    private fun finishIfClosed(connection: Connection) {
+    private fun closeIfNeeded(connection: Connection) {
         connection.refresh()
         if (connection.shouldClose) {
             connection.dropReason?.let { logDrop(connection.peerIp, it) }
@@ -170,7 +170,7 @@ internal class Reactor(
         lastHousekeeping = clock()
         for (connection in connections.toList()) {
             connection.sendOutput()
-            finishIfClosed(connection)
+            closeIfNeeded(connection)
         }
     }
 
