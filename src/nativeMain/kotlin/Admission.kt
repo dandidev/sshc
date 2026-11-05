@@ -2,7 +2,7 @@ package io.github.dandidev.sshc
 
 import kotlin.time.Duration
 
-// Logins in progress count too: an unauthenticated peer holds a socket and a slot just the same.
+// Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MAX_CONNECTIONS_PER_IP = 16
 

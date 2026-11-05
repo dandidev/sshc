@@ -56,7 +56,7 @@ import libssh.ssh_session
 import libssh.ssh_set_auth_methods
 import libssh.ssh_string_free_char
 import platform.posix.size_tVar
-import kotlin.time.Clock.System.now
+import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration
 
@@ -209,7 +209,7 @@ internal class Login(
                     return
                 }
                 ssh_message_auth_reply_success(sshMessage, 0)
-                logQueue.enqueue("${now()};Connect;${toLogField(cleanNick(username, fingerprint))};$fingerprint")
+                logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(username, fingerprint))};$fingerprint")
                 phase = Phase.ChannelOpen(username, fingerprint)
             }
             else -> ssh_message_reply_default(sshMessage)

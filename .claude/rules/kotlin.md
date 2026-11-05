@@ -34,6 +34,14 @@ Based on the official Kotlin coding conventions: https://kotlinlang.org/docs/cod
 - Acronyms: two letters stay uppercase (`IOStream`), longer ones only first letter (`SshSession`, `XmlParser`).
 - Test methods may use backticked names: `` fun `message is delivered to second client`() ``.
 
+Patterns that names follow:
+- **Verbs and nouns:** functions are verbs (`findUniqueNick`) and classes are nouns (`LineReader`), with no `Manager` or `Wrapper`. A lookup may read `xOf` (`clientIpOf`).
+- **`sort` and `sorted`:** the verb changes the object, and the participle returns a new one (`list.sort()`, `list.sorted()`). A `String` function may follow the standard library, as `trim` does.
+- **`OrNull` and `Catching`:** a function that returns null instead of throwing or finding something ends in `OrNull`, private ones too (`acceptOrNull`). One that returns `Result` ends in `Catching` (`runCatching`). A nullable property needs no suffix (`dropReason`).
+- **`is`, `has`, `can`:** Boolean properties and functions without a side effect start with one of these (`isReleased`, `hasMoreWork`). Local variables don't have to follow this.
+- **`toX` and `asX`:** `toX` returns a new object (`toLogField`), and `asX` a view of the same data (`asSequence`).
+- **Boolean parameters:** a separate function with a telling name instead (`connectAskingForPty`, not `connect(askForPty = true)`).
+
 ## Formatting
 - 4 spaces, no tabs. Opening brace at end of line.
 - Long signatures and class headers: one parameter per line, trailing comma, closing `)` on its own line.

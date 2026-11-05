@@ -25,7 +25,7 @@ internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
     fun readLines(bytes: ByteArray): List<String> {
         val finished = mutableListOf<String>()
         for (ch in utf8.decode(bytes)) {
-            if (!escapes.isTextAfter(ch)) continue
+            if (!escapes.tryPassChar(ch)) continue
             when {
                 ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLineOrNull()?.let { finished += it }
                 isDisplayable(ch) && line.length < maxLineLength -> line.append(ch)

@@ -3,25 +3,25 @@ package io.github.dandidev.sshc
 private const val RANDOM_COLOR = "random"
 
 /**
- * The chat room: who is in it, and which events each member gets.
+ * The chat room: who is in it, and which events each user gets.
  *
  * It holds the room's rules, such as unique nicks, apart from terminals and SSH, so it can be tested alone.
  */
 internal class Hub {
-    private val members = mutableSetOf<ChatUser>()
+    private val users = mutableSetOf<ChatUser>()
 
     /** Adds [user], with a suffix on their nick if it's taken, and tells everyone. */
     fun join(user: ChatUser) {
         val nick = findUniqueNick(user.profile.nick, ::isTaken)
         user.profile = user.profile.copy(nick = nick)
-        members += user
+        users += user
         user.post(ChatEvent.Welcome(user.profile))
         broadcast(ChatEvent.Joined(user.profile, user.fingerprint), except = user)
     }
 
     /** Removes [user] and tells the others. Does nothing if they're not in the room. */
     fun leave(user: ChatUser) {
-        if (members.remove(user)) broadcast(ChatEvent.Left(user.profile, user.fingerprint))
+        if (users.remove(user)) broadcast(ChatEvent.Left(user.profile, user.fingerprint))
     }
 
     /** Passes [text] from [user] to everyone else. */
@@ -57,9 +57,9 @@ internal class Hub {
     private fun isTaken(nick: String) = isTaken(nick, ignoring = null)
 
     private fun isTaken(nick: String, ignoring: ChatUser?) =
-        members.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
+        users.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
 
     private fun broadcast(event: ChatEvent, except: ChatUser? = null) {
-        for (member in members) if (member !== except) member.post(event)
+        for (user in users) if (user !== except) user.post(event)
     }
 }

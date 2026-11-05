@@ -54,7 +54,7 @@ internal class EscapeFilter {
     private var state = State.TEXT
 
     /** True if ch is ordinary input, false if it belongs to an escape sequence. */
-    fun isTextAfter(ch: Char): Boolean {
+    fun tryPassChar(ch: Char): Boolean {
         // A control char can't be part of a sequence: Enter or Ctrl-C after a lone ESC still counts.
         if (ch != ESC && ch.code < FIRST_PRINTABLE) {
             state = State.TEXT

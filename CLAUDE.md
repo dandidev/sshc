@@ -19,7 +19,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshListener` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
-  - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.deliver`, outside the poll.
+  - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.sendOutput`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through an `Inbox`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
 - The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
 - After each line the client sees, `ChatSession` writes a new prompt. An incoming message clears the current line first: a half-typed text disappears from the screen, but stays in the client's terminal buffer and is still sent on Enter.
@@ -68,6 +68,44 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
 - A name says what the code actually does: a function that only queues isn't `write`, and one with a side effect doesn't read like a question.
 - Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
+
+## Vocabulary
+Use one word per concept, in code, comments and documents. Generated libssh names stay as they are.
+
+| Concept | Word | Avoid |
+|---|---|---|
+| The program on the other end of SSH | `client` | `peer`, `source` (`peer` is fine for the TCP peer, `source` for the general `PerSourceLimiter`) |
+| The person in the chat | `user` | `member`, `client` |
+| One established SSH connection | `connection` | `conn` |
+| The libssh object | `session` | any other meaning; `ChatSession` is the one exception |
+| The whole login: key exchange, auth, channel and shell | `login` | `auth` |
+| The authentication step of a login | `auth` | `login` |
+| Entering the room | `join` | `start`, `enter` |
+| The server throwing a client out for breaking a rule | `drop` | `kick`, `refuse` |
+| Denying one request, while the connection stays | `refuse` | `drop` |
+| Freeing native resources | `close` | `abandon`, `release` |
+| The user asking to go | `quit` | `exit` |
+| Removing the user from the room | `leave` | `quit` |
+| The client's EOF | `inputEnd` | `finishedSending`, `endOfInput` |
+| Only putting something in a queue | `enqueue` | `write`, `send` |
+| Really sending it to the client | `send` | `write`, `flush` (the private step of sending is an exception) |
+| Giving an event to a user | `post` | `send` |
+| Taking everything out of a store | `takeAll` | `takePending` |
+| A chat message | `message` | `msg` |
+| A libssh message | `sshMessage` | `msg` |
+| A line the client typed | `line` | `input` |
+| Raw received data | `bytes` | `data`; `chunk` only in `Utf8Decoder`, where it means a piece |
+| What identifies a key | `fingerprint` | `id` |
+| The name shown in the chat | `nick` | `name` |
+| The SSH user name | `username` | `user`, `rawName` |
+| Monotonic time | `clock()`, `now: Duration` | wall clock time under these names |
+| Size limits and buffers in bytes | `*_BYTES` | `*_SIZE` |
+
+The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This project adds:
+- **`try`:** a function with a side effect whose Boolean result says whether it succeeded, as in `tryTake`, `tryPut` and `tryConsumeRequest`.
+- **`should`:** allowed besides `is` and `has` for a decision already made, as in `shouldClose`.
+- **Waiting in tests:** `await*` waits for an event, and `waitFor*` for a fixed time, which only `waitForRampUp` does.
+- **Test names:** in backticks, as a sentence.
 
 ## Security
 - Never log passwords, private keys, passphrases or session secrets, not even at debug level.

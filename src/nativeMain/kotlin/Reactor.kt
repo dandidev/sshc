@@ -12,7 +12,7 @@ import platform.posix.getpeername
 import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_tVar
-import kotlin.time.Clock.System.now
+import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
 // How often to check what gives no signal: dropped sockets, deadlines and output that had no room.
@@ -115,7 +115,7 @@ internal class Reactor(
         login.close()
     }
 
-    private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${now()};Drop;${reason.name};$ip")
+    private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${wallClockNow()};Drop;${reason.name};$ip")
 
     private fun createConnection(login: Login, ready: LoginStatus.Ready): Connection {
         lateinit var connection: Connection
