@@ -11,6 +11,8 @@ import kotlin.time.TimeSource
 
 private const val POLL_INTERVAL_MS = 50
 private const val READ_BUFFER_BYTES = 4096
+private const val STATUS_LINE_BYTES = 256
+private const val RESIDENT_MEMORY_FIELD = "VmRSS:"
 private const val NO_FD = -1
 private const val EXEC_FAILED = 127
 private val DEFAULT_TIMEOUT = 10.seconds
@@ -103,6 +105,26 @@ class TestProcess(command: List<String>) {
             readAvailable(POLL_INTERVAL_MS)
         }
     }
+
+    /** How much memory the process holds right now, in KiB, as the kernel reports it. */
+    val residentMemoryKib: Long
+        get() {
+            val file = fopen("/proc/$pid/status", "r") ?: fail("can't read the status of process $pid")
+            try {
+                memScoped {
+                    val line = allocArray<ByteVar>(STATUS_LINE_BYTES)
+                    while (fgets(line, STATUS_LINE_BYTES, file) != null) {
+                        val text = line.toKString()
+                        if (text.startsWith(RESIDENT_MEMORY_FIELD)) {
+                            return text.removePrefix(RESIDENT_MEMORY_FIELD).trim().substringBefore(' ').toLong()
+                        }
+                    }
+                }
+            } finally {
+                fclose(file)
+            }
+            fail("no $RESIDENT_MEMORY_FIELD in the status of process $pid")
+        }
 
     val isRunning: Boolean
         get() {

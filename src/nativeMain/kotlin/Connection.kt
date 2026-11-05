@@ -20,6 +20,9 @@ private val QUIT_GRACE = 2.seconds
 private const val EXIT_STATUS_OK = 0
 private const val READ_BUFFER_BYTES = 4096
 
+// What a libssh message callback returns when it has dealt with the message, so that no reply is sent.
+private const val SSH_MESSAGE_HANDLED = 0
+
 
 /**
  * One established SSH connection: owns its libssh handles and everything their callbacks need.
@@ -65,6 +68,7 @@ internal class Connection(
         callbacks.channel_eof_function = onEof
         callbacks.channel_close_function = onClose
         ssh_set_channel_callbacks(channel, callbacks.ptr)
+        ssh_set_message_callback(session, discardSshMessage, null)
     }
 
     /**
@@ -193,6 +197,10 @@ internal class Connection(
         quitDeadline = clock() + QUIT_GRACE
     }
 }
+
+// Without a callback libssh keeps every request it gets after the login, such as opening another channel,
+// until someone takes it, and here no one does. Replying would add output that a client can leave unread.
+private val discardSshMessage = staticCFunction { _: ssh_session?, _: ssh_message?, _: COpaquePointer? -> SSH_MESSAGE_HANDLED }
 
 private fun connectionOf(userdata: COpaquePointer?): Connection = userdata!!.asStableRef<Connection>().get()
 

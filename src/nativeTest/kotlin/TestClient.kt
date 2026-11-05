@@ -22,6 +22,7 @@ private const val HOST = "127.0.0.1"
 private const val READ_BUFFER_BYTES = 4096
 private const val READ_WAIT_MS = 100
 private const val CONNECT_TIMEOUT_SECONDS = 5L
+private const val FLOOD_FLUSH_TIMEOUT_MS = 60_000
 private val DEFAULT_TIMEOUT = 5.seconds
 
 /**
@@ -133,6 +134,21 @@ class TestClient(
             received.deleteRange(0, lastMatchEnd)
         }
         received.clear()
+    }
+
+    /**
+     * Sends [count] channel open requests without waiting for an answer, which no ordinary client does.
+     * It forgets each channel right away, so that only the server is left holding anything.
+     */
+    fun floodWithChannelOpens(count: Int) {
+        ssh_set_blocking(session, 0)
+        repeat(count) {
+            val unwanted = ssh_channel_new(session) ?: error("ssh_channel_new failed")
+            ssh_channel_open_session(unwanted)
+            ssh_channel_free(unwanted)
+        }
+        check(ssh_blocking_flush(session, FLOOD_FLUSH_TIMEOUT_MS) == SSH_OK) { "the flood was not sent" }
+        ssh_set_blocking(session, 1)
     }
 
     /** Says it won't send anything more, as Ctrl-D does in a terminal. */

@@ -12,13 +12,12 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 ### 0.1 (current)
 In this order, after approval:
 
-1. **Memory growth after login:** one logged-in client can grow the server's memory by sending channel-open packets, with no drop and no log line. Measured on 2026-11-05 with an ad-hoc client: RSS went from 16 MB to 176 MB over 500,000 packets (about 320 bytes each), while the same number of `SSH_MSG_IGNORE` packets stayed around 20 MB. The cause is still a hypothesis: nothing calls `ssh_message_get` after login, so libssh may keep the unanswered messages.
-2. **A stalled stdout:** a test that a stalled stdout doesn't stop the chat. Today a functional test covers only a closed stdout, and `LogQueueTest` fills the queue before draining it, without a real stall.
-3. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
-4. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-5. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
-6. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
-7. **Layer 4, repetition and load:** a version is made only after this has passed.
+1. **A stalled stdout:** a test that a stalled stdout doesn't stop the chat. Today a functional test covers only a closed stdout, and `LogQueueTest` fills the queue before draining it, without a real stall.
+2. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
+3. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
+4. **Prompt in a real terminal:** try it with two `ssh -T` clients. The tests only check the bytes the server sends, so clearing a half-typed line is still a hypothesis.
+5. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
+6. **Layer 4, repetition and load:** a version is made only after this has passed.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
@@ -89,15 +88,17 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Inboxes:** `Inbox<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 143 tests: 93 unit and 50 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
+- **Tests:** 144 tests: 93 unit and 51 functional, all passing. They cover reset storms, a full window, `NOT_READING`, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
 - **Repeated test runs:** the `repeatFunctionalTest` Gradle task prints only a summary, and the `test-runner` agent runs it with a cheap model.
 - **Signal handler:** it's in C, so a signal on a thread that is still starting no longer crashes the server. The startup signal test failed in 8 of 25 runs before the fix and in 0 of 25 after it.
+- **Memory growth after login:** a logged-in client could grow the server's memory with channel-open packets, because libssh keeps every request nobody takes. `Connection` now discards them through a message callback. 300,000 packets took the server to 120 MB before and 27 MB after, the same as packets that libssh doesn't keep.
 - **Connection limit:** `max-connections` is a command-line argument, by default 256.
 - **Rules:** `CLAUDE.md` now has working, testing and design rules.
 
 ## Decisions and why
 | Decision | Why |
 |---|---|
+| After the login, other SSH requests are discarded without a reply | the simplest fix: nothing is kept and no output is added. A reply would be more correct, but could pile up for a client that doesn't read. A limit with a drop would give little, because a client can send `SSH_MSG_IGNORE` packets instead, which libssh handles without any callback. The price is that a client asking for a second session gets no answer, as before |
 | Line mode without a pty | waking the server for every key is needless load, and chat messages are short |
 | No custom client | not worth maintaining; the price is the `PTY allocation request failed` warning and a simpler experience |
 | Chat runs on one thread (`reactor`), with only a `log` thread beside it | no data races or thread hell; `log` is separate because stdout can block |

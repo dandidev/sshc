@@ -53,6 +53,9 @@ class TestServer(maxConnections: Int? = null) {
 
     val isRunning: Boolean get() = process.isRunning
 
+    /** How much memory the server holds right now, in KiB. */
+    val residentMemoryKib: Long get() = process.residentMemoryKib
+
     fun connect(user: String, source: String = DEFAULT_SOURCE): TestClient =
         newClient(user, source).also {
             it.login()

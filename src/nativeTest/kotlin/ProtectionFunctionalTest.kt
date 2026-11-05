@@ -3,6 +3,7 @@ package io.github.dandidev.sshc
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 private const val CONNECTIONS_PER_IP_LIMIT = 16
@@ -20,8 +21,31 @@ private const val HELP_REQUESTS_FAR_OVER_WINDOW = 20000
 private const val HELP_LAST_LINE = "send text starting with a slash"
 private val LARGE_OUTPUT_TIMEOUT = 30.seconds
 
+// Keeping each request would grow the server by about 68 MB. Not keeping them still moves it by about 8 MB.
+private const val FLOODED_CHANNEL_OPENS = 200_000
+private const val MAX_FLOOD_GROWTH_KIB = 30 * 1024L
+private val FLOOD_TIMEOUT = 60.seconds
+
 /** How the server stands up to clients that misbehave. */
 class ProtectionFunctionalTest {
+    @Test
+    fun `a flood of channel requests after login does not grow the memory of the server`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val alice = server.connect("alice")
+        alice.await("Welcome")
+        bob.await("alice")
+        val before = server.residentMemoryKib
+
+        alice.floodWithChannelOpens(FLOODED_CHANNEL_OPENS)
+        // This line comes after the flood on the same connection, so seeing it shows the server read it all.
+        alice.send("after the flood\n")
+        bob.await("after the flood", FLOOD_TIMEOUT)
+
+        val growth = server.residentMemoryKib - before
+        assertTrue(growth < MAX_FLOOD_GROWTH_KIB, "the server grew by $growth KiB")
+    }
+
     @Test
     fun `silent connections do not block logins`() = withServer { server ->
         repeat(3) { server.openSilentConnection("127.0.3.1") }

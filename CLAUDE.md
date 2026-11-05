@@ -18,6 +18,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - libssh behaviour that the design depends on:
   - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshListener` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
+  - After the login `Connection` discards every other SSH request through a message callback, without a reply: libssh would otherwise keep them all, and one client could grow the server's memory without limit. So a client asking for a second session gets no answer.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.sendOutput`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through an `Inbox`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
