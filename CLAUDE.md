@@ -146,11 +146,15 @@ Layer 2 doesn't exist yet apart from the load generator's own client assumptions
 A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.
 
 ## Git
-- Always run `./scripts/verify.sh` before committing (a hook enforces this). Never commit code that does not compile.
-- One commit per task, with a short imperative message (e.g. `Add reconnect handling to SshSession`): code, tests, `.claude` files and docs (including `docs/progress.md`) go together. Split a task only when the approved plan says so, for example a large refactoring, and every commit must still pass `verify.sh`. Start the next change only after `verify.sh` has passed on the previous one, so `git bisect run ./scripts/verify.sh` can find the commit that broke something.
-- A version is made only after layer 4 has passed.
-- Never push, force-push or rewrite history without asking.
+- `main` always passes `./scripts/verify.sh`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
+- **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/redraw-mode`, `fix/typed-line-cleared`.
+- **Commits on the branch:** small and self-contained, several per task are fine. Each one compiles and passes `verify.sh` (a hook enforces this), so `git bisect run ./scripts/verify.sh` can find the commit that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `verify.sh` has passed on the previous one.
 - Commit only when I ask, or when an approved plan says so.
+- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `verify.sh` again, push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back") and how it was tested. One pull request per task.
+- **Merge:** I review and merge the pull request on GitHub, with a merge commit. Afterwards delete the branch locally and on `origin`, and update the local `main`.
+- **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
+- **Versions:** made only after layer 4 has passed, as a tag `vX.Y.Z` on `main`, pushed to `origin` after asking.
+- No CI yet: `verify.sh` runs locally, through the hook.
 
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
