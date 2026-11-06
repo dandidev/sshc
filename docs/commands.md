@@ -1,0 +1,103 @@
+# Chat commands
+
+What a user can type in the chat, and what the server answers. The limits and their values are in [parameters.md](parameters.md).
+
+## Joining
+
+```
+ssh -T -p <port> <name>@<host>
+```
+
+- **Login:** only with a public key. Create one with `ssh-keygen -t ed25519` if you have none.
+- **`-T`:** keeps `ssh` from asking for a pty. The server refuses one anyway, and without `-T` `ssh` prints `PTY allocation request failed`.
+- **Your nick:** the SSH username. If someone in the room already has it, you get the first free one with a suffix, such as `alice-2`.
+- **Your color:** random at first.
+
+Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.
+
+## Lines and commands
+
+| You type | What happens |
+|---|---|
+| `text` | A message to everyone else in the room. Your own terminal already shows it, so the server doesn't send it back. |
+| `/command ...` | A command: it never reaches the others, even if mistyped. |
+| `//text` | A message that starts with a slash: `//etc/passwd` sends `/etc/passwd`. |
+
+- **What a line keeps:** spaces at the start and the end are removed. An empty line sends nothing. Control characters and terminal codes are removed.
+- **Long lines:** a line is cut at 1024 characters, without notice.
+
+## Commands
+
+### `/help`
+Lists the commands.
+
+### `/nick <name>`
+Changes your nick. Everyone in the room sees `* oldname (abcd1234) is now newname`, with the first 8 characters of your key's fingerprint, so a new name can still be traced to the same key.
+
+| Case | Answer |
+|---|---|
+| No name | `* usage: /nick <name>` |
+| Someone else has it, in any case | `* name 'bob' is taken`. Unlike at login, no suffix is added. |
+| Same as now | Nothing |
+
+- **Cleaning the name:** control characters are removed, as are a leading `*` and spaces, so a nick can't look like a server notice. A name longer than 24 characters is cut.
+- **Nothing left after cleaning:** you become `guest-` followed by the start of your fingerprint.
+
+### `/color <name>`
+Changes the color of your nick: `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `orange`, `pink`, or `random`. Upper or lower case doesn't matter.
+
+| Case | Answer |
+|---|---|
+| A known color | `* color set to blue` |
+| An unknown one | `* unknown color — try: red, green, …` |
+| No name | `* usage: /color <name>` |
+
+### `/width [columns]`
+Sets how wide your screen is, so that a long message is wrapped to it. Without wrapping, the terminal wraps it for you, and the second row is written over the line you are typing. Until you set a width, it is 80 columns.
+
+**With a number**, from 1 to 10 000:
+```
+you: /width 120
+* width set to 120
+```
+Anything else, such as `0`, `abc` or `20000`, gets `* usage: /width [columns]`.
+
+**Without a number**, the server asks your terminal:
+
+1. **You:** type `/width`. The server answers `* press Enter to send your terminal size`, and asks your terminal for its size.
+2. **Your terminal:** answers right away, as if you typed it, so the answer shows up in your line, for example `^[[40;120R`.
+3. **You:** press Enter. The server takes the size from the answer, doesn't pass it on, and replies `* width set to 120`.
+
+You have to press Enter yourself: the server can only write to your screen, not into what you type.
+
+- **Text after the answer:** if you typed some, it is handled as a normal line.
+- **No answer by the next Enter:** you get `* your terminal didn't send its size, try /width <columns>`, and the line is handled as usual.
+- **An answer outside 1 – 10 000:** it is brought within the limits.
+
+**Limits:**
+- **Resizing:** after you resize your window, run `/width` again. The server can't see the change.
+- **Wide characters:** every character counts as one column. A message with Chinese, Japanese or Korean text, or with many emoji, is wider than counted, and may still run over your line.
+- **Your own text:** the width doesn't help when the line you type is longer than one row. A message then splits it, and Ctrl-R shows it again on a new line.
+- **This connection only:** after you reconnect, the width is 80 again.
+
+### `/quit`
+Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty line (end of input) does the same, and Ctrl-C ends `ssh` itself.
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| Enter | Sends the line. |
+| Backspace | Erases in the line you are typing. Your terminal does this, not the server. |
+| Ctrl-R | Shows the line you are typing again, on a new line. Useful after a message split it. |
+| Ctrl-U | Erases the whole line you are typing. |
+| Ctrl-D | On an empty line: leaves, like `/quit`. In a line you are typing, it sends what you have typed so far, without Enter, so it doesn't count as a line yet. |
+| Ctrl-C | Ends `ssh`. |
+
+## The message limit
+
+**What counts:** messages, `/nick` and `/color`, because they reach the others. `/help`, `/width` and `/quit` concern only you, so they don't count.
+
+**How much:** up to 8 at once, then one more each second.
+
+**Over the limit:** you get `* too many messages, this one was not sent`, and the message is lost. After 100 refused in a row, the server ends the connection with `* disconnected: too many messages`.
