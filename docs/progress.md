@@ -17,6 +17,16 @@ In this order, after approval:
 3. **Prompt in a real terminal:** try it with two `ssh -T` clients, at the bottom of the screen too. The tests only check the bytes the server sends. Moving the typed line down was tried in a terminal with `bash`'s `read`, not yet with the server.
 4. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
 5. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
+6. **Long incoming messages:** a message that takes more than one row on the receiver's screen writes over the line they are typing, because only one line is inserted above it. Seen with two `ssh -T` clients.
+   - **Design (proposed, not approved yet):**
+     - **Width:** 80 columns until the user sets one, for this connection only. `/width <columns>` sets it, from 20 to 500; another value gets `* usage: /width [columns]`.
+     - **Asking the terminal:** `/width` alone shows `* press Enter to send your terminal size` and sends `ESC 7 ESC[999C ESC[6n ESC 8`. The terminal answers `ESC[row;columnR` as if typed, so the user sees it and sends it with Enter. `LineReader` drops the ESC, so the server looks for `[row;columnR` at the start of the next line only: it sets the width and treats the rest as a normal line. Without an answer: `* your terminal didn't send its size, try /width <columns>`, and the line is handled as usual. The server can't press Enter for the user: its output only reaches the screen.
+     - **Wrapping:** incoming events are wrapped at word boundaries to the receiver's width, a longer word is cut, colors don't count, every character counts as one column. As many lines are inserted above the typed line as the wrapping gives.
+     - **Code, no new class:** `ParsedLine.Width(columns)` and `ParsedLine.AskWidth` in `Input.kt`; `ChatSession` keeps the width and whether an answer is awaited; `wrapToWidth` and the query in `Render.kt`. `/width` counts against the message limit like `/nick`. `/help` lists it, with Ctrl-R to redraw the typed line.
+     - **Simplest alternative:** only `/width <columns>`. The user also wants the terminal to be asked.
+     - **Rejected:** asking the terminal without a command, since its answer would show up in the middle of the typed line; the width from `pty-req` or `SetEnv`.
+     - **Left out:** characters two columns wide (CJK, most emoji); a typed line that wraps itself, which needs its own discussion later.
+     - **Tests:** unit tests for `parseLine`, `wrapToWidth` and `ChatSession` step by step; functional tests for `/width 40` with a long message, and for `/width` with a simulated answer.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
