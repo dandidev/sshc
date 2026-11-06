@@ -7,6 +7,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val CLEAR = "\r\u001b[K"
+private const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
 
 // What the server sends around incoming lines once the prompt is shown: make room above the line being typed,
 // write there, and go back to where the user was typing.
@@ -52,6 +53,99 @@ class ChatSessionTest {
         bob.read()
         alice.send("one\ntwo\n")
         assertEquals(insertedAbove("\u001b[31malice\u001b[0m: one", "\u001b[31malice\u001b[0m: two"), bob.read())
+    }
+
+    @Test
+    fun `a message longer than the width goes above the typed line in as many lines as it takes`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/width 20\n")
+        bob.read()
+        alice.send("hello there my friend, how are you\n")
+        val lines = listOf("\u001b[31malice\u001b[0m: hello there", "my friend, how are", "you")
+        assertEquals(insertedAbove(*lines.toTypedArray()), bob.read())
+    }
+
+    @Test
+    fun `the width is 80 columns until the user sets one`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.send("x".repeat(80 - "alice: ".length) + " y\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: " + "x".repeat(73), "y"), bob.read())
+    }
+
+    @Test
+    fun `width with a number replies with the width`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/width 30\n")
+        assertEquals("* width set to 30\r\n$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `width alone asks the terminal after the new prompt`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/width\n")
+        assertEquals("* press Enter to send your terminal size\r\n$CLEAR$alicePrompt$CURSOR_POSITION_QUERY", alice.read())
+    }
+
+    @Test
+    fun `the terminal's answer sets the width and Enter confirms it`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/width\n")
+        bob.read()
+        bob.send("\u001b[24;20R")
+        assertEquals("", bob.read())
+        bob.send("\r")
+        assertEquals("* width set to 20\r\n$CLEAR$bobPrompt", bob.read())
+        alice.send("hello there my friend\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: hello there", "my friend"), bob.read())
+    }
+
+    @Test
+    fun `text after the answer is handled as usual`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        alice.read()
+        bob.send("/width\n")
+        bob.send("\u001b[24;100Rhi\n")
+        assertTrue("* width set to 100" in bob.read())
+        assertTrue("hi" in alice.read())
+    }
+
+    @Test
+    fun `without an answer the next Enter says so and the line still counts`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        alice.read()
+        bob.send("/width\n")
+        bob.read()
+        bob.send("hi\n")
+        assertTrue("* your terminal didn't send its size, try /width <columns>" in bob.read())
+        assertTrue("hi" in alice.read())
+    }
+
+    @Test
+    fun `an answer is clamped to the limits`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/width\n")
+        alice.send("\u001b[1;${MAX_WIDTH + 1}R\n")
+        assertTrue("* width set to $MAX_WIDTH\r\n" in alice.read())
+    }
+
+    @Test
+    fun `a report nobody asked for changes nothing`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        bob.send("\u001b[24;20R\n")
+        assertTrue("width" !in bob.read())
+        alice.send("hello there my friend\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: hello there my friend"), bob.read())
     }
 
     @Test

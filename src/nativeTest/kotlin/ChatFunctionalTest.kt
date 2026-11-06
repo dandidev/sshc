@@ -51,6 +51,23 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `a long message is wrapped to the width the receiver set`() = twoUsers { _, alice, bob ->
+        bob.send("/width 20\r")
+        bob.await("width set to 20")
+        alice.send("hello there my friend, how are you\r")
+        val seen = bob.await("you")
+        assertTrue("\u001b7\r\u001b[3L" in seen, seen)
+    }
+
+    @Test
+    fun `asking the terminal sets the width from its answer`() = twoUsers { _, _, bob ->
+        bob.send("/width\r")
+        bob.await("\u001b[6n")
+        bob.send("\u001b[30;77R\r")
+        bob.await("width set to 77")
+    }
+
+    @Test
     fun `the prompt shows the new nick after a rename`() = twoUsers { _, alice, _ ->
         alice.awaitPrompt("alice")
         alice.send("/nick carol\r")
