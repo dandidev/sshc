@@ -9,10 +9,15 @@ internal const val MESSAGES_PER_SECOND = 1.0
 internal const val MAX_REFUSED_IN_A_ROW = 100
 
 private const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent$CRLF"
-private const val HELP_TEXT =
+private const val DEFAULT_WIDTH = 80
+private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal size$CRLF"
+private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>$CRLF"
+internal const val HELP_TEXT =
     "* /nick <name>   change your name$CRLF" +
     "* /color <name>  change your color (/color random picks one)$CRLF" +
     "* /quit          leave (or Ctrl-C, Ctrl-D)$CRLF" +
+    "* /width [n]     wrap messages at n columns; alone, ask your terminal$CRLF" +
+    "* Ctrl-R         show again what you are typing$CRLF" +
     "* //text         send text starting with a slash$CRLF"
 
 /**
@@ -34,6 +39,12 @@ internal class ChatSession(
     private val messageTokens = TokenBucket(messageBurst, messagesPerSecond, clock())
     private var refusedInARow = 0
     private var isPromptShown = false
+    private var width = DEFAULT_WIDTH
+    private var widthAnswer = WidthAnswer.NONE
+
+    // Where asking the terminal for its width stands: the question goes out after the prompt, the answer
+    // arrives as if typed, and the next Enter reports what happened.
+    private enum class WidthAnswer { NONE, TO_ASK, AWAITED, RECEIVED }
 
     /** Whether the user has asked to leave. */
     var isQuitRequested = false
@@ -52,15 +63,25 @@ internal class ChatSession(
     /**
      * Acts on what the user sent, stopping at a quit, which sets [isQuitRequested]. Enter moved their
      * cursor to a new line, so that line gets a prompt: one per call, however many lines [bytes] hold.
+     * The terminal's answer to `/width` counts only when asked for, and the next Enter confirms it.
      */
     fun receive(bytes: ByteArray) {
-        for (line in lines.readLines(bytes)) {
+        for (event in lines.read(bytes)) {
             if (isQuitRequested || dropReason != null) break // after either, ignore the rest
-            handleLine(line)
+            when (event) {
+                is InputEvent.Line -> handleLine(event.text)
+                is InputEvent.CursorPosition -> acceptWidthAnswer(event.column)
+            }
         }
         if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) {
+            reportWidthAnswer()
             enqueueOutput(CLEAR_LINE + promptOf(user.profile))
             isPromptShown = true
+            // After the prompt: the answer shows where the user types, and is part of their next line.
+            if (widthAnswer == WidthAnswer.TO_ASK) {
+                enqueueOutput(CURSOR_POSITION_QUERY)
+                widthAnswer = WidthAnswer.AWAITED
+            }
         }
     }
 
@@ -80,7 +101,7 @@ internal class ChatSession(
         val events = user.takeAll()
         if (events.isEmpty()) return
         if (isPromptShown) {
-            enqueueOutput(insertAboveTypedLine(events.map(::render)))
+            enqueueOutput(insertAboveTypedLine(events.flatMap { wrapToWidth(render(it), width) }))
         } else {
             enqueueOutput(events.joinToString("", postfix = promptOf(user.profile)) { render(it) + CRLF })
             isPromptShown = true
@@ -96,8 +117,37 @@ internal class ChatSession(
             is ParsedLine.Say -> withinMessageLimit { hub.say(user, parsed.text) }
             is ParsedLine.Nick -> withinMessageLimit { hub.changeNick(user, parsed.name) }
             is ParsedLine.Color -> withinMessageLimit { hub.changeColor(user, parsed.name) }
+            is ParsedLine.Width -> setWidth(parsed.columns)
+            ParsedLine.AskWidth -> {
+                widthAnswer = WidthAnswer.TO_ASK
+                enqueueOutput(PRESS_ENTER_FOR_SIZE)
+            }
         }
     }
+
+    private fun setWidth(columns: Int) {
+        width = columns
+        widthAnswer = WidthAnswer.NONE
+        enqueueOutput(widthSetText())
+    }
+
+    // Only the first answer after asking counts: any other one may be a key, or a client's trick.
+    private fun acceptWidthAnswer(column: Int) {
+        if (widthAnswer != WidthAnswer.AWAITED) return
+        width = column.coerceIn(MIN_WIDTH, MAX_WIDTH)
+        widthAnswer = WidthAnswer.RECEIVED
+    }
+
+    private fun reportWidthAnswer() {
+        when (widthAnswer) {
+            WidthAnswer.RECEIVED -> enqueueOutput(widthSetText())
+            WidthAnswer.AWAITED -> enqueueOutput(NO_SIZE_SENT)
+            WidthAnswer.NONE, WidthAnswer.TO_ASK -> return
+        }
+        widthAnswer = WidthAnswer.NONE
+    }
+
+    private fun widthSetText() = "* width set to $width$CRLF"
 
     // Replies that concern only the sender stay outside the limit; whatever reaches the hub counts.
     private inline fun withinMessageLimit(action: () -> Unit) {

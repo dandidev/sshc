@@ -8,7 +8,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 // Most unsent output kept for a client that isn't reading, before giving up on it.
-private const val MAX_UNSENT_BYTES = 256 * 1024
+internal const val MAX_UNSENT_BYTES = 256 * 1024
 
 // Most input waiting for the reactor. It only fills up if a client sends faster than the reactor
 // gets around to it, so this bounds memory: the limits on messages guard against flooding.
