@@ -27,6 +27,17 @@ In this order, after approval:
      - **Rejected:** asking the terminal without a command, since its answer would show up in the middle of the typed line; the width from `pty-req` or `SetEnv`.
      - **Left out:** characters two columns wide (CJK, most emoji); a typed line that wraps itself, which needs its own discussion later.
      - **Tests:** unit tests for `parseLine`, `wrapToWidth` and `ChatSession` step by step; functional tests for `/width 40` with a long message, and for `/width` with a simulated answer.
+7. **A typed line longer than one row:** when a message arrives, it lands between the rows of the typed text, because the server can't know how many rows that text takes: the client's terminal holds it until Enter. Ctrl-R redraws it by hand. No terminal code moves a whole wrapped line.
+   - **What was tried, without code:** putting messages below the typed text works, but typing on writes over them; a split screen with a scroll region keeps the typed text whole, but erasing stops at its last row, it needs the screen size, and a dropped connection leaves the terminal split. With `rlwrap -A ssh -T`, the old output (clear the line, the message, a new prompt) is right: `rlwrap` holds the typed text and redraws it after each output, however long. With today's output it loses the prompt, because nothing in it ends with a line feed.
+   - **Design (proposed, not approved yet):**
+     - **Two output modes:** the default for a plain `ssh -T`, as today: messages go above the typed line, with the width of item 6. `/redraw on` switches to the one for `rlwrap`: clear the line, write the messages, then a new prompt, as before `698b482`. `/redraw off` switches back. The server can't see which client it talks to, so the user chooses.
+     - **For this connection only:** a new connection starts with redraw off.
+     - **Replies:** `* redraw on` and `* redraw off`; anything else gets `* usage: /redraw on|off`. It counts against the message limit like `/nick`. `/width` is still accepted with redraw on, and matters once it's off again.
+     - **Help:** `/help` lists `/redraw on|off` with the command to use with it: `rlwrap -A ssh -T -p <port> <name>@<host>`.
+     - **Code, no new class:** `ParsedLine.Redraw(isOn)` in `Input.kt`; `ChatSession` keeps the mode and chooses the output in `deliver`.
+     - **Rejected for now:** remembering the mode by the key's fingerprint, which needs a new bounded store; setting it with `SetEnv`, which needs the server to accept an `env` request.
+     - **Not tried yet:** a long incoming message with `rlwrap`.
+     - **Tests:** unit tests for `parseLine` and for `ChatSession` delivering in both modes; a functional test that `/redraw on` gives the clear-and-prompt output over real SSH.
 
 ### 0.2 (next)
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
