@@ -149,6 +149,54 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `rlwrap replies and the prompt follows`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/rlwrap on\n")
+        assertEquals("* rlwrap on\r\n$CLEAR$alicePrompt", alice.read())
+        alice.send("/rlwrap off\n")
+        assertEquals("* rlwrap off\r\n$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `with rlwrap on messages replace the line and the prompt is drawn again`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/rlwrap on\n")
+        bob.read()
+        alice.send("one\ntwo\n")
+        assertEquals("$CLEAR\u001b[31malice\u001b[0m: one\r\n\u001b[31malice\u001b[0m: two\r\n$bobPrompt", bob.read())
+    }
+
+    @Test
+    fun `with rlwrap on a long message is left to the terminal to wrap`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/width 20\n/rlwrap on\n")
+        bob.read()
+        alice.send("hello there my friend, how are you\n")
+        assertEquals("$CLEAR\u001b[31malice\u001b[0m: hello there my friend, how are you\r\n$bobPrompt", bob.read())
+    }
+
+    @Test
+    fun `rlwrap off goes back to putting messages above the typed line`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/rlwrap on\n/rlwrap off\n")
+        bob.read()
+        alice.send("hello\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: hello"), bob.read())
+    }
+
+    @Test
+    fun `rlwrap is outside the message limit`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/rlwrap on\n" })
+        assertTrue("too many messages" !in alice.read())
+    }
+
+    @Test
     fun `joining ends with a prompt`() {
         val alice = Client("alice")
         assertTrue(alice.read().endsWith("commands.\r\n$alicePrompt"))
