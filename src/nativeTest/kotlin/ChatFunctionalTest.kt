@@ -68,9 +68,9 @@ class ChatFunctionalTest {
     }
 
     @Test
-    fun `with redraw on an incoming message replaces the line and the prompt follows`() = twoUsers { _, alice, bob ->
-        bob.send("/redraw on\r")
-        bob.await("redraw on")
+    fun `with rlwrap on an incoming message replaces the line and the prompt follows`() = twoUsers { _, alice, bob ->
+        bob.send("/rlwrap on\r")
+        bob.await("rlwrap on")
         bob.awaitPrompt("bob")
         alice.send("hello\r")
         val seen = bob.await("hello")

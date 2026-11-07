@@ -42,16 +42,16 @@ class InputTest {
     }
 
     @Test
-    fun `redraw takes on or off in any case`() {
-        assertEquals(ParsedLine.Redraw(true), parseLine("/redraw on"))
-        assertEquals(ParsedLine.Redraw(false), parseLine("/redraw off"))
-        assertEquals(ParsedLine.Redraw(true), parseLine("/redraw ON"))
+    fun `rlwrap takes on or off in any case`() {
+        assertEquals(ParsedLine.Rlwrap(true), parseLine("/rlwrap on"))
+        assertEquals(ParsedLine.Rlwrap(false), parseLine("/rlwrap off"))
+        assertEquals(ParsedLine.Rlwrap(true), parseLine("/rlwrap ON"))
     }
 
     @Test
-    fun `redraw without on or off asks for usage`() {
+    fun `rlwrap without on or off asks for usage`() {
         for (argument in listOf("", "maybe", "on off", "1")) {
-            assertEquals(ParsedLine.Usage("/redraw on|off"), parseLine("/redraw $argument"), argument)
+            assertEquals(ParsedLine.Usage("/rlwrap on|off"), parseLine("/rlwrap $argument"), argument)
         }
     }
 

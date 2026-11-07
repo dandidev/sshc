@@ -23,16 +23,17 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.sendOutput`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through an `Inbox`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
 - The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
-- `ChatSession` writes a prompt after the welcome and after each Enter, the only moments the server knows the client's line is empty. Later messages go above the line being typed, which moves down with the cursor (`insertAboveTypedLine`): the client's terminal holds that line, so the server must not clear or redraw it. Messages are wrapped to the user's width, 80 columns or what `/width` set, so each row is inserted. A typed text longer than one row still breaks this: Ctrl-R redraws it. `/redraw on` switches a user to the old output (clear the line, the messages, a new prompt), which is right with `rlwrap`: it holds the typed line and redraws it.
+- `ChatSession` writes a prompt after the welcome and after each Enter, the only moments the server knows the client's line is empty. Later messages go above the line being typed, which moves down with the cursor (`insertAboveTypedLine`): the client's terminal holds that line, so the server must not clear or redraw it. Messages are wrapped to the user's width, 80 columns or what `/width` set, so each row is inserted. A typed text longer than one row still breaks this: Ctrl-R redraws it. `/rlwrap on` switches a user to the old output (clear the line, the messages, a new prompt), which is right with `rlwrap`: it holds the typed line and redraws it.
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Full check (cinterop → build → tests): `./scripts/verify.sh`
+- Full check (cinterop → build → unit, functional and screen tests): `./scripts/verify.sh`. It needs `tmux`, `rlwrap` and `ssh` on the machine.
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
+- Screen tests: `./gradlew screenTest` plays typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap -A ssh -T` and `/rlwrap on`, and checks each user's whole screen and cursor. Repeat them with `repeatFunctionalTest '-Pfilter=*ScreenTest*'`. A failure prints the expected and the actual screen side by side.
 - Repeat functional tests: `./gradlew repeatFunctionalTest -Pruns=5 '-Pfilter=*ChatFunctionalTest*'` prints only a summary, and failed runs' logs stay in `build/reports/repeatFunctionalTest`. By default it runs all of them 10 times. To keep usage low, let the `test-runner` agent (Haiku) run it, and repeat only what changed.
 - Load run on this machine: `./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]` starts a release server and a room of chatting bots, prints a live line each second and the command to join from another terminal. At the end or on Ctrl-C the bots leave, the server stops, and `build/reports/load/<time>/report.html` shows the run in charts. The exit code is 0 only for a clean run. How to run and read it, and the saved results: `docs/load-run.md`.
 - If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
@@ -137,7 +138,7 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 Tests build on each other, so the layer that fails shows where to look:
 1. **Logic:** `Hub`, `LineReader`, `ChatSession`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
-3. **Real binary:** the functional tests. Run before every commit.
+3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
 
 Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which `verify.sh` doesn't run. `verify.sh` doesn't run the layers separately.
@@ -147,7 +148,7 @@ A task is finished only when: `./scripts/verify.sh` passes, new classes have KDo
 
 ## Git
 - `main` always passes `./scripts/verify.sh`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
-- **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/redraw-mode`, `fix/typed-line-cleared`.
+- **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/rlwrap-mode`, `fix/typed-line-cleared`.
 - **Commits on the branch:** small and self-contained, several per task are fine. Each one compiles and passes `verify.sh` (a hook enforces this), so `git bisect run ./scripts/verify.sh` can find the commit that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `verify.sh` has passed on the previous one.
 - Commit only when I ask, or when an approved plan says so.
 - **Pull request:** when the task is done, rebase the branch on the latest `main`, run `verify.sh` again, push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back") and how it was tested. One pull request per task.

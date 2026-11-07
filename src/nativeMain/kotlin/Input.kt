@@ -8,7 +8,7 @@ private const val COMMAND_HELP = "/help"
 private const val COMMAND_NICK = "/nick"
 private const val COMMAND_COLOR = "/color"
 private const val COMMAND_WIDTH = "/width"
-private const val COMMAND_REDRAW = "/redraw"
+private const val COMMAND_RLWRAP = "/rlwrap"
 private const val ON = "on"
 private const val OFF = "off"
 
@@ -29,7 +29,7 @@ internal sealed interface ParsedLine {
     data class Color(val name: String) : ParsedLine
     data class Width(val columns: Int) : ParsedLine
     data object AskWidth : ParsedLine
-    data class Redraw(val isOn: Boolean) : ParsedLine
+    data class Rlwrap(val isOn: Boolean) : ParsedLine
     data class Usage(val text: String) : ParsedLine
     data class Unknown(val command: String) : ParsedLine
 }
@@ -50,10 +50,10 @@ internal fun parseLine(line: String): ParsedLine {
         COMMAND_NICK -> if (argument.isEmpty()) ParsedLine.Usage("$COMMAND_NICK <name>") else ParsedLine.Nick(argument)
         COMMAND_COLOR -> if (argument.isEmpty()) ParsedLine.Usage("$COMMAND_COLOR <name>") else ParsedLine.Color(argument)
         COMMAND_WIDTH -> parseWidth(argument)
-        COMMAND_REDRAW -> when (argument.lowercase()) {
-            ON -> ParsedLine.Redraw(true)
-            OFF -> ParsedLine.Redraw(false)
-            else -> ParsedLine.Usage("$COMMAND_REDRAW $ON|$OFF")
+        COMMAND_RLWRAP -> when (argument.lowercase()) {
+            ON -> ParsedLine.Rlwrap(true)
+            OFF -> ParsedLine.Rlwrap(false)
+            else -> ParsedLine.Usage("$COMMAND_RLWRAP $ON|$OFF")
         }
         else -> ParsedLine.Unknown(command)
     }

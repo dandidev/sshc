@@ -46,9 +46,12 @@ kotlin {
 }
 
 val functionalTests = "*FunctionalTest*"
+// What users see in a real terminal: needs tmux and rlwrap on the machine.
+val screenTests = "*ScreenTest*"
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
     filter.excludeTestsMatching(functionalTests)
+    filter.excludeTestsMatching(screenTests)
 }
 
 tasks.register<Exec>("functionalTest") {
@@ -57,6 +60,14 @@ tasks.register<Exec>("functionalTest") {
     dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
     environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
     commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$functionalTests")
+}
+
+tasks.register<Exec>("screenTest") {
+    group = "verification"
+    description = "Runs typing scenarios in real terminals (tmux), with ssh -T and rlwrap, and checks the screens."
+    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
+    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
+    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$screenTests")
 }
 
 // As many runs as CLAUDE.md requires before a new or changed functional test is accepted.
