@@ -68,6 +68,18 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `with redraw on an incoming message replaces the line and the prompt follows`() = twoUsers { _, alice, bob ->
+        bob.send("/redraw on\r")
+        bob.await("redraw on")
+        bob.awaitPrompt("bob")
+        alice.send("hello\r")
+        val seen = bob.await("hello")
+        assertTrue(CLEAR_TO_END in seen, seen)
+        assertFalse(INSERT_LINE_ABOVE in seen, seen)
+        bob.awaitPrompt("bob")
+    }
+
+    @Test
     fun `the prompt shows the new nick after a rename`() = twoUsers { _, alice, _ ->
         alice.awaitPrompt("alice")
         alice.send("/nick carol\r")

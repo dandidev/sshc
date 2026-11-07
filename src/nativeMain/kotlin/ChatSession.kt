@@ -11,12 +11,15 @@ internal const val MAX_REFUSED_IN_A_ROW = 100
 private const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent$CRLF"
 private const val DEFAULT_WIDTH = 80
 private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal size$CRLF"
+private const val REDRAW_ON = "* redraw on$CRLF"
+private const val REDRAW_OFF = "* redraw off$CRLF"
 private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>$CRLF"
 internal const val HELP_TEXT =
     "* /nick <name>   change your name$CRLF" +
     "* /color <name>  change your color (/color random picks one)$CRLF" +
     "* /quit          leave (or Ctrl-C, Ctrl-D)$CRLF" +
     "* /width [n]     wrap messages at n columns; alone, ask your terminal$CRLF" +
+    "* /redraw on|off on with rlwrap: rlwrap -A ssh -T -p <port> <name>@<host>$CRLF" +
     "* Ctrl-R         show again what you are typing$CRLF" +
     "* //text         send text starting with a slash$CRLF"
 
@@ -41,6 +44,7 @@ internal class ChatSession(
     private var isPromptShown = false
     private var width = DEFAULT_WIDTH
     private var widthAnswer = WidthAnswer.NONE
+    private var isRedrawOn = false
 
     // Where asking the terminal for its width stands: the question goes out after the prompt, the answer
     // arrives as if typed, and the next Enter reports what happened.
@@ -93,18 +97,22 @@ internal class ChatSession(
 
     /**
      * Shows everything that happened since the last call. Until the first prompt, as with the welcome, the
-     * events are followed by one. After that the user may be typing a line the server can't see, so the
-     * events go above it and the line moves down unchanged: clearing it would leave text on the client
-     * that it can't see but still erases and sends.
+     * events are followed by one. After that the user may be typing a line the server can't see:
+     * - By default the events go above it and the line moves down unchanged. Clearing it would leave text
+     *   on the client that it can't see but still erases and sends.
+     * - With redraw on, a tool such as `rlwrap` holds the line and draws it again after the prompt, however
+     *   long it is. So the line is cleared, and the events and a new prompt take its place.
      */
     fun deliver() {
         val events = user.takeAll()
         if (events.isEmpty()) return
-        if (isPromptShown) {
-            enqueueOutput(insertAboveTypedLine(events.flatMap { wrapToWidth(render(it), width) }))
-        } else {
-            enqueueOutput(events.joinToString("", postfix = promptOf(user.profile)) { render(it) + CRLF })
-            isPromptShown = true
+        when {
+            !isPromptShown -> {
+                enqueueOutput(events.joinToString("", postfix = promptOf(user.profile)) { render(it) + CRLF })
+                isPromptShown = true
+            }
+            isRedrawOn -> enqueueOutput(events.joinToString("", CLEAR_LINE, promptOf(user.profile)) { render(it) + CRLF })
+            else -> enqueueOutput(insertAboveTypedLine(events.flatMap { wrapToWidth(render(it), width) }))
         }
     }
 
@@ -118,6 +126,10 @@ internal class ChatSession(
             is ParsedLine.Nick -> withinMessageLimit { hub.changeNick(user, parsed.name) }
             is ParsedLine.Color -> withinMessageLimit { hub.changeColor(user, parsed.name) }
             is ParsedLine.Width -> setWidth(parsed.columns)
+            is ParsedLine.Redraw -> {
+                isRedrawOn = parsed.isOn
+                enqueueOutput(if (parsed.isOn) REDRAW_ON else REDRAW_OFF)
+            }
             ParsedLine.AskWidth -> {
                 widthAnswer = WidthAnswer.TO_ASK
                 enqueueOutput(PRESS_ENTER_FOR_SIZE)

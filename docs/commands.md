@@ -15,6 +15,12 @@ ssh -T -p <port> <name>@<host>
 
 Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.
 
+**With `rlwrap`**, the line you type is kept whole even when it is longer than a row, and you get arrow keys and history:
+```
+rlwrap -A ssh -T -p <port> <name>@<host>
+```
+Then type `/redraw on` once you are in: see [`/redraw`](#redraw-onoff). `rlwrap` has to be installed, for example with `sudo pacman -S rlwrap` or `sudo apt install rlwrap`.
+
 ## Lines and commands
 
 | You type | What happens |
@@ -80,6 +86,25 @@ You have to press Enter yourself: the server can only write to your screen, not 
 - **Your own text:** the width doesn't help when the line you type is longer than one row. A message then splits it, and Ctrl-R shows it again on a new line.
 - **This connection only:** after you reconnect, the width is 80 again.
 
+### `/redraw on|off`
+Chooses how messages that arrive while you type are shown. **This connection only:** after you reconnect it is off again.
+
+| Mode | How it shows a message | Use it with |
+|---|---|---|
+| `off` (the default) | Puts it above the line you are typing, which moves down unchanged. The server can't redraw your line: your terminal holds it. | a plain `ssh -T` |
+| `on` | Clears your line, writes the message, then a new prompt. `rlwrap` then draws your line again after the prompt, however long it is. | `rlwrap -A ssh -T ...` |
+
+| Case | Answer |
+|---|---|
+| `on` or `off`, in any case | `* redraw on` or `* redraw off` |
+| Anything else | `* usage: /redraw on|off` |
+
+**Wrong mode for your client:**
+- **`on` without `rlwrap`:** brings back the old fault. The line you type vanishes from the screen, but your terminal still has it: Backspace then eats the prompt, and Enter still sends the whole line.
+- **`off` with `rlwrap`:** you lose the prompt when a message arrives.
+
+**`/width` in this mode:** with redraw on, the terminal wraps long messages itself, so the width doesn't matter. It is kept, and counts again once redraw is off.
+
 ### `/quit`
 Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty line (end of input) does the same, and Ctrl-C ends `ssh` itself.
 
@@ -89,14 +114,14 @@ Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty
 |---|---|
 | Enter | Sends the line. |
 | Backspace | Erases in the line you are typing. Your terminal does this, not the server. |
-| Ctrl-R | Shows the line you are typing again, on a new line. Useful after a message split it. |
+| Ctrl-R | Shows the line you are typing again, on a new line. Useful after a message split it. With `rlwrap`, it searches your history instead. |
 | Ctrl-U | Erases the whole line you are typing. |
 | Ctrl-D | On an empty line: leaves, like `/quit`. In a line you are typing, it sends what you have typed so far, without Enter, so it doesn't count as a line yet. |
 | Ctrl-C | Ends `ssh`. |
 
 ## The message limit
 
-**What counts:** messages, `/nick` and `/color`, because they reach the others. `/help`, `/width` and `/quit` concern only you, so they don't count.
+**What counts:** messages, `/nick` and `/color`, because they reach the others. `/help`, `/width`, `/redraw` and `/quit` concern only you, so they don't count.
 
 **How much:** up to 8 at once, then one more each second.
 

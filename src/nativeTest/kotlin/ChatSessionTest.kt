@@ -149,6 +149,54 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `redraw replies and the prompt follows`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/redraw on\n")
+        assertEquals("* redraw on\r\n$CLEAR$alicePrompt", alice.read())
+        alice.send("/redraw off\n")
+        assertEquals("* redraw off\r\n$CLEAR$alicePrompt", alice.read())
+    }
+
+    @Test
+    fun `with redraw on messages replace the line and the prompt is drawn again`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/redraw on\n")
+        bob.read()
+        alice.send("one\ntwo\n")
+        assertEquals("$CLEAR\u001b[31malice\u001b[0m: one\r\n\u001b[31malice\u001b[0m: two\r\n$bobPrompt", bob.read())
+    }
+
+    @Test
+    fun `with redraw on a long message is left to the terminal to wrap`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/width 20\n/redraw on\n")
+        bob.read()
+        alice.send("hello there my friend, how are you\n")
+        assertEquals("$CLEAR\u001b[31malice\u001b[0m: hello there my friend, how are you\r\n$bobPrompt", bob.read())
+    }
+
+    @Test
+    fun `redraw off goes back to putting messages above the typed line`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.send("/redraw on\n/redraw off\n")
+        bob.read()
+        alice.send("hello\n")
+        assertEquals(insertedAbove("\u001b[31malice\u001b[0m: hello"), bob.read())
+    }
+
+    @Test
+    fun `redraw is outside the message limit`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/redraw on\n" })
+        assertTrue("too many messages" !in alice.read())
+    }
+
+    @Test
     fun `joining ends with a prompt`() {
         val alice = Client("alice")
         assertTrue(alice.read().endsWith("commands.\r\n$alicePrompt"))

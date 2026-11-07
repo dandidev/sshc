@@ -42,6 +42,20 @@ class InputTest {
     }
 
     @Test
+    fun `redraw takes on or off in any case`() {
+        assertEquals(ParsedLine.Redraw(true), parseLine("/redraw on"))
+        assertEquals(ParsedLine.Redraw(false), parseLine("/redraw off"))
+        assertEquals(ParsedLine.Redraw(true), parseLine("/redraw ON"))
+    }
+
+    @Test
+    fun `redraw without on or off asks for usage`() {
+        for (argument in listOf("", "maybe", "on off", "1")) {
+            assertEquals(ParsedLine.Usage("/redraw on|off"), parseLine("/redraw $argument"), argument)
+        }
+    }
+
+    @Test
     fun `width outside the limits or not a number asks for usage`() {
         for (argument in listOf("${MIN_WIDTH - 1}", "${MAX_WIDTH + 1}", "-5", "abc", "12x", "99999999999999999999")) {
             assertEquals(ParsedLine.Usage("/width [columns]"), parseLine("/width $argument"), argument)
