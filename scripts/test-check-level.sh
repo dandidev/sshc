@@ -16,6 +16,7 @@ printf '%s' "${@: -1}" >"$STUB_RECORD"
 exit 0
 STUB
 chmod +x "$WORK/gradlew"
+git init -q "$WORK/repository"
 
 failures=0
 
@@ -23,9 +24,10 @@ failures=0
 expect() {
   local command="$1" pr_state="$2" fails="$3" want_task="$4" want_exit="$5"
   rm -f "$WORK/record"
+  # Run in a repository of its own, so the hook's logs don't overwrite the project's.
   python3 -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}}))' "$command" |
-    SSHC_HOOK_GRADLE="$WORK/gradlew" SSHC_HOOK_PR_STATE="$pr_state" STUB_RECORD="$WORK/record" STUB_FAILS="$fails" \
-      "$HOOK" >/dev/null 2>&1
+    (cd "$WORK/repository" && SSHC_HOOK_GRADLE="$WORK/gradlew" SSHC_HOOK_PR_STATE="$pr_state" \
+      STUB_RECORD="$WORK/record" STUB_FAILS="$fails" "$HOOK") >/dev/null 2>&1
   local exit_code=$?
   local task
   task="$(cat "$WORK/record" 2>/dev/null || echo none)"
