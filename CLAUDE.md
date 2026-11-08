@@ -27,7 +27,10 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Full check (cinterop → build → unit, functional and screen tests): `./scripts/verify.sh`. It needs `tmux`, `rlwrap` and `ssh` on the machine.
+- Test levels, step by step, with the whole output kept in `build/reports/verify/<level>.log`:
+  - `./scripts/verify.sh quick` (Gradle: `./gradlew quickCheck -Pfilter=...`): compile, unit tests, the hook's tests, and the task's own tests. Their ktest filter is kept per branch: `git config branch.<branch>.testFilter '*ScreenTest*'`. Seconds, plus the task's tests.
+  - `./scripts/verify.sh` or `./scripts/verify.sh full` (Gradle: `./gradlew fullCheck`): every layer, unit, functional and screen tests. About 4–5 minutes; needs `tmux`, `rlwrap` and `ssh` on the machine.
+  - The hook `.claude/hooks/check-level.sh` runs `quick` before `git commit`, and `full` before `gh pr create` and before `git push` to a branch with an open pull request. A command that does several gets the highest level. `scripts/test-check-level.sh` tests the hook. Push a task branch from that branch, since the hook asks about the branch checked out.
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
@@ -44,6 +47,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - each class with a one-line responsibility and how it is modelled (interface, sealed type, data class, regular class),
   - the simplest alternative you considered, and why you chose what you chose,
   - the test plan (unit and, if user-visible, functional).
+  - **open for later:** what the plan leaves out on purpose and could grow into, with my proposals, so that new insights have a place. They are proposals, not tasks.
   Implement only after I approve it.
 - If a request is ambiguous, ask instead of guessing.
 - A proposal is not a task: do only what I have decided, and never add a new item on your own.
@@ -141,18 +145,26 @@ Tests build on each other, so the layer that fails shows where to look:
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
 
-Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which `verify.sh` doesn't run. `verify.sh` doesn't run the layers separately.
+Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which `verify.sh` doesn't run. `verify.sh quick` runs layer 1 and the task's own tests; `verify.sh full` runs layers 1 and 3.
 
 ## Definition of done
-A task is finished only when: `./scripts/verify.sh` passes, new classes have KDoc and tests, no unexplained `TODO` is left behind, and the report below is written.
+A task is finished only when every item of this checklist holds; the pull request description repeats it, ticked:
+- [ ] on its own branch, off the latest `main`;
+- [ ] tests for the change, each seen failing for the right reason by breaking the code on purpose;
+- [ ] a screen test when what a user sees in a terminal changes;
+- [ ] docs for a feature (`docs/commands.md` or the document it concerns), or one sentence on why none are needed;
+- [ ] `docs/progress.md` updated;
+- [ ] new classes have KDoc and tests, and no unexplained `TODO` is left behind;
+- [ ] `./scripts/verify.sh full` passed;
+- [ ] the report below is written.
 
 ## Git
-- `main` always passes `./scripts/verify.sh`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
+- `main` always passes `./scripts/verify.sh full`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
 - **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/rlwrap-mode`, `fix/typed-line-cleared`.
-- **Commits on the branch:** small and self-contained, several per task are fine. Each one compiles and passes `verify.sh` (a hook enforces this), so `git bisect run ./scripts/verify.sh` can find the commit that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `verify.sh` has passed on the previous one.
+- **Commits on the branch:** small and self-contained, several per task are fine. Each one passes `verify.sh quick` (the hook enforces this), and every pull request passes `verify.sh full` before it's merged. So `git bisect start --first-parent` and `git bisect run ./scripts/verify.sh full` on `main` find the merge that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `verify.sh quick` has passed on the previous one.
 - Commit only when I ask, or when an approved plan says so.
-- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `verify.sh` again, push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back") and how it was tested. One pull request per task.
-- **Merge:** I review and merge the pull request on GitHub, with a merge commit. Afterwards delete the branch locally and on `origin`, and update the local `main`.
+- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `verify.sh full` (the hook does it too), push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
+- **Merge:** I review and merge the pull request on GitHub, with a merge commit. Before cleaning up, check that it really got in: the pull request is `MERGED`, its merge commit is on `origin/main` after a fetch, and the branch's last commit is in it (`git merge-base --is-ancestor`). Only then delete the branch locally and on `origin`, and update the local `main`. If any of these fails, delete nothing and tell me.
 - **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
 - **Versions:** made only after layer 4 has passed, as a tag `vX.Y.Z` on `main`, pushed to `origin` after asking.
 - No CI yet: `verify.sh` runs locally, through the hook.

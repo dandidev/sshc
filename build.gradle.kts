@@ -62,13 +62,58 @@ tasks.register<Exec>("functionalTest") {
     commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$functionalTests")
 }
 
+// The screen tests need these on the machine; a missing one is a failure, not a skip.
+val screenTestTools = listOf("tmux", "rlwrap", "ssh", "ssh-keygen")
+
+fun isOnPath(tool: String): Boolean =
+    System.getenv("PATH").orEmpty().split(File.pathSeparator).any { File(it, tool).canExecute() }
+
 tasks.register<Exec>("screenTest") {
     group = "verification"
     description = "Runs typing scenarios in real terminals (tmux), with ssh -T and rlwrap, and checks the screens."
     dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
     environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
     commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$screenTests")
+    doFirst {
+        val missing = screenTestTools.filterNot(::isOnPath)
+        if (missing.isNotEmpty()) throw GradleException("screen tests need ${missing.joinToString()} installed")
+    }
 }
+
+// The task's own functional or screen tests, named by -Pfilter=<ktest filter>; without it, nothing runs.
+val taskTestFilter = providers.gradleProperty("filter")
+
+tasks.register<Exec>("taskTest") {
+    group = "verification"
+    description = "Runs the functional or screen tests that -Pfilter=<ktest filter> names, for the task at hand."
+    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
+    onlyIf("a filter is given") { taskTestFilter.isPresent }
+    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
+    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=${taskTestFilter.getOrElse("")}")
+    mustRunAfter("allTests")
+}
+
+tasks.register<Exec>("hookTest") {
+    group = "verification"
+    description = "Checks which test level the Claude Code hook runs for each command, without running one."
+    commandLine("scripts/test-check-level.sh")
+}
+
+// Test levels. A new level is one more task here, a case in scripts/verify.sh and a rule in .claude/hooks/check-level.sh.
+tasks.register("quickCheck") {
+    group = "verification"
+    description = "Before each commit: compile, unit tests, and the task's own tests named by -Pfilter."
+    dependsOn("assemble", "allTests", "hookTest", "taskTest")
+}
+
+tasks.register("fullCheck") {
+    group = "verification"
+    description = "Before a pull request: every layer, unit, functional and screen tests."
+    dependsOn("assemble", "allTests", "hookTest", "functionalTest", "screenTest")
+}
+
+tasks.named("functionalTest") { mustRunAfter("allTests") }
+tasks.named("screenTest") { mustRunAfter("functionalTest") }
 
 // As many runs as CLAUDE.md requires before a new or changed functional test is accepted.
 val defaultRepeatRuns = 10
