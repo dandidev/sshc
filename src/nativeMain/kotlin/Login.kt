@@ -6,13 +6,10 @@ import io.github.dandidev.sshc.native.LibsshSession
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
-import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import libssh.SSH_AGAIN
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
@@ -24,11 +21,6 @@ import libssh.SSH_PUBLICKEY_STATE_VALID
 import libssh.SSH_REQUEST_AUTH
 import libssh.SSH_REQUEST_CHANNEL
 import libssh.SSH_REQUEST_CHANNEL_OPEN
-import libssh.ssh_channel
-import libssh.ssh_channel_close
-import libssh.ssh_channel_request_send_exit_status
-import libssh.ssh_channel_write
-import libssh.ssh_channel_free
 import libssh.ssh_clean_pubkey_hash
 import libssh.ssh_get_error
 import libssh.ssh_get_fingerprint_hash
@@ -41,7 +33,6 @@ import libssh.ssh_message_auth_publickey_state
 import libssh.ssh_message_auth_reply_pk_ok_simple
 import libssh.ssh_message_auth_reply_success
 import libssh.ssh_message_auth_user
-import libssh.ssh_message_channel_request_open_reply_accept
 import libssh.ssh_message_channel_request_reply_success
 import libssh.ssh_message_free
 import libssh.ssh_message_get
@@ -79,7 +70,7 @@ internal sealed interface LoginStatus {
     data object Failed : LoginStatus
     data class Dropped(val reason: DropReason) : LoginStatus
     data class Ready(
-        val channel: ssh_channel,
+        val channel: ClientChannel,
         val nick: String,
         val fingerprint: String,
     ) : LoginStatus
@@ -106,9 +97,9 @@ internal class Login(
         data class Shell(
             val username: String,
             val fingerprint: String,
-            val channel: ssh_channel,
+            val channel: ClientChannel,
         ) : Phase
-        data class Ended(val status: LoginStatus, val channel: ssh_channel?) : Phase
+        data class Ended(val status: LoginStatus) : Phase
     }
 
     /** The client's numeric address. */
@@ -154,22 +145,10 @@ internal class Login(
     }
 
     /** Closes an unfinished login. */
-    fun close() {
-        currentChannelOrNull()?.let {
-            ssh_channel_close(it)
-            ssh_channel_free(it)
-        }
-        session.close()
-    }
-
-    private fun currentChannelOrNull(): ssh_channel? = when (val current = phase) {
-        is Phase.Shell -> current.channel
-        is Phase.Ended -> current.channel
-        Phase.KeyExchange, is Phase.Auth, is Phase.ChannelOpen -> null
-    }
+    fun close() = session.close()
 
     private fun end(status: LoginStatus) {
-        phase = Phase.Ended(status, currentChannelOrNull())
+        phase = Phase.Ended(status)
     }
 
     private fun handle(sshMessage: ssh_message) {
@@ -216,7 +195,7 @@ internal class Login(
             ssh_message_reply_default(sshMessage)
             return
         }
-        val channel = ssh_message_channel_request_open_reply_accept(sshMessage)
+        val channel = session.acceptChannelOrNull(sshMessage)
         if (channel == null) end(LoginStatus.Failed)
         else phase = Phase.Shell(open.username, open.fingerprint, channel)
     }
@@ -239,10 +218,9 @@ internal class Login(
         } else dropForRule(shell.channel, DropReason.INVALID_NAME)
     }
 
-    private fun dropForRule(channel: ssh_channel, reason: DropReason) {
-        val bytes = "${reason.userMessage}$CRLF".encodeToByteArray()
-        bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
-        ssh_channel_request_send_exit_status(channel, EXIT_STATUS_REFUSED)
+    private fun dropForRule(channel: ClientChannel, reason: DropReason) {
+        channel.sendSomeOrNull("${reason.userMessage}$CRLF".encodeToByteArray())
+        channel.sendExitStatus(EXIT_STATUS_REFUSED)
         end(LoginStatus.Dropped(reason))
     }
 

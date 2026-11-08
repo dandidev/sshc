@@ -21,6 +21,7 @@ import libssh.ssh_free
 import libssh.ssh_get_fd
 import libssh.ssh_is_connected
 import libssh.ssh_message
+import libssh.ssh_message_channel_request_open_reply_accept
 import libssh.ssh_session
 import libssh.ssh_set_message_callback
 import platform.posix.NI_MAXHOST
@@ -40,7 +41,8 @@ private const val SSH_MESSAGE_HANDLED = 0
  * The libssh session of one accepted client, and the only owner of its `ssh_session`.
  *
  * It keeps what libssh requires of a session in one place: how the [poller] watches it during the login and
- * after, and that it leaves the poller before it is freed. From the start the poller watches only its socket.
+ * after, and the order in which it is freed: out of the poller first, then its channel, then the session.
+ * From the start the poller watches only its socket.
  * Reactor thread only.
  */
 internal class LibsshSession(
@@ -51,6 +53,7 @@ internal class LibsshSession(
     // Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it.
     private val fd = ssh_get_fd(handle)
     private var isInPoller = false
+    private var channel: LibsshChannel? = null
 
     override val clientIp: String = clientIpOf(fd)
 
@@ -70,8 +73,18 @@ internal class LibsshSession(
         isInPoller = true
     }
 
+    /**
+     * Accepts the client's request [sshMessage] to open a channel, which this session then owns, or returns
+     * null if libssh couldn't open it.
+     */
+    fun acceptChannelOrNull(sshMessage: ssh_message): LibsshChannel? {
+        val accepted = ssh_message_channel_request_open_reply_accept(sshMessage) ?: return null
+        return LibsshChannel(accepted).also { channel = it }
+    }
+
     override fun close() {
         if (isInPoller) poller.unwatch(handle) else poller.unwatch(fd)
+        channel?.close()
         ssh_disconnect(handle)
         ssh_free(handle)
     }

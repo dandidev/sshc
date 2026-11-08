@@ -1,11 +1,8 @@
-@file:OptIn(ExperimentalForeignApi::class)
-
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.native.Poller
 import io.github.dandidev.sshc.native.ShutdownSignal
 import io.github.dandidev.sshc.native.SshListener
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
