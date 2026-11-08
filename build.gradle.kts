@@ -80,23 +80,30 @@ tasks.register<Exec>("screenTest") {
     }
 }
 
-tasks.register<Exec>("hookTest") {
+tasks.register<Exec>("checkTest") {
     group = "verification"
-    description = "Checks which check the Claude Code hook runs for each command, without running one."
-    commandLine("scripts/test-check-level.sh")
+    description = "Checks which group scripts/check.sh runs for each event, and when the git hooks send one."
+    commandLine("scripts/test-check.sh")
 }
 
-// The checks. .claude/hooks/check-level.sh only decides which one a command needs.
+// The groups that scripts/check.sh runs for an event; when each event comes is up to the git hooks.
 tasks.register("quickCheck") {
     group = "verification"
-    description = "Before each commit: compile and unit tests."
-    dependsOn("assemble", "allTests", "hookTest")
+    description = "Compile and unit tests."
+    dependsOn("assemble", "allTests", "checkTest")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
-    description = "Before a pull request: compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", "hookTest", "functionalTest", "screenTest")
+    description = "Compile, unit, functional and screen tests."
+    dependsOn("assemble", "allTests", "checkTest", "functionalTest", "screenTest")
+}
+
+// Once per clone: git never runs hooks that came with a clone until they are turned on.
+tasks.register<Exec>("installGitHooks") {
+    group = "build setup"
+    description = "Turns on the git hooks in .githooks, which send the COMMIT and PUSH events to scripts/check.sh."
+    commandLine("git", "config", "core.hooksPath", ".githooks")
 }
 
 tasks.named("functionalTest") { mustRunAfter("allTests") }

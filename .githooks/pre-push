@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Sends the PUSH event: see scripts/check.sh. Not when every ref pushed is a deletion, such as removing
+# a merged branch: then there is nothing to test. Git gives one line per ref: <local ref> <local sha> ...
+DELETED_SHA="0000000000000000000000000000000000000000"
+while read -r _ local_sha _ _; do
+  if [ "$local_sha" != "$DELETED_SHA" ]; then
+    exec "$(dirname "$0")/../scripts/check.sh" PUSH
+  fi
+done
+exit 0

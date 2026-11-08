@@ -27,15 +27,19 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Test groups are Gradle tasks (`build.gradle.kts`): `allTests` (unit), `functionalTest`, `screenTest`, `hookTest`, and the two that gather them, `quickCheck` (compile and unit tests) and `fullCheck` (compile, unit, functional and screen tests).
-- Which group runs at which decision point; the hook `.claude/hooks/check-level.sh` does only this, and keeps the output in `build/reports/check/<task>.log`:
+- Tests run by event. Three parts, each with one job:
+  - **Gradle** (`build.gradle.kts`) defines the test groups: `allTests` (unit), `functionalTest`, `screenTest`, `checkTest`, and `quickCheck` (compile and unit tests) and `fullCheck` (compile, unit, functional and screen tests).
+  - **`scripts/check.sh <EVENT>`** runs the group an event needs, prints a short result, and keeps Gradle's whole output in `build/reports/check/<EVENT>.log`. `scripts/test-check.sh` tests it and the hooks (`./gradlew checkTest`).
+  - **The senders** decide when an event comes:
 
-  | Decision point | Group |
-  |---|---|
-  | `git commit` | `quickCheck` |
-  | `gh pr create` | `fullCheck` |
-  | `git push` to a branch with an open pull request | `fullCheck` |
-  | while working on a task | that task's group directly, e.g. `./gradlew screenTest` |
+    | Event | Sent by | Group |
+    |---|---|---|
+    | `TASK <group>` | me, after each step of a task | that task's own group, e.g. `scripts/check.sh TASK screenTest` |
+    | `COMMIT` | `.githooks/pre-commit`, before every commit | `quickCheck` |
+    | `PUSH` | `.githooks/pre-push`, before every push, except one that only deletes branches | `fullCheck` |
+    | `RELEASE` | me, before a version, after you agree | not defined yet: what layer 4 needs is task 4 of `docs/progress.md` |
+  - Turn the git hooks on once per clone: `./gradlew installGitHooks`. Git never runs hooks that came with a clone by itself.
+  - Never use `--no-verify`: it skips the hooks, and with them the checks.
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
@@ -173,13 +177,13 @@ A task is finished only when every item of this checklist holds; the pull reques
 ## Git
 - `main` always passes `./gradlew fullCheck`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
 - **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/rlwrap-mode`, `fix/typed-line-cleared`.
-- **Commits on the branch:** small and self-contained, several per task are fine. Each one passes `quickCheck` (the hook enforces this), and every pull request passes `fullCheck` before it's merged. So `git bisect start --first-parent` and `git bisect run ./gradlew fullCheck` on `main` find the merge that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `quickCheck` has passed on the previous one.
+- **Commits on the branch:** small and self-contained, several per task are fine. Each one passes `quickCheck` (the `COMMIT` event), and every push, so every pull request, passes `fullCheck` (the `PUSH` event). So `git bisect start --first-parent` and `git bisect run ./gradlew fullCheck` on `main` find the merge that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `quickCheck` has passed on the previous one.
 - Commit only when I ask, or when an approved plan says so.
-- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `./gradlew fullCheck` (the hook does it too), push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
+- **Pull request:** when the task is done, rebase the branch on the latest `main`, push the branch (the `PUSH` event runs `fullCheck`) to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
 - **Merge:** I review and merge the pull request on GitHub, with a merge commit. Before cleaning up, check that it really got in: the pull request is `MERGED`, its merge commit is on `origin/main` after a fetch, and the branch's last commit is in it (`git merge-base --is-ancestor`). Only then delete the branch locally and on `origin`, and update the local `main`. If any of these fails, delete nothing and tell me.
 - **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
 - **Versions:** made only after layer 4 has passed, as a tag `vX.Y.Z` on `main`, pushed to `origin` after asking.
-- No CI yet: the checks run locally, through the hook.
+- No CI yet: the checks run locally, through the git hooks.
 
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
