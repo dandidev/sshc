@@ -80,36 +80,22 @@ tasks.register<Exec>("screenTest") {
     }
 }
 
-// The task's own functional or screen tests, named by -Pfilter=<ktest filter>; without it, nothing runs.
-val taskTestFilter = providers.gradleProperty("filter")
-
-tasks.register<Exec>("taskTest") {
-    group = "verification"
-    description = "Runs the functional or screen tests that -Pfilter=<ktest filter> names, for the task at hand."
-    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
-    onlyIf("a filter is given") { taskTestFilter.isPresent }
-    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
-    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=${taskTestFilter.getOrElse("")}")
-    mustRunAfter("allTests")
-}
-
 tasks.register<Exec>("hookTest") {
     group = "verification"
-    description = "Checks which test level the Claude Code hook runs for each command, without running one."
+    description = "Checks which check the Claude Code hook runs for each command, without running one."
     commandLine("scripts/test-check-level.sh")
 }
 
-// Test levels, defined only here: scripts/verify.sh <level> runs <level>Check, and .claude/hooks/check-level.sh
-// decides which level a command needs. A new level is one more task here and a rule in the hook.
+// The checks. .claude/hooks/check-level.sh only decides which one a command needs.
 tasks.register("quickCheck") {
     group = "verification"
-    description = "Before each commit: compile, unit tests, and the task's own tests named by -Pfilter."
-    dependsOn("assemble", "allTests", "hookTest", "taskTest")
+    description = "Before each commit: compile and unit tests."
+    dependsOn("assemble", "allTests", "hookTest")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
-    description = "Before a pull request: every layer, unit, functional and screen tests."
+    description = "Before a pull request: compile, unit, functional and screen tests."
     dependsOn("assemble", "allTests", "hookTest", "functionalTest", "screenTest")
 }
 

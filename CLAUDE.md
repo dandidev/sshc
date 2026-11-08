@@ -27,10 +27,15 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Test levels, defined only in `build.gradle.kts` and run by `scripts/verify.sh <level>`, which keeps the whole output in `build/reports/verify/<level>.log`:
-  - `./scripts/verify.sh quick` (Gradle: `./gradlew quickCheck -Pfilter=...`): compile, unit tests, the hook's tests, and the task's own tests. Their ktest filter is kept per branch: `git config branch.<branch>.testFilter '*ScreenTest*'`. Seconds, plus the task's tests.
-  - `./scripts/verify.sh` or `./scripts/verify.sh full` (Gradle: `./gradlew fullCheck`): every layer, unit, functional and screen tests. About 4–5 minutes; needs `tmux`, `rlwrap` and `ssh` on the machine.
-  - The hook `.claude/hooks/check-level.sh` runs `quick` before `git commit`, and `full` before `gh pr create` and before `git push` to a branch with an open pull request. A command that does several gets the highest level; one only named in text, such as in a commit message, doesn't count. `scripts/test-check-level.sh` tests the hook. The hook needs `python3` to read the command. Push a task branch from that branch, since the hook asks about the branch checked out.
+- Test groups are Gradle tasks (`build.gradle.kts`): `allTests` (unit), `functionalTest`, `screenTest`, `hookTest`, and the two that gather them, `quickCheck` (compile and unit tests) and `fullCheck` (compile, unit, functional and screen tests).
+- Which group runs at which decision point; the hook `.claude/hooks/check-level.sh` does only this, and keeps the output in `build/reports/check/<task>.log`:
+
+  | Decision point | Group |
+  |---|---|
+  | `git commit` | `quickCheck` |
+  | `gh pr create` | `fullCheck` |
+  | `git push` to a branch with an open pull request | `fullCheck` |
+  | while working on a task | that task's group directly, e.g. `./gradlew screenTest` |
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
@@ -39,7 +44,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Screen tests: `./gradlew screenTest` plays typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap -A ssh -T` and `/rlwrap on`, and checks each user's whole screen and cursor. Repeat them with `repeatFunctionalTest '-Pfilter=*ScreenTest*'`. A failure prints the expected and the actual screen side by side.
 - Repeat functional tests: `./gradlew repeatFunctionalTest -Pruns=5 '-Pfilter=*ChatFunctionalTest*'` prints only a summary, and failed runs' logs stay in `build/reports/repeatFunctionalTest`. By default it runs all of them 10 times. To keep usage low, let the `test-runner` agent (Haiku) run it, and repeat only what changed.
 - Load run on this machine: `./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]` starts a release server and a room of chatting bots, prints a live line each second and the command to join from another terminal. At the end or on Ctrl-C the bots leave, the server stops, and `build/reports/load/<time>/report.html` shows the run in charts. The exit code is 0 only for a clean run. How to run and read it, and the saved results: `docs/load-run.md`.
-- If any step of `verify.sh` fails: stop, report which step failed and why. Do not try to work around it.
+- If a check fails: stop, report which task failed and why. Do not try to work around it.
 
 ## Way of working
 - New functionality that needs classes that don't exist yet: **discuss it with me first**. The plan contains:
@@ -62,7 +67,13 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - **A new thread only for something that blocks:** everything else runs on the reactor.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring:** no per-round budgets, subscriptions or the like in advance.
-- **Scripts and build files follow these principles too:** each thing is defined in one place, wrappers stay thin, and a plan for them shows the files and what each one holds.
+- **Simple means simple for a person, not small.** This holds for the whole project: code, tests, scripts, build files and documents. A design is simple when a person can understand it and change it without strain, and the principles here are how we get there. Few classes or few lines aren't the goal: a well-named small class is simpler than a dense function.
+  - **One responsibility, said by its name:** each class, function, file or task does one thing, and its name tells what. Reading the name is enough to know whether a change belongs there.
+  - **A change has one obvious place:** to change a behaviour, a person finds the one part that owns it, without reading the rest.
+  - **Extending means adding:** a new case (a command, a check, a client kind) is a new part or a new entry, not edits spread over many parts.
+  - **Use the structure the tool gives, and define each thing once:** what Gradle, Kotlin, git or `gh` already structure (test groups, tasks, branches) is used as it is, not rebuilt around it with scripts of my own. Nothing is written down twice.
+  - **The flow reads top-down,** with the steps named, not hidden in clever expressions.
+  - **The complexity is the problem's, not the solution's:** no tricks, no generality "just in case", and no shortcut that makes the next change harder.
 - **KISS comes first:** the simplest solution that solves today's task. No speculative abstractions, no interface with a single implementation unless it is needed for testing or for the native boundary.
 - **KISS is the default, not a reason for silence:** if a more complex solution is professionally better, a task should be broken down further, or something is technically incomplete, raise it with the options. Raising it isn't doing it: I decide.
 - **SOLID**, applied pragmatically: one reason to change per class; if a class grows a second responsibility, flag it and propose a split.
@@ -131,7 +142,7 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 - User-level behaviour (e.g. two clients connect, a message arrives) is covered by functional tests using a real SSH connection against a local server started in the test.
 - Never use a fixed `sleep` for timing; wait for an event with a timeout. The one exception is `TestServer.waitForRampUp`, for tests that have no event to wait for after startup.
 - Check that a new test can fail: break the code on purpose once and see it catch the bug. It must fail for the reason the test is about: read the failure message, not just the result.
-- Run the code's tests through `./scripts/verify.sh` or Gradle tasks. For something no test covers yet, an ad-hoc check is allowed without asking if it only reads, or only uses processes you started yourself; otherwise ask first. Mention it in the report, and if it shows a bug or a behaviour worth keeping, turn it into a real test.
+- Run the code's tests through Gradle tasks. For something no test covers yet, an ad-hoc check is allowed without asking if it only reads, or only uses processes you started yourself; otherwise ask first. Mention it in the report, and if it shows a bug or a behaviour worth keeping, turn it into a real test.
 - Run a new or changed functional test 10 times before accepting it: a test that passes once proves little. If even one run fails, don't commit: find out why first.
 - A test must prove it reached the state it's about, otherwise it passes for the wrong reason.
 - After a crash, look at the evidence first, the server's output or the core dump, and only then form a theory.
@@ -146,7 +157,7 @@ Tests build on each other, so the layer that fails shows where to look:
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
 
-Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which `verify.sh` doesn't run. `verify.sh quick` runs layer 1 and the task's own tests; `verify.sh full` runs layers 1 and 3.
+Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which no check runs. `quickCheck` runs layer 1; `fullCheck` runs layers 1 and 3.
 
 ## Definition of done
 A task is finished only when every item of this checklist holds; the pull request description repeats it, ticked:
@@ -156,19 +167,19 @@ A task is finished only when every item of this checklist holds; the pull reques
 - [ ] docs for a feature (`docs/commands.md` or the document it concerns), or one sentence on why none are needed;
 - [ ] `docs/progress.md` updated;
 - [ ] new classes have KDoc and tests, and no unexplained `TODO` is left behind;
-- [ ] `./scripts/verify.sh full` passed;
+- [ ] `./gradlew fullCheck` passed;
 - [ ] the report below is written.
 
 ## Git
-- `main` always passes `./scripts/verify.sh full`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
+- `main` always passes `./gradlew fullCheck`. Nothing is committed to it directly: every change reaches it through a pull request. `main` isn't protected on GitHub (a private repository on the free plan), so this rule is kept by hand.
 - **One task, one branch:** branch off the latest `main`, named `<type>/<short-topic>` in kebab-case: `feature/` new behaviour, `fix/` a bug, `test/` tests only, `docs/` documents only, `refactor/` no change in behaviour, `chore/` build and tooling. For example `feature/rlwrap-mode`, `fix/typed-line-cleared`.
-- **Commits on the branch:** small and self-contained, several per task are fine. Each one passes `verify.sh quick` (the hook enforces this), and every pull request passes `verify.sh full` before it's merged. So `git bisect start --first-parent` and `git bisect run ./scripts/verify.sh full` on `main` find the merge that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `verify.sh quick` has passed on the previous one.
+- **Commits on the branch:** small and self-contained, several per task are fine. Each one passes `quickCheck` (the hook enforces this), and every pull request passes `fullCheck` before it's merged. So `git bisect start --first-parent` and `git bisect run ./gradlew fullCheck` on `main` find the merge that broke something. A short imperative message (e.g. `Add reconnect handling to SshSession`); the code, tests, `.claude` files and docs (including `docs/progress.md`) of a step go together. Start the next step only after `quickCheck` has passed on the previous one.
 - Commit only when I ask, or when an approved plan says so.
-- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `verify.sh full` (the hook does it too), push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
+- **Pull request:** when the task is done, rebase the branch on the latest `main`, run `./gradlew fullCheck` (the hook does it too), push the branch to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
 - **Merge:** I review and merge the pull request on GitHub, with a merge commit. Before cleaning up, check that it really got in: the pull request is `MERGED`, its merge commit is on `origin/main` after a fetch, and the branch's last commit is in it (`git merge-base --is-ancestor`). Only then delete the branch locally and on `origin`, and update the local `main`. If any of these fails, delete nothing and tell me.
 - **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
 - **Versions:** made only after layer 4 has passed, as a tag `vX.Y.Z` on `main`, pushed to `origin` after asking.
-- No CI yet: `verify.sh` runs locally, through the hook.
+- No CI yet: the checks run locally, through the hook.
 
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
