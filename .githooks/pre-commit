@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Sends the COMMIT event: see scripts/check.sh.
+exec "$(dirname "$0")/../scripts/check.sh" COMMIT
