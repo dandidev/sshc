@@ -99,7 +99,8 @@ tasks.register<Exec>("hookTest") {
     commandLine("scripts/test-check-level.sh")
 }
 
-// Test levels. A new level is one more task here, a case in scripts/verify.sh and a rule in .claude/hooks/check-level.sh.
+// Test levels, defined only here: scripts/verify.sh <level> runs <level>Check, and .claude/hooks/check-level.sh
+// decides which level a command needs. A new level is one more task here and a rule in the hook.
 tasks.register("quickCheck") {
     group = "verification"
     description = "Before each commit: compile, unit tests, and the task's own tests named by -Pfilter."

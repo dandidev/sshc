@@ -27,10 +27,10 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Test levels, step by step, with the whole output kept in `build/reports/verify/<level>.log`:
+- Test levels, defined only in `build.gradle.kts` and run by `scripts/verify.sh <level>`, which keeps the whole output in `build/reports/verify/<level>.log`:
   - `./scripts/verify.sh quick` (Gradle: `./gradlew quickCheck -Pfilter=...`): compile, unit tests, the hook's tests, and the task's own tests. Their ktest filter is kept per branch: `git config branch.<branch>.testFilter '*ScreenTest*'`. Seconds, plus the task's tests.
   - `./scripts/verify.sh` or `./scripts/verify.sh full` (Gradle: `./gradlew fullCheck`): every layer, unit, functional and screen tests. About 4–5 minutes; needs `tmux`, `rlwrap` and `ssh` on the machine.
-  - The hook `.claude/hooks/check-level.sh` runs `quick` before `git commit`, and `full` before `gh pr create` and before `git push` to a branch with an open pull request. A command that does several gets the highest level; one only named in text, such as in a commit message, doesn't count. `scripts/test-check-level.sh` tests the hook. Push a task branch from that branch, since the hook asks about the branch checked out.
+  - The hook `.claude/hooks/check-level.sh` runs `quick` before `git commit`, and `full` before `gh pr create` and before `git push` to a branch with an open pull request. A command that does several gets the highest level; one only named in text, such as in a commit message, doesn't count. `scripts/test-check-level.sh` tests the hook. The hook needs `python3` to read the command. Push a task branch from that branch, since the hook asks about the branch checked out.
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
@@ -62,6 +62,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - **A new thread only for something that blocks:** everything else runs on the reactor.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring:** no per-round budgets, subscriptions or the like in advance.
+- **Scripts and build files follow these principles too:** each thing is defined in one place, wrappers stay thin, and a plan for them shows the files and what each one holds.
 - **KISS comes first:** the simplest solution that solves today's task. No speculative abstractions, no interface with a single implementation unless it is needed for testing or for the native boundary.
 - **KISS is the default, not a reason for silence:** if a more complex solution is professionally better, a task should be broken down further, or something is technically incomplete, raise it with the options. Raising it isn't doing it: I decide.
 - **SOLID**, applied pragmatically: one reason to change per class; if a class grows a second responsibility, flag it and propose a split.
