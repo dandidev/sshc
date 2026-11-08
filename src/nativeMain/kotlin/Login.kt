@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.native.LibsshSession
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
@@ -29,14 +30,10 @@ import libssh.ssh_channel_request_send_exit_status
 import libssh.ssh_channel_write
 import libssh.ssh_channel_free
 import libssh.ssh_clean_pubkey_hash
-import libssh.ssh_disconnect
-import libssh.ssh_free
 import libssh.ssh_get_error
-import libssh.ssh_get_fd
 import libssh.ssh_get_fingerprint_hash
 import libssh.ssh_get_publickey_hash
 import libssh.ssh_handle_key_exchange
-import libssh.ssh_is_connected
 import libssh.ssh_key
 import libssh.ssh_message
 import libssh.ssh_message_auth_pubkey
@@ -52,7 +49,6 @@ import libssh.ssh_message_reply_default
 import libssh.ssh_message_subtype
 import libssh.ssh_message_type
 import libssh.ssh_publickey_hash_type
-import libssh.ssh_session
 import libssh.ssh_set_auth_methods
 import libssh.ssh_string_free_char
 import platform.posix.size_tVar
@@ -98,8 +94,7 @@ internal sealed interface LoginStatus {
  * Reactor thread only.
  */
 internal class Login(
-    val session: ssh_session,
-    val clientIp: String,
+    val session: LibsshSession,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
@@ -116,8 +111,8 @@ internal class Login(
         data class Ended(val status: LoginStatus, val channel: ssh_channel?) : Phase
     }
 
-    /** Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it. */
-    val fd: Int = ssh_get_fd(session)
+    /** The client's numeric address. */
+    val clientIp: String get() = session.clientIp
 
     private val deadline = clock() + LOGIN_TIMEOUT
     private var phase: Phase = Phase.KeyExchange
@@ -131,15 +126,15 @@ internal class Login(
         hasMoreWork = false
         if (clock() >= deadline) return LoginStatus.Dropped(DropReason.LOGIN_TIMEOUT).also(::end)
         if (phase == Phase.KeyExchange) {
-            when (ssh_handle_key_exchange(session)) {
+            when (ssh_handle_key_exchange(session.handle)) {
                 SSH_OK -> {
-                    ssh_set_auth_methods(session, SSH_AUTH_METHOD_PUBLICKEY.toInt())
+                    ssh_set_auth_methods(session.handle, SSH_AUTH_METHOD_PUBLICKEY.toInt())
                     phase = Phase.Auth()
                 }
-                SSH_AGAIN -> return if (ssh_is_connected(session) == 0) LoginStatus.Failed
+                SSH_AGAIN -> return if (!session.isConnected) LoginStatus.Failed
                                     else LoginStatus.Pending
                 else -> {
-                    logQueue.enqueue("kex error: ${ssh_get_error(session)?.toKString()}")
+                    logQueue.enqueue("kex error: ${ssh_get_error(session.handle)?.toKString()}")
                     return LoginStatus.Failed
                 }
             }
@@ -147,8 +142,8 @@ internal class Login(
 
         repeat(MAX_SSH_MESSAGES_PER_ROUND) {
             // Null means "nothing queued yet" unless the connection is gone.
-            val sshMessage = ssh_message_get(session)
-                ?: return if (ssh_is_connected(session) == 0) LoginStatus.Failed
+            val sshMessage = ssh_message_get(session.handle)
+                ?: return if (!session.isConnected) LoginStatus.Failed
                           else LoginStatus.Pending
             handle(sshMessage)
             ssh_message_free(sshMessage)
@@ -158,14 +153,13 @@ internal class Login(
         return LoginStatus.Pending
     }
 
-    /** Closes an unfinished login. The caller removes the fd from the poller first. */
+    /** Closes an unfinished login. */
     fun close() {
         currentChannelOrNull()?.let {
             ssh_channel_close(it)
             ssh_channel_free(it)
         }
-        ssh_disconnect(session)
-        ssh_free(session)
+        session.close()
     }
 
     private fun currentChannelOrNull(): ssh_channel? = when (val current = phase) {
