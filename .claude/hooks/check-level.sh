@@ -13,19 +13,16 @@
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 GRADLE="${SSHC_HOOK_GRADLE:-$ROOT/gradlew}"
 
-# ---- 1. The command about to run, from the JSON that Claude Code passes on stdin
+# ---- 1. The command about to run: Claude Code passes the tool call as JSON on stdin
 
-COMMAND="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("tool_input", {}).get("command", ""))')" || {
-  echo "check-level: python3 is needed to read the command" >&2
-  exit 1 # a hook error that Claude Code shows, without blocking
-}
+INPUT="$(cat)"
 
 # ---- 2. The check it needs
 
-# Whether COMMAND runs $1: at the start of a line, or after &&, ||, ; or |. Only named in text, such as
-# in a commit message, it doesn't count.
+# Whether the command runs $1: at its start ("command":"), after a line break (\n in JSON), or after
+# &&, ||, ; or |. Only named in text, such as in a commit message, it doesn't count.
 runs() {
-  printf '%s\n' "$COMMAND" | grep -Eq "(^|&&|\|\||;|\|)[[:space:]]*(\(+[[:space:]]*)?$1( |$)"
+  printf '%s\n' "$INPUT" | grep -Eq "(\"command\":[[:space:]]*\"|\\\\n|&&|\|\||;|\|)[[:space:]]*(\(+[[:space:]]*)?$1( |\"|\\\\n|$)"
 }
 
 has_open_pull_request() {

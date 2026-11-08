@@ -25,7 +25,7 @@ expect() {
   local command="$1" pr_state="$2" fails="$3" want_task="$4" want_exit="$5"
   rm -f "$WORK/record"
   # Run in a repository of its own, so the hook's logs don't overwrite the project's.
-  python3 -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}}))' "$command" |
+  printf '{"tool_input":{"command":"%s"}}' "$command" |
     (cd "$WORK/repository" && SSHC_HOOK_GRADLE="$WORK/gradlew" SSHC_HOOK_PR_STATE="$pr_state" \
       STUB_RECORD="$WORK/record" STUB_FAILS="$fails" "$HOOK") >/dev/null 2>&1
   local exit_code=$?
@@ -51,6 +51,8 @@ expect "git commit -m x && git push origin feature/x"           "OPEN"   no  ful
 expect "git commit -m x && gh pr create --title x"              ""       no  fullCheck  0
 expect "git commit -m 'Run git push and gh pr create later'"    "OPEN"   no  quickCheck 0
 expect "echo 'gh pr create' > notes.txt"                        ""       no  none       0
+expect 'cd /tmp\ngit commit -m x'                               ""       no  quickCheck 0
+expect 'git commit -m \"Then gh pr create\"'                    ""       no  quickCheck 0
 expect "git commit -m 'Add x'"                                  ""       yes quickCheck 2
 expect "gh pr create --title x"                                 ""       yes fullCheck  2
 expect "git push origin feature/x"                              "OPEN"   yes fullCheck  2
