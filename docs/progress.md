@@ -9,7 +9,18 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 
 ## Tasks by version
 
-### 0.1 (current)
+### Structure (now, before the rest of 0.1)
+A review against SOLID and the OOP rules in `CLAUDE.md` found where a small change spreads over many parts. In this order, each with its own plan:
+
+1. **libssh adapter:** `Reactor`, `Login` and `Connection` call libssh directly, and `ssh_session` and `ssh_channel` pass between them. So none of them has unit tests, and the order in which native handles are freed is spread over three classes. A thin adapter that alone imports libssh would leave them testable with fakes.
+2. **`Connection` without built-in parts:** it builds its own `ChatSession` instead of getting it through the constructor, and its life is five flags (`shouldClose`, `dropReason`, `quitDeadline`, `hasInputEnded`, `isReleased`) that allow invalid combinations, where `Login` has a sealed `Phase`.
+3. **One output path:** a user gets output two ways: events through `Hub` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
+4. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Hub`, `ChatEvent` and `render`. One entry per command would keep them together.
+5. **`ChatSession` split:** it carries commands, the message limit, the output mode (prompt, `rlwrap`, above the typed line) and the `/width` query, four reasons to change.
+6. **Chat decisions out of the SSH adapter:** `Reactor` picks the color and formats log lines, `Login` cleans the nick and writes the `Connect` line. The log part belongs to "User events in the log" in 0.2.
+7. **Packages:** everything is in one package, so the layers don't show and the compiler doesn't guard the direction of dependencies.
+
+### 0.1 (after the structure tasks)
 In this order, after approval:
 
 1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
@@ -18,7 +29,6 @@ In this order, after approval:
 4. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
 
 ### 0.2 (next)
-- **Command table:** each command's name, arguments, usage and `/help` line live in three places today: the constants and `parseLine` in `Input.kt`, the `Usage` texts, and `HELP_TEXT` in `ChatSession.kt`. One table would keep them together, which matters more as `/width` and `/rlwrap` arrive. Needs its own plan.
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
   - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`LoginStatus.Failed`) and a refused password login or `exec` leave no line.
@@ -48,7 +58,6 @@ In this order, after approval:
       - `NickChanged;alice;carol;SHA256:abc`
     - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
 - **Ban command:** a `ban` command on the server side. What it bans and how it's given are still to be decided.
-- **Code structure:** refactor the structure of the code and form packages.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README:** in English and short, linking to the other documents instead of repeating them. Outline:
   - **Intro:** what the program is, a hobby project, practice with Claude Code, and its state: not a finished version, so not for production use yet.

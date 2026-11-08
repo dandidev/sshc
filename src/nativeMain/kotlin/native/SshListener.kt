@@ -1,7 +1,8 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.native
 
+import io.github.dandidev.sshc.LogQueue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc

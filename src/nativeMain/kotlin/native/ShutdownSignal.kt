@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.native
 
 import kotlinx.cinterop.*
 import platform.posix.F_SETFL

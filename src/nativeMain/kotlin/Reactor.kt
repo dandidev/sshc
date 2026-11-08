@@ -2,6 +2,8 @@
 
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.native.ShutdownSignal
+import io.github.dandidev.sshc.native.SshListener
 import kotlinx.cinterop.*
 import libssh.*
 import platform.posix.NI_MAXHOST
