@@ -27,18 +27,8 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
-- Tests run by event. Three parts, each with one job:
-  - **Gradle** (`build.gradle.kts`) defines the test groups: `allTests` (unit), `functionalTest`, `screenTest`, `checkTest`, and `quickCheck` (compile and unit tests) and `fullCheck` (compile, unit, functional and screen tests).
-  - **`scripts/check.sh <EVENT>`** runs the group an event needs, prints a short result, and keeps Gradle's whole output in `build/reports/check/<EVENT>.log`. `scripts/test-check.sh` tests it and the hooks (`./gradlew checkTest`).
-  - **The senders** decide when an event comes:
-
-    | Event | Sent by | Group |
-    |---|---|---|
-    | `TASK <group>` | me, after each step of a task | that task's own group, e.g. `scripts/check.sh TASK screenTest` |
-    | `COMMIT` | `.githooks/pre-commit`, before every commit | `quickCheck` |
-    | `PUSH` | `.githooks/pre-push`, before every push, except one that only deletes branches | `fullCheck` |
-    | `RELEASE` | me, before a version, after you agree | not defined yet: what layer 4 needs is task 4 of `docs/progress.md` |
-  - Turn the git hooks on once per clone: `./gradlew installGitHooks`. Git never runs hooks that came with a clone by itself.
+- Tests run by event: Gradle defines the groups, `scripts/check.sh <EVENT>` runs the group an event needs, and the git hooks (`COMMIT`, `PUSH`) and I (`TASK <group>` after each step of a task) send the events. A group runs only when what it tests has changed. The groups, the events, the push rules and how to extend it: `docs/testing.md`.
+  - Turn the git hooks on once per clone: `./gradlew installGitHooks`.
   - Never use `--no-verify`: it skips the hooks, and with them the checks.
 - Unit tests only: `./gradlew allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`

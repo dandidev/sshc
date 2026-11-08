@@ -1,0 +1,70 @@
+# Testing
+
+How the tests are grouped, when each group runs, and what to do when one fails. What each test layer covers is in `CLAUDE.md` ("Test layers"); how users see the server is in [commands.md](commands.md).
+
+## Three parts, each with one job
+
+| Part | Its one job | Where |
+|---|---|---|
+| Gradle | Defines the tests and the test groups | `build.gradle.kts` |
+| The event script | Runs the group an event needs, prints a short result, keeps the whole output | `scripts/check.sh <EVENT>` |
+| The senders | Decide when an event comes | `.githooks/pre-commit`, `.githooks/pre-push`, and Claude |
+
+Neither part knows the others' job: Gradle doesn't know when it runs, the script doesn't know when an event comes, and the senders don't know what runs.
+
+## Test groups
+
+| Group | What it runs |
+|---|---|
+| `allTests` | the unit tests |
+| `functionalTest` | the tests against the real server binary, over real SSH |
+| `screenTest` | typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap`; needs `tmux`, `rlwrap`, `ssh` and `ssh-keygen` |
+| `checkTest` | `scripts/test-check.sh`: the event script and the git hooks |
+| `quickCheck` | compile, `allTests`, `checkTest` |
+| `fullCheck` | compile, `allTests`, `checkTest`, `functionalTest`, `screenTest` |
+
+**A group runs only when what it tests has changed.** Gradle compares a group's inputs with those of the last run that passed, and skips it (`UP-TO-DATE`) if they are the same. The inputs are:
+- for `functionalTest` and `screenTest`, the test binary and the server binary;
+- for `checkTest`, the script and the hooks.
+
+A change in a document, or in code that doesn't change a binary, such as a comment, runs no tests. To run them anyway, use `--rerun-tasks`, or `repeatFunctionalTest` to repeat them.
+
+## Events
+
+| Event | Sent by | When | Group |
+|---|---|---|---|
+| `TASK <group>` | Claude | after each step of a task | that task's own group, e.g. `scripts/check.sh TASK screenTest` |
+| `COMMIT` | `.githooks/pre-commit` | before every commit | `quickCheck` |
+| `PUSH` | `.githooks/pre-push` | before every push, except one that only deletes branches | `fullCheck` |
+| `RELEASE` | Claude, after the owner agrees | before a version | not defined yet: what layer 4 needs is task 4 in [progress.md](progress.md) |
+
+There is no event after a merge into `main`. The push before the pull request already ran `fullCheck` on the same code, since a branch is rebased on the latest `main` before its pull request.
+
+## Push rules
+
+| Rule | What happens |
+|---|---|
+| A task branch is pushed without asking | `PUSH`: `fullCheck` runs first; with no code change since the last pass, it takes seconds |
+| After a rebase, a task branch may be pushed with `--force-with-lease`, nothing else forced | `PUSH`, as above |
+| A merged branch is deleted on `origin` when cleaning up | no event: the hook sees that every ref pushed is a deletion |
+| Nothing is pushed to `main`, and `main` is never force-pushed | kept by hand: `main` isn't protected on GitHub (a private repository on the free plan) |
+| A version tag is pushed only after asking | `PUSH`; the checks a version needs come with `RELEASE` |
+
+## Setting up and using it
+
+- **Once per clone:** `./gradlew installGitHooks`. Git never runs hooks that came with a clone by itself, so they have to be turned on.
+- **Never `--no-verify`:** it skips the hooks, and with them the checks.
+- **When a check fails,** the commit or push stops. Its output names the event, the group and the last lines, and the whole Gradle output is in `build/reports/check/<EVENT>.log`. Fix the cause, and don't work around the check.
+- **By hand,** any event can be sent to see in advance what it would do: `scripts/check.sh PUSH`.
+
+## Adding to it
+
+- **A new test group** is a Gradle task in `build.gradle.kts`. If it runs a test binary, it declares its inputs and calls `runOnlyWhenInputsChange()`.
+- **A new event** is one line in the table of `scripts/check.sh`, a case in `scripts/test-check.sh`, and a row in the table above.
+- **A new sender** sends an existing event: for example a CI job that runs `scripts/check.sh PUSH`.
+
+## Open for later (proposals, not decided)
+- **`RELEASE`:** `fullCheck` repeated, and the load run with pass criteria (task 4).
+- **CI:** it would send `PUSH` for every pull request, with the same script, and so cover what local hooks can't, such as a forgotten `installGitHooks`.
+- **Protecting `main`:** a `pre-push` rule that refuses a push to `main`, as long as GitHub doesn't protect it.
+- **Running groups in parallel,** once the timing-dependent tests are stable (task 1).

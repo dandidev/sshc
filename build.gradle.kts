@@ -54,12 +54,25 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
     filter.excludeTestsMatching(screenTests)
 }
 
+val serverBinary = layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe")
+val testBinary = layout.buildDirectory.file("bin/native/debugTest/test.kexe")
+
+// Runs the group again only when what it tests has changed, as Gradle does for the unit tests: it compares
+// the declared inputs with those of the last run that passed, which leaves a mark behind.
+fun Exec.runOnlyWhenInputsChange() {
+    val passed = layout.buildDirectory.file("test-passed/$name")
+    outputs.file(passed)
+    doLast { passed.get().asFile.writeText("passed\n") }
+}
+
 tasks.register<Exec>("functionalTest") {
     group = "verification"
     description = "Runs end-to-end tests against the real server binary."
     dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
-    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
-    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$functionalTests")
+    inputs.files(testBinary, serverBinary)
+    environment("SSHC_BINARY", serverBinary.get().asFile.path)
+    commandLine(testBinary.get().asFile.path, "--ktest_filter=$functionalTests")
+    runOnlyWhenInputsChange()
 }
 
 // The screen tests need these on the machine; a missing one is a failure, not a skip.
@@ -72,8 +85,10 @@ tasks.register<Exec>("screenTest") {
     group = "verification"
     description = "Runs typing scenarios in real terminals (tmux), with ssh -T and rlwrap, and checks the screens."
     dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
-    environment("SSHC_BINARY", layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile.path)
-    commandLine(layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile.path, "--ktest_filter=$screenTests")
+    inputs.files(testBinary, serverBinary)
+    environment("SSHC_BINARY", serverBinary.get().asFile.path)
+    commandLine(testBinary.get().asFile.path, "--ktest_filter=$screenTests")
+    runOnlyWhenInputsChange()
     doFirst {
         val missing = screenTestTools.filterNot(::isOnPath)
         if (missing.isNotEmpty()) throw GradleException("screen tests need ${missing.joinToString()} installed")
@@ -83,7 +98,9 @@ tasks.register<Exec>("screenTest") {
 tasks.register<Exec>("checkTest") {
     group = "verification"
     description = "Checks which group scripts/check.sh runs for each event, and when the git hooks send one."
+    inputs.files("scripts/check.sh", "scripts/test-check.sh", fileTree(".githooks"))
     commandLine("scripts/test-check.sh")
+    runOnlyWhenInputsChange()
 }
 
 // The groups that scripts/check.sh runs for an event; when each event comes is up to the git hooks.
@@ -122,8 +139,6 @@ tasks.register("repeatFunctionalTest") {
 
     val runs = providers.gradleProperty("runs").map(String::toInt).getOrElse(defaultRepeatRuns)
     val filter = providers.gradleProperty("filter").getOrElse(functionalTests)
-    val testBinary = layout.buildDirectory.file("bin/native/debugTest/test.kexe").get().asFile
-    val serverBinary = layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe").get().asFile
     val logDirectory = layout.buildDirectory.dir("reports/repeatFunctionalTest").get().asFile
 
     doLast {
@@ -138,10 +153,10 @@ tasks.register("repeatFunctionalTest") {
         var testsPerRun = 0
         for (run in 1..runs) {
             val log = logDirectory.resolve("run-$run.log")
-            val process = ProcessBuilder(testBinary.path, "--ktest_filter=$filter")
+            val process = ProcessBuilder(testBinary.get().asFile.path, "--ktest_filter=$filter")
                 .redirectErrorStream(true)
                 .redirectOutput(log)
-                .apply { environment()["SSHC_BINARY"] = serverBinary.path }
+                .apply { environment()["SSHC_BINARY"] = serverBinary.get().asFile.path }
                 .start()
             val exitCode = process.waitFor()
             val output = log.readText()
