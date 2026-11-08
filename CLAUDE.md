@@ -171,7 +171,7 @@ A task is finished only when every item of this checklist holds; the pull reques
 - Commit only when I ask, or when an approved plan says so.
 - **Pull request:** when the task is done, rebase the branch on the latest `main`, push the branch (the `PUSH` event runs `fullCheck`) to `origin` (no need to ask) and open a pull request with `gh pr create`. Its title is an imperative sentence; its description is the task report (see "Reporting back"), the checklist of the Definition of done, and how it was tested. One pull request per task.
 - **Merge:** I review and merge the pull request on GitHub, with a merge commit. Before cleaning up, check that it really got in: the pull request is `MERGED`, its merge commit is on `origin/main` after a fetch, and the branch's last commit is in it (`git merge-base --is-ancestor`). Only then delete the branch locally and on `origin`, and update the local `main`. If any of these fails, delete nothing and tell me.
-- **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
+- **Never:** push to `main`, force-push to `main`, or rewrite history that's on `main`; the `pre-push` hook refuses it, since GitHub doesn't. On a task branch, `git push --force-with-lease` is allowed after a rebase; nothing else forced.
 - **Versions:** made only after layer 4 has passed, as a tag `vX.Y.Z` on `main`, pushed to `origin` after asking.
 - No CI yet: the checks run locally, through the git hooks.
 

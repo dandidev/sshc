@@ -60,6 +60,15 @@ expect "pre-push deleting a branch"    "(delete) $ZERO refs/heads/x $SOME
 " no none 0 "$ROOT/.githooks/pre-push"
 expect "pre-push, group fails"         "refs/heads/x $SOME refs/heads/x $ZERO
 " yes fullCheck 1 "$ROOT/.githooks/pre-push"
+expect "pre-push to main"              "refs/heads/main $SOME refs/heads/main $SOME
+" no none 1 "$ROOT/.githooks/pre-push"
+expect "pre-push of a branch to main"  "refs/heads/x $SOME refs/heads/main $SOME
+" no none 1 "$ROOT/.githooks/pre-push"
+expect "pre-push deleting main"        "(delete) $ZERO refs/heads/main $SOME
+" no none 1 "$ROOT/.githooks/pre-push"
+expect "pre-push of a branch and main" "refs/heads/x $SOME refs/heads/x $ZERO
+refs/heads/main $SOME refs/heads/main $SOME
+" no none 1 "$ROOT/.githooks/pre-push"
 
 if [ $failures -ne 0 ]; then
   echo "$failures case(s) failed"

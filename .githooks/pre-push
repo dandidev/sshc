@@ -1,10 +1,25 @@
 #!/usr/bin/env bash
-# Sends the PUSH event: see scripts/check.sh. Not when every ref pushed is a deletion, such as removing
-# a merged branch: then there is nothing to test. Git gives one line per ref: <local ref> <local sha> ...
+# Before a push. Git gives one line per ref pushed: <local ref> <local sha> <remote ref> <remote sha>
+#   1. A push that changes main is refused: main changes only through a pull request.
+#   2. Otherwise it sends the PUSH event (see scripts/check.sh), unless every ref pushed is a deletion,
+#      such as removing a merged branch: then there is nothing to test.
+MAIN="refs/heads/main"
 DELETED_SHA="0000000000000000000000000000000000000000"
-while read -r _ local_sha _ _; do
+
+sends_push=no
+while read -r _ local_sha remote_ref _; do
+  # ---- 1. Never to main
+  if [ "$remote_ref" = "$MAIN" ]; then
+    echo "!! Refused: main changes only through a pull request (see docs/testing.md)." >&2
+    exit 1
+  fi
+  # ---- 2. Something to test?
   if [ "$local_sha" != "$DELETED_SHA" ]; then
-    exec "$(dirname "$0")/../scripts/check.sh" PUSH
+    sends_push=yes
   fi
 done
+
+if [ "$sends_push" = yes ]; then
+  exec "$(dirname "$0")/../scripts/check.sh" PUSH
+fi
 exit 0

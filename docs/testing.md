@@ -35,7 +35,7 @@ A change in a document, or in code that doesn't change a binary, such as a comme
 |---|---|---|---|
 | `TASK <group>` | Claude | after each step of a task | that task's own group, e.g. `scripts/check.sh TASK screenTest` |
 | `COMMIT` | `.githooks/pre-commit` | before every commit | `quickCheck` |
-| `PUSH` | `.githooks/pre-push` | before every push, except one that only deletes branches | `fullCheck` |
+| `PUSH` | `.githooks/pre-push` | before every push, except one that only deletes branches; a push to `main` is refused instead | `fullCheck` |
 | `RELEASE` | Claude, after the owner agrees | before a version | not defined yet: what layer 4 needs is task 4 in [progress.md](progress.md) |
 
 There is no event after a merge into `main`. The push before the pull request already ran `fullCheck` on the same code, since a branch is rebased on the latest `main` before its pull request.
@@ -47,7 +47,7 @@ There is no event after a merge into `main`. The push before the pull request al
 | A task branch is pushed without asking | `PUSH`: `fullCheck` runs first; with no code change since the last pass, it takes seconds |
 | After a rebase, a task branch may be pushed with `--force-with-lease`, nothing else forced | `PUSH`, as above |
 | A merged branch is deleted on `origin` when cleaning up | no event: the hook sees that every ref pushed is a deletion |
-| Nothing is pushed to `main`, and `main` is never force-pushed | kept by hand: `main` isn't protected on GitHub (a private repository on the free plan) |
+| `main` changes only through a pull request: no push, force-push or deletion | `.githooks/pre-push` refuses any push that changes `main`, with a message. GitHub doesn't protect it (a private repository on the free plan), so the hook does. |
 | A version tag is pushed only after asking | `PUSH`; the checks a version needs come with `RELEASE` |
 
 ## The git hooks
@@ -90,7 +90,7 @@ How we got here, so that a later change can build on the reasons and not only on
 - **The problem:** every commit ran every test, for minutes, even for a change to a document. A rare timing fault in one screen test then blocked even that.
 - **Two levels:** a quick check before a commit, and the full one before the code goes to others. A fast loop while working, and a full gate before integrating, is how projects usually do it. Where there is CI, the gate runs there; this project has none yet.
 - **Tests by event, in three parts:** first we wrapped Gradle in a script with a step runner of its own, and guessed from the text of each command whether it was a commit or a push. Both were too complicated to read, and the levels were written down in three places. The design now gives each part one job: Gradle defines the groups, `check.sh` maps an event to a group, and the senders decide when. A new event or group touches one place.
-- **Git's hooks as senders:** git already knows when a commit or a push happens, so nothing has to guess it. The hooks run for a person and for Claude alike, and their output reaches whoever ran the command. They need turning on once per clone (see above). The other option was a Claude Code hook: it only sees Claude's commands, and has to recognize them from text.
+- **Git's hooks as senders:** git already knows when a commit or a push happens, so nothing has to guess it. The hooks run for a person and for Claude alike, and their output reaches whoever ran the command. `pre-push` also refuses a push to `main`, since GitHub doesn't protect it. They need turning on once per clone (see above). The other option was a Claude Code hook: it only sees Claude's commands, and has to recognize them from text.
 - **No event after a merge:** the push before a pull request already ran `fullCheck` on the same code, so running it again after the merge proves nothing new. A full run with more behind it comes with `RELEASE`, before a version.
 - **Run only what changed:** a push should test only when the code changed. Gradle already decides this for every task from its inputs, so the test groups only declare theirs. No condition in the hooks or the script.
 - **Rejected:** several agents running groups in parallel, since Gradle builds one at a time per project, and the timing-dependent tests would get less stable; choosing tests from the changed files, which is too much for a project this size; running only when a pull request is open, which Gradle's own check replaced.
@@ -98,5 +98,4 @@ How we got here, so that a later change can build on the reasons and not only on
 ## Open for later (proposals, not decided)
 - **`RELEASE`:** `fullCheck` repeated, and the load run with pass criteria (task 4).
 - **CI:** it would send `PUSH` for every pull request, with the same script, and so cover what local hooks can't, such as a forgotten `installGitHooks`.
-- **Protecting `main`:** a `pre-push` rule that refuses a push to `main`, as long as GitHub doesn't protect it.
 - **Running groups in parallel,** once the timing-dependent tests are stable (task 1).
