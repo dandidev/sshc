@@ -48,6 +48,9 @@ expect "git push origin feature/x"                   "OPEN"   no  full  0
 expect "git push origin --delete feature/x"          "MERGED" no  none  0
 expect "git commit -m x && git push origin feature/x" "OPEN"  no  full  0
 expect "git commit -m x && gh pr create --title x"   ""       no  full  0
+expect "git commit -m 'Run git push and gh pr create later'" "OPEN" no quick 0
+expect "cd /tmp && git commit -m x"                  ""       no  quick 0
+expect "echo 'gh pr create' > notes.txt"             ""       no  none  0
 expect "git commit -m 'Add x'"                       ""       yes quick 2
 expect "gh pr create --title x"                      ""       yes full  2
 expect "git push origin feature/x"                   "OPEN"   yes full  2

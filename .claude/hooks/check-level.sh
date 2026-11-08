@@ -3,7 +3,8 @@
 #   gh pr create, or git push to a branch with an open pull request  -> full
 #   git commit                                                       -> quick
 #   anything else                                                    -> nothing
-# One command that does several of these gets the highest level. If the level fails, the hook exits
+# One command that does several of these gets the highest level. Only commands that run count, not
+# ones named in text, such as a commit message. If the level fails, the hook exits
 # with code 2, which blocks the command and returns the error to Claude. No model is involved.
 # A new level is one more rule here, a case in scripts/verify.sh and a Gradle task.
 #
@@ -13,9 +14,11 @@
 
 INPUT="$(cat)"
 
-# The command about to run (with jq if available, otherwise the whole input as plain text).
+# The command about to run, read from the JSON with jq or python3; without either, the whole input.
 if command -v jq >/dev/null 2>&1; then
   CMD="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')"
+elif command -v python3 >/dev/null 2>&1; then
+  CMD="$(printf '%s' "$INPUT" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("tool_input", {}).get("command", ""))')"
 else
   CMD="$INPUT"
 fi
@@ -32,19 +35,19 @@ pull_request_state() {
   fi
 }
 
+# Whether the command given as $1 runs as a command of its own: at the start of a line, or after
+# &&, ||, ; or |. A command only named in text, such as a commit message, doesn't count.
+runs() {
+  printf '%s\n' "$CMD" | grep -Eq "(^|&&|\|\||;|\|)[[:space:]]*(\(+[[:space:]]*)?$1( |$)"
+}
+
 LEVEL=""
-case "$CMD" in
-  *"gh pr create"*) LEVEL="full" ;;
-esac
-if [ -z "$LEVEL" ]; then
-  case "$CMD" in
-    *"git push"*) [ "$(pull_request_state)" = "OPEN" ] && LEVEL="full" ;;
-  esac
-fi
-if [ -z "$LEVEL" ]; then
-  case "$CMD" in
-    *"git commit"*) LEVEL="quick" ;;
-  esac
+if runs "gh pr create"; then
+  LEVEL="full"
+elif runs "git push" && [ "$(pull_request_state)" = "OPEN" ]; then
+  LEVEL="full"
+elif runs "git commit"; then
+  LEVEL="quick"
 fi
 
 [ -z "$LEVEL" ] && exit 0
