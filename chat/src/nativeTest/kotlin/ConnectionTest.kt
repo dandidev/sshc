@@ -12,13 +12,13 @@ private const val DEFAULT_MAX_INPUT_BYTES = 64 * 1024
 
 /** One connection between a fake channel and a real chat, without libssh or sockets. */
 class ConnectionTest {
-    private val hub = Hub()
+    private val room = Room()
     private var now = Duration.ZERO
     private val session = FakeSshSession()
     private val channel = FakeSshChannel()
 
     // Another user in the room, to see what reaches the chat.
-    private val bob = ChatUser("SHA256:bob", Profile("bob", ChatColor.RED)).also { hub.join(it); it.takeAll() }
+    private val bob = ChatUser("SHA256:bob", Profile("bob", ChatColor.RED)).also { room.join(it); it.takeAll() }
 
     // The user of the connection under test, and their output.
     private val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED))
@@ -26,7 +26,7 @@ class ConnectionTest {
 
     private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES) =
         Connection(
-            session, channel, ChatSession(alice, hub, output::enqueue, { now }), output, { now },
+            session, channel, ChatSession(alice, room, output::enqueue, { now }), output, { now },
             onInput = {}, maxUnsentBytes = maxUnsentBytes, maxInputBytes = maxInputBytes,
         )
 
@@ -187,7 +187,7 @@ class ConnectionTest {
     @Test
     fun `no events are delivered during a quit`() {
         val connection = quitting()
-        hub.say(bob, "hi")
+        room.say(bob, "hi")
         connection.deliverEvents()
         assertEquals(listOf("hi"), alice.takeAll().filterIsInstance<ChatEvent.Said>().map { it.text })
     }

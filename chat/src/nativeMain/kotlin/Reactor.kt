@@ -13,10 +13,10 @@ private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
  * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
- * the chat and the connection each do their own work in [Login], [Hub] and [Connection].
+ * the chat and the connection each do their own work in [Login], [Room] and [Connection].
  */
 class Reactor internal constructor(
-    private val hub: Hub,
+    private val room: Room,
     private val admission: Admission,
     private val server: SshServer,
     private val logQueue: LogQueue,
@@ -93,7 +93,7 @@ class Reactor internal constructor(
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
         val output = OutputQueue()
-        val chat = ChatSession(user, hub, output::enqueue, clock)
+        val chat = ChatSession(user, room, output::enqueue, clock)
         connection = Connection(
             login.session, ready.channel, chat, output, clock,
             onInput = { connectionsWithInput += connection },
@@ -172,4 +172,4 @@ fun chatReactor(
     maxConnections: Int,
     clock: () -> Duration,
     tryConsumeShutdownRequest: () -> Boolean,
-): Reactor = Reactor(Hub(), Admission(maxConnections), server, logQueue, clock, tryConsumeShutdownRequest)
+): Reactor = Reactor(Room(), Admission(maxConnections), server, logQueue, clock, tryConsumeShutdownRequest)

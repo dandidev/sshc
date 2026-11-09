@@ -17,7 +17,7 @@ private fun insertedAbove(vararg lines: String) =
 
 /** Whole users sending lines and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
-    private val hub = Hub()
+    private val room = Room()
     private var now = Duration.ZERO
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
@@ -25,7 +25,7 @@ class ChatSessionTest {
     private inner class Client(nick: String) {
         val screen = StringBuilder()
         val user = ChatUser("SHA256:$nick", Profile(nick, ChatColor.RED))
-        val session = ChatSession(user, hub, { screen.append(it) }, { now }).also { it.join(); it.deliver() }
+        val session = ChatSession(user, room, { screen.append(it) }, { now }).also { it.join(); it.deliver() }
 
         fun send(text: String) = session.receive(text.encodeToByteArray())
 
@@ -365,7 +365,7 @@ class ChatSessionTest {
     @Test
     fun `limits can be set per session`() {
         val user = ChatUser("SHA256:a", Profile("a", ChatColor.RED))
-        val session = ChatSession(user, hub, {}, { now }, messageBurst = 1, messagesPerSecond = 1.0, maxRefusedInARow = 2)
+        val session = ChatSession(user, room, {}, { now }, messageBurst = 1, messagesPerSecond = 1.0, maxRefusedInARow = 2)
         session.join()
         session.receive("one\ntwo\nthree\n".encodeToByteArray())
         assertEquals(DropReason.FLOODING, session.dropReason)

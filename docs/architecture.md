@@ -211,7 +211,7 @@ sequenceDiagram
         R->>G: advanceLogins(), which calls advance() on every login
         G-->>R: Pending / Failed / Dropped / Ready, and hasMoreWork
         R->>C: serveInputs(): processInput(), sendOutput(), refresh() and close() if it should, for each connection in connectionsWithInput
-        Note over R,C: during the round the Hub posts events to users (a join, a message, a departure), which adds their connections to connectionsWithEvents
+        Note over R,C: during the round the Room posts events to users (a join, a message, a departure), which adds their connections to connectionsWithEvents
         R->>C: serveEvents(): deliverEvents(), sendOutput() for each connection in connectionsWithEvents
         Note over C,L: sendOutput() calls ssh_channel_write(), which can run the poll and the callbacks again, so work can be waiting at the next round
         opt 500 ms have passed since the last housekeeping

@@ -12,8 +12,8 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 ### Structure (now, before the rest of 0.1)
 A review against SOLID and the OOP rules in `CLAUDE.md` found where a small change spreads over many parts. In this order, each with its own plan:
 
-1. **One output path:** a user gets output two ways: events through `Hub` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
-2. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Hub`, `ChatEvent` and `render`. One entry per command would keep them together.
+1. **One output path:** a user gets output two ways: events through `Room` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
+2. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Room`, `ChatEvent` and `render`. One entry per command would keep them together.
 3. **`ChatSession` split:** it carries commands, the message limit, the output mode (prompt, `rlwrap`, above the typed line) and the `/width` query, four reasons to change.
 4. **Chat decisions out of the SSH adapter:** `Reactor` picks the color and formats log lines, `Login` cleans the nick and writes the `Connect` line. The log part belongs to "User events in the log" in 0.2.
 5. **Packages:** the module `chat` is one package, so the layers don't show and the compiler doesn't guard the direction of dependencies.
@@ -40,7 +40,7 @@ In this order, after approval:
     - **`LogEvent` (sealed interface, in `LogEvent.kt`, next to `LogQueue`, without libssh):** the closed list of what can be logged, in data classes: `Connected`, `Left`, `Dropped`, `Refused`, `LoginFailed`, `NickChanged`. Its one formatting function is the only place that knows the line format.
     - **`LeaveReason` (enum):** `QUIT`, `EOF`, `CONNECTION_LOST`, `SERVER_SHUTDOWN`. `Connection` decides it, so `ChatSession` has to tell `/quit` and EOF apart. A connection ends with exactly one line: `Left` or `Dropped`.
     - **`LogQueue`:** a new `enqueue(event: LogEvent)` adds the time, and the free-text `enqueue` stays for lines such as `Server stopped.`
-    - **Nick changes:** `Hub` gets a constructor lambda and reports only real renames. It doesn't see `LogQueue`.
+    - **Nick changes:** `Room` gets a constructor lambda and reports only real renames. It doesn't see `LogQueue`.
     - **Simplest alternative:** more `logQueue.enqueue` strings where things happen. Rejected: the format is already spread over `Reactor` and `Login`, and each new line would spread it further, without one tested place.
     - **Move `Connect`:** today it's written at authentication, before the final nick is known, so a second `alice` is logged as `alice`, not `alice-2`. It moves to `Reactor.createConnection`, after `joinChat`.
     - **Exception to the IP rule:** a drop after authentication but before `Connect` has no `Connect` line to link to, so it holds both the hash and the IP.
@@ -54,7 +54,7 @@ In this order, after approval:
       - `Refused;PASSWORD;203.0.113.7`
       - `LoginFailed;203.0.113.7`
       - `NickChanged;alice;carol;SHA256:abc`
-    - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
+    - **Tests:** unit tests for the format of each event, for `Room` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
 - **Ban command:** a `ban` command on the server side. What it bans and how it's given are still to be decided.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README:** in English and short, linking to the other documents instead of repeating them. Outline:
@@ -98,6 +98,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **`Hub` is `Room`:** the chat room's class has the name the documents already used for it (a user joins and leaves the room); `HubTest` is `RoomTest`. The entries below keep the old name, as they were written. No behaviour changed for users.
 - **The module `chat`:** the chat server moved out of the root project into a Gradle module of its own, package `io.github.dandidev.sshc.chat`, with its unit tests and fakes. The root project only puts things together: `Main` builds the reactor with `chatReactor()`, `ShutdownSignal` stays with it, and the functional, screen and load tests test the binary. `chat` shows the root only `Reactor`, `LogQueue`, `DEFAULT_MAX_CONNECTIONS` and the seven limits the root's tests measure against; a probe confirmed that `Hub` can't be reached from the root. `quickCheck` and `fullCheck` run `:chat:allTests`, and `checkLibsshBoundary` reads the module's sources. No behaviour changed for users.
 - **Working agreement:** `CLAUDE.md` (Way of working) now starts every task with what we do, what is in, including its tests and documents, and what is out, and work begins after a yes. Anything outside "In" is one short question: into this task, a new task, or leave it. The end is a short report, after the Definition of done is checked on the task's branch. One topic per message.
 - **The module `ssh`:** libssh is an external library, so it got a Gradle module of its own, the only one with the libssh cinterop, and the app builds on its API. The API has three groups: `SshServer` (with `openSshServer`) waits and accepts clients, `SshSession` (with `SshRequest`, `KeyExchangeStatus`) is one client's protocol, and `SshChannel` (with `SshChannelEvents`) its bytes. Everything else is internal, which the compiler enforces across the module boundary: `LibSshServer` with `SshListener` and `ActivityWatcher` (once `Poller`), `LibSshSession`, `LibSshChannel`. libssh's bindings still reach the app through the module, so `checkLibsshBoundary`, part of `quickCheck` and `fullCheck`, fails if the app's main code uses libssh. `Main` opens and closes the server; `Reactor` sees no native class, and gets the shutdown request as a lambda. `ReactorTest` tests it round by round with `FakeSshServer` (5 tests). `docs/architecture.md` draws the module. No behaviour changed for users.
@@ -156,7 +157,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | The chat server is a module of its own, `chat`, and the root project only puts it together | the root keeps what belongs to the process and the binary: `Main`, the signal handler, and the tests that run the real server. `chatReactor()` builds the `Reactor` with its `Hub` and `Admission` inside the module, so the root sees no part of the chat. Rejected: making the constructors of `Reactor`, `Hub` and `Admission` public for `Main`, which would hand the chat's insides to the root |
 
 ## Files involved
-- **Module `chat` (`chat/src/nativeMain/kotlin`):** `Reactor`, `Connection`, `OutputQueue`, `Login`, `ChatSession`, `Hub`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, and the rest of the chat server; its unit tests and fakes in `chat/src/nativeTest/kotlin`
+- **Module `chat` (`chat/src/nativeMain/kotlin`):** `Reactor`, `Connection`, `OutputQueue`, `Login`, `ChatSession`, `Room`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, and the rest of the chat server; its unit tests and fakes in `chat/src/nativeTest/kotlin`
 - **Root project (`src/nativeMain/kotlin`):** `Main`
 - **Root project, native (`src/nativeMain/kotlin/native`):** `ShutdownSignal`
 - **Module `ssh` (`ssh/src/nativeMain/kotlin`):** API `SshServer`, `SshSession`, `SshChannel`; internal `LibSshServer`, `SshListener`, `ActivityWatcher`, `LibSshSession`, `LibSshChannel`
