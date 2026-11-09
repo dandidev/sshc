@@ -5,7 +5,7 @@ import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
 // How often to check what gives no signal: dropped sockets, deadlines and output that had no room.
-private const val HOUSEKEEPING_INTERVAL_MS = 500L
+internal const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
 
