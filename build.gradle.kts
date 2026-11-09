@@ -33,6 +33,7 @@ kotlin {
 
     sourceSets {
         nativeMain.dependencies {
+            implementation(project(":chat"))
             implementation(project(":ssh"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
@@ -106,8 +107,8 @@ val libsshUse = Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.
 
 tasks.register("checkLibsshBoundary") {
     group = "verification"
-    description = "Fails if the app's main code uses libssh, which only the ssh module may call."
-    val sources = fileTree("src/nativeMain/kotlin")
+    description = "Fails if the main code of the root or the chat module uses libssh, which only the ssh module may call."
+    val sources = fileTree("src/nativeMain/kotlin") + fileTree("chat/src/nativeMain/kotlin")
     inputs.files(sources)
     doLast {
         val offenders = sources.files.filter { libsshUse.containsMatchIn(it.readText()) }
@@ -121,13 +122,13 @@ tasks.register("checkLibsshBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
+    dependsOn("assemble", "allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

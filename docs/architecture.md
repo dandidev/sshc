@@ -1,10 +1,13 @@
 # Architecture
 
-## The ssh module
+## Modules
 
 ```mermaid
 flowchart LR
-    subgraph app["app, no libssh"]
+    subgraph root["root project, puts it together"]
+        Main
+    end
+    subgraph chat["module chat, no libssh"]
         Reactor
         Login
         Connection
@@ -19,6 +22,8 @@ flowchart LR
         LibSshSession["LibSshSession<br/>owns the ssh_session and the ssh_message"]
         LibSshChannel["LibSshChannel<br/>owns the ssh_channel and its callbacks"]
     end
+    Main -->|chatReactor| Reactor
+    Main -->|openSshServer| SshServer
     Reactor --> SshServer
     Reactor --> SshSession
     Login --> SshSession
@@ -30,7 +35,7 @@ flowchart LR
     LibSshChannel -.->|implements| SshChannel
 ```
 
-libssh is an external library, so it gets a Kotlin module of its own, `ssh`, and the app builds on its API. The API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the app from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the same boundary at work, call by call.
+Three modules: the root project only puts things together, `chat` is the chat server, and `ssh` is the Kotlin binding of libssh. `Main` builds the server with `openSshServer()` and the reactor with `chatReactor()`, and the root's functional, screen and load tests test the binary that results. libssh is an external library, so it gets a module of its own, and `chat` builds on its API. The API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps `chat` and the root from the internals, and `checkLibsshBoundary` keeps them from calling libssh directly. `chat`, in turn, shows the root only `Reactor`, `LogQueue` and a few limits. The diagrams below show the same boundary at work, call by call.
 
 ## Connection sequence
 

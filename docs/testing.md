@@ -16,13 +16,13 @@ Neither part knows the others' job: Gradle doesn't know when it runs, the script
 
 | Group | What it runs |
 |---|---|
-| `allTests` | the unit tests of the app; `:ssh:allTests` those of the module `ssh` |
+| `allTests` | the unit tests of the root project, which test its test tools; `:chat:allTests` those of the module `chat`, `:ssh:allTests` those of the module `ssh` |
 | `functionalTest` | the tests against the real server binary, over real SSH |
 | `screenTest` | typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap`; needs `tmux`, `rlwrap`, `ssh` and `ssh-keygen` |
 | `checkTest` | `scripts/test-check.sh`: the event script and the git hooks |
-| `checkLibsshBoundary` | fails if the app's main code uses libssh, which only the module `ssh` may call |
-| `quickCheck` | compile, `allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary` |
-| `fullCheck` | compile, `allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary`, `functionalTest`, `screenTest` |
+| `checkLibsshBoundary` | fails if the main code of the root project or the module `chat` uses libssh, which only the module `ssh` may call |
+| `quickCheck` | compile, `allTests`, `:chat:allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary` |
+| `fullCheck` | compile, `allTests`, `:chat:allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary`, `functionalTest`, `screenTest` |
 
 **A group runs only when what it tests has changed.** Gradle compares a group's inputs with those of the last run that passed, and skips it (`UP-TO-DATE`) if they are the same. The inputs are:
 - for `functionalTest` and `screenTest`, the test binary and the server binary;
