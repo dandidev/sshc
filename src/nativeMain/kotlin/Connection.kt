@@ -1,5 +1,8 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.SshChannel
+import io.github.dandidev.sshc.ssh.SshChannelEvents
+import io.github.dandidev.sshc.ssh.SshSession
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,15 +46,15 @@ private sealed interface ClientInput {
  * Reactor thread only, as libssh requires.
  */
 internal class Connection(
-    private val session: ClientSession,
-    private val channel: ClientChannel,
+    private val session: SshSession,
+    private val channel: SshChannel,
     private val chat: ChatSession,
     private val output: OutputQueue,
     private val clock: () -> Duration,
     private val onInput: () -> Unit,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
     maxInputBytes: Int = MAX_INPUT_BYTES,
-) : ChannelEvents {
+) : SshChannelEvents {
     private val input = Inbox<ClientInput>(onInput, maxWeight = maxInputBytes, weight = ClientInput::weight)
 
     /** Where the connection stands: each phase allows only what makes sense in it. */
@@ -94,7 +97,7 @@ internal class Connection(
     /**
      * Puts the user in the chat, which settles their final nick and queues the welcome. A client can
      * send right after its shell request, before the callbacks were set, so that's picked up here. Call
-     * it before the session joins the shared poller: reading can poll, and only then is that poll its own.
+     * it before the session joins the shared ActivityWatcher: reading can poll, and only then is that poll its own.
      */
     fun joinChat() {
         chat.join()

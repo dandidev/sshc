@@ -1,11 +1,7 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc.native
+package io.github.dandidev.sshc.ssh
 
-import io.github.dandidev.sshc.ClientChannel
-import io.github.dandidev.sshc.ClientRequest
-import io.github.dandidev.sshc.ClientSession
-import io.github.dandidev.sshc.KeyExchangeStatus
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointerVar
@@ -76,19 +72,19 @@ private const val SSH_MESSAGE_HANDLED = 0
 /**
  * The libssh session of one accepted client, and the only owner of its `ssh_session`.
  *
- * It keeps what libssh requires of a session in one place: how the [poller] watches it during the login and
- * after, how a libssh message becomes a [ClientRequest] and is freed once answered, and the order in which
- * everything is freed: out of the poller first, then its channel, then the session. From the start the poller
+ * It keeps what libssh requires of a session in one place: how the [watcher] watches it during the login and
+ * after, how a libssh message becomes a [SshRequest] and is freed once answered, and the order in which
+ * everything is freed: out of the watcher first, then its channel, then the session. From the start the watcher
  * watches only its socket. Reactor thread only.
  */
-internal class LibsshSession(
+internal class LibSshSession(
     private val handle: ssh_session,
-    private val poller: Poller,
-) : ClientSession {
-    // Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it.
+    private val watcher: ActivityWatcher,
+) : SshSession {
+    // Kept from the start: libssh forgets the fd once the socket fails, yet the watcher still holds it.
     private val fd = ssh_get_fd(handle)
-    private var isInPoller = false
-    private var channel: LibsshChannel? = null
+    private var isInWatcher = false
+    private var channel: LibSshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet
 
     override val clientIp: String = clientIpOf(fd)
@@ -96,7 +92,7 @@ internal class LibsshSession(
     override val isConnected: Boolean get() = ssh_is_connected(handle) != 0
 
     init {
-        poller.watch(fd)
+        watcher.watch(fd)
     }
 
     override fun continueKeyExchange(): KeyExchangeStatus = when (ssh_handle_key_exchange(handle)) {
@@ -109,7 +105,7 @@ internal class LibsshSession(
         ssh_set_auth_methods(handle, SSH_AUTH_METHOD_PUBLICKEY.toInt())
     }
 
-    override fun nextRequestOrNull(): ClientRequest? {
+    override fun nextRequestOrNull(): SshRequest? {
         freeRequest()
         val sshMessage = ssh_message_get(handle) ?: return null
         request = sshMessage
@@ -120,11 +116,11 @@ internal class LibsshSession(
 
     override fun acceptAuth() = answer { ssh_message_auth_reply_success(it, 0) }
 
-    override fun acceptChannelOrNull(): ClientChannel? {
+    override fun acceptChannelOrNull(): SshChannel? {
         val accepted = ssh_message_channel_request_open_reply_accept(unansweredRequest())
         freeRequest()
         if (accepted == null) return null
-        return LibsshChannel(accepted).also { channel = it }
+        return LibSshChannel(accepted).also { channel = it }
     }
 
     override fun acceptShell() = answer { ssh_message_channel_request_reply_success(it) }
@@ -135,15 +131,15 @@ internal class LibsshSession(
         ssh_set_message_callback(handle, discardSshMessage, null)
     }
 
-    override fun joinPoller() {
-        poller.unwatch(fd)
-        poller.watch(handle)
-        isInPoller = true
+    override fun joinWatcher() {
+        watcher.unwatch(fd)
+        watcher.watch(handle)
+        isInWatcher = true
     }
 
     override fun close() {
         freeRequest()
-        if (isInPoller) poller.unwatch(handle) else poller.unwatch(fd)
+        if (isInWatcher) watcher.unwatch(handle) else watcher.unwatch(fd)
         channel?.close()
         ssh_disconnect(handle)
         ssh_free(handle)
@@ -162,28 +158,28 @@ internal class LibsshSession(
     }
 }
 
-private fun requestOf(sshMessage: ssh_message): ClientRequest {
+private fun requestOf(sshMessage: ssh_message): SshRequest {
     val type = ssh_message_type(sshMessage)
     val subtype = ssh_message_subtype(sshMessage)
     return when {
         type.toUInt() == SSH_REQUEST_AUTH && subtype == SSH_AUTH_METHOD_PUBLICKEY.toInt() -> publicKeyAuthOf(sshMessage)
-        type.toUInt() == SSH_REQUEST_AUTH -> ClientRequest.OtherAuth
-        type == SSH_REQUEST_CHANNEL_OPEN.toInt() && subtype == SSH_CHANNEL_SESSION.toInt() -> ClientRequest.SessionChannel
-        type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> ClientRequest.Shell
-        else -> ClientRequest.Other
+        type.toUInt() == SSH_REQUEST_AUTH -> SshRequest.OtherAuth
+        type == SSH_REQUEST_CHANNEL_OPEN.toInt() && subtype == SSH_CHANNEL_SESSION.toInt() -> SshRequest.SessionChannel
+        type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> SshRequest.Shell
+        else -> SshRequest.Other
     }
 }
 
-private fun publicKeyAuthOf(sshMessage: ssh_message): ClientRequest.PublicKeyAuth =
+private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
     when (ssh_message_auth_publickey_state(sshMessage)) {
-        SSH_PUBLICKEY_STATE_NONE -> ClientRequest.PublicKeyAuth.Probe
+        SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.Probe
         SSH_PUBLICKEY_STATE_VALID -> {
             val username = ssh_message_auth_user(sshMessage)?.toKString()
             val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull)
-            if (username == null || fingerprint == null) ClientRequest.PublicKeyAuth.Unreadable
-            else ClientRequest.PublicKeyAuth.Signed(username, fingerprint)
+            if (username == null || fingerprint == null) SshRequest.PublicKeyAuth.Unreadable
+            else SshRequest.PublicKeyAuth.Signed(username, fingerprint)
         }
-        else -> ClientRequest.PublicKeyAuth.Unverified
+        else -> SshRequest.PublicKeyAuth.Unverified
     }
 
 // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.

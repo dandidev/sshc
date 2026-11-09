@@ -1,5 +1,9 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.KeyExchangeStatus
+import io.github.dandidev.sshc.ssh.SshChannel
+import io.github.dandidev.sshc.ssh.SshRequest
+import io.github.dandidev.sshc.ssh.SshSession
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -27,7 +31,7 @@ internal sealed interface LoginStatus {
     data object Failed : LoginStatus
     data class Dropped(val reason: DropReason) : LoginStatus
     data class Ready(
-        val channel: ClientChannel,
+        val channel: SshChannel,
         val nick: String,
         val fingerprint: String,
     ) : LoginStatus
@@ -42,7 +46,7 @@ internal sealed interface LoginStatus {
  * Reactor thread only.
  */
 internal class Login(
-    val session: ClientSession,
+    val session: SshSession,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
@@ -54,7 +58,7 @@ internal class Login(
         data class Shell(
             val username: String,
             val fingerprint: String,
-            val channel: ClientChannel,
+            val channel: SshChannel,
         ) : Phase
         data class Ended(val status: LoginStatus) : Phase
     }
@@ -107,7 +111,7 @@ internal class Login(
         phase = Phase.Ended(status)
     }
 
-    private fun handle(request: ClientRequest) {
+    private fun handle(request: SshRequest) {
         when (val current = phase) {
             is Phase.Auth -> handleAuth(request, current)
             is Phase.ChannelOpen -> handleChannelOpen(request, current)
@@ -117,8 +121,8 @@ internal class Login(
     }
 
     // Only public key requests count towards the limit: the others are refused at once, for nothing.
-    private fun handleAuth(request: ClientRequest, auth: Phase.Auth) {
-        if (request !is ClientRequest.PublicKeyAuth) {
+    private fun handleAuth(request: SshRequest, auth: Phase.Auth) {
+        if (request !is SshRequest.PublicKeyAuth) {
             session.refuse()
             return
         }
@@ -128,19 +132,19 @@ internal class Login(
         }
         phase = auth.copy(requests = auth.requests + 1)
         when (request) {
-            ClientRequest.PublicKeyAuth.Probe -> session.askForSignature()
-            is ClientRequest.PublicKeyAuth.Signed -> {
+            SshRequest.PublicKeyAuth.Probe -> session.askForSignature()
+            is SshRequest.PublicKeyAuth.Signed -> {
                 session.acceptAuth()
                 logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(request.username, request.fingerprint))};${request.fingerprint}")
                 phase = Phase.ChannelOpen(request.username, request.fingerprint)
             }
-            ClientRequest.PublicKeyAuth.Unreadable -> end(LoginStatus.Failed)
-            ClientRequest.PublicKeyAuth.Unverified -> session.refuse()
+            SshRequest.PublicKeyAuth.Unreadable -> end(LoginStatus.Failed)
+            SshRequest.PublicKeyAuth.Unverified -> session.refuse()
         }
     }
 
-    private fun handleChannelOpen(request: ClientRequest, open: Phase.ChannelOpen) {
-        if (request != ClientRequest.SessionChannel) {
+    private fun handleChannelOpen(request: SshRequest, open: Phase.ChannelOpen) {
+        if (request != SshRequest.SessionChannel) {
             session.refuse()
             return
         }
@@ -151,8 +155,8 @@ internal class Login(
 
     // Accepts only the shell: a refused pty keeps the client's terminal in line mode, so the server
     // gets whole lines instead of being woken for every key.
-    private fun handleShell(request: ClientRequest, shell: Phase.Shell) {
-        if (request == ClientRequest.Shell) {
+    private fun handleShell(request: SshRequest, shell: Phase.Shell) {
+        if (request == SshRequest.Shell) {
             session.acceptShell()
             finishLogin(shell)
         } else session.refuse()
@@ -166,7 +170,7 @@ internal class Login(
         } else dropForRule(shell.channel, DropReason.INVALID_NAME)
     }
 
-    private fun dropForRule(channel: ClientChannel, reason: DropReason) {
+    private fun dropForRule(channel: SshChannel, reason: DropReason) {
         channel.sendSomeOrNull("${reason.userMessage}$CRLF".encodeToByteArray())
         channel.sendExitStatus(EXIT_STATUS_REFUSED)
         end(LoginStatus.Dropped(reason))

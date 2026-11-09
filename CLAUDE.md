@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # SSH Chat – Kotlin/Native (cinterop)
 
 SSH-based chat application built with Kotlin/Native, using a native library through cinterop.
-Single Gradle module with one target, `linuxX64("native")`: sources are in `src/nativeMain` and `src/nativeTest`. libssh is bound through `src/nativeInterop/cinterop/libssh.def` and must be installed on the system. It is meant to run as a public server: treat every client as hostile.
+Two Gradle modules, each with one target, `linuxX64("native")`: the app, in `src/nativeMain` and `src/nativeTest`, and `ssh`, the Kotlin binding of libssh, in `ssh/src/...`. libssh is bound through `ssh/src/nativeInterop/cinterop/libssh.def` and must be installed on the system. It is meant to run as a public server: treat every client as hostile.
 
 ## Architecture
 - Layers: UI / CLI → domain (chat logic) → SSH adapter → cinterop bindings. Dependencies point inwards only.
@@ -13,13 +13,14 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Layers in the code:
   - Chat domain, without libssh or ANSI: `Hub`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
   - Client text, without libssh: `LineReader` (with `InputEvent`: lines, and the terminal's cursor position reports), `Render.kt`. `ChatSession` joins the client's lines to the hub. All of these can be unit tested without sockets.
-  - SSH adapter, without libssh: `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session). They see the client only through `ClientSession` (with `ClientRequest` and `KeyExchangeStatus`) and `ClientChannel` (with `ChannelEvents`), so `Login` and `Connection` are unit tested with fakes.
-  - cinterop bindings, package `native`, the only one that imports `libssh` and `kotlinx.cinterop` (besides `Main`): `LibsshSession` and `LibsshChannel` own the native handles and free them in order, `Poller` owns the `ssh_event`, `SshListener` the listening socket, `ShutdownSignal` the signal pipe. How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
-- Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, bind, log.
+  - SSH adapter, without libssh: `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session). They see libssh only through the `ssh` module's API, so all three are unit tested with fakes (`FakeSshServer`, `FakeSshSession`, `FakeSshChannel`).
+  - The module `ssh`, package `io.github.dandidev.sshc.ssh`: its public API has three groups, each for one thing with its own life. `SshServer` (with `openSshServer`): waiting and accepting clients. `SshSession` (with `SshRequest` and `KeyExchangeStatus`): one client's protocol, from key exchange to close. `SshChannel` (with `SshChannelEvents`): the chat's bytes. Everything else is internal: `LibSshServer` owns `SshListener` (the `ssh_bind`) and `ActivityWatcher` (the `ssh_event`), `LibSshSession` the `ssh_session`, `LibSshChannel` the `ssh_channel`; each frees what it owns, in order.
+  - The app's package `native`: `ShutdownSignal`, the signal pipe with its own C code (`shutdownsignal.def`). How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
+- Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, server (its event and bind), log.
 - libssh behaviour that the design depends on:
-  - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd, until `ClientSession.joinPoller`.
+  - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd, until `SshSession.joinWatcher`.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshListener` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
-  - After the login `Connection` has the session discard every other SSH request (`ClientSession.discardRequests`, a message callback), without a reply: libssh would otherwise keep them all, and one client could grow the server's memory without limit. So a client asking for a second session gets no answer.
+  - After the login `Connection` has the session discard every other SSH request (`SshSession.discardRequests`, a message callback), without a reply: libssh would otherwise keep them all, and one client could grow the server's memory without limit. So a client asking for a second session gets no answer.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.sendOutput`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through an `Inbox`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
@@ -31,7 +32,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Tests run by event: Gradle defines the groups, `scripts/check.sh <EVENT>` runs the group an event needs, and the git hooks (`COMMIT`, `PUSH`) and I (`TASK <group>` after each step of a task) send the events. A group runs only when what it tests has changed. The groups, the events, the push rules and how to extend it: `docs/testing.md`.
   - Turn the git hooks on once per clone: `./gradlew installGitHooks`.
   - Never use `--no-verify`: it skips the hooks, and with them the checks.
-- Unit tests only: `./gradlew allTests`
+- Unit tests only: `./gradlew allTests :ssh:allTests`
 - One test class: `./gradlew nativeTest --tests 'io.github.dandidev.sshc.HubTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
@@ -80,7 +81,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - Narrowest visibility that works: `private` → `internal` → `public` only for real module API. Expose read-only views of mutable state.
   - Classic design patterns only where they solve a real problem; many (Strategy, Decorator, Singleton, Visitor) map to a lambda, delegation, an `object` or a sealed `when` in Kotlin — prefer that lighter form.
 - Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
-- Code outside the package `native` never imports `libssh` or `kotlinx.cinterop`; a new native call goes into `native` behind `ClientSession`, `ClientChannel` or a new interface.
+- Only the module `ssh` uses libssh; `checkLibsshBoundary` fails the build if the app's main code does. A new libssh call goes into `ssh`, behind `SshServer`, `SshSession`, `SshChannel` or a new part of its API.
 - A name says what the code actually does: a function that only queues isn't `write`, and one with a side effect doesn't read like a question.
 - Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
 

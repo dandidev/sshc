@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh
 
 /**
  * One client's SSH session, as the login and the connection see it.
@@ -10,7 +10,7 @@ package io.github.dandidev.sshc
  * [askForSignature], [acceptAuth], [acceptChannelOrNull], [acceptShell] or [refuse]. One left unanswered
  * is dropped by the next [nextRequestOrNull] or by [close].
  */
-internal interface ClientSession {
+interface SshSession {
     /** The client's numeric address, or "unknown", which the limits count as one source. */
     val clientIp: String
 
@@ -24,7 +24,7 @@ internal interface ClientSession {
     fun allowOnlyPublicKeyAuth()
 
     /** The client's next request, or null if none has arrived yet. */
-    fun nextRequestOrNull(): ClientRequest?
+    fun nextRequestOrNull(): SshRequest?
 
     /** Answers a public key probe: the key may be used, so the client should sign with it. */
     fun askForSignature()
@@ -33,7 +33,7 @@ internal interface ClientSession {
     fun acceptAuth()
 
     /** Opens the channel the client asked for, which belongs to this session, or returns null if it can't. */
-    fun acceptChannelOrNull(): ClientChannel?
+    fun acceptChannelOrNull(): SshChannel?
 
     /** Answers the shell request: the client may start. */
     fun acceptShell()
@@ -48,13 +48,13 @@ internal interface ClientSession {
     fun discardRequests()
 
     /**
-     * Lets the shared poller serve the whole session, where until now it only watched the socket. Call it
+     * Lets the shared ActivityWatcher serve the whole session, where until now it only watched the socket. Call it
      * once the login is over: libssh polls the shared context while a login reads its requests, and would
      * blame this session for any other session's socket error.
      */
-    fun joinPoller()
+    fun joinWatcher()
 
-    /** Frees everything the session holds, taking it out of the poller first. Nothing may be called after it. */
+    /** Frees everything the session holds, taking it out of the watcher first. Nothing may be called after it. */
     fun close()
 }
 
@@ -64,7 +64,7 @@ internal interface ClientSession {
  * It replaces libssh's return codes, so the login decides on a closed set of answers. [Failed] keeps
  * libssh's explanation for the log, if it gave one.
  */
-internal sealed interface KeyExchangeStatus {
+sealed interface KeyExchangeStatus {
     data object Done : KeyExchangeStatus
     data object Pending : KeyExchangeStatus
     data class Failed(val error: String?) : KeyExchangeStatus
@@ -76,9 +76,9 @@ internal sealed interface KeyExchangeStatus {
  * It lets the login decide on plain values: which requests count towards the auth limit, and what each
  * phase accepts, is the login's business, not the native side's.
  */
-internal sealed interface ClientRequest {
+sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
-    sealed interface PublicKeyAuth : ClientRequest {
+    sealed interface PublicKeyAuth : SshRequest {
         /** May this key be used? Asked before signing, so the client doesn't sign for nothing. */
         data object Probe : PublicKeyAuth
 
@@ -93,14 +93,14 @@ internal sealed interface ClientRequest {
     }
 
     /** Any other way to authenticate, such as a password. */
-    data object OtherAuth : ClientRequest
+    data object OtherAuth : SshRequest
 
     /** Opening a session channel, the one the chat runs on. */
-    data object SessionChannel : ClientRequest
+    data object SessionChannel : SshRequest
 
     /** Starting a shell on the channel. */
-    data object Shell : ClientRequest
+    data object Shell : SshRequest
 
     /** Anything else, such as a pty, `exec` or another kind of channel. */
-    data object Other : ClientRequest
+    data object Other : SshRequest
 }

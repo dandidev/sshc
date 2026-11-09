@@ -14,10 +14,6 @@ repositories {
 kotlin {
     linuxX64("native") {
         compilations.getByName("main").cinterops {
-            val libssh by creating {
-                definitionFile.set(project.file("src/nativeInterop/cinterop/libssh.def"))
-                packageName("libssh")
-            }
             val shutdownsignal by creating {
                 definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
                 packageName("shutdownsignal")
@@ -37,6 +33,7 @@ kotlin {
 
     sourceSets {
         nativeMain.dependencies {
+            implementation(project(":ssh"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         nativeTest.dependencies {
@@ -103,17 +100,34 @@ tasks.register<Exec>("checkTest") {
     runOnlyWhenInputsChange()
 }
 
+// libssh's bindings reach the app through the ssh module, so the compiler doesn't stop the app from calling
+// libssh; this does. Test code may: TestClient is an SSH client of its own.
+val libsshUse = Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE)
+
+tasks.register("checkLibsshBoundary") {
+    group = "verification"
+    description = "Fails if the app's main code uses libssh, which only the ssh module may call."
+    val sources = fileTree("src/nativeMain/kotlin")
+    inputs.files(sources)
+    doLast {
+        val offenders = sources.files.filter { libsshUse.containsMatchIn(it.readText()) }
+        if (offenders.isNotEmpty()) {
+            throw GradleException("only the ssh module may use libssh: ${offenders.joinToString { it.name }}")
+        }
+    }
+}
+
 // The groups that scripts/check.sh runs for an event; when each event comes is up to the git hooks.
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", "checkTest")
+    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", "checkTest", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

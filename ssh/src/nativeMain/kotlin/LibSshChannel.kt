@@ -1,9 +1,7 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc.native
+package io.github.dandidev.sshc.ssh
 
-import io.github.dandidev.sshc.ChannelEvents
-import io.github.dandidev.sshc.ClientChannel
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -37,16 +35,16 @@ private const val READ_BUFFER_BYTES = 4096
 /**
  * The libssh channel of one client, and the only owner of its `ssh_channel` and of what its callbacks need.
  *
- * It turns libssh's C callbacks into calls on [ChannelEvents], and the C return values into plain results.
- * Its [LibsshSession] frees it, so that the session and its channel go in the right order. Reactor thread only.
+ * It turns libssh's C callbacks into calls on [SshChannelEvents], and the C return values into plain results.
+ * Its [LibSshSession] frees it, so that the session and its channel go in the right order. Reactor thread only.
  */
-internal class LibsshChannel(private val handle: ssh_channel) : ClientChannel {
-    private var events: StableRef<ChannelEvents>? = null
+internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
+    private var events: StableRef<SshChannelEvents>? = null
     private var callbacks: ssh_channel_callbacks_struct? = null // must outlive the channel
 
     override val hasInputEnded: Boolean get() = ssh_channel_is_eof(handle) != 0
 
-    override fun listen(events: ChannelEvents) {
+    override fun listen(events: SshChannelEvents) {
         val ref = StableRef.create(events)
         val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>()
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
@@ -92,7 +90,7 @@ internal class LibsshChannel(private val handle: ssh_channel) : ClientChannel {
     }
 }
 
-private fun eventsOf(userdata: COpaquePointer?): ChannelEvents = userdata!!.asStableRef<ChannelEvents>().get()
+private fun eventsOf(userdata: COpaquePointer?): SshChannelEvents = userdata!!.asStableRef<SshChannelEvents>().get()
 
 private val onData = staticCFunction {
         _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,

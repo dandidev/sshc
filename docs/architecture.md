@@ -1,5 +1,37 @@
 # Architecture
 
+## The ssh module
+
+```mermaid
+flowchart LR
+    subgraph app["app, no libssh"]
+        Reactor
+        Login
+        Connection
+    end
+    subgraph api["module ssh: public API"]
+        SshServer
+        SshSession
+        SshChannel
+    end
+    subgraph impl["module ssh: internal"]
+        LibSshServer["LibSshServer<br/>SshListener owns the ssh_bind<br/>ActivityWatcher owns the ssh_event"]
+        LibSshSession["LibSshSession<br/>owns the ssh_session and the ssh_message"]
+        LibSshChannel["LibSshChannel<br/>owns the ssh_channel and its callbacks"]
+    end
+    Reactor --> SshServer
+    Reactor --> SshSession
+    Login --> SshSession
+    Login --> SshChannel
+    Connection --> SshSession
+    Connection --> SshChannel
+    LibSshServer -.->|implements| SshServer
+    LibSshSession -.->|implements| SshSession
+    LibSshChannel -.->|implements| SshChannel
+```
+
+libssh is an external library, so it gets a Kotlin module of its own, `ssh`, and the app builds on its API. The API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the app from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the same boundary at work, call by call.
+
 ## Connection sequence
 
 ```mermaid
@@ -7,12 +39,12 @@ sequenceDiagram
     participant R as Reactor (Kotlin logic)
     participant G as Login (Kotlin logic)
     participant C as Connection (Kotlin logic)
-    participant S as SshListener (adapter)
-    participant A as LibsshSession (adapter)
-    participant CH as LibsshChannel (adapter)
+    participant S as SshListener (ssh module)
+    participant A as LibSshSession (ssh module)
+    participant CH as LibSshChannel (ssh module)
     participant L as libssh (C)
 
-    R->>S: acceptOrNull()
+    R->>S: acceptOrNull(), through SshServer
     S->>L: ssh_new()
     L-->>S: ssh_session pointer / NULL
     Note over S,L: native handle allocated: ssh_session
@@ -22,12 +54,12 @@ sequenceDiagram
     S->>L: ssh_set_blocking(session, 0)
     S->>L: ssh_get_fd(session), twice
     L-->>S: socket fd, for fcntl O_NONBLOCK and the keepalive options
-    S->>A: LibsshSession(handle, poller)
+    S->>A: LibSshSession(handle, poller)
     A->>L: ssh_get_fd(session)
     L-->>A: socket fd
-    Note over A,L: the init also calls Poller.watch(fd), which calls ssh_event_add_fd()
-    S-->>R: LibsshSession / null
-    Note over R,A: Reactor checks Admission.tryAdmit(), and if it refuses, LibsshSession.close() frees the session at once
+    Note over A,L: the init also calls ActivityWatcher.watch(fd), which calls ssh_event_add_fd()
+    S-->>R: LibSshSession / null
+    Note over R,A: Reactor checks Admission.tryAdmit(), and if it refuses, LibSshSession.close() frees the session at once
 
     R->>G: Login(session, logQueue, clock)
     Note over R,G: advance() runs once per reactor round. Between rounds the Reactor waits in the poll until the client's socket is readable, see Reactor round
@@ -46,7 +78,7 @@ sequenceDiagram
         Note over A,L: native handle allocated: ssh_message
         A->>L: ssh_message_type(), ssh_message_subtype(), ssh_message_auth_publickey_state()
         L-->>A: SSH_REQUEST_AUTH, SSH_AUTH_METHOD_PUBLICKEY, SSH_PUBLICKEY_STATE_NONE
-        A-->>G: ClientRequest.PublicKeyAuth.Probe
+        A-->>G: SshRequest.PublicKeyAuth.Probe
         G->>A: askForSignature()
         A->>L: ssh_message_auth_reply_pk_ok_simple(message)
         A->>L: ssh_message_free(message)
@@ -71,7 +103,7 @@ sequenceDiagram
     Note over A,L: native memory allocated: fingerprint string
     A->>L: ssh_clean_pubkey_hash(hash), ssh_string_free_char(fingerprint)
     Note over A,L: native memory freed: hash bytes, fingerprint string
-    A-->>G: ClientRequest.PublicKeyAuth.Signed(username, fingerprint)
+    A-->>G: SshRequest.PublicKeyAuth.Signed(username, fingerprint)
     G->>A: acceptAuth()
     A->>L: ssh_message_auth_reply_success(message, 0)
     A->>L: ssh_message_free(message)
@@ -83,15 +115,15 @@ sequenceDiagram
     Note over A,L: native handle allocated: ssh_message
     A->>L: ssh_message_type(), ssh_message_subtype()
     L-->>A: SSH_REQUEST_CHANNEL_OPEN, SSH_CHANNEL_SESSION
-    A-->>G: ClientRequest.SessionChannel
+    A-->>G: SshRequest.SessionChannel
     G->>A: acceptChannelOrNull()
     A->>L: ssh_message_channel_request_open_reply_accept(message)
     L-->>A: ssh_channel pointer / NULL
-    Note over A,L: native handle allocated: ssh_channel, kept by LibsshSession
+    Note over A,L: native handle allocated: ssh_channel, kept by LibSshSession
     A->>L: ssh_message_free(message)
     Note over A,L: native handle freed: ssh_message
-    A->>CH: LibsshChannel(channel)
-    A-->>G: LibsshChannel / null
+    A->>CH: LibSshChannel(channel)
+    A-->>G: LibSshChannel / null
 
     G->>A: nextRequestOrNull()
     A->>L: ssh_message_get(session)
@@ -99,7 +131,7 @@ sequenceDiagram
     Note over A,L: native handle allocated: ssh_message
     A->>L: ssh_message_type(), ssh_message_subtype()
     L-->>A: SSH_REQUEST_CHANNEL, SSH_CHANNEL_REQUEST_SHELL
-    A-->>G: ClientRequest.Shell
+    A-->>G: SshRequest.Shell
     G->>A: acceptShell()
     A->>L: ssh_message_channel_request_reply_success(message)
     A->>L: ssh_message_free(message)
@@ -123,12 +155,12 @@ sequenceDiagram
     CH->>L: ssh_channel_is_eof(channel)
     L-->>CH: non-zero / 0
     CH-->>C: true / false
-    R->>A: joinPoller()
-    A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through Poller
-    Note over CH,L: still allocated: ssh_session, ssh_channel, the callback struct and the StableRef. LibsshSession.close() frees them: ssh_event_remove_session, ssh_channel_close, ssh_channel_free, the callback struct, the StableRef, ssh_disconnect, ssh_free
+    R->>A: joinWatcher()
+    A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through ActivityWatcher
+    Note over CH,L: still allocated: ssh_session, ssh_channel, the callback struct and the StableRef. LibSshSession.close() frees them: ssh_event_remove_session, ssh_channel_close, ssh_channel_free, the callback struct, the StableRef, ssh_disconnect, ssh_free
 ```
 
-The `Reactor` starts a connection: `SshListener.acceptOrNull()` allocates the `ssh_session` handle with `ssh_new()` and hands it to `LibsshSession`, and from then on `Login` and `Connection` reach libssh only through `LibsshSession` and `LibsshChannel`, getting only Kotlin values back (`Done`, `Pending` or `Failed`, a `ClientRequest`, a `LibsshChannel`, a `ByteArray`). Each client request is an `ssh_message` that `ssh_message_get()` allocates and `LibsshSession` frees right after answering it, and the hash and fingerprint string are freed in the same function, while the `ssh_session`, the `ssh_channel`, the callback struct and the `StableRef` live until `LibsshSession.close()` frees them at the end of the connection. The diagram shows the usual order in one go, but the login really spreads over several `advance()` calls as the client's data arrives: when the key exchange answers `Pending` or no request is waiting, `Login` asks `isConnected` (`ssh_is_connected()`) to tell waiting from a lost connection, and whether the probe (`opt`) comes depends on the client. Not clear from the code: who frees the user name from `ssh_message_auth_user()` and the key from `ssh_message_auth_pubkey()`, since our code never does and assumes they belong to the `ssh_message`, copying the name into a Kotlin `String` before `ssh_message_free()`.
+The `Reactor` starts a connection: `SshListener.acceptOrNull()` allocates the `ssh_session` handle with `ssh_new()` and hands it to `LibSshSession`, and from then on `Login` and `Connection` reach libssh only through `LibSshSession` and `LibSshChannel`, getting only Kotlin values back (`Done`, `Pending` or `Failed`, a `SshRequest`, a `LibSshChannel`, a `ByteArray`). Each client request is an `ssh_message` that `ssh_message_get()` allocates and `LibSshSession` frees right after answering it, and the hash and fingerprint string are freed in the same function, while the `ssh_session`, the `ssh_channel`, the callback struct and the `StableRef` live until `LibSshSession.close()` frees them at the end of the connection. The diagram shows the usual order in one go, but the login really spreads over several `advance()` calls as the client's data arrives: when the key exchange answers `Pending` or no request is waiting, `Login` asks `isConnected` (`ssh_is_connected()`) to tell waiting from a lost connection, and whether the probe (`opt`) comes depends on the client. Not clear from the code: who frees the user name from `ssh_message_auth_user()` and the key from `ssh_message_auth_pubkey()`, since our code never does and assumes they belong to the `ssh_message`, copying the name into a Kotlin `String` before `ssh_message_free()`.
 
 ## Reactor round
 
@@ -137,18 +169,18 @@ sequenceDiagram
     participant R as Reactor (Kotlin logic)
     participant G as Login (Kotlin logic)
     participant C as Connection (Kotlin logic)
-    participant SS as ShutdownSignal (adapter)
-    participant SL as SshListener (adapter)
-    participant P as Poller (adapter)
-    participant CH as LibsshChannel (adapter)
+    participant SS as ShutdownSignal (app)
+    participant SL as SshListener (ssh module)
+    participant P as ActivityWatcher (ssh module)
+    participant CH as LibSshChannel (ssh module)
     participant L as libssh (C)
 
-    R->>P: watch(ShutdownSignal.fd), watch(listener.fd)
+    Note over R,P: before the loop, openSshServer() watches the listener and Main's wakeWhenReadable(ShutdownSignal.fd) the shutdown pipe
     P->>L: ssh_event_add_fd(event, fd, POLLIN, onReadable), once for each
 
     loop every round, until shutdown
         Note over R: timeout is 0 if work is waiting (a login with more work, a connection with input or events), otherwise the time left until housekeeping, at most 500 ms
-        R->>P: waitForActivity(timeout)
+        R->>P: waitForActivity(timeout), through SshServer
         P->>L: ssh_event_dopoll(event, timeout)
         Note over P,L: returns when a watched fd is readable or the timeout ends. Watched: the shutdown pipe, the listener, the socket of each login, and each chatting session as a whole
         opt a chatting session got data, an EOF or a closed channel
@@ -158,18 +190,18 @@ sequenceDiagram
             Note over C,R: only stores and signals, nothing is sent from inside the poll
         end
         Note over P,L: a readable fd that is only watched (the pipe, the listener, a login's socket) runs onReadable, which returns 0
-        L-->>P: a status code, which the Poller ignores
+        L-->>P: a status code, which the ActivityWatcher ignores
         P-->>R: returns
 
-        R->>SS: tryConsumeRequest()
+        R->>SS: tryConsumeShutdownRequest(), which is ShutdownSignal.tryConsumeRequest()
         Note over SS: reads the pipe, where the C signal handler writes a byte on SIGINT or SIGTERM
         SS-->>R: true / false
         opt true
             Note over R: leaves the loop, and shutdown() closes every login and connection
         end
 
-        R->>SL: admitNewConnection(), which calls acceptOrNull()
-        SL-->>R: LibsshSession / null, a poll of the listener without waiting tells whether a client is waiting
+        R->>SL: admitNewConnection(), which calls acceptOrNull() through SshServer
+        SL-->>R: LibSshSession / null, a poll of the listener without waiting tells whether a client is waiting
         Note over R,SL: what happens to a new session is in Connection sequence
         R->>G: advanceLogins(), which calls advance() on every login
         G-->>R: Pending / Failed / Dropped / Ready, and hasMoreWork
@@ -184,4 +216,4 @@ sequenceDiagram
     end
 ```
 
-The `Reactor` sleeps in exactly one place, `Poller.waitForActivity()`, which calls libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `Connection` and add it to `connectionsWithInput`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then a new client, every login, the connections with input, then those with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
+The `Reactor` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `Connection` and add it to `connectionsWithInput`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then a new client, every login, the connections with input, then those with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.

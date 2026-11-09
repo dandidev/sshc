@@ -2,9 +2,8 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.native.Poller
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.native.SshListener
+import io.github.dandidev.sshc.ssh.openSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
 import platform.posix.SIGPIPE
@@ -36,28 +35,27 @@ fun main(args: Array<String>) {
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     val logQueue = LogQueue()
-    val poller = Poller()
-    val listener = SshListener(
+    ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
+    val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
-        poller = poller,
-        logQueue = logQueue,
-    )
-    val startedAt = TimeSource.Monotonic.markNow()
-    val reactor = Reactor(Hub(), Admission(maxConnections), listener, poller, logQueue, clock = { startedAt.elapsedNow() })
+        onError = logQueue::enqueue,
+    ) ?: exitProcess(EXIT_STARTUP_FAILED)
+    server.wakeWhenReadable(ShutdownSignal.fd)
 
-    ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    if (!listener.tryListen()) {
-        listener.close()
-        exitProcess(EXIT_STARTUP_FAILED)
-    }
+    val startedAt = TimeSource.Monotonic.markNow()
+    val reactor = Reactor(
+        Hub(), Admission(maxConnections), server, logQueue,
+        clock = { startedAt.elapsedNow() },
+        tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
+    )
 
     runBlocking {
         val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
 
         reactorJob.join() // returns once signalled, with all sessions closed
-        listener.close()
+        server.close()
 
         logQueue.enqueue("Server stopped.")
         logQueue.close()

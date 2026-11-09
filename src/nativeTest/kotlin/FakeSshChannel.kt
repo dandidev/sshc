@@ -1,10 +1,13 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.SshChannel
+import io.github.dandidev.sshc.ssh.SshChannelEvents
+
 /**
  * A client's channel without libssh: a test decides what has arrived and how much the client's window
  * takes, plays libssh's callbacks through [events], and reads what was sent.
  */
-internal class FakeClientChannel : ClientChannel {
+internal class FakeSshChannel : SshChannel {
     /** What arrived before anyone listened, oldest first. */
     val waiting = ArrayDeque<ByteArray>()
 
@@ -30,7 +33,7 @@ internal class FakeClientChannel : ClientChannel {
         private set
 
     /** The listener, to play what libssh would report. */
-    lateinit var events: ChannelEvents
+    lateinit var events: SshChannelEvents
         private set
 
     private var sent = ByteArray(0)
@@ -38,7 +41,7 @@ internal class FakeClientChannel : ClientChannel {
     /** What was sent since the last call, as text. */
     fun takeSentText(): String = sent.decodeToString().also { sent = ByteArray(0) }
 
-    override fun listen(events: ChannelEvents) {
+    override fun listen(events: SshChannelEvents) {
         this.events = events
     }
 
