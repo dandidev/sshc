@@ -18,8 +18,9 @@ private const val EXIT_STATUS_OK = 0
 /**
  * What a client sends that its connection acts on: bytes, or the end of its input.
  *
- * Both wait in the same store, so the end of the input comes after the bytes sent before it by
- * construction. The end weighs nothing, so it fits even when the bytes have filled the store.
+ * Both wait in the same store, but not always in the order the client sent them: libssh can report the
+ * end while handing over bytes it already holds, so [Connection.processInput] applies the end after all
+ * the bytes taken with it. The end weighs nothing, so it fits even when the bytes have filled the store.
  */
 private sealed interface ClientInput {
     val weight: Int
@@ -123,16 +124,14 @@ internal class Connection(
      */
     fun processInput() {
         if (isClosed) return
-        for (received in input.takeAll()) {
+        val received = input.takeAll()
+        for (bytes in received.filterIsInstance<ClientInput.Bytes>()) {
             if (shouldClose) break
-            when (received) {
-                is ClientInput.Bytes -> {
-                    chat.receive(received.bytes)
-                    chat.dropReason?.let(::markDropped)
-                }
-                ClientInput.InputEnd -> chat.handleInputEnd()
-            }
+            chat.receive(bytes.bytes)
+            chat.dropReason?.let(::markDropped)
         }
+        // After all the bytes, whatever order they came in: see ClientInput.
+        if (ClientInput.InputEnd in received) chat.handleInputEnd()
     }
 
     /** Turns the user's waiting events into output, unless the user has quit. */
