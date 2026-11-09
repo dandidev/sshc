@@ -16,6 +16,9 @@ internal class FakeClientChannel : ClientChannel {
     /** Whether sending fails, as on a broken channel. */
     var isFailed = false
 
+    /** Runs inside each send, as libssh's poll can, which may call back while sending. */
+    var onSend: () -> Unit = {}
+
     var exitStatus: Int? = null
         private set
     var isEofSent = false
@@ -39,6 +42,7 @@ internal class FakeClientChannel : ClientChannel {
     override fun readWaitingOrNull(): ByteArray? = waiting.removeFirstOrNull()
 
     override fun sendSomeOrNull(bytes: ByteArray): Int? {
+        onSend()
         if (isFailed) return null
         val count = minOf(bytes.size, windowBytes)
         sent += bytes.copyOf(count)
