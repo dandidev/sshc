@@ -16,6 +16,24 @@ private val QUIT_GRACE = 2.seconds
 private const val EXIT_STATUS_OK = 0
 
 /**
+ * What a client sends that its connection acts on: bytes, or the end of its input.
+ *
+ * Both wait in the same store, so the end of the input comes after the bytes sent before it by
+ * construction. The end weighs nothing, so it fits even when the bytes have filled the store.
+ */
+private sealed interface ClientInput {
+    val weight: Int
+
+    class Bytes(val bytes: ByteArray) : ClientInput {
+        override val weight: Int get() = bytes.size
+    }
+
+    data object InputEnd : ClientInput {
+        override val weight = 0
+    }
+}
+
+/**
  * One established SSH connection: what its client sends goes to the chat, and the chat's output to the client.
  *
  * It's the boundary between the client's [channel] and the chat: it turns channel events into calls on
@@ -32,7 +50,7 @@ internal class Connection(
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
     maxInputBytes: Int = MAX_INPUT_BYTES,
 ) : ChannelEvents {
-    private val input = Inbox<ByteArray>(onInput, maxWeight = maxInputBytes, weight = { it.size })
+    private val input = Inbox<ClientInput>(onInput, maxWeight = maxInputBytes, weight = ClientInput::weight)
     private val chat = ChatSession(user, hub, ::enqueueOutput, clock)
 
     /** The client's numeric address. */
@@ -47,7 +65,6 @@ internal class Connection(
 
     private var unsent = ByteArray(0)
     private var quitDeadline: Duration? = null
-    private var hasInputEnded = false
     /** Whether [close] has freed the handles, after which nothing else may be called. */
     var isReleased = false
         private set
@@ -87,12 +104,16 @@ internal class Connection(
      */
     fun processInput() {
         if (isReleased) return
-        for (bytes in input.takeAll()) {
+        for (received in input.takeAll()) {
             if (shouldClose) break
-            chat.receive(bytes)
-            chat.dropReason?.let(::markDropped)
+            when (received) {
+                is ClientInput.Bytes -> {
+                    chat.receive(received.bytes)
+                    chat.dropReason?.let(::markDropped)
+                }
+                ClientInput.InputEnd -> chat.handleInputEnd()
+            }
         }
-        if (hasInputEnded) chat.handleInputEnd()
     }
 
     /** Turns the user's waiting events into output. */
@@ -128,7 +149,7 @@ internal class Connection(
 
     /** Called by libssh with the client's [bytes]. Only stores them: see [enqueueOutput]. */
     override fun store(bytes: ByteArray) {
-        if (input.tryPut(bytes)) return
+        if (input.tryPut(ClientInput.Bytes(bytes))) return
         enqueueOutput("${DropReason.INPUT_OVERFLOW.userMessage}$CRLF") // only queues: close sends it
         markDropped(DropReason.INPUT_OVERFLOW)
         onInput()
@@ -139,8 +160,7 @@ internal class Connection(
      * [processInput], after what the client sent before it.
      */
     override fun handleInputEnd() {
-        hasInputEnded = true
-        onInput()
+        input.tryPut(ClientInput.InputEnd) // weighs nothing, so it always fits
     }
 
     /** Called by libssh when the client ends the channel. */

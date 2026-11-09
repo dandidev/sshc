@@ -230,4 +230,15 @@ class ConnectionTest {
         assertTrue(connection.shouldClose)
         assertEquals(DropReason.INPUT_OVERFLOW, connection.dropReason)
     }
+
+    @Test
+    fun `an end of input gets through even when the input is full`() {
+        val connection = connect(maxInputBytes = 8)
+        clientSends("12345678")
+        channel.events.handleInputEnd()
+        assertNull(connection.dropReason, "a full input, not an overflow")
+        connection.processInput()
+        connection.sendOutput()
+        assertEquals(0, channel.exitStatus)
+    }
 }
