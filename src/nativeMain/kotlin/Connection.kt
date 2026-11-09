@@ -37,21 +37,21 @@ private sealed interface ClientInput {
  * One established SSH connection: what its client sends goes to the chat, and the chat's output to the client.
  *
  * It's the boundary between the client's [channel] and the chat: it turns channel events into calls on
- * [chat], keeps what the client's window has no room for yet, and decides when the connection ends.
+ * [chat], sends the [output] the chat queued as the client's window allows, and decides when the
+ * connection ends.
  * Reactor thread only, as libssh requires.
  */
 internal class Connection(
     private val session: ClientSession,
     private val channel: ClientChannel,
-    user: ChatUser,
-    hub: Hub,
+    private val chat: ChatSession,
+    private val output: OutputQueue,
     private val clock: () -> Duration,
     private val onInput: () -> Unit,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
     maxInputBytes: Int = MAX_INPUT_BYTES,
 ) : ChannelEvents {
     private val input = Inbox<ClientInput>(onInput, maxWeight = maxInputBytes, weight = ClientInput::weight)
-    private val chat = ChatSession(user, hub, ::enqueueOutput, clock)
 
     /** Where the connection stands: each phase allows only what makes sense in it. */
     private sealed interface Phase {
@@ -69,7 +69,6 @@ internal class Connection(
     }
 
     private var phase: Phase = Phase.Open
-    private var unsent = ByteArray(0)
 
     /** The client's numeric address. */
     val clientIp: String get() = session.clientIp
@@ -148,7 +147,7 @@ internal class Connection(
     fun sendOutput() {
         if (!isProducingOutput) return
         flush()
-        if (unsent.size > maxUnsentBytes) markDropped(DropReason.NOT_READING)
+        if (output.unsentBytes > maxUnsentBytes) markDropped(DropReason.NOT_READING)
         if (chat.isQuitRequested && phase == Phase.Open) beginQuit()
     }
 
@@ -156,9 +155,7 @@ internal class Connection(
      * Queues [text] for the next [sendOutput]. It never sends by itself: sending runs libssh's poll, which
      * can call back into this connection while it's in the middle of handling input.
      */
-    fun enqueueOutput(text: String) {
-        unsent += text.encodeToByteArray()
-    }
+    fun enqueueOutput(text: String) = output.enqueue(text)
 
     /** Sends what it can of the output, then frees the session with its channel. */
     fun close() {
@@ -199,19 +196,9 @@ internal class Connection(
         if (phase == Phase.Open || phase is Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
 
-    // The channel takes only what fits the client's window; the rest waits for a later round.
-    // Sending runs libssh's poll, which can add output through enqueueOutput, which only ever adds to the
-    // end, so this keeps going until there's nothing left or no more room.
+    // What doesn't fit the client's window waits for a later round.
     private fun flush() {
-        while (unsent.isNotEmpty()) {
-            val written = channel.sendSomeOrNull(unsent)
-            if (written == null) {
-                end()
-                return
-            }
-            if (written == 0) return
-            unsent = unsent.copyOfRange(written, unsent.size)
-        }
+        if (!output.trySendTo(channel)) end()
     }
 
     // Lets the client finish in its own time: closing the connection first would make ssh report an

@@ -97,8 +97,10 @@ internal class Reactor(
         lateinit var connection: Connection
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
+        val output = OutputQueue()
+        val chat = ChatSession(user, hub, output::enqueue, clock)
         connection = Connection(
-            login.session, ready.channel, user, hub, clock,
+            login.session, ready.channel, chat, output, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()

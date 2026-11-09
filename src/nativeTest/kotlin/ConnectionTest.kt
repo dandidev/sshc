@@ -20,12 +20,13 @@ class ConnectionTest {
     // Another user in the room, to see what reaches the chat.
     private val bob = ChatUser("SHA256:bob", Profile("bob", ChatColor.RED)).also { hub.join(it); it.takeAll() }
 
-    // The user of the connection under test.
+    // The user of the connection under test, and their output.
     private val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED))
+    private val output = OutputQueue()
 
     private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES) =
         Connection(
-            session, channel, alice, hub, { now },
+            session, channel, ChatSession(alice, hub, output::enqueue, { now }), output, { now },
             onInput = {}, maxUnsentBytes = maxUnsentBytes, maxInputBytes = maxInputBytes,
         )
 
