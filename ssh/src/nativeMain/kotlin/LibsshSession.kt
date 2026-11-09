@@ -1,11 +1,7 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc.native
+package io.github.dandidev.sshc.ssh
 
-import io.github.dandidev.sshc.ClientChannel
-import io.github.dandidev.sshc.ClientRequest
-import io.github.dandidev.sshc.ClientSession
-import io.github.dandidev.sshc.KeyExchangeStatus
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointerVar

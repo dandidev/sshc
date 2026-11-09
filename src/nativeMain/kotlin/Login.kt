@@ -1,5 +1,9 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ClientChannel
+import io.github.dandidev.sshc.ssh.ClientRequest
+import io.github.dandidev.sshc.ssh.ClientSession
+import io.github.dandidev.sshc.ssh.KeyExchangeStatus
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds

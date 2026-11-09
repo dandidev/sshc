@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc.native
+package io.github.dandidev.sshc.ssh
 
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -22,7 +22,7 @@ import platform.posix.POLLIN
  * session also runs that session's callbacks while waiting; watching only a socket just wakes the loop.
  * Reactor thread only.
  */
-internal class Poller {
+class Poller {
     private val event = ssh_event_new() ?: error("ssh_event_new failed")
 
     /** Wakes [waitForActivity] when [fd] becomes readable. */
@@ -36,12 +36,12 @@ internal class Poller {
     }
 
     /** Serves [session] while waiting, running its callbacks. */
-    fun watch(session: ssh_session) {
+    internal fun watch(session: ssh_session) {
         ssh_event_add_session(event, session)
     }
 
     /** Stops serving [session]. */
-    fun unwatch(session: ssh_session) {
+    internal fun unwatch(session: ssh_session) {
         ssh_event_remove_session(event, session)
     }
 

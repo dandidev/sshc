@@ -1,6 +1,9 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.FakeClientSession.Answer
+import io.github.dandidev.sshc.ssh.ClientChannel
+import io.github.dandidev.sshc.ssh.ClientRequest
+import io.github.dandidev.sshc.ssh.KeyExchangeStatus
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals

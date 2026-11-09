@@ -2,9 +2,9 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.native.Poller
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.native.SshListener
+import io.github.dandidev.sshc.ssh.Poller
+import io.github.dandidev.sshc.ssh.SshListener
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
 import platform.posix.SIGPIPE
@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         poller = poller,
-        logQueue = logQueue,
+        onError = logQueue::enqueue,
     )
     val startedAt = TimeSource.Monotonic.markNow()
     val reactor = Reactor(Hub(), Admission(maxConnections), listener, poller, logQueue, clock = { startedAt.elapsedNow() })

@@ -1,5 +1,8 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ChannelEvents
+import io.github.dandidev.sshc.ssh.ClientChannel
+
 /**
  * A client's channel without libssh: a test decides what has arrived and how much the client's window
  * takes, plays libssh's callbacks through [events], and reads what was sent.

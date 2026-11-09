@@ -12,11 +12,12 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 ### Structure (now, before the rest of 0.1)
 A review against SOLID and the OOP rules in `CLAUDE.md` found where a small change spreads over many parts. In this order, each with its own plan:
 
-1. **One output path:** a user gets output two ways: events through `Hub` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
-2. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Hub`, `ChatEvent` and `render`. One entry per command would keep them together.
-3. **`ChatSession` split:** it carries commands, the message limit, the output mode (prompt, `rlwrap`, above the typed line) and the `/width` query, four reasons to change.
-4. **Chat decisions out of the SSH adapter:** `Reactor` picks the color and formats log lines, `Login` cleans the nick and writes the `Connect` line. The log part belongs to "User events in the log" in 0.2.
-5. **Packages:** apart from `native`, everything is in one package, so the layers don't show and the compiler doesn't guard the direction of dependencies.
+1. **`SshServer`, the third group at the libssh boundary:** `Login` and `Connection` see libssh only through `ClientSession` and `ClientChannel`, but `Reactor` uses the concrete `Poller`, `SshListener` and `ShutdownSignal`. One interface for what the reactor needs (wait, accept, shutdown) would make the boundary three groups, each for one thing with its own life: the server, a client's session, its channel. It would also let `Reactor` be unit tested. The three, with their values, would be readable in one place.
+2. **One output path:** a user gets output two ways: events through `Hub` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
+3. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Hub`, `ChatEvent` and `render`. One entry per command would keep them together.
+4. **`ChatSession` split:** it carries commands, the message limit, the output mode (prompt, `rlwrap`, above the typed line) and the `/width` query, four reasons to change.
+5. **Chat decisions out of the SSH adapter:** `Reactor` picks the color and formats log lines, `Login` cleans the nick and writes the `Connect` line. The log part belongs to "User events in the log" in 0.2.
+6. **Packages:** apart from `native`, everything is in one package, so the layers don't show and the compiler doesn't guard the direction of dependencies.
 
 ### 0.1 (after the structure tasks)
 In this order, after approval:

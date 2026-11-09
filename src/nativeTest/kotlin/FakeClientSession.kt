@@ -1,5 +1,10 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ClientChannel
+import io.github.dandidev.sshc.ssh.ClientRequest
+import io.github.dandidev.sshc.ssh.ClientSession
+import io.github.dandidev.sshc.ssh.KeyExchangeStatus
+
 /**
  * A client's session without libssh: a test decides what the client sends and whether the socket still
  * works, and reads how the login or the connection answered.

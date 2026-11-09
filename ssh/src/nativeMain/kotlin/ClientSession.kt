@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh
 
 /**
  * One client's SSH session, as the login and the connection see it.
@@ -10,7 +10,7 @@ package io.github.dandidev.sshc
  * [askForSignature], [acceptAuth], [acceptChannelOrNull], [acceptShell] or [refuse]. One left unanswered
  * is dropped by the next [nextRequestOrNull] or by [close].
  */
-internal interface ClientSession {
+interface ClientSession {
     /** The client's numeric address, or "unknown", which the limits count as one source. */
     val clientIp: String
 
@@ -64,7 +64,7 @@ internal interface ClientSession {
  * It replaces libssh's return codes, so the login decides on a closed set of answers. [Failed] keeps
  * libssh's explanation for the log, if it gave one.
  */
-internal sealed interface KeyExchangeStatus {
+sealed interface KeyExchangeStatus {
     data object Done : KeyExchangeStatus
     data object Pending : KeyExchangeStatus
     data class Failed(val error: String?) : KeyExchangeStatus
@@ -76,7 +76,7 @@ internal sealed interface KeyExchangeStatus {
  * It lets the login decide on plain values: which requests count towards the auth limit, and what each
  * phase accepts, is the login's business, not the native side's.
  */
-internal sealed interface ClientRequest {
+sealed interface ClientRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
     sealed interface PublicKeyAuth : ClientRequest {
         /** May this key be used? Asked before signing, so the client doesn't sign for nothing. */

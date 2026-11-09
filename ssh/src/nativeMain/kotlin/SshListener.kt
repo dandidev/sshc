@@ -1,8 +1,7 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc.native
+package io.github.dandidev.sshc.ssh
 
-import io.github.dandidev.sshc.LogQueue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -58,13 +57,13 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  *
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
  * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [acceptOrNull],
- * which the [poller] watches from then on.
+ * which the [poller] watches from then on. What fails is reported through [onError].
  */
-internal class SshListener(
+class SshListener(
     private val port: String,
     private val hostkey: String,
     private val poller: Poller,
-    private val logQueue: LogQueue,
+    private val onError: (String) -> Unit,
 ) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
@@ -88,15 +87,15 @@ internal class SshListener(
     }
 
     /** The next waiting connection, or null if there is none. */
-    fun acceptOrNull(): LibsshSession? {
+    fun acceptOrNull(): ClientSession? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
         if (session == null) {
-            logQueue.enqueue("accept error: ssh_new failed")
+            onError("accept error: ssh_new failed")
             return null
         }
         if (ssh_bind_accept(bind, session) != SSH_OK) {
-            logQueue.enqueue("accept error: ${ssh_get_error(bind)?.toKString()}")
+            onError("accept error: ${ssh_get_error(bind)?.toKString()}")
             ssh_free(session)
             return null
         }

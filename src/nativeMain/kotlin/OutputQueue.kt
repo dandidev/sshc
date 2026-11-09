@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ClientChannel
+
 /**
  * The output for one client that waits for room in its window.
  *

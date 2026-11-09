@@ -1,5 +1,8 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ChannelEvents
+import io.github.dandidev.sshc.ssh.ClientChannel
+import io.github.dandidev.sshc.ssh.ClientSession
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

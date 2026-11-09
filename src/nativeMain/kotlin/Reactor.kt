@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.native.Poller
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.native.SshListener
+import io.github.dandidev.sshc.ssh.Poller
+import io.github.dandidev.sshc.ssh.SshListener
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 

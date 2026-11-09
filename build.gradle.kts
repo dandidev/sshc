@@ -14,10 +14,6 @@ repositories {
 kotlin {
     linuxX64("native") {
         compilations.getByName("main").cinterops {
-            val libssh by creating {
-                definitionFile.set(project.file("src/nativeInterop/cinterop/libssh.def"))
-                packageName("libssh")
-            }
             val shutdownsignal by creating {
                 definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
                 packageName("shutdownsignal")
@@ -37,6 +33,7 @@ kotlin {
 
     sourceSets {
         nativeMain.dependencies {
+            implementation(project(":ssh"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         nativeTest.dependencies {
@@ -107,13 +104,13 @@ tasks.register<Exec>("checkTest") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", "checkTest")
+    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", "checkTest", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":ssh:allTests", "checkTest", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.
