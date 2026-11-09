@@ -15,9 +15,9 @@ flowchart LR
         SshChannel
     end
     subgraph impl["module ssh: internal"]
-        LibsshServer["LibsshServer<br/>SshListener owns the ssh_bind<br/>ActivityWatcher owns the ssh_event"]
-        LibsshSession["LibsshSession<br/>owns the ssh_session and the ssh_message"]
-        LibsshChannel["LibsshChannel<br/>owns the ssh_channel and its callbacks"]
+        LibSshServer["LibSshServer<br/>SshListener owns the ssh_bind<br/>ActivityWatcher owns the ssh_event"]
+        LibSshSession["LibSshSession<br/>owns the ssh_session and the ssh_message"]
+        LibSshChannel["LibSshChannel<br/>owns the ssh_channel and its callbacks"]
     end
     Reactor --> SshServer
     Reactor --> SshSession
@@ -25,9 +25,9 @@ flowchart LR
     Login --> SshChannel
     Connection --> SshSession
     Connection --> SshChannel
-    LibsshServer -.->|implements| SshServer
-    LibsshSession -.->|implements| SshSession
-    LibsshChannel -.->|implements| SshChannel
+    LibSshServer -.->|implements| SshServer
+    LibSshSession -.->|implements| SshSession
+    LibSshChannel -.->|implements| SshChannel
 ```
 
 libssh is an external library, so it gets a Kotlin module of its own, `ssh`, and the app builds on its API. The API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the app from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the same boundary at work, call by call.
@@ -40,8 +40,8 @@ sequenceDiagram
     participant G as Login (Kotlin logic)
     participant C as Connection (Kotlin logic)
     participant S as SshListener (ssh module)
-    participant A as LibsshSession (ssh module)
-    participant CH as LibsshChannel (ssh module)
+    participant A as LibSshSession (ssh module)
+    participant CH as LibSshChannel (ssh module)
     participant L as libssh (C)
 
     R->>S: acceptOrNull(), through SshServer
@@ -54,12 +54,12 @@ sequenceDiagram
     S->>L: ssh_set_blocking(session, 0)
     S->>L: ssh_get_fd(session), twice
     L-->>S: socket fd, for fcntl O_NONBLOCK and the keepalive options
-    S->>A: LibsshSession(handle, poller)
+    S->>A: LibSshSession(handle, poller)
     A->>L: ssh_get_fd(session)
     L-->>A: socket fd
     Note over A,L: the init also calls ActivityWatcher.watch(fd), which calls ssh_event_add_fd()
-    S-->>R: LibsshSession / null
-    Note over R,A: Reactor checks Admission.tryAdmit(), and if it refuses, LibsshSession.close() frees the session at once
+    S-->>R: LibSshSession / null
+    Note over R,A: Reactor checks Admission.tryAdmit(), and if it refuses, LibSshSession.close() frees the session at once
 
     R->>G: Login(session, logQueue, clock)
     Note over R,G: advance() runs once per reactor round. Between rounds the Reactor waits in the poll until the client's socket is readable, see Reactor round
@@ -119,11 +119,11 @@ sequenceDiagram
     G->>A: acceptChannelOrNull()
     A->>L: ssh_message_channel_request_open_reply_accept(message)
     L-->>A: ssh_channel pointer / NULL
-    Note over A,L: native handle allocated: ssh_channel, kept by LibsshSession
+    Note over A,L: native handle allocated: ssh_channel, kept by LibSshSession
     A->>L: ssh_message_free(message)
     Note over A,L: native handle freed: ssh_message
-    A->>CH: LibsshChannel(channel)
-    A-->>G: LibsshChannel / null
+    A->>CH: LibSshChannel(channel)
+    A-->>G: LibSshChannel / null
 
     G->>A: nextRequestOrNull()
     A->>L: ssh_message_get(session)
@@ -157,10 +157,10 @@ sequenceDiagram
     CH-->>C: true / false
     R->>A: joinWatcher()
     A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through ActivityWatcher
-    Note over CH,L: still allocated: ssh_session, ssh_channel, the callback struct and the StableRef. LibsshSession.close() frees them: ssh_event_remove_session, ssh_channel_close, ssh_channel_free, the callback struct, the StableRef, ssh_disconnect, ssh_free
+    Note over CH,L: still allocated: ssh_session, ssh_channel, the callback struct and the StableRef. LibSshSession.close() frees them: ssh_event_remove_session, ssh_channel_close, ssh_channel_free, the callback struct, the StableRef, ssh_disconnect, ssh_free
 ```
 
-The `Reactor` starts a connection: `SshListener.acceptOrNull()` allocates the `ssh_session` handle with `ssh_new()` and hands it to `LibsshSession`, and from then on `Login` and `Connection` reach libssh only through `LibsshSession` and `LibsshChannel`, getting only Kotlin values back (`Done`, `Pending` or `Failed`, a `SshRequest`, a `LibsshChannel`, a `ByteArray`). Each client request is an `ssh_message` that `ssh_message_get()` allocates and `LibsshSession` frees right after answering it, and the hash and fingerprint string are freed in the same function, while the `ssh_session`, the `ssh_channel`, the callback struct and the `StableRef` live until `LibsshSession.close()` frees them at the end of the connection. The diagram shows the usual order in one go, but the login really spreads over several `advance()` calls as the client's data arrives: when the key exchange answers `Pending` or no request is waiting, `Login` asks `isConnected` (`ssh_is_connected()`) to tell waiting from a lost connection, and whether the probe (`opt`) comes depends on the client. Not clear from the code: who frees the user name from `ssh_message_auth_user()` and the key from `ssh_message_auth_pubkey()`, since our code never does and assumes they belong to the `ssh_message`, copying the name into a Kotlin `String` before `ssh_message_free()`.
+The `Reactor` starts a connection: `SshListener.acceptOrNull()` allocates the `ssh_session` handle with `ssh_new()` and hands it to `LibSshSession`, and from then on `Login` and `Connection` reach libssh only through `LibSshSession` and `LibSshChannel`, getting only Kotlin values back (`Done`, `Pending` or `Failed`, a `SshRequest`, a `LibSshChannel`, a `ByteArray`). Each client request is an `ssh_message` that `ssh_message_get()` allocates and `LibSshSession` frees right after answering it, and the hash and fingerprint string are freed in the same function, while the `ssh_session`, the `ssh_channel`, the callback struct and the `StableRef` live until `LibSshSession.close()` frees them at the end of the connection. The diagram shows the usual order in one go, but the login really spreads over several `advance()` calls as the client's data arrives: when the key exchange answers `Pending` or no request is waiting, `Login` asks `isConnected` (`ssh_is_connected()`) to tell waiting from a lost connection, and whether the probe (`opt`) comes depends on the client. Not clear from the code: who frees the user name from `ssh_message_auth_user()` and the key from `ssh_message_auth_pubkey()`, since our code never does and assumes they belong to the `ssh_message`, copying the name into a Kotlin `String` before `ssh_message_free()`.
 
 ## Reactor round
 
@@ -172,7 +172,7 @@ sequenceDiagram
     participant SS as ShutdownSignal (app)
     participant SL as SshListener (ssh module)
     participant P as ActivityWatcher (ssh module)
-    participant CH as LibsshChannel (ssh module)
+    participant CH as LibSshChannel (ssh module)
     participant L as libssh (C)
 
     Note over R,P: before the loop, openSshServer() watches the listener and Main's wakeWhenReadable(ShutdownSignal.fd) the shutdown pipe
@@ -201,7 +201,7 @@ sequenceDiagram
         end
 
         R->>SL: admitNewConnection(), which calls acceptOrNull() through SshServer
-        SL-->>R: LibsshSession / null, a poll of the listener without waiting tells whether a client is waiting
+        SL-->>R: LibSshSession / null, a poll of the listener without waiting tells whether a client is waiting
         Note over R,SL: what happens to a new session is in Connection sequence
         R->>G: advanceLogins(), which calls advance() on every login
         G-->>R: Pending / Failed / Dropped / Ready, and hasMoreWork

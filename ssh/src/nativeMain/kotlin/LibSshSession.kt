@@ -77,14 +77,14 @@ private const val SSH_MESSAGE_HANDLED = 0
  * everything is freed: out of the watcher first, then its channel, then the session. From the start the watcher
  * watches only its socket. Reactor thread only.
  */
-internal class LibsshSession(
+internal class LibSshSession(
     private val handle: ssh_session,
     private val watcher: ActivityWatcher,
 ) : SshSession {
     // Kept from the start: libssh forgets the fd once the socket fails, yet the watcher still holds it.
     private val fd = ssh_get_fd(handle)
     private var isInWatcher = false
-    private var channel: LibsshChannel? = null
+    private var channel: LibSshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet
 
     override val clientIp: String = clientIpOf(fd)
@@ -120,7 +120,7 @@ internal class LibsshSession(
         val accepted = ssh_message_channel_request_open_reply_accept(unansweredRequest())
         freeRequest()
         if (accepted == null) return null
-        return LibsshChannel(accepted).also { channel = it }
+        return LibSshChannel(accepted).also { channel = it }
     }
 
     override fun acceptShell() = answer { ssh_message_channel_request_reply_success(it) }

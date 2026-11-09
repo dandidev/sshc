@@ -36,9 +36,9 @@ private const val READ_BUFFER_BYTES = 4096
  * The libssh channel of one client, and the only owner of its `ssh_channel` and of what its callbacks need.
  *
  * It turns libssh's C callbacks into calls on [SshChannelEvents], and the C return values into plain results.
- * Its [LibsshSession] frees it, so that the session and its channel go in the right order. Reactor thread only.
+ * Its [LibSshSession] frees it, so that the session and its channel go in the right order. Reactor thread only.
  */
-internal class LibsshChannel(private val handle: ssh_channel) : SshChannel {
+internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
     private var events: StableRef<SshChannelEvents>? = null
     private var callbacks: ssh_channel_callbacks_struct? = null // must outlive the channel
 

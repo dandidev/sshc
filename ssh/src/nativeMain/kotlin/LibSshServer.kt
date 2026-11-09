@@ -7,7 +7,7 @@ package io.github.dandidev.sshc.ssh
  * [ActivityWatcher] owns the `ssh_event` that everything waits in, and every session it accepts is watched by
  * the same watcher. It frees them in order: out of the watcher first, then the event, then the bind.
  */
-internal class LibsshServer(port: String, hostkey: String, onError: (String) -> Unit) : SshServer {
+internal class LibSshServer(port: String, hostkey: String, onError: (String) -> Unit) : SshServer {
     private val watcher = ActivityWatcher()
     private val listener = SshListener(port, hostkey, watcher, onError)
     private val watchedFds = mutableListOf<Int>()

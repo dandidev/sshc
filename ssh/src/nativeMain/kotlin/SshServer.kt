@@ -29,7 +29,7 @@ interface SshServer {
  * can't run at all; [onError] gets what goes wrong, now or while accepting clients later.
  */
 fun openSshServer(port: String, hostkey: String, onError: (String) -> Unit): SshServer? {
-    val server = LibsshServer(port, hostkey, onError)
+    val server = LibSshServer(port, hostkey, onError)
     if (server.tryListen()) return server
     server.close()
     return null

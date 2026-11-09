@@ -56,7 +56,7 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  * The listening socket.
  *
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
- * able to notice a vanished peer. [LibsshServer] watches [fd] and takes new connections with [acceptOrNull],
+ * able to notice a vanished peer. [LibSshServer] watches [fd] and takes new connections with [acceptOrNull],
  * which the [watcher] watches from then on. What fails is reported through [onError].
  */
 internal class SshListener(
@@ -103,7 +103,7 @@ internal class SshListener(
         // libssh leaves the socket blocking, and a client that stops reading would then stop the reactor.
         fcntl(ssh_get_fd(session), F_SETFL, O_NONBLOCK)
         enableDeadPeerDetection(ssh_get_fd(session))
-        return LibsshSession(session, watcher)
+        return LibSshSession(session, watcher)
     }
 
     /** Frees the bind, which also closes the listening socket. */
