@@ -19,6 +19,9 @@ internal class FakeClientChannel : ClientChannel {
     /** Runs inside each send, as libssh's poll can, which may call back while sending. */
     var onSend: () -> Unit = {}
 
+    /** Runs inside each read, before it returns what was waiting, as libssh's poll can. */
+    var onRead: () -> Unit = {}
+
     var exitStatus: Int? = null
         private set
     var isEofSent = false
@@ -39,7 +42,10 @@ internal class FakeClientChannel : ClientChannel {
         this.events = events
     }
 
-    override fun readWaitingOrNull(): ByteArray? = waiting.removeFirstOrNull()
+    override fun readWaitingOrNull(): ByteArray? {
+        onRead()
+        return waiting.removeFirstOrNull()
+    }
 
     override fun sendSomeOrNull(bytes: ByteArray): Int? {
         onSend()

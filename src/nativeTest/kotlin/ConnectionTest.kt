@@ -249,4 +249,17 @@ class ConnectionTest {
         connection.close()
         assertTrue(connection.shouldClose, "or the reactor would serve it on a freed channel")
     }
+
+    @Test
+    fun `bytes that were waiting count even when the end of input is reported while reading them`() {
+        channel.waiting += "hello\r".encodeToByteArray()
+        var isEndReported = false
+        channel.onRead = {
+            if (!isEndReported) channel.events.handleInputEnd()
+            isEndReported = true
+        }
+        val connection = connect()
+        connection.processInput()
+        assertEquals(listOf("hello"), bobHeard())
+    }
 }
