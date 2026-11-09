@@ -13,12 +13,13 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
 - Layers in the code:
   - Chat domain, without libssh or ANSI: `Hub`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
   - Client text, without libssh: `LineReader` (with `InputEvent`: lines, and the terminal's cursor position reports), `Render.kt`. `ChatSession` joins the client's lines to the hub. All of these can be unit tested without sockets.
-  - SSH adapter: `Reactor` (event loop), `SshListener` (listening socket), `Login` (state machine for one login), `Connection` (an established session and its callbacks).
+  - SSH adapter, without libssh: `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session). They see the client only through `ClientSession` (with `ClientRequest` and `KeyExchangeStatus`) and `ClientChannel` (with `ChannelEvents`), so `Login` and `Connection` are unit tested with fakes.
+  - cinterop bindings, package `native`, the only one that imports `libssh` and `kotlinx.cinterop` (besides `Main`): `LibsshSession` and `LibsshChannel` own the native handles and free them in order, `Poller` owns the `ssh_event`, `SshListener` the listening socket, `ShutdownSignal` the signal pipe. How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
 - Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, bind, log.
 - libssh behaviour that the design depends on:
-  - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd.
+  - A session still logging in stays out of the shared `ssh_event`: `ssh_message_get` polls that context and would blame this session for another session's socket error. The `ssh_event` only watches its fd, until `ClientSession.joinPoller`.
   - `ssh_set_blocking(session, 0)` doesn't make the socket non-blocking, so `SshListener` also sets `O_NONBLOCK`. Otherwise one client that stops reading can halt the reactor in `send`.
-  - After the login `Connection` discards every other SSH request through a message callback, without a reply: libssh would otherwise keep them all, and one client could grow the server's memory without limit. So a client asking for a second session gets no answer.
+  - After the login `Connection` has the session discard every other SSH request (`ClientSession.discardRequests`, a message callback), without a reply: libssh would otherwise keep them all, and one client could grow the server's memory without limit. So a client asking for a second session gets no answer.
   - `ssh_channel_write` accepts only what fits the client's window; `Connection` keeps the rest and retries each round.
   - `ssh_channel_write` runs libssh's poll, which can call back into `onData`. So output is only queued while handling input, and sent from `Connection.sendOutput`, outside the poll.
 - A reactor round serves input, then events, and only for connections that signalled through an `Inbox`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
@@ -79,6 +80,7 @@ Single Gradle module with one target, `linuxX64("native")`: sources are in `src/
   - Narrowest visibility that works: `private` → `internal` → `public` only for real module API. Expose read-only views of mutable state.
   - Classic design patterns only where they solve a real problem; many (Strategy, Decorator, Singleton, Visitor) map to a lambda, delegation, an `object` or a sealed `when` in Kotlin — prefer that lighter form.
 - Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
+- Code outside the package `native` never imports `libssh` or `kotlinx.cinterop`; a new native call goes into `native` behind `ClientSession`, `ClientChannel` or a new interface.
 - A name says what the code actually does: a function that only queues isn't `write`, and one with a side effect doesn't read like a question.
 - Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
 

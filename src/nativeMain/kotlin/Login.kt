@@ -1,73 +1,17 @@
-@file:OptIn(ExperimentalForeignApi::class)
-
 package io.github.dandidev.sshc
 
-import kotlinx.cinterop.CPointerVar
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.toKString
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.value
-import libssh.SSH_AGAIN
-import libssh.SSH_AUTH_METHOD_PUBLICKEY
-import libssh.SSH_CHANNEL_REQUEST_SHELL
-import libssh.SSH_CHANNEL_SESSION
-import libssh.SSH_OK
-import libssh.SSH_PUBLICKEY_STATE_NONE
-import libssh.SSH_PUBLICKEY_STATE_VALID
-import libssh.SSH_REQUEST_AUTH
-import libssh.SSH_REQUEST_CHANNEL
-import libssh.SSH_REQUEST_CHANNEL_OPEN
-import libssh.ssh_channel
-import libssh.ssh_channel_close
-import libssh.ssh_channel_request_send_exit_status
-import libssh.ssh_channel_write
-import libssh.ssh_channel_free
-import libssh.ssh_clean_pubkey_hash
-import libssh.ssh_disconnect
-import libssh.ssh_free
-import libssh.ssh_get_error
-import libssh.ssh_get_fd
-import libssh.ssh_get_fingerprint_hash
-import libssh.ssh_get_publickey_hash
-import libssh.ssh_handle_key_exchange
-import libssh.ssh_is_connected
-import libssh.ssh_key
-import libssh.ssh_message
-import libssh.ssh_message_auth_pubkey
-import libssh.ssh_message_auth_publickey_state
-import libssh.ssh_message_auth_reply_pk_ok_simple
-import libssh.ssh_message_auth_reply_success
-import libssh.ssh_message_auth_user
-import libssh.ssh_message_channel_request_open_reply_accept
-import libssh.ssh_message_channel_request_reply_success
-import libssh.ssh_message_free
-import libssh.ssh_message_get
-import libssh.ssh_message_reply_default
-import libssh.ssh_message_subtype
-import libssh.ssh_message_type
-import libssh.ssh_publickey_hash_type
-import libssh.ssh_session
-import libssh.ssh_set_auth_methods
-import libssh.ssh_string_free_char
-import platform.posix.size_tVar
 import kotlin.time.Clock.System.now as wallClockNow
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 // Generous enough for a user typing a key passphrase, which happens mid-login.
-private val LOGIN_TIMEOUT = 60.seconds
+internal val LOGIN_TIMEOUT = 60.seconds
 
 // Each signed request costs a signature check on the reactor thread.
-private const val MAX_AUTH_REQUESTS = 20
+internal const val MAX_AUTH_REQUESTS = 20
 
 // One client's message burst must not hold up the reactor.
-private const val MAX_SSH_MESSAGES_PER_ROUND = 16
+internal const val MAX_SSH_MESSAGES_PER_ROUND = 16
 
 private const val EXIT_STATUS_REFUSED = 1
 
@@ -83,7 +27,7 @@ internal sealed interface LoginStatus {
     data object Failed : LoginStatus
     data class Dropped(val reason: DropReason) : LoginStatus
     data class Ready(
-        val channel: ssh_channel,
+        val channel: ClientChannel,
         val nick: String,
         val fingerprint: String,
     ) : LoginStatus
@@ -98,8 +42,7 @@ internal sealed interface LoginStatus {
  * Reactor thread only.
  */
 internal class Login(
-    val session: ssh_session,
-    val clientIp: String,
+    val session: ClientSession,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
@@ -111,13 +54,13 @@ internal class Login(
         data class Shell(
             val username: String,
             val fingerprint: String,
-            val channel: ssh_channel,
+            val channel: ClientChannel,
         ) : Phase
-        data class Ended(val status: LoginStatus, val channel: ssh_channel?) : Phase
+        data class Ended(val status: LoginStatus) : Phase
     }
 
-    /** Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it. */
-    val fd: Int = ssh_get_fd(session)
+    /** The client's numeric address. */
+    val clientIp: String get() = session.clientIp
 
     private val deadline = clock() + LOGIN_TIMEOUT
     private var phase: Phase = Phase.KeyExchange
@@ -131,15 +74,15 @@ internal class Login(
         hasMoreWork = false
         if (clock() >= deadline) return LoginStatus.Dropped(DropReason.LOGIN_TIMEOUT).also(::end)
         if (phase == Phase.KeyExchange) {
-            when (ssh_handle_key_exchange(session)) {
-                SSH_OK -> {
-                    ssh_set_auth_methods(session, SSH_AUTH_METHOD_PUBLICKEY.toInt())
+            when (val keyExchange = session.continueKeyExchange()) {
+                KeyExchangeStatus.Done -> {
+                    session.allowOnlyPublicKeyAuth()
                     phase = Phase.Auth()
                 }
-                SSH_AGAIN -> return if (ssh_is_connected(session) == 0) LoginStatus.Failed
-                                    else LoginStatus.Pending
-                else -> {
-                    logQueue.enqueue("kex error: ${ssh_get_error(session)?.toKString()}")
+                KeyExchangeStatus.Pending -> return if (!session.isConnected) LoginStatus.Failed
+                                                    else LoginStatus.Pending
+                is KeyExchangeStatus.Failed -> {
+                    logQueue.enqueue("kex error: ${keyExchange.error}")
                     return LoginStatus.Failed
                 }
             }
@@ -147,50 +90,36 @@ internal class Login(
 
         repeat(MAX_SSH_MESSAGES_PER_ROUND) {
             // Null means "nothing queued yet" unless the connection is gone.
-            val sshMessage = ssh_message_get(session)
-                ?: return if (ssh_is_connected(session) == 0) LoginStatus.Failed
+            val request = session.nextRequestOrNull()
+                ?: return if (!session.isConnected) LoginStatus.Failed
                           else LoginStatus.Pending
-            handle(sshMessage)
-            ssh_message_free(sshMessage)
+            handle(request)
             (phase as? Phase.Ended)?.let { return it.status }
         }
         hasMoreWork = true
         return LoginStatus.Pending
     }
 
-    /** Closes an unfinished login. The caller removes the fd from the poller first. */
-    fun close() {
-        currentChannelOrNull()?.let {
-            ssh_channel_close(it)
-            ssh_channel_free(it)
-        }
-        ssh_disconnect(session)
-        ssh_free(session)
-    }
-
-    private fun currentChannelOrNull(): ssh_channel? = when (val current = phase) {
-        is Phase.Shell -> current.channel
-        is Phase.Ended -> current.channel
-        Phase.KeyExchange, is Phase.Auth, is Phase.ChannelOpen -> null
-    }
+    /** Closes an unfinished login. */
+    fun close() = session.close()
 
     private fun end(status: LoginStatus) {
-        phase = Phase.Ended(status, currentChannelOrNull())
+        phase = Phase.Ended(status)
     }
 
-    private fun handle(sshMessage: ssh_message) {
+    private fun handle(request: ClientRequest) {
         when (val current = phase) {
-            is Phase.Auth -> handleAuth(sshMessage, current)
-            is Phase.ChannelOpen -> handleChannelOpen(sshMessage, current)
-            is Phase.Shell -> handleShell(sshMessage, current)
-            Phase.KeyExchange, is Phase.Ended -> ssh_message_reply_default(sshMessage)
+            is Phase.Auth -> handleAuth(request, current)
+            is Phase.ChannelOpen -> handleChannelOpen(request, current)
+            is Phase.Shell -> handleShell(request, current)
+            Phase.KeyExchange, is Phase.Ended -> session.refuse()
         }
     }
 
-    private fun handleAuth(sshMessage: ssh_message, auth: Phase.Auth) {
-        if (ssh_message_type(sshMessage).toUInt() != SSH_REQUEST_AUTH ||
-            ssh_message_subtype(sshMessage) != SSH_AUTH_METHOD_PUBLICKEY.toInt()) {
-            ssh_message_reply_default(sshMessage)
+    // Only public key requests count towards the limit: the others are refused at once, for nothing.
+    private fun handleAuth(request: ClientRequest, auth: Phase.Auth) {
+        if (request !is ClientRequest.PublicKeyAuth) {
+            session.refuse()
             return
         }
         if (auth.requests >= MAX_AUTH_REQUESTS) {
@@ -198,43 +127,35 @@ internal class Login(
             return
         }
         phase = auth.copy(requests = auth.requests + 1)
-        when (ssh_message_auth_publickey_state(sshMessage)) {
-            SSH_PUBLICKEY_STATE_NONE ->
-                ssh_message_auth_reply_pk_ok_simple(sshMessage) // probe → ask for signature
-            SSH_PUBLICKEY_STATE_VALID -> {
-                val username = ssh_message_auth_user(sshMessage)?.toKString()
-                val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull) // signature already verified
-                if (username == null || fingerprint == null) {
-                    end(LoginStatus.Failed)
-                    return
-                }
-                ssh_message_auth_reply_success(sshMessage, 0)
-                logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(username, fingerprint))};$fingerprint")
-                phase = Phase.ChannelOpen(username, fingerprint)
+        when (request) {
+            ClientRequest.PublicKeyAuth.Probe -> session.askForSignature()
+            is ClientRequest.PublicKeyAuth.Signed -> {
+                session.acceptAuth()
+                logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(request.username, request.fingerprint))};${request.fingerprint}")
+                phase = Phase.ChannelOpen(request.username, request.fingerprint)
             }
-            else -> ssh_message_reply_default(sshMessage)
+            ClientRequest.PublicKeyAuth.Unreadable -> end(LoginStatus.Failed)
+            ClientRequest.PublicKeyAuth.Unverified -> session.refuse()
         }
     }
 
-    private fun handleChannelOpen(sshMessage: ssh_message, open: Phase.ChannelOpen) {
-        if (ssh_message_type(sshMessage) != SSH_REQUEST_CHANNEL_OPEN.toInt() ||
-            ssh_message_subtype(sshMessage) != SSH_CHANNEL_SESSION.toInt()) {
-            ssh_message_reply_default(sshMessage)
+    private fun handleChannelOpen(request: ClientRequest, open: Phase.ChannelOpen) {
+        if (request != ClientRequest.SessionChannel) {
+            session.refuse()
             return
         }
-        val channel = ssh_message_channel_request_open_reply_accept(sshMessage)
+        val channel = session.acceptChannelOrNull()
         if (channel == null) end(LoginStatus.Failed)
         else phase = Phase.Shell(open.username, open.fingerprint, channel)
     }
 
     // Accepts only the shell: a refused pty keeps the client's terminal in line mode, so the server
     // gets whole lines instead of being woken for every key.
-    private fun handleShell(sshMessage: ssh_message, shell: Phase.Shell) {
-        if (ssh_message_type(sshMessage) == SSH_REQUEST_CHANNEL.toInt() &&
-            ssh_message_subtype(sshMessage) == SSH_CHANNEL_REQUEST_SHELL.toInt()) {
-            ssh_message_channel_request_reply_success(sshMessage)
+    private fun handleShell(request: ClientRequest, shell: Phase.Shell) {
+        if (request == ClientRequest.Shell) {
+            session.acceptShell()
             finishLogin(shell)
-        } else ssh_message_reply_default(sshMessage)
+        } else session.refuse()
     }
 
     // The login rules: everything is known by now, and there's a channel to tell the client on.
@@ -245,29 +166,9 @@ internal class Login(
         } else dropForRule(shell.channel, DropReason.INVALID_NAME)
     }
 
-    private fun dropForRule(channel: ssh_channel, reason: DropReason) {
-        val bytes = "${reason.userMessage}$CRLF".encodeToByteArray()
-        bytes.usePinned { ssh_channel_write(channel, it.addressOf(0), bytes.size.convert()) }
-        ssh_channel_request_send_exit_status(channel, EXIT_STATUS_REFUSED)
+    private fun dropForRule(channel: ClientChannel, reason: DropReason) {
+        channel.sendSomeOrNull("${reason.userMessage}$CRLF".encodeToByteArray())
+        channel.sendExitStatus(EXIT_STATUS_REFUSED)
         end(LoginStatus.Dropped(reason))
-    }
-
-    // Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.
-    // The signature is already verified by libssh before this is called.
-    private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
-        val hash = alloc<CPointerVar<UByteVar>>()
-        val hashLen = alloc<size_tVar>()
-
-        if (ssh_get_publickey_hash(key, ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.ptr, hashLen.ptr) != SSH_OK) {
-            return@memScoped null
-        }
-
-        val fp = ssh_get_fingerprint_hash(ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.value, hashLen.value)
-        val result = fp?.toKString() // copy into a Kotlin String before freeing
-
-        ssh_clean_pubkey_hash(hash.ptr) // free the raw hash bytes
-        ssh_string_free_char(fp) // free the libssh-allocated string
-
-        result
     }
 }

@@ -2,8 +2,8 @@
 
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.ShutdownSignal
 import io.github.dandidev.sshc.TestClient
+import io.github.dandidev.sshc.native.ShutdownSignal
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc

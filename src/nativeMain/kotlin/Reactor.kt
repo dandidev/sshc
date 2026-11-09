@@ -1,17 +1,8 @@
-@file:OptIn(ExperimentalForeignApi::class)
-
 package io.github.dandidev.sshc
 
-import kotlinx.cinterop.*
-import libssh.*
-import platform.posix.NI_MAXHOST
-import platform.posix.NI_NUMERICHOST
-import platform.posix.POLLIN
-import platform.posix.getnameinfo
-import platform.posix.getpeername
-import platform.posix.sockaddr
-import platform.posix.sockaddr_storage
-import platform.posix.socklen_tVar
+import io.github.dandidev.sshc.native.Poller
+import io.github.dandidev.sshc.native.ShutdownSignal
+import io.github.dandidev.sshc.native.SshListener
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
@@ -19,7 +10,6 @@ import kotlin.time.Duration
 private const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
-private const val UNKNOWN_CLIENT_IP = "unknown"
 
 /**
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
@@ -31,10 +21,10 @@ internal class Reactor(
     private val hub: Hub,
     private val admission: Admission,
     private val listener: SshListener,
+    private val poller: Poller,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
 ) {
-    private val poller = ssh_event_new()
     private val logins = mutableListOf<Login>()
     private val connections = mutableListOf<Connection>()
     private val connectionsWithInput = ArrayDeque<Connection>()
@@ -43,14 +33,14 @@ internal class Reactor(
 
     /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
-        ssh_event_add_fd(poller, ShutdownSignal.fd, POLLIN.toShort(), onReadable, null)
-        ssh_event_add_fd(poller, listener.fd, POLLIN.toShort(), onReadable, null)
+        poller.watch(ShutdownSignal.fd)
+        poller.watch(listener.fd)
 
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
-            ssh_event_dopoll(poller, if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
+            poller.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (ShutdownSignal.tryConsumeRequest()) break
 
             admitNewConnection()
@@ -66,24 +56,19 @@ internal class Reactor(
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
         val session = listener.acceptOrNull() ?: return
-        val ip = clientIpOf(session)
+        val ip = session.clientIp
         val fromIp = logins.count { it.clientIp == ip } + connections.count { it.clientIp == ip }
         val total = logins.size + connections.size
         if (!admission.tryAdmit(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
             logDrop(ip, DropReason.TOO_MANY_CONNECTIONS)
-            ssh_disconnect(session)
-            ssh_free(session)
+            session.close()
             return
         }
-        val login = Login(session, ip, logQueue, clock)
+        val login = Login(session, logQueue, clock)
         if (login.advance() != LoginStatus.Pending) {
             login.close()
             return
         }
-        // A session still logging in stays out of the poller: libssh would poll the shared context
-        // from ssh_message_get and blame this session for any other session's socket error.
-        // The poller only watches the fd, to wake the loop; advance() does the actual reading.
-        ssh_event_add_fd(poller, login.fd, POLLIN.toShort(), onReadable, null)
         logins += login
     }
 
@@ -94,25 +79,16 @@ internal class Reactor(
             val login = pending.next()
             when (val status = login.advance()) {
                 LoginStatus.Pending -> continue
-                LoginStatus.Failed -> closeLogin(login)
+                LoginStatus.Failed -> login.close()
                 is LoginStatus.Dropped -> {
                     logDrop(login.clientIp, status.reason)
-                    closeLogin(login)
+                    login.close()
                 }
-                is LoginStatus.Ready -> {
-                    ssh_event_remove_fd(poller, login.fd)
-                    connections += createConnection(login, status)
-                    ssh_event_add_session(poller, login.session)
-                }
+                is LoginStatus.Ready -> connections += createConnection(login, status)
             }
             pending.remove()
         }
         return logins.any { it.hasMoreWork }
-    }
-
-    private fun closeLogin(login: Login) {
-        ssh_event_remove_fd(poller, login.fd)
-        login.close()
     }
 
     private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${wallClockNow()};Drop;${reason.name};$ip")
@@ -122,10 +98,11 @@ internal class Reactor(
         val profile = Profile(ready.nick, ChatColor.entries.random())
         val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
         connection = Connection(
-            login.session, ready.channel, login.clientIp, user, hub, clock,
+            login.session, ready.channel, user, hub, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
+        login.session.joinPoller() // only after joinChat: its reading would otherwise poll the shared context
         return connection
     }
 
@@ -156,7 +133,7 @@ internal class Reactor(
         connection.refresh()
         if (connection.shouldClose) {
             connection.dropReason?.let { logDrop(connection.clientIp, it) }
-            connection.close(poller)
+            connection.close()
             connections.remove(connection)
         }
     }
@@ -175,33 +152,17 @@ internal class Reactor(
     }
 
     private fun shutdown() {
-        logins.forEach(::closeLogin)
+        logins.forEach(Login::close)
         logins.clear()
         for (connection in connections) {
             connection.enqueueOutput(SHUTDOWN_NOTICE)
             connection.sendOutput()
-            connection.close(poller)
+            connection.close()
         }
         connections.clear()
-        ssh_event_remove_fd(poller, ShutdownSignal.fd)
-        ssh_event_remove_fd(poller, listener.fd)
-        ssh_event_free(poller)
+        poller.unwatch(ShutdownSignal.fd)
+        poller.unwatch(listener.fd)
+        poller.close()
         logQueue.enqueue("Reactor stopped.")
     }
 }
-
-// Numeric address of the connected client; limits count "unknown" clients as one source.
-private fun clientIpOf(session: ssh_session): String = memScoped {
-    val addr = alloc<sockaddr_storage>()
-    val addrLen = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }
-    val host = allocArray<ByteVar>(NI_MAXHOST)
-    val sa = addr.ptr.reinterpret<sockaddr>()
-    if (getpeername(ssh_get_fd(session), sa, addrLen.ptr) != 0 ||
-        getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), null, 0u, NI_NUMERICHOST) != 0) {
-        return@memScoped UNKNOWN_CLIENT_IP
-    }
-    host.toKString()
-}
-
-// Returning from the poll is all that's needed: the loop does the reading and accepting itself.
-private val onReadable = staticCFunction { _: Int, _: Int, _: COpaquePointer? -> 0 }

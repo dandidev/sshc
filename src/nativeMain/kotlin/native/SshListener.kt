@@ -1,7 +1,8 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.native
 
+import io.github.dandidev.sshc.LogQueue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -12,7 +13,6 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
-import libssh.ssh_session
 import libssh.SSH_OK
 import libssh.ssh_bind_accept
 import libssh.ssh_bind_free
@@ -57,9 +57,15 @@ private const val UNACKED_DATA_TIMEOUT_MS = 90_000
  * The listening socket.
  *
  * It sets up every accepted socket the way the rest of the server relies on: non-blocking, and
- * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [acceptOrNull].
+ * able to notice a vanished peer. The reactor polls [fd] and takes new connections with [acceptOrNull],
+ * which the [poller] watches from then on.
  */
-internal class SshListener(private val port: String, private val hostkey: String, private val logQueue: LogQueue) {
+internal class SshListener(
+    private val port: String,
+    private val hostkey: String,
+    private val poller: Poller,
+    private val logQueue: LogQueue,
+) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
     /** The listening socket, for the reactor to poll. */
@@ -82,7 +88,7 @@ internal class SshListener(private val port: String, private val hostkey: String
     }
 
     /** The next waiting connection, or null if there is none. */
-    fun acceptOrNull(): ssh_session? {
+    fun acceptOrNull(): LibsshSession? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
         if (session == null) {
@@ -98,7 +104,7 @@ internal class SshListener(private val port: String, private val hostkey: String
         // libssh leaves the socket blocking, and a client that stops reading would then stop the reactor.
         fcntl(ssh_get_fd(session), F_SETFL, O_NONBLOCK)
         enableDeadPeerDetection(ssh_get_fd(session))
-        return session
+        return LibsshSession(session, poller)
     }
 
     /** Frees the bind, which also closes the listening socket. */

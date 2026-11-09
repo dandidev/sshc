@@ -9,7 +9,17 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 
 ## Tasks by version
 
-### 0.1 (current)
+### Structure (now, before the rest of 0.1)
+A review against SOLID and the OOP rules in `CLAUDE.md` found where a small change spreads over many parts. In this order, each with its own plan:
+
+1. **`Connection` without built-in parts:** it builds its own `ChatSession` instead of getting it through the constructor, and its life is five flags (`shouldClose`, `dropReason`, `quitDeadline`, `hasInputEnded`, `isReleased`) that allow invalid combinations, where `Login` has a sealed `Phase`.
+2. **One output path:** a user gets output two ways: events through `Hub` and `render`, and raw text from `ChatSession` (`/help`, `/width`, `/rlwrap`, usage, the message limit). So who sees an output is decided in two places, and user texts are also in `DropReason`, `Reactor` and `Connection`, although `Render.kt` should be the only place. One path would let visibility be set in one place, later even from a parameter.
+3. **Command table:** a new command today means edits in up to seven places: the constant, `ParsedLine` and `parseLine` in `Input.kt`, `ChatSession.handleLine`, `HELP_TEXT`, and for others to see it `Hub`, `ChatEvent` and `render`. One entry per command would keep them together.
+4. **`ChatSession` split:** it carries commands, the message limit, the output mode (prompt, `rlwrap`, above the typed line) and the `/width` query, four reasons to change.
+5. **Chat decisions out of the SSH adapter:** `Reactor` picks the color and formats log lines, `Login` cleans the nick and writes the `Connect` line. The log part belongs to "User events in the log" in 0.2.
+6. **Packages:** apart from `native`, everything is in one package, so the layers don't show and the compiler doesn't guard the direction of dependencies.
+
+### 0.1 (after the structure tasks)
 In this order, after approval:
 
 1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
@@ -18,7 +28,6 @@ In this order, after approval:
 4. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
 
 ### 0.2 (next)
-- **Command table:** each command's name, arguments, usage and `/help` line live in three places today: the constants and `parseLine` in `Input.kt`, the `Usage` texts, and `HELP_TEXT` in `ChatSession.kt`. One table would keep them together, which matters more as `/width` and `/rlwrap` arrive. Needs its own plan.
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
   - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`LoginStatus.Failed`) and a refused password login or `exec` leave no line.
@@ -48,7 +57,6 @@ In this order, after approval:
       - `NickChanged;alice;carol;SHA256:abc`
     - **Tests:** unit tests for the format of each event, for `Hub` reporting only real renames (not a taken or unchanged nick), and for `ChatSession` telling `/quit` from EOF. Functional tests against the real log: quit, EOF, a vanished client, shutdown, the final nick in `Connect`, a dropped user's hash, and one `Refused` line for many password attempts. The existing checks of `Drop;NOT_READING` and `Drop;FLOODING` move to the new format.
 - **Ban command:** a `ban` command on the server side. What it bans and how it's given are still to be decided.
-- **Code structure:** refactor the structure of the code and form packages.
 - **Reactor loop:** the more readable structure the user asked for isn't fully done.
 - **README:** in English and short, linking to the other documents instead of repeating them. Outline:
   - **Intro:** what the program is, a hobby project, practice with Claude Code, and its state: not a finished version, so not for production use yet.
@@ -67,7 +75,10 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
 - **Release binary:** `functionalTest` runs only the debug binary, so nothing tests the release one.
 - **Missing tests:**
-  - `Connection`, `Login`, `Reactor` and `SshListener` have no unit tests, only functional ones.
+  - `Reactor` and `SshListener` have no unit tests, only functional ones. Proposal: put `Poller` and `SshListener` behind interfaces too, so a fake round can test the order of input and events, and of EOF, without timing (see "Timing-dependent tests").
+  - No layer 2 tests run directly on `LibsshSession` and `LibsshChannel`, for example that sending can run the poll.
+  - Nothing fails if a file outside `native` imports libssh; today only reading the imports shows it.
+  - `ClientSession` serves both the login and the connection, 13 members in one contract; it could be split if that gets in the way.
   - No test mentions `LOGIN_TIMEOUT` or `INPUT_OVERFLOW` by name.
   - Nothing tests rekeying.
 - **Gaps in the log design:**
@@ -85,6 +96,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **libssh adapter:** the package `native` alone imports libssh and `kotlinx.cinterop` (besides `Main`). `LibsshSession` owns the `ssh_session`, turns each libssh message into a `ClientRequest`, answers and frees it, computes the fingerprint, and frees the session, its channel and the poller entry in order; `LibsshChannel` owns the `ssh_channel` and its callbacks; `Poller` owns the `ssh_event`; `SshListener` and `ShutdownSignal` moved there. `Login` and `Connection` see only `ClientSession` and `ClientChannel`, so `LoginTest` and `ConnectionTest` test them with fakes (30 tests). No behaviour changed for users. How a connection calls libssh is drawn in [architecture.md](architecture.md).
 - **Load run:** `scripts/load.sh` starts a release server and a room of 20 bots that join at random in the first 2 minutes and say the lines of Toldi in turn, a message every 1–5 s, with a few talkers, many occasional users and some readers. A person can join from 127.0.0.1 with `ssh -T`. A line each second shows the bots, messages, latency, and the server's CPU and memory; at the end or on Ctrl-C the bots leave, the server stops, and `report.html` shows charts. Two 20-minute runs, with 20 and 60 users, were clean: every message reached everyone, p95 latency 2.7 and 6.9 ms, server memory flat at 17 and 19 MiB. How to run it and the saved results: [load-run.md](load-run.md).
 - **Line mode:** the server refuses the pty, so the client's terminal edits locally and sends whole lines. The echo and the code behind it are gone.
 - **Prompt:** the client sees `nick: ` before their text, after the welcome and after every Enter, with the current nick and color.
@@ -96,7 +108,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Inboxes:** `Inbox<T>` stores and signals. A libssh callback only stores, and `Reactor` serves the connections that signalled: input first, then events.
 - **`doHousekeeping`:** every 500 ms it checks what gives no signal: dropped sockets, deadlines, and output left over from a full window.
 - **Drop rules:** `DropReason`, with one log format (`Drop;REASON;IP`).
-- **Tests:** 265 tests: 165 unit, 63 functional and 37 screen tests, all passing. They cover reset storms, a full window, `NOT_READING`, a stalled stdout, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
+- **Tests:** 295 tests: 195 unit, 63 functional and 37 screen tests, all passing. They cover reset storms, a full window, `NOT_READING`, a stalled stdout, SIGINT, `QUIT_GRACE`, the connection limit and refused logins and `exec` in separate cases.
 - **Repeated test runs:** the `repeatFunctionalTest` Gradle task prints only a summary, and the `test-runner` agent runs it with a cheap model.
 - **Signal handler:** it's in C, so a signal on a thread that is still starting no longer crashes the server. The startup signal test failed in 8 of 25 runs before the fix and in 0 of 25 after it.
 - **Memory growth after login:** a logged-in client could grow the server's memory with channel-open packets, because libssh keeps every request nobody takes. `Connection` now discards them through a message callback. 300,000 packets took the server to 120 MB before and 27 MB after, the same as packets that libssh doesn't keep.
@@ -129,9 +141,11 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | CPU and memory come from `/proc` in the generator, not from `pidstat` | the live line needs them beside the chat's own numbers, and no extra tool is needed |
 | The load generator is a release executable built from the test compilation | it reuses `TestClient` and is optimized, so it doesn't limit what it measures; the price is about 40 s more link time when the test sources change |
 | A login runs on its own thread in the generator | it blocks, and on the traffic thread it would delay reading and look like the server's latency |
+| The native boundary is two interfaces, `ClientSession` and `ClientChannel`, implemented in the package `native`; `Reactor` still uses the concrete `Poller` and `SshListener` | `Login` and `Connection` hold the rules that matter on a public server, and now have unit tests with fakes. Rejected: thin concrete wrappers only, which would have left them testable only through functional tests; and pure decision functions returning actions, since a login alternates reading and answering, and a list of actions would read worse. `Reactor` stayed concrete to keep the step small |
 
 ## Files involved
-- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Login`, `ChatSession`, `Hub`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
-- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `InboxTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`
+- **Server (`src/nativeMain/kotlin`):** `Reactor`, `Connection`, `Login`, `ClientSession`, `ClientChannel`, `ChatSession`, `Hub`, `Chat`, `Inbox`, `LineReader`, `Utf8Decoder`, `DropReason`, `Admission`, `Render`, `Main`
+- **cinterop (`src/nativeMain/kotlin/native`):** `LibsshSession`, `LibsshChannel`, `Poller`, `SshListener`, `ShutdownSignal`
+- **Tests (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `InboxTest`, `LineReaderTest`, `ChatSessionTest`, `RenderTest`, `ConnectionTest`, `LoginTest`, `FakeClientSession`, `FakeClientChannel`
 - **Load run:** `scripts/load.sh`, `src/nativeTest/kotlin/load/`
 - **Build and rules:** `build.gradle.kts`, `scripts/check.sh`, `.githooks/`, `.claude/agents/test-runner.md`, `CLAUDE.md`
