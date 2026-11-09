@@ -2,6 +2,9 @@
 
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.DEFAULT_MAX_CONNECTIONS
+import io.github.dandidev.sshc.chat.LogQueue
+import io.github.dandidev.sshc.chat.chatReactor
 import io.github.dandidev.sshc.native.ShutdownSignal
 import io.github.dandidev.sshc.ssh.openSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -44,8 +47,8 @@ fun main(args: Array<String>) {
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val startedAt = TimeSource.Monotonic.markNow()
-    val reactor = Reactor(
-        Hub(), Admission(maxConnections), server, logQueue,
+    val reactor = chatReactor(
+        server, logQueue, maxConnections,
         clock = { startedAt.elapsedNow() },
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )

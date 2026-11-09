@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.MAX_CONNECTIONS_PER_IP
+import io.github.dandidev.sshc.chat.MAX_CONNECTIONS_PER_IP
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
