@@ -14,7 +14,7 @@ class ReactorTest {
 
     private fun run(admission: Admission = Admission()) {
         val reactor = Reactor(
-            Hub(), admission, server, LogQueue(output = {}),
+            Room(), admission, server, LogQueue(output = {}),
             clock = { Duration.ZERO },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )

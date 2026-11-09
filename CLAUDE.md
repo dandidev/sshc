@@ -12,8 +12,8 @@ Three Gradle modules, each with one target, `linuxX64("native")`: the root proje
 - All code lives in `nativeMain`; add `commonMain` only when a second target exists.
 - Layers in the code:
   - The module `chat`, package `io.github.dandidev.sshc.chat`, holds the next three layers. Its public API is only what the root project needs: `Reactor`, built by `chatReactor`, `LogQueue`, `DEFAULT_MAX_CONNECTIONS`, and the limits the root's tests measure against. Everything else is internal.
-  - Chat domain, without libssh or ANSI: `Hub`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
-  - Client text, without libssh: `LineReader` (with `InputEvent`: lines, and the terminal's cursor position reports), `Render.kt`. `ChatSession` joins the client's lines to the hub. All of these can be unit tested without sockets.
+  - Chat domain, without libssh or ANSI: `Room`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
+  - Client text, without libssh: `LineReader` (with `InputEvent`: lines, and the terminal's cursor position reports), `Render.kt`. `ChatSession` joins the client's lines to the room. All of these can be unit tested without sockets.
   - SSH adapter, without libssh: `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session). They see libssh only through the `ssh` module's API, so all three are unit tested with fakes (`FakeSshServer`, `FakeSshSession`, `FakeSshChannel`).
   - The module `ssh`, package `io.github.dandidev.sshc.ssh`: its public API has three groups, each for one thing with its own life. `SshServer` (with `openSshServer`): waiting and accepting clients. `SshSession` (with `SshRequest` and `KeyExchangeStatus`): one client's protocol, from key exchange to close. `SshChannel` (with `SshChannelEvents`): the chat's bytes. Everything else is internal: `LibSshServer` owns `SshListener` (the `ssh_bind`) and `ActivityWatcher` (the `ssh_event`), `LibSshSession` the `ssh_session`, `LibSshChannel` the `ssh_channel`; each frees what it owns, in order.
   - The root project's package `native`: `ShutdownSignal`, the signal pipe with its own C code (`shutdownsignal.def`). How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
@@ -34,7 +34,7 @@ Three Gradle modules, each with one target, `linuxX64("native")`: the root proje
   - Turn the git hooks on once per clone: `./gradlew installGitHooks`.
   - Never use `--no-verify`: it skips the hooks, and with them the checks.
 - Unit tests only: `./gradlew allTests :chat:allTests :ssh:allTests`
-- One test class: `./gradlew :chat:nativeTest --tests 'io.github.dandidev.sshc.chat.HubTest'`
+- One test class: `./gradlew :chat:nativeTest --tests 'io.github.dandidev.sshc.chat.RoomTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
@@ -157,7 +157,7 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 
 ### Test layers
 Tests build on each other, so the layer that fails shows where to look:
-1. **Logic:** `Hub`, `LineReader`, `ChatSession`, filters. Runs in milliseconds, always.
+1. **Logic:** `Room`, `LineReader`, `ChatSession`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.

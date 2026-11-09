@@ -27,7 +27,7 @@ internal data class Profile(val nick: String, val color: ChatColor)
 /**
  * What happened in the chat, from one user's point of view.
  *
- * It keeps the chat logic free of terminal text: [Hub] decides what happened, `render` how it looks.
+ * It keeps the chat logic free of terminal text: [Room] decides what happened, `render` how it looks.
  * Each event carries the profile as it was at that moment, so later changes can't alter a past event.
  */
 internal sealed interface ChatEvent {

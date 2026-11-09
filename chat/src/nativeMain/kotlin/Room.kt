@@ -7,7 +7,7 @@ private const val RANDOM_COLOR = "random"
  *
  * It holds the room's rules, such as unique nicks, apart from terminals and SSH, so it can be tested alone.
  */
-internal class Hub {
+internal class Room {
     private val users = mutableSetOf<ChatUser>()
 
     /** Adds [user], with a suffix on their nick if it's taken, and tells everyone. */

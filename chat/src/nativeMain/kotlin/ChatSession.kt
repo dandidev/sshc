@@ -26,12 +26,12 @@ const val HELP_TEXT =
 /**
  * One user taking part in the chat: acts on the lines they send, and shows them what happens.
  *
- * It connects the client's bytes to the [hub] and applies the message limits. Knowing nothing about
+ * It connects the client's bytes to the [room] and applies the message limits. Knowing nothing about
  * SSH, it lets a whole user's behaviour be tested without sockets. Output goes out through [enqueueOutput].
  */
 internal class ChatSession(
     private val user: ChatUser,
-    private val hub: Hub,
+    private val room: Room,
     private val enqueueOutput: (String) -> Unit,
     private val clock: () -> Duration,
     messageBurst: Int = MESSAGE_BURST,
@@ -59,10 +59,10 @@ internal class ChatSession(
         private set
 
     /** Enters the room. */
-    fun join() = hub.join(user)
+    fun join() = room.join(user)
 
     /** Leaves the room. Calling it again does nothing. */
-    fun leave() = hub.leave(user)
+    fun leave() = room.leave(user)
 
     /**
      * Acts on what the user sent, stopping at a quit, which sets [isQuitRequested]. Enter moved their
@@ -122,9 +122,9 @@ internal class ChatSession(
             ParsedLine.Help -> enqueueOutput(HELP_TEXT)
             is ParsedLine.Usage -> enqueueOutput("* usage: ${parsed.text}$CRLF")
             is ParsedLine.Unknown -> enqueueOutput("* unknown command ${parsed.command}, try /help$CRLF")
-            is ParsedLine.Say -> withinMessageLimit { hub.say(user, parsed.text) }
-            is ParsedLine.Nick -> withinMessageLimit { hub.changeNick(user, parsed.name) }
-            is ParsedLine.Color -> withinMessageLimit { hub.changeColor(user, parsed.name) }
+            is ParsedLine.Say -> withinMessageLimit { room.say(user, parsed.text) }
+            is ParsedLine.Nick -> withinMessageLimit { room.changeNick(user, parsed.name) }
+            is ParsedLine.Color -> withinMessageLimit { room.changeColor(user, parsed.name) }
             is ParsedLine.Width -> setWidth(parsed.columns)
             is ParsedLine.Rlwrap -> {
                 isRlwrapOn = parsed.isOn
@@ -161,7 +161,7 @@ internal class ChatSession(
 
     private fun widthSetText() = "* width set to $width$CRLF"
 
-    // Replies that concern only the sender stay outside the limit; whatever reaches the hub counts.
+    // Replies that concern only the sender stay outside the limit; whatever reaches the room counts.
     private inline fun withinMessageLimit(action: () -> Unit) {
         if (messageTokens.tryTake(clock())) {
             refusedInARow = 0
