@@ -14,8 +14,8 @@ private const val DEFAULT_MAX_INPUT_BYTES = 64 * 1024
 class ConnectionTest {
     private val hub = Hub()
     private var now = Duration.ZERO
-    private val session = FakeClientSession()
-    private val channel = FakeClientChannel()
+    private val session = FakeSshSession()
+    private val channel = FakeSshChannel()
 
     // Another user in the room, to see what reaches the chat.
     private val bob = ChatUser("SHA256:bob", Profile("bob", ChatColor.RED)).also { hub.join(it); it.takeAll() }

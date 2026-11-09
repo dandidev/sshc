@@ -4,14 +4,14 @@ package io.github.dandidev.sshc.ssh
  * The channel a client chats on, as the login and the connection see it.
  *
  * It exists so that their logic never touches libssh, and tests can put a fake in its place. It only
- * reads and sends: the channel belongs to its [ClientSession], which frees it.
+ * reads and sends: the channel belongs to its [SshSession], which frees it.
  */
-interface ClientChannel {
+interface SshChannel {
     /** Whether the client has said it won't send anything more. */
     val hasInputEnded: Boolean
 
     /** From now on, tells [events] what happens on the channel. Call it once. */
-    fun listen(events: ChannelEvents)
+    fun listen(events: SshChannelEvents)
 
     /** What has arrived without going to the listener, such as bytes sent before [listen], or null if nothing has. */
     fun readWaitingOrNull(): ByteArray?
@@ -33,12 +33,12 @@ interface ClientChannel {
 }
 
 /**
- * What a [ClientChannel] reports while the reactor waits.
+ * What a [SshChannel] reports while the reactor waits.
  *
  * It's called from inside libssh's poll, so an implementation only stores and signals, and never sends:
  * sending would run the poll again from within itself.
  */
-interface ChannelEvents {
+interface SshChannelEvents {
     /** The client sent [bytes]. */
     fun store(bytes: ByteArray)
 

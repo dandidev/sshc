@@ -21,7 +21,7 @@ internal class LibsshServer(port: String, hostkey: String, onError: (String) -> 
 
     override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
 
-    override fun acceptOrNull(): ClientSession? = listener.acceptOrNull()
+    override fun acceptOrNull(): SshSession? = listener.acceptOrNull()
 
     override fun wakeWhenReadable(fd: Int) = watchFd(fd)
 

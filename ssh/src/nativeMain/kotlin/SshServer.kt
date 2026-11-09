@@ -4,7 +4,7 @@ package io.github.dandidev.sshc.ssh
  * The SSH server as its event loop sees it: where new clients come from, and the one place to wait.
  *
  * It exists so that the event loop never touches libssh: listening, accepting and waiting stay behind
- * this contract, and tests can put a fake in its place. Each client it accepts is a [ClientSession].
+ * this contract, and tests can put a fake in its place. Each client it accepts is a [SshSession].
  */
 interface SshServer {
     /**
@@ -15,7 +15,7 @@ interface SshServer {
     fun waitForActivity(timeoutMs: Int)
 
     /** The next client waiting to connect, or null if there is none. */
-    fun acceptOrNull(): ClientSession?
+    fun acceptOrNull(): SshSession?
 
     /** From now on, [waitForActivity] also wakes when [fd] becomes readable, as the shutdown pipe does. */
     fun wakeWhenReadable(fd: Int)

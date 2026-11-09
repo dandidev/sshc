@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 /** How queued output goes out through a channel whose window may be full, or which may fail. */
 class OutputQueueTest {
     private val queue = OutputQueue()
-    private val channel = FakeClientChannel()
+    private val channel = FakeSshChannel()
 
     @Test
     fun `everything is sent when the window has room`() {

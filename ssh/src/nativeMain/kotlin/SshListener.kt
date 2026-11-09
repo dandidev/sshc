@@ -87,7 +87,7 @@ internal class SshListener(
     }
 
     /** The next waiting connection, or null if there is none. */
-    fun acceptOrNull(): ClientSession? {
+    fun acceptOrNull(): SshSession? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
         if (session == null) {

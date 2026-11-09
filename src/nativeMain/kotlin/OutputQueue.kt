@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.ClientChannel
+import io.github.dandidev.sshc.ssh.SshChannel
 
 /**
  * The output for one client that waits for room in its window.
@@ -25,7 +25,7 @@ internal class OutputQueue {
      * channel failed. Sending runs libssh's poll, which can [enqueue] more while this runs: that goes to the
      * end, and out in the same call if there's room.
      */
-    fun trySendTo(channel: ClientChannel): Boolean {
+    fun trySendTo(channel: SshChannel): Boolean {
         while (unsent.isNotEmpty()) {
             val written = channel.sendSomeOrNull(unsent) ?: return false
             if (written == 0) return true
