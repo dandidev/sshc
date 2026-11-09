@@ -16,16 +16,19 @@ Neither part knows the others' job: Gradle doesn't know when it runs, the script
 
 | Group | What it runs |
 |---|---|
-| `allTests` | the unit tests |
+| `allTests` | the unit tests of the app; `:ssh:allTests` those of the module `ssh` |
 | `functionalTest` | the tests against the real server binary, over real SSH |
 | `screenTest` | typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap`; needs `tmux`, `rlwrap`, `ssh` and `ssh-keygen` |
 | `checkTest` | `scripts/test-check.sh`: the event script and the git hooks |
-| `quickCheck` | compile, `allTests`, `checkTest` |
-| `fullCheck` | compile, `allTests`, `checkTest`, `functionalTest`, `screenTest` |
+| `checkLibsshBoundary` | fails if the app's main code uses libssh, which only the module `ssh` may call |
+| `quickCheck` | compile, `allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary` |
+| `fullCheck` | compile, `allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary`, `functionalTest`, `screenTest` |
 
 **A group runs only when what it tests has changed.** Gradle compares a group's inputs with those of the last run that passed, and skips it (`UP-TO-DATE`) if they are the same. The inputs are:
 - for `functionalTest` and `screenTest`, the test binary and the server binary;
 - for `checkTest`, the script and the hooks.
+
+`checkLibsshBoundary` has no mark to compare with, so it reads the sources every time; that takes a moment.
 
 A change in a document, or in code that doesn't change a binary, such as a comment, runs no tests. To run them anyway, use `--rerun-tasks`, or `repeatFunctionalTest` to repeat them.
 
