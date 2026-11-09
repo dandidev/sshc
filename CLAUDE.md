@@ -43,6 +43,13 @@ Two Gradle modules, each with one target, `linuxX64("native")`: the app, in `src
 - If a check fails: stop, report which task failed and why. Do not try to work around it.
 
 ## Way of working
+- **Every task starts with an agreement in three parts,** and work begins only after my yes:
+  - **What we do:** one sentence.
+  - **In:** a list. It always names what the change touches besides the code: the tests, and the documents of the Definition of done, each to update or new, or one sentence on why none.
+  - **Out:** a list.
+- **During the task,** speak up only when something doesn't fit "In", with one short question: into this task, a new task, or leave it. A new task is written down only after my yes.
+- **At the end,** a short report: what was done and what is left open, with no new proposals. Before it, the Definition of done is checked on the task's branch, so that everything the task touches is done there.
+- **One topic per message.**
 - New functionality that needs classes that don't exist yet: **discuss it with me first**. The plan contains:
   - the package and where it sits in the layers,
   - each class with a one-line responsibility and how it is modelled (interface, sealed type, data class, regular class),
