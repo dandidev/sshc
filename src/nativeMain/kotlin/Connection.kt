@@ -53,21 +53,38 @@ internal class Connection(
     private val input = Inbox<ClientInput>(onInput, maxWeight = maxInputBytes, weight = ClientInput::weight)
     private val chat = ChatSession(user, hub, ::enqueueOutput, clock)
 
+    /** Where the connection stands: each phase allows only what makes sense in it. */
+    private sealed interface Phase {
+        /** The user chats. */
+        data object Open : Phase
+
+        /** The user quit: the exit status is sent, and the client has until [deadline] to close the connection. */
+        data class Quitting(val deadline: Duration) : Phase
+
+        /** The reactor is to close the connection, for [dropReason] if the server throws the client out. */
+        data class Ending(val dropReason: DropReason?) : Phase
+
+        /** The session and its channel are freed, so nothing may touch them. */
+        data object Closed : Phase
+    }
+
+    private var phase: Phase = Phase.Open
+    private var unsent = ByteArray(0)
+
     /** The client's numeric address. */
     val clientIp: String get() = session.clientIp
 
-    var shouldClose = false
-        private set
+    /** Whether the reactor is to close the connection, or already has: either way, it's done with it. */
+    val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 
     /** Why the server is throwing this client out, if it is. */
-    var dropReason: DropReason? = null
-        private set
+    val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
-    private var unsent = ByteArray(0)
-    private var quitDeadline: Duration? = null
-    /** Whether [close] has freed the handles, after which nothing else may be called. */
-    var isReleased = false
-        private set
+    /** Whether [close] has freed the session, after which nothing else may be called. */
+    val isClosed: Boolean get() = phase == Phase.Closed
+
+    // While quitting, the exit status is sent, and output would only follow it; once closed, there's no channel.
+    private val isProducingOutput: Boolean get() = phase == Phase.Open || phase is Phase.Ending
 
     init {
         channel.listen(this)
@@ -93,8 +110,11 @@ internal class Connection(
      * has to be checked for. A user who quit is gone from the chat, even while the connection closes.
      */
     fun refresh() {
-        val quitExpired = quitDeadline?.let { clock() >= it } ?: false
-        if (!session.isConnected || quitExpired) shouldClose = true
+        when (val current = phase) {
+            Phase.Open -> if (!session.isConnected) end()
+            is Phase.Quitting -> if (!session.isConnected || clock() >= current.deadline) end()
+            is Phase.Ending, Phase.Closed -> {}
+        }
         if (shouldClose || chat.isQuitRequested) chat.leave()
     }
 
@@ -103,7 +123,7 @@ internal class Connection(
      * sent before that still counts. Only then does the end of its input take effect.
      */
     fun processInput() {
-        if (isReleased) return
+        if (isClosed) return
         for (received in input.takeAll()) {
             if (shouldClose) break
             when (received) {
@@ -116,9 +136,9 @@ internal class Connection(
         }
     }
 
-    /** Turns the user's waiting events into output. */
+    /** Turns the user's waiting events into output, unless the user has quit. */
     fun deliverEvents() {
-        if (quitDeadline == null) chat.deliver()
+        if (isProducingOutput) chat.deliver()
     }
 
     /**
@@ -126,10 +146,10 @@ internal class Connection(
      * run outside libssh's poll: see [enqueueOutput].
      */
     fun sendOutput() {
-        if (quitDeadline != null) return
+        if (!isProducingOutput) return
         flush()
         if (unsent.size > maxUnsentBytes) markDropped(DropReason.NOT_READING)
-        if (chat.isQuitRequested && !shouldClose) beginQuit()
+        if (chat.isQuitRequested && phase == Phase.Open) beginQuit()
     }
 
     /**
@@ -144,7 +164,7 @@ internal class Connection(
     fun close() {
         flush()
         session.close()
-        isReleased = true
+        phase = Phase.Closed
     }
 
     /** Called by libssh with the client's [bytes]. Only stores them: see [enqueueOutput]. */
@@ -165,13 +185,18 @@ internal class Connection(
 
     /** Called by libssh when the client ends the channel. */
     override fun handleChannelEnd() {
-        if (quitDeadline == null) shouldClose = true // while quitting, the client closes the connection itself
+        if (phase == Phase.Open) end() // while quitting, the client closes the connection itself
         onInput()
     }
 
+    // A later drop reason replaces an earlier one.
     private fun markDropped(reason: DropReason) {
-        dropReason = reason
-        shouldClose = true
+        if (phase != Phase.Closed) phase = Phase.Ending(reason)
+    }
+
+    // Ending without a reason keeps the one there may already be.
+    private fun end() {
+        if (phase == Phase.Open || phase is Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
 
     // The channel takes only what fits the client's window; the rest waits for a later round.
@@ -181,7 +206,7 @@ internal class Connection(
         while (unsent.isNotEmpty()) {
             val written = channel.sendSomeOrNull(unsent)
             if (written == null) {
-                shouldClose = true
+                end()
                 return
             }
             if (written == 0) return
@@ -195,6 +220,6 @@ internal class Connection(
         channel.sendExitStatus(EXIT_STATUS_OK)
         channel.sendEof()
         channel.sendClose()
-        quitDeadline = clock() + QUIT_GRACE
+        phase = Phase.Quitting(deadline = clock() + QUIT_GRACE)
     }
 }

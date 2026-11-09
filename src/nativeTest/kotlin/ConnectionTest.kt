@@ -165,7 +165,7 @@ class ConnectionTest {
         connection.close()
         assertEquals("bye", channel.takeSentText())
         assertTrue(session.isClosed)
-        assertTrue(connection.isReleased)
+        assertTrue(connection.isClosed)
     }
 
     @Test
@@ -240,5 +240,12 @@ class ConnectionTest {
         connection.processInput()
         connection.sendOutput()
         assertEquals(0, channel.exitStatus)
+    }
+
+    @Test
+    fun `a closed connection still counts as one to close`() {
+        val connection = connect()
+        connection.close()
+        assertTrue(connection.shouldClose, "or the reactor would serve it on a freed channel")
     }
 }

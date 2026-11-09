@@ -110,7 +110,7 @@ internal class Reactor(
     private fun serveInputs() {
         repeat(connectionsWithInput.size) {
             val connection = connectionsWithInput.removeFirst()
-            if (!connection.isReleased) {
+            if (!connection.isClosed) {
                 connection.processInput()
                 connection.sendOutput()
                 closeIfNeeded(connection)
