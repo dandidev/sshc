@@ -97,7 +97,7 @@ internal class Connection(
     /**
      * Puts the user in the chat, which settles their final nick and queues the welcome. A client can
      * send right after its shell request, before the callbacks were set, so that's picked up here. Call
-     * it before the session joins the shared poller: reading can poll, and only then is that poll its own.
+     * it before the session joins the shared ActivityWatcher: reading can poll, and only then is that poll its own.
      */
     fun joinChat() {
         chat.join()

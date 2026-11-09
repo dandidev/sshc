@@ -48,13 +48,13 @@ interface ClientSession {
     fun discardRequests()
 
     /**
-     * Lets the shared poller serve the whole session, where until now it only watched the socket. Call it
+     * Lets the shared ActivityWatcher serve the whole session, where until now it only watched the socket. Call it
      * once the login is over: libssh polls the shared context while a login reads its requests, and would
      * blame this session for any other session's socket error.
      */
-    fun joinPoller()
+    fun joinWatcher()
 
-    /** Frees everything the session holds, taking it out of the poller first. Nothing may be called after it. */
+    /** Frees everything the session holds, taking it out of the watcher first. Nothing may be called after it. */
     fun close()
 }
 

@@ -1,8 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.ssh.Poller
-import io.github.dandidev.sshc.ssh.SshListener
+import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
@@ -20,10 +18,10 @@ private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
 internal class Reactor(
     private val hub: Hub,
     private val admission: Admission,
-    private val listener: SshListener,
-    private val poller: Poller,
+    private val server: SshServer,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
+    private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val logins = mutableListOf<Login>()
     private val connections = mutableListOf<Connection>()
@@ -33,15 +31,12 @@ internal class Reactor(
 
     /** Runs on the reactor thread until shutdown is requested. */
     fun run() {
-        poller.watch(ShutdownSignal.fd)
-        poller.watch(listener.fd)
-
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
-            poller.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
-            if (ShutdownSignal.tryConsumeRequest()) break
+            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
+            if (tryConsumeShutdownRequest()) break
 
             admitNewConnection()
             hasMoreWork = advanceLogins()
@@ -55,7 +50,7 @@ internal class Reactor(
 
     // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
     private fun admitNewConnection() {
-        val session = listener.acceptOrNull() ?: return
+        val session = server.acceptOrNull() ?: return
         val ip = session.clientIp
         val fromIp = logins.count { it.clientIp == ip } + connections.count { it.clientIp == ip }
         val total = logins.size + connections.size
@@ -104,7 +99,7 @@ internal class Reactor(
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
-        login.session.joinPoller() // only after joinChat: its reading would otherwise poll the shared context
+        login.session.joinWatcher() // only after joinChat: its reading would otherwise poll the shared context
         return connection
     }
 
@@ -162,9 +157,6 @@ internal class Reactor(
             connection.close()
         }
         connections.clear()
-        poller.unwatch(ShutdownSignal.fd)
-        poller.unwatch(listener.fd)
-        poller.close()
         logQueue.enqueue("Reactor stopped.")
     }
 }

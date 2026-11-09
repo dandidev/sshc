@@ -67,7 +67,7 @@ internal class FakeClientSession(override val clientIp: String = "203.0.113.7") 
         isDiscardingRequests = true
     }
 
-    override fun joinPoller() {} // only the reactor calls it
+    override fun joinWatcher() {} // only the reactor calls it
 
     override fun close() {
         isClosed = true

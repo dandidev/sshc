@@ -72,18 +72,18 @@ private const val SSH_MESSAGE_HANDLED = 0
 /**
  * The libssh session of one accepted client, and the only owner of its `ssh_session`.
  *
- * It keeps what libssh requires of a session in one place: how the [poller] watches it during the login and
+ * It keeps what libssh requires of a session in one place: how the [watcher] watches it during the login and
  * after, how a libssh message becomes a [ClientRequest] and is freed once answered, and the order in which
- * everything is freed: out of the poller first, then its channel, then the session. From the start the poller
+ * everything is freed: out of the watcher first, then its channel, then the session. From the start the watcher
  * watches only its socket. Reactor thread only.
  */
 internal class LibsshSession(
     private val handle: ssh_session,
-    private val poller: Poller,
+    private val watcher: ActivityWatcher,
 ) : ClientSession {
-    // Kept from the start: libssh forgets the fd once the socket fails, yet the poller still holds it.
+    // Kept from the start: libssh forgets the fd once the socket fails, yet the watcher still holds it.
     private val fd = ssh_get_fd(handle)
-    private var isInPoller = false
+    private var isInWatcher = false
     private var channel: LibsshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet
 
@@ -92,7 +92,7 @@ internal class LibsshSession(
     override val isConnected: Boolean get() = ssh_is_connected(handle) != 0
 
     init {
-        poller.watch(fd)
+        watcher.watch(fd)
     }
 
     override fun continueKeyExchange(): KeyExchangeStatus = when (ssh_handle_key_exchange(handle)) {
@@ -131,15 +131,15 @@ internal class LibsshSession(
         ssh_set_message_callback(handle, discardSshMessage, null)
     }
 
-    override fun joinPoller() {
-        poller.unwatch(fd)
-        poller.watch(handle)
-        isInPoller = true
+    override fun joinWatcher() {
+        watcher.unwatch(fd)
+        watcher.watch(handle)
+        isInWatcher = true
     }
 
     override fun close() {
         freeRequest()
-        if (isInPoller) poller.unwatch(handle) else poller.unwatch(fd)
+        if (isInWatcher) watcher.unwatch(handle) else watcher.unwatch(fd)
         channel?.close()
         ssh_disconnect(handle)
         ssh_free(handle)

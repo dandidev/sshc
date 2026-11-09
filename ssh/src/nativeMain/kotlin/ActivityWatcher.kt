@@ -22,7 +22,7 @@ import platform.posix.POLLIN
  * session also runs that session's callbacks while waiting; watching only a socket just wakes the loop.
  * Reactor thread only.
  */
-class Poller {
+internal class ActivityWatcher {
     private val event = ssh_event_new() ?: error("ssh_event_new failed")
 
     /** Wakes [waitForActivity] when [fd] becomes readable. */
