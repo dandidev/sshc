@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.terminal.internal
 
 private const val BYTE_MASK = 0xFF
 private const val CONTINUATION_MASK = 0xC0

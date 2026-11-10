@@ -1,33 +1,86 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.internal.NickColor
-import io.github.dandidev.sshc.chat.internal.ChatUser
-import io.github.dandidev.sshc.chat.internal.Profile
 import io.github.dandidev.sshc.chat.internal.Room
 
+private const val RANDOM_COLOR = "random"
+
+/** What became of someone who asked to join the chat. */
+public sealed interface JoinResult {
+    /** They're in, as [user]. */
+    public data class Joined(val user: User) : JoinResult
+
+    /** Their name holds what a terminal could act on: they're not let in. */
+    public data object NameRefused : JoinResult
+}
+
 /**
- * The chat: its room, and the way into it.
+ * The chat: its users, its room, and the rules for the whole chat.
  *
- * It exists so that whoever runs the chat gets one [ChatSession] per user and never touches the room:
- * who is in it, and how nicks and events work, stay behind this. It's also where more rooms would go.
+ * It exists so that whoever runs the chat lets people in, passes on what they ask for, and lets them go,
+ * without knowing the room or the rules. A name and a color belong to a user for the whole chat, so they
+ * are decided here: whether a name is allowed, whether a nick is free, which colors exist. [onEvents] runs
+ * when events start waiting for a user, which [User.takeEvents] then gives; [pickColor] gives each newcomer
+ * a color. Reactor thread only.
  */
-public class Chat {
+public class Chat(
+    private val onEvents: (User) -> Unit,
+    private val pickColor: () -> NickColor = { NickColor.entries.random() },
+) {
     private val room = Room()
+    private val users = mutableSetOf<User>()
 
     /**
-     * A session for the user with [fingerprint] and the wanted [nick], with a color of their own. The user
-     * enters the room only with [ChatSession.join], so the caller can first set up what [onEvents] needs.
-     * The session's output goes to [enqueueOutput]; [onEvents] runs when events start waiting for the user,
-     * to be shown with [ChatSession.deliver]; and [tryTakeMessage] says whether one more message may go out.
+     * Lets in the person who logged in as [username] with the key [fingerprint]. Their nick is the name,
+     * tidied and made unique in the chat, and they get a color of their own. They are welcomed, and the
+     * room hears that they joined.
      */
-    public fun newSession(
-        fingerprint: String,
-        nick: String,
-        enqueueOutput: (String) -> Unit,
-        onEvents: () -> Unit,
-        tryTakeMessage: () -> Boolean,
-    ): ChatSession {
-        val user = ChatUser(fingerprint, Profile(nick, NickColor.entries.random()), onEvents)
-        return ChatSession(user, room, enqueueOutput, tryTakeMessage)
+    public fun join(fingerprint: String, username: String): JoinResult {
+        if (!NickPolicy.isValidName(username)) return JoinResult.NameRefused
+        val nick = NickPolicy.uniqueNick(NickPolicy.cleanNick(username, fingerprint), ::isTaken)
+        val user = User(fingerprint, Profile(nick, pickColor()), onEvents)
+        users += user
+        user.post(ChatEvent.Welcome(user.profile))
+        room.add(user)
+        return JoinResult.Joined(user)
     }
+
+    /** Passes [text] from [user] to the room. */
+    public fun say(user: User, text: String) {
+        room.say(user, text)
+    }
+
+    /** Renames [user] to a cleaned-up [wanted], unless someone else in the chat has that name. */
+    public fun changeNick(user: User, wanted: String) {
+        val old = user.profile.nick
+        val clean = NickPolicy.cleanNick(wanted, user.fingerprint)
+        when {
+            clean == old -> {} // no change
+            isTaken(clean, ignoring = user) -> user.post(ChatEvent.NickTaken(clean))
+            else -> {
+                user.profile = user.profile.copy(nick = clean)
+                room.announce(ChatEvent.Renamed(old, user.fingerprint, user.profile))
+            }
+        }
+    }
+
+    /** Sets the color of [user] to the one called [name], or to a random one if [name] says so. */
+    public fun changeColor(user: User, name: String) {
+        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) NickColor.entries.random() else NickColor.namedOrNull(name)
+        if (color == null) {
+            user.post(ChatEvent.UnknownColor(NickColor.entries.map { it.label }))
+        } else {
+            user.profile = user.profile.copy(color = color)
+            user.post(ChatEvent.ColorSet(name))
+        }
+    }
+
+    /** Lets [user] go: the room hears that they left. Calling it again does nothing. */
+    public fun leave(user: User) {
+        if (users.remove(user)) room.remove(user)
+    }
+
+    private fun isTaken(nick: String) = isTaken(nick, ignoring = null)
+
+    private fun isTaken(nick: String, ignoring: User?) =
+        users.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
 }

@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.terminal.internal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

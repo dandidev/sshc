@@ -1,27 +1,20 @@
-package io.github.dandidev.sshc.chat
+package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.internal.NickColor
-import io.github.dandidev.sshc.chat.internal.ChatUser
-import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
-import io.github.dandidev.sshc.chat.internal.Profile
-import io.github.dandidev.sshc.chat.internal.Room
+import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.JoinResult
+import io.github.dandidev.sshc.chat.NickColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
+// The widest a terminal lets a user set.
+private const val MAX_WIDTH = 10_000
 private const val CLEAR = "\r\u001b[K"
 private const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
-private const val MESSAGE_BURST = 8
-
-/** Stands in for the caller's rate limit: [left] messages may go out, and a test can add more. */
-private class MessageAllowance(var left: Int = MESSAGE_BURST) {
-    fun tryTake(): Boolean {
-        if (left == 0) return false
-        left--
-        return true
-    }
-}
 
 // What the server sends around incoming lines once the prompt is shown: make room above the line being typed,
 // write there, and go back to where the user was typing.
@@ -29,24 +22,42 @@ private fun insertedAbove(vararg lines: String) =
     "\u001bD".repeat(lines.size) + "\u001b[${lines.size}A\u001b7\r\u001b[${lines.size}L" +
         lines.joinToString("\r\n") + "\u001b8\u001b[${lines.size}B"
 
-/** Whole users sending lines and reading, without threads, SSH or sockets. */
-class ChatSessionTest {
-    private val room = Room()
+/** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
+class ClientSessionTest {
+    private var now = Duration.ZERO
+    private val chat = Chat(onEvents = {}, pickColor = { NickColor.RED })
+    private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
-    private inner class Client(nick: String) {
-        val screen = StringBuilder()
-        val user = ChatUser("SHA256:$nick", Profile(nick, NickColor.RED))
-        val allowance = MessageAllowance()
-        val session = ChatSession(user, room, { screen.append(it) }, allowance::tryTake).also { it.join(); it.deliver() }
+    private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
+        val client = FakeSshClient(nick)
+        val user = (chat.join(client.fingerprint, nick) as JoinResult.Joined).user
+        val session = ClientSession(client, user, chat, guard, floodKey = nick).also { it.deliverEvents() }
 
-        fun send(text: String) = session.receive(text.encodeToByteArray())
+        fun send(text: String) {
+            client.clientSends(text)
+            session.processInput()
+        }
+
+        fun endInput() {
+            client.clientEndsInput()
+            session.processInput()
+        }
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            session.deliver()
-            return screen.toString().also { screen.clear() }
+            session.deliverEvents()
+            client.send()
+            return client.takeSentText()
+        }
+
+        val isFlooding: Boolean get() = session.dropReason == DropReason.FLOODING
+
+        // A quit shows once the output is sent: the client is told its exit status.
+        val isQuitting: Boolean get() {
+            session.sendOutput()
+            return client.quitStatus == 0
         }
     }
 
@@ -283,7 +294,7 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertTrue(alice.session.isFlooding)
+        assertTrue(alice.isFlooding)
         assertTrue(alice.read().endsWith("* disconnected: too many messages\r\n"))
     }
 
@@ -291,8 +302,8 @@ class ChatSessionTest {
     fun `the end of input leaves the prompt line once`() {
         val alice = Client("alice")
         alice.read()
-        alice.session.handleInputEnd()
-        alice.session.handleInputEnd()
+        alice.endInput()
+        alice.endInput()
         assertEquals("\r\n", alice.read())
     }
 
@@ -322,15 +333,15 @@ class ChatSessionTest {
         val bob = Client("bob")
         bob.read()
         alice.send("/quit\nleak\n")
-        assertTrue(alice.session.isQuitRequested)
+        assertTrue(alice.isQuitting)
         assertEquals("", bob.read())
     }
 
     @Test
     fun `the end of input counts as a quit`() {
         val alice = Client("alice")
-        alice.session.handleInputEnd()
-        assertTrue(alice.session.isQuitRequested)
+        alice.endInput()
+        assertTrue(alice.isQuitting)
     }
 
     @Test
@@ -339,9 +350,9 @@ class ChatSessionTest {
         val bob = Client("bob")
         alice.read(); bob.read()
         repeat(20) { alice.send("m$it\n") }
-        assertEquals(MESSAGE_BURST, bob.read().split(CRLF).count { "alice" in it })
+        assertEquals(MESSAGE_BURST, bob.read().split("\r\n").count { "alice" in it })
         assertEquals(20 - MESSAGE_BURST, alice.read().split("too many").size - 1)
-        alice.allowance.left += 1
+        now += 1.seconds
         alice.send("back\n")
         assertTrue("back" in bob.read())
     }
@@ -351,9 +362,9 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertFalse(alice.session.isFlooding)
+        assertFalse(alice.isFlooding)
         alice.send("last\n")
-        assertTrue(alice.session.isFlooding)
+        assertTrue(alice.isFlooding)
         assertTrue("disconnected: too many messages" in alice.read())
     }
 
@@ -362,10 +373,10 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        alice.allowance.left += 1
+        now += 1.seconds
         alice.send("accepted\n")
         alice.send("refused again\n")
-        assertFalse(alice.session.isFlooding)
+        assertFalse(alice.isFlooding)
     }
 
     @Test
@@ -377,11 +388,9 @@ class ChatSessionTest {
     }
 
     @Test
-    fun `limits can be set per session`() {
-        val user = ChatUser("SHA256:a", Profile("a", NickColor.RED))
-        val session = ChatSession(user, room, {}, MessageAllowance(left = 1)::tryTake, maxRefusedInARow = 2)
-        session.join()
-        session.receive("one\ntwo\nthree\n".encodeToByteArray())
-        assertTrue(session.isFlooding)
+    fun `the flood guard's limits can be set`() {
+        val alice = Client("a", FloodGuard(clock = { now }, burst = 1, perSecond = 1.0, maxRefusedInARow = 2))
+        alice.send("one\ntwo\nthree\n")
+        assertTrue(alice.isFlooding)
     }
 }

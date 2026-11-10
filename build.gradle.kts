@@ -34,6 +34,7 @@ kotlin {
     sourceSets {
         nativeMain.dependencies {
             implementation(project(":chat"))
+            implementation(project(":terminal"))
             implementation(project(":ssh"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
@@ -122,13 +123,13 @@ tasks.register("checkLibsshBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
+    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

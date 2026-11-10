@@ -1,0 +1,40 @@
+package io.github.dandidev.sshc
+
+import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.terminal.Span
+import io.github.dandidev.sshc.terminal.StyledText
+import io.github.dandidev.sshc.terminal.TextColor
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The words and colors a person sees for each chat event. */
+class ChatViewTest {
+    private val alice = Profile("alice", NickColor.RED)
+    private val name = Span("alice", TextColor.RED)
+    private val fingerprint = "SHA256:atfHV/yeRd+dZg"
+
+    @Test
+    fun `shows every event`() {
+        assertEquals(StyledText(Span("Welcome, "), name, Span("! Type /help for commands.")), ChatView.show(ChatEvent.Welcome(alice)))
+        assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) joined")), ChatView.show(ChatEvent.Joined(alice, fingerprint)))
+        assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) left")), ChatView.show(ChatEvent.Left(alice, fingerprint)))
+        assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
+        assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.Renamed("old", fingerprint, alice)))
+        assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
+        assertEquals(StyledText(Span("* unknown color — try: red, blue")), ChatView.show(ChatEvent.UnknownColor(listOf("red", "blue"))))
+        assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet("red")))
+    }
+
+    @Test
+    fun `the prompt is the colored nick and a colon`() {
+        assertEquals(StyledText(name, Span(": ")), ChatView.prompt(alice))
+    }
+
+    @Test
+    fun `every nick color has a color of its own on the terminal`() {
+        val colors = NickColor.entries.map { ChatView.prompt(Profile("x", it)).spans.first().color }
+        assertEquals(colors.size, colors.toSet().size)
+    }
+}

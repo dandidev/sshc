@@ -2,70 +2,145 @@ package io.github.dandidev.sshc.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The chat as whoever runs it sees it: sessions, bytes in, text out, and the signals. */
+/** The chat as whoever runs it sees it: people let in, what they ask for, and the events each one gets. */
 class ChatTest {
-    private val chat = Chat()
+    private val signals = mutableMapOf<User, Int>()
+    private val chat = Chat(onEvents = { signals[it] = (signals[it] ?: 0) + 1 })
 
-    private inner class User(nick: String, tryTakeMessage: () -> Boolean = { true }) {
-        val screen = StringBuilder()
-        var wakeUps = 0
-        val session = chat.newSession(
-            "SHA256:$nick", nick, { screen.append(it) },
-            onEvents = { wakeUps++ },
-            tryTakeMessage = tryTakeMessage,
-        )
+    private fun join(username: String, fingerprint: String = "SHA256:$username"): User {
+        val result = chat.join(fingerprint, username)
+        assertIs<JoinResult.Joined>(result, username)
+        return result.user
+    }
 
-        fun send(text: String) = session.receive(text.encodeToByteArray())
+    private fun joined(username: String) = join(username).also { it.takeEvents() }
 
-        fun sees(): String {
-            session.deliver()
-            return screen.toString().also { screen.clear() }
-        }
+    @Test
+    fun `join welcomes the person and announces them to the others`() {
+        val alice = joined("alice")
+        val bob = join("bob")
+        assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(bob.profile)), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
     }
 
     @Test
-    fun `users of one chat see each other's messages`() {
-        val alice = User("alice")
-        val bob = User("bob")
-        alice.session.join()
-        bob.session.join()
-        alice.send("hi\r")
-        assertTrue("hi" in bob.sees())
+    fun `a name a terminal could act on is refused and nobody hears of it`() {
+        val bob = joined("bob")
+        assertEquals(JoinResult.NameRefused, chat.join("SHA256:evil", "ali\u0007ce"))
+        assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
-    fun `a user enters the room only when joining`() {
-        val alice = User("alice")
-        alice.session.join()
-        alice.sees()
-        User("bob")
-        assertEquals("", alice.sees())
+    fun `the nick is the name tidied`() {
+        assertEquals("alice", join("* alice ").profile.nick)
     }
 
     @Test
-    fun `events wake the caller once until they are delivered`() {
-        val alice = User("alice")
-        alice.session.join()
-        alice.sees()
-        alice.wakeUps = 0
-        User("bob").session.join()
-        User("carol").session.join()
-        assertEquals(1, alice.wakeUps, "two events, one wake-up")
-        alice.sees()
-        User("dave").session.join()
-        assertEquals(2, alice.wakeUps, "a new event after delivering")
+    fun `a taken nick gets a suffix on join`() {
+        joined("bob")
+        assertEquals("BOB-2", join("BOB", "SHA256:other").profile.nick)
     }
 
     @Test
-    fun `a user whose messages keep being refused is flooding`() {
-        val alice = User("alice", tryTakeMessage = { false })
-        alice.session.join()
-        alice.send((1..<MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\r" })
-        assertFalse(alice.session.isFlooding)
-        alice.send("last\r")
-        assertTrue(alice.session.isFlooding)
+    fun `a message skips the sender`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
+        chat.say(alice, "hi")
+        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "hi")), bob.takeEvents())
+    }
+
+    @Test
+    fun `a rename reaches everyone including the person`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
+        chat.changeNick(alice, "carol")
+        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.fingerprint, Profile("carol", alice.profile.color)))
+        assertEquals(expected, alice.takeEvents())
+        assertEquals(expected, bob.takeEvents())
+    }
+
+    @Test
+    fun `nobody can take someone else's nick`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
+        chat.changeNick(alice, "BOB")
+        assertEquals("alice", alice.profile.nick)
+        assertEquals(listOf<ChatEvent>(ChatEvent.NickTaken("BOB")), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a person can change the case of their own nick`() {
+        val alice = joined("alice")
+        chat.changeNick(alice, "Alice")
+        assertEquals("Alice", alice.profile.nick)
+    }
+
+    @Test
+    fun `the same nick is no change`() {
+        val alice = joined("alice")
+        chat.changeNick(alice, "alice")
+        assertTrue(alice.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `the color changes only for known names`() {
+        val alice = joined("alice")
+        chat.changeColor(alice, "Green")
+        assertEquals(NickColor.GREEN, alice.profile.color)
+        assertEquals(listOf<ChatEvent>(ChatEvent.ColorSet("Green")), alice.takeEvents())
+        chat.changeColor(alice, "nope")
+        assertEquals(NickColor.GREEN, alice.profile.color)
+        assertIs<ChatEvent.UnknownColor>(alice.takeEvents().single())
+    }
+
+    @Test
+    fun `leaving is announced once and frees the nick`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        chat.leave(alice)
+        chat.leave(alice)
+        assertEquals(1, bob.takeEvents().count { it is ChatEvent.Left })
+        assertEquals("alice", join("alice", "SHA256:new").profile.nick)
+    }
+
+    @Test
+    fun `a user is signalled once until their events are taken`() {
+        val alice = join("alice")
+        val bob = joined("bob")
+        assertEquals(1, signals[alice])
+        alice.takeEvents()
+        chat.say(bob, "one")
+        chat.say(bob, "two")
+        assertEquals(2, signals[alice])
+    }
+
+    @Test
+    fun `a busy room loses nothing`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
+        repeat(100) { chat.say(bob, "m$it") }
+        val events = alice.takeEvents()
+        assertEquals(100, events.size)
+        assertEquals(ChatEvent.Said(bob.profile, "m99"), events.last())
+    }
+
+    @Test
+    fun `a past event keeps the name it happened under`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        val before = alice.profile
+        alice.takeEvents()
+        chat.say(alice, "before")
+        chat.changeNick(alice, "carol")
+        assertEquals(ChatEvent.Said(before, "before"), bob.takeEvents().first())
     }
 }
