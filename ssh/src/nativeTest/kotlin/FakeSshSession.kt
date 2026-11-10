@@ -1,13 +1,8 @@
-package io.github.dandidev.sshc
-
-import io.github.dandidev.sshc.ssh.KeyExchangeStatus
-import io.github.dandidev.sshc.ssh.SshChannel
-import io.github.dandidev.sshc.ssh.SshRequest
-import io.github.dandidev.sshc.ssh.SshSession
+package io.github.dandidev.sshc.ssh
 
 /**
  * A client's session without libssh: a test decides what the client sends and whether the socket still
- * works, and reads how the login or the connection answered.
+ * works, and reads how the login answered.
  */
 internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : SshSession {
     /** How the session answered a request. */
@@ -22,7 +17,7 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
     val requests = ArrayDeque<SshRequest>()
 
     /** The channel that opening one gives, or null if it can't be opened. */
-    var channel: FakeSshChannel? = FakeSshChannel()
+    var channel: SshChannel? = StubSshChannel()
 
     /** Every answer, in order. */
     val answers = mutableListOf<Answer>()
@@ -67,7 +62,12 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
         isDiscardingRequests = true
     }
 
-    override fun joinWatcher() {} // only the reactor calls it
+    var hasJoinedWatcher = false
+        private set
+
+    override fun joinWatcher() {
+        hasJoinedWatcher = true
+    }
 
     override fun close() {
         isClosed = true

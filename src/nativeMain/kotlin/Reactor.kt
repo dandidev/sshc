@@ -2,14 +2,17 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.CRLF
 import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.cleanNick
+import io.github.dandidev.sshc.chat.isValidName
+import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServer
-import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
 // How often to check what gives no signal: dropped sockets, deadlines and output that had no room.
 internal const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
+private const val EXIT_STATUS_REFUSED = 1
 
 // The messages a user may send to the room: a burst, then a steady rate.
 const val MESSAGE_BURST = 8
@@ -18,18 +21,17 @@ const val MESSAGES_PER_SECOND = 1.0
 /**
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
- * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
- * the chat and the connection each do their own work in [Login], [Chat] and [Connection].
+ * Keeping everything on this thread means none of it needs locks. It only schedules: the logins, the
+ * chat and the connection each do their own work in the [server], the [chat] and [Connection]. A client
+ * whose login is done enters the chat here, if the chat accepts its name.
  */
 internal class Reactor(
     private val chat: Chat,
-    private val admission: Admission,
     private val server: SshServer,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val logins = mutableListOf<Login>()
     private val connections = mutableListOf<Connection>()
     private val connectionsWithInput = ArrayDeque<Connection>()
     private val connectionsWithEvents = ArrayDeque<Connection>()
@@ -44,8 +46,8 @@ internal class Reactor(
             server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (tryConsumeShutdownRequest()) break
 
-            admitNewConnection()
-            hasMoreWork = advanceLogins()
+            server.advanceLogins().forEach(::startConnection)
+            hasMoreWork = server.hasMoreLoginWork
             serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
             if (untilHousekeeping() == 0) doHousekeeping()
@@ -54,62 +56,34 @@ internal class Reactor(
         shutdown()
     }
 
-    // One per round: more waiting ones keep the socket readable, so the next poll returns at once.
-    private fun admitNewConnection() {
-        val session = server.acceptOrNull() ?: return
-        val ip = session.clientIp
-        val fromIp = logins.count { it.clientIp == ip } + connections.count { it.clientIp == ip }
-        val total = logins.size + connections.size
-        if (!admission.tryAdmit(ip, totalConnections = total, connectionsFromIp = fromIp, now = clock())) {
-            logDrop(ip, DropReason.TOO_MANY_CONNECTIONS)
-            session.close()
+    // The chat's rule for names, checked once there's a channel to tell the client on.
+    private fun startConnection(client: SshClient) {
+        if (!isValidName(client.username)) {
+            dropForInvalidName(client)
             return
         }
-        val login = Login(session, logQueue, clock)
-        if (login.advance() != LoginStatus.Pending) {
-            login.close()
-            return
-        }
-        logins += login
-    }
-
-    // True if a login has more to do right away, without waiting for its socket.
-    private fun advanceLogins(): Boolean {
-        val pending = logins.iterator()
-        while (pending.hasNext()) {
-            val login = pending.next()
-            when (val status = login.advance()) {
-                LoginStatus.Pending -> continue
-                LoginStatus.Failed -> login.close()
-                is LoginStatus.Dropped -> {
-                    logDrop(login.clientIp, status.reason)
-                    login.close()
-                }
-                is LoginStatus.Ready -> connections += createConnection(login, status)
-            }
-            pending.remove()
-        }
-        return logins.any { it.hasMoreWork }
-    }
-
-    private fun logDrop(ip: String, reason: DropReason) = logQueue.enqueue("${wallClockNow()};Drop;${reason.name};$ip")
-
-    private fun createConnection(login: Login, ready: LoginStatus.Ready): Connection {
         lateinit var connection: Connection
         val output = OutputQueue()
         val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
         val chatSession = chat.newSession(
-            ready.fingerprint, ready.nick, output::enqueue,
+            client.fingerprint, cleanNick(client.username, client.fingerprint), output::enqueue,
             onEvents = { connectionsWithEvents += connection },
             tryTakeMessage = { messageTokens.tryTake(clock()) },
         )
         connection = Connection(
-            login.session, ready.channel, chatSession, output, clock,
+            client, chatSession, output, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
-        login.session.joinWatcher() // only after joinChat: its reading would otherwise poll the shared context
-        return connection
+        client.joinWatcher() // only after joinChat: its reading would otherwise poll the shared context
+        connections += connection
+    }
+
+    private fun dropForInvalidName(client: SshClient) {
+        client.channel.sendSomeOrNull("${DropReason.INVALID_NAME.userMessage}$CRLF".encodeToByteArray())
+        client.channel.sendExitStatus(EXIT_STATUS_REFUSED)
+        logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
+        client.close()
     }
 
     // Only those signalled before this started, as in serveEvents.
@@ -138,7 +112,7 @@ internal class Reactor(
     private fun closeIfNeeded(connection: Connection) {
         connection.refresh()
         if (connection.shouldClose) {
-            connection.dropReason?.let { logDrop(connection.clientIp, it) }
+            connection.dropReason?.let { logQueue.enqueueDrop(connection.clientIp, it) }
             connection.close()
             connections.remove(connection)
         }
@@ -158,8 +132,6 @@ internal class Reactor(
     }
 
     private fun shutdown() {
-        logins.forEach(Login::close)
-        logins.clear()
         for (connection in connections) {
             connection.enqueueOutput(SHUTDOWN_NOTICE)
             connection.sendOutput()

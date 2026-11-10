@@ -19,8 +19,8 @@ private val ALICE_SAID = Regex("alice\u001b\\[0m: ([^\r\u001b]*)")
 class ConnectionTest {
     private val chat = Chat()
     private var now = Duration.ZERO
-    private val session = FakeSshSession()
-    private val channel = FakeSshChannel()
+    private val client = FakeSshClient()
+    private val channel = client.channel
 
     // Another user in the chat, to see what reaches it.
     private val bobScreen = StringBuilder()
@@ -34,7 +34,7 @@ class ConnectionTest {
     private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES): Connection {
         alice = chat.newSession("SHA256:alice", "alice", output::enqueue, onEvents = {}, tryTakeMessage = { true })
         return Connection(
-            session, channel, alice, output, { now },
+            client, alice, output, { now },
             onInput = {}, maxUnsentBytes = maxUnsentBytes, maxInputBytes = maxInputBytes,
         )
     }
@@ -62,12 +62,6 @@ class ConnectionTest {
         assertEquals(0, channel.exitStatus, "quitting")
         channel.takeSentText()
         return connection
-    }
-
-    @Test
-    fun `the session discards SSH requests from the start`() {
-        newConnection()
-        assertTrue(session.isDiscardingRequests)
     }
 
     @Test
@@ -162,7 +156,7 @@ class ConnectionTest {
     fun `a dropped socket closes the connection and the user leaves`() {
         val connection = connect()
         bobSees()
-        session.isConnected = false
+        client.isConnected = false
         connection.refresh()
         assertTrue(connection.shouldClose)
         assertTrue(bobSees().contains(Regex("alice.* left")))
@@ -176,12 +170,12 @@ class ConnectionTest {
     }
 
     @Test
-    fun `closing sends what fits and closes the session`() {
+    fun `closing sends what fits and closes the client`() {
         val connection = connect()
         connection.enqueueOutput("bye")
         connection.close()
         assertEquals("bye", channel.takeSentText())
-        assertTrue(session.isClosed)
+        assertTrue(client.isClosed)
         assertTrue(connection.isClosed)
     }
 

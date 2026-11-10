@@ -1,21 +1,23 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.ssh.SshSession
 
 /**
- * An SSH server without libssh: a test lines up the clients and what happens in each round, and reads how
- * long the reactor waited. Once the rounds run out, the reactor is told to shut down.
+ * An SSH server without libssh: a test lines up the clients that finish their login and what happens in
+ * each round, and reads how long the reactor waited. Once the rounds run out, the reactor is told to shut down.
  */
 internal class FakeSshServer : SshServer {
-    /** Clients waiting to connect, oldest first. */
-    val waitingClients = ArrayDeque<SshSession>()
+    /** Clients whose login is done, handed over at the next [advanceLogins]. */
+    val loggedIn = ArrayDeque<SshClient>()
 
     /** What happens while the reactor waits, one per round, oldest first. */
     val rounds = ArrayDeque<() -> Unit>()
 
     /** The timeout of every wait, in order. */
     val timeouts = mutableListOf<Int>()
+
+    override var hasMoreLoginWork = false
 
     private var isShutdownRequested = false
 
@@ -28,7 +30,7 @@ internal class FakeSshServer : SshServer {
         if (round == null) isShutdownRequested = true else round()
     }
 
-    override fun acceptOrNull(): SshSession? = waitingClients.removeFirstOrNull()
+    override fun advanceLogins(): List<SshClient> = loggedIn.toList().also { loggedIn.clear() }
 
     override fun wakeWhenReadable(fd: Int) {}
 

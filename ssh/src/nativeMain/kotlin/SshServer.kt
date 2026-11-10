@@ -1,35 +1,45 @@
 package io.github.dandidev.sshc.ssh
 
+import kotlin.time.Duration
+
 /**
- * The SSH server as its event loop sees it: where new clients come from, and the one place to wait.
+ * The SSH server as the program sees it: clients that have logged in, and the one place to wait.
  *
- * It exists so that the event loop never touches libssh: listening, accepting and waiting stay behind
- * this contract, and tests can put a fake in its place. Each client it accepts is a [SshSession].
+ * It exists so that the program never touches libssh or a login: listening, accepting, every step of a
+ * login and its rules stay behind this contract, and tests can put a fake in its place. What it needs from
+ * the program, and tells it, goes through [SshServerEvents].
  */
 interface SshServer {
     /**
      * Waits until there's something to do, or for at most [timeoutMs] milliseconds; 0 doesn't wait. It wakes for
-     * a new client, a client logging in that sent something, a chatting session, or an fd passed to
-     * [wakeWhenReadable]. While it waits, chatting sessions report what happened on their channels.
+     * a new client, a client logging in that sent something, a chatting client, or an fd passed to
+     * [wakeWhenReadable]. While it waits, chatting clients report what happened on their channels.
      */
     fun waitForActivity(timeoutMs: Int)
 
-    /** The next client waiting to connect, or null if there is none. */
-    fun acceptOrNull(): SshSession?
+    /**
+     * Lets in a waiting client if [SshServerEvents.mayConnect] allows, does what the logins' data so far
+     * allows, and returns the clients whose login is done. Each is the program's from then on.
+     */
+    fun advanceLogins(): List<SshClient>
+
+    /** True if a login has more to do right away, so the next [waitForActivity] shouldn't wait. */
+    val hasMoreLoginWork: Boolean
 
     /** From now on, [waitForActivity] also wakes when [fd] becomes readable, as the shutdown pipe does. */
     fun wakeWhenReadable(fd: Int)
 
-    /** Stops listening and frees everything. Every session must have been closed before. */
+    /** Closes the logins in progress, stops listening and frees everything. Every client must have been closed before. */
     fun close()
 }
 
 /**
  * Starts listening on [port] with the host key in the file [hostkey], and returns the server, or null if it
- * can't run at all; [onError] gets what goes wrong, now or while accepting clients later.
+ * can't run at all. The logins' deadlines run on [clock]; [events] answers and hears what belongs to the
+ * program, including what goes wrong, now or later.
  */
-fun openSshServer(port: String, hostkey: String, onError: (String) -> Unit): SshServer? {
-    val server = LibSshServer(port, hostkey, onError)
+fun openSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents): SshServer? {
+    val server = LibSshServer(port, hostkey, clock, events)
     if (server.tryListen()) return server
     server.close()
     return null

@@ -2,9 +2,8 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.CRLF
 import io.github.dandidev.sshc.chat.ChatSession
-import io.github.dandidev.sshc.ssh.SshChannel
 import io.github.dandidev.sshc.ssh.SshChannelEvents
-import io.github.dandidev.sshc.ssh.SshSession
+import io.github.dandidev.sshc.ssh.SshClient
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,14 +41,13 @@ private sealed interface ClientInput {
 /**
  * One established SSH connection: what its client sends goes to the chat, and the chat's output to the client.
  *
- * It's the boundary between the client's [channel] and the chat: it turns channel events into calls on
+ * It's the boundary between the [client]'s channel and the chat: it turns channel events into calls on
  * [chat], sends the [output] the chat queued as the client's window allows, and decides when the
  * connection ends.
  * Reactor thread only, as libssh requires.
  */
 internal class Connection(
-    private val session: SshSession,
-    private val channel: SshChannel,
+    private val client: SshClient,
     private val chat: ChatSession,
     private val output: OutputQueue,
     private val clock: () -> Duration,
@@ -70,14 +68,15 @@ internal class Connection(
         /** The reactor is to close the connection, for [dropReason] if the server throws the client out. */
         data class Ending(val dropReason: DropReason?) : Phase
 
-        /** The session and its channel are freed, so nothing may touch them. */
+        /** The client and its channel are freed, so nothing may touch them. */
         data object Closed : Phase
     }
 
     private var phase: Phase = Phase.Open
+    private val channel = client.channel
 
     /** The client's numeric address. */
-    val clientIp: String get() = session.clientIp
+    val clientIp: String get() = client.clientIp
 
     /** Whether the reactor is to close the connection, or already has: either way, it's done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
@@ -85,7 +84,7 @@ internal class Connection(
     /** Why the server is throwing this client out, if it is. */
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
-    /** Whether [close] has freed the session, after which nothing else may be called. */
+    /** Whether [close] has freed the client, after which nothing else may be called. */
     val isClosed: Boolean get() = phase == Phase.Closed
 
     // While quitting, the exit status is sent, and output would only follow it; once closed, there's no channel.
@@ -93,13 +92,12 @@ internal class Connection(
 
     init {
         channel.listen(this)
-        session.discardRequests()
     }
 
     /**
      * Puts the user in the chat, which settles their final nick and queues the welcome. A client can
      * send right after its shell request, before the callbacks were set, so that's picked up here. Call
-     * it before the session joins the shared ActivityWatcher: reading can poll, and only then is that poll its own.
+     * it before the client joins the server's shared wait: reading can poll, and only then is that poll its own.
      */
     fun joinChat() {
         chat.join()
@@ -116,8 +114,8 @@ internal class Connection(
      */
     fun refresh() {
         when (val current = phase) {
-            Phase.Open -> if (!session.isConnected) end()
-            is Phase.Quitting -> if (!session.isConnected || clock() >= current.deadline) end()
+            Phase.Open -> if (!client.isConnected) end()
+            is Phase.Quitting -> if (!client.isConnected || clock() >= current.deadline) end()
             is Phase.Ending, Phase.Closed -> {}
         }
         if (shouldClose || chat.isQuitRequested) chat.leave()
@@ -161,10 +159,10 @@ internal class Connection(
      */
     fun enqueueOutput(text: String) = output.enqueue(text)
 
-    /** Sends what it can of the output, then frees the session with its channel. */
+    /** Sends what it can of the output, then frees the client with its channel. */
     fun close() {
         flush()
-        session.close()
+        client.close()
         phase = Phase.Closed
     }
 

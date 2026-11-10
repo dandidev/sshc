@@ -1,15 +1,19 @@
 package io.github.dandidev.sshc.ssh
 
+import kotlin.time.Duration
+
 /**
  * The libssh server: the listening socket and the shared wait, and the owner of both.
  *
  * It puts together what [SshServer] promises: [SshListener] owns the `ssh_bind` and accepts clients,
  * [ActivityWatcher] owns the `ssh_event` that everything waits in, and every session it accepts is watched by
- * the same watcher. It frees them in order: out of the watcher first, then the event, then the bind.
+ * the same watcher; [Logins] runs their logins. It frees them in order: the logins in progress, out of the
+ * watcher, then the event, then the bind.
  */
-internal class LibSshServer(port: String, hostkey: String, onError: (String) -> Unit) : SshServer {
+internal class LibSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents) : SshServer {
     private val watcher = ActivityWatcher()
-    private val listener = SshListener(port, hostkey, watcher, onError)
+    private val listener = SshListener(port, hostkey, watcher, events::onError)
+    private val logins = Logins(listener::acceptOrNull, events, clock)
     private val watchedFds = mutableListOf<Int>()
 
     /** Binds the port and loads the host key, then wakes the wait for new clients. False means the server can't run. */
@@ -21,11 +25,14 @@ internal class LibSshServer(port: String, hostkey: String, onError: (String) -> 
 
     override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
 
-    override fun acceptOrNull(): SshSession? = listener.acceptOrNull()
+    override fun advanceLogins(): List<SshClient> = logins.advance()
+
+    override val hasMoreLoginWork: Boolean get() = logins.hasMoreWork
 
     override fun wakeWhenReadable(fd: Int) = watchFd(fd)
 
     override fun close() {
+        logins.close()
         watchedFds.forEach(watcher::unwatch)
         watcher.close()
         listener.close()
