@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.cleanNick
+import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.ssh.LoginDropReason
 import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Clock.System.now as wallClockNow
@@ -25,7 +25,7 @@ internal class ServerEvents(
     }
 
     override fun onAuthenticated(username: String, fingerprint: String) {
-        logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(username, fingerprint))};$fingerprint")
+        logQueue.enqueue("${wallClockNow()};Connect;${toLogField(NickPolicy.cleanNick(username, fingerprint))};$fingerprint")
     }
 
     override fun onLoginDropped(clientIp: String, reason: LoginDropReason) {

@@ -1,7 +1,5 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.HELP_TEXT
-import io.github.dandidev.sshc.chat.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.ssh.MAX_UNSENT_BYTES
 import kotlin.test.Test
 import kotlin.test.assertEquals

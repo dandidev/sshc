@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,18 +8,18 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /** The event loop round by round, against a fake server: no libssh, no sockets, no timing. */
-class ReactorTest {
+class EventLoopTest {
     private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
     private val logQueue = LogQueue(output = { logLines += it })
 
     private fun run() {
-        val reactor = Reactor(
-            Chat(), server, logQueue,
+        val eventLoop = EventLoop(
+            server, logQueue,
             clock = { Duration.ZERO },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
-        reactor.run()
+        eventLoop.run()
     }
 
     private fun logged(): List<String> {
@@ -43,7 +42,7 @@ class ReactorTest {
         val hostile = FakeSshClient("ali\u0007ce", clientIp = "203.0.113.9")
         server.rounds += { server.loggedIn += hostile }
         run()
-        assertTrue(hostile.takeSentText().contains(DropReason.INVALID_NAME.userMessage!!))
+        assertTrue(hostile.takeSentText().contains(INVALID_NAME_NOTICE))
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")

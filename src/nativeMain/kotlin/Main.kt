@@ -2,7 +2,6 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.native.ShutdownSignal
 import io.github.dandidev.sshc.ssh.openSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -47,14 +46,14 @@ fun main(args: Array<String>) {
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
-    val reactor = Reactor(
-        Chat(), server, logQueue, clock,
+    val eventLoop = EventLoop(
+        server, logQueue, clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
     runBlocking {
         val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
-        val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
+        val reactorJob = launch(newSingleThreadContext("reactor")) { eventLoop.run() }
 
         reactorJob.join() // returns once signalled, with all connections closed
         server.close() // with the logins still in progress, once the reactor no longer runs

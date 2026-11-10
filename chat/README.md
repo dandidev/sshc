@@ -1,6 +1,6 @@
 # chat
 
-The chat: its room, the users in it, their commands, and how all of it looks in a terminal. It knows nothing about SSH or sockets and depends on no other module: it gets the bytes a user typed and gives back the text to show them. Whoever runs it, the program in the root project, decides when that happens and how the bytes travel.
+The chat: its members, its room, and the rules for the whole chat. It knows nothing about SSH or terminals: people come in by their key and name, ask for things with commands, and get events. Whoever runs it, the program in the root project, carries their lines in and shows them the events. For the one rule on what text may hold it uses the module `terminal` (`DisplayText`), and nothing else.
 
 ## What it offers
 
@@ -8,41 +8,37 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 
 | File | Part of the contract |
 |---|---|
-| `Chat.kt` | `Chat`: the chat itself, and the way into it. `newSession` gives one `ChatSession` per user. |
-| `ChatSession.kt` | `ChatSession`: one user's part in the chat. `join` and `leave` the room, `receive` the bytes they typed, `handleInputEnd` when they won't type more, `deliver` what happened to them; `isQuitRequested` and `isFlooding` tell the caller when to end. `HELP_TEXT` and `MAX_REFUSED_IN_A_ROW`, for tests that measure against them. |
-| `Sanitize.kt` | The rules for untrusted names and text: `isDisplayable`, `isValidName`, `cleanNick`. The program needs them for a login and for its log. |
-| `TerminalText.kt` | `CRLF`, the line end for any text the program sends a user besides the chat's own. |
+| `Chat.kt` | `Chat`: `join` lets a person in (`JoinResult`: joined as a member, or the name refused), `say`, `changeNick`, `changeColor`, `leave`. |
+| `Member.kt` | `Member`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
+| `ChatEvents.kt` | `ChatEvent`: everything a member sees. `Profile` and `NickColor`: how a member appears. |
+| `Command.kt` | `Command` and `CommandParser`: what a line asks the chat for. `/width` and `/rlwrap` are the terminal's, not the chat's. |
+| `NickPolicy.kt` | `NickPolicy`: the rules for names. `cleanNick` and `shortFingerprint` are public, as the program's log and screen need them. |
 
 ## How to use it
 
 ```kotlin
-val chat = Chat()
+val chat = Chat(onEvents = { member -> membersWithEvents += member })   // only signals
 
-// One per user, once they have logged in.
-val session = chat.newSession(
-    fingerprint, nick,
-    enqueueOutput = output::enqueue,                 // only queues: sending is the caller's
-    onEvents = { connectionsWithEvents += connection }, // only signals: deliver later
-    tryTakeMessage = { messageTokens.tryTake(clock()) },
-)
-session.join()                 // after what onEvents needs is set up
+when (val result = chat.join(fingerprint, username)) {
+    JoinResult.NameRefused -> refuse()
+    is JoinResult.Joined -> start(result.member)                         // welcomed, and the room heard it
+}
 
-session.receive(bytes)         // what the user typed, as it arrives
-session.deliver()              // after onEvents: shows the user what happened
-session.handleInputEnd()       // the user's EOF, which counts as a quit
+when (val command = CommandParser.parse(line)) {
+    is Command.Say -> chat.say(member, command.text)
+    is Command.Nick -> chat.changeNick(member, command.name)
+    is Command.Color -> chat.changeColor(member, command.name)
+    // Quit, Help, Usage and Unknown are the caller's to act on
+}
 
-if (session.isQuitRequested || session.isFlooding) session.leave()
+show(member.takeEvents())   // after onEvents
+chat.leave(member)          // the room hears it, once
 ```
 
-- **One thread.** Every call comes from the same thread, the program's reactor; nothing in here has locks.
-- **Callbacks only store and signal.** `onEvents` can run during any call that changes the room, such as another user's `join` or `receive`: it must only note that this user has events, which `deliver` shows later.
-- **Output is only queued.** The chat hands its text to `enqueueOutput` and never waits for it to be sent.
-- **The caller sets the rate.** `tryTakeMessage` is asked once for each line that would reach the room; the chat decides which lines those are and when refused ones in a row make the user flooding, and tells the user itself.
+- **One thread.** Every call comes from the same thread, the program's loop; nothing in here has locks.
+- **Callbacks only signal.** `onEvents` runs inside any call that changes the room, such as another member's `say`: it must only note that this member has events.
+- **The chat decides, the member holds.** A name and a color are the chat's rules for the whole chat; a member only holds them and its events. Limits such as how many messages someone may send are the program's.
 
 ## What it hides
 
-In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach:
-
-- the room: who is in it, unique nicks, colors, and which user gets which event (`Room`, `ChatEvents.kt`);
-- the commands and how a line is read: whole lines out of any bytes, terminal answers, broken UTF-8 (`Input.kt`, `LineReader`, `Utf8Decoder`);
-- how everything looks: ANSI colors, the prompt, wrapping to the user's width, putting messages above the line being typed, and the rlwrap mode (`Render.kt`).
+In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: the room, `Room`, who is in it and who gets what. A message goes to everyone in it but its sender; a join to everyone else; a departure and a change of nick to everyone.

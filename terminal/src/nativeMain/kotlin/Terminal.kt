@@ -113,6 +113,11 @@ public class Terminal(private val output: (String) -> Unit) {
         output(text + CRLF)
     }
 
+    /** Writes each of [lines] as a line of its own, in one piece, where the cursor is. */
+    public fun writeLines(lines: List<String>) {
+        output(lines.joinToString("") { it + CRLF })
+    }
+
     /** Ends the line the cursor is on, so that what comes next starts on a line of its own. */
     public fun newLine() {
         output(CRLF)

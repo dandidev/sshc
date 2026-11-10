@@ -78,4 +78,11 @@ class TerminalTest {
         terminal.show(listOf(StyledText(Span("Welcome"))), prompt)
         assertEquals("Welcome\r\n\u001b[31malice\u001b[0m: ", read())
     }
+
+    @Test
+    fun `several lines are written in one piece`() {
+        val pieces = mutableListOf<String>()
+        Terminal { pieces += it }.writeLines(listOf("one", "two"))
+        assertEquals(listOf("one\r\ntwo\r\n"), pieces)
+    }
 }
