@@ -1,29 +1,86 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.ClientInput
+import io.github.dandidev.sshc.ssh.ClientOverflow
 import io.github.dandidev.sshc.ssh.SshClient
 
 /**
- * A logged-in client without libssh: a test decides who it is and whether its socket still works, and
- * reads what was sent on its [channel] and whether it was closed.
+ * A logged-in client without SSH: a test plays what the client sends and how its connection fares, and
+ * reads what was sent to it, whether it was told to quit, and how it was closed.
  */
 internal class FakeSshClient(
     override val username: String = "alice",
     override val clientIp: String = "203.0.113.7",
 ) : SshClient {
     override val fingerprint = "SHA256:$username"
-    override val channel = FakeSshChannel()
-    override var isConnected = true
+    override var overflow: ClientOverflow? = null
+    override var hasEnded = false
 
-    var hasJoinedWatcher = false
+    /** The exit status of the quit the client was told, if it was. */
+    var quitStatus: Int? = null
         private set
+
+    /** Whether the client was closed, and with which exit status. */
     var isClosed = false
         private set
+    var closeStatus: Int? = null
+        private set
 
-    override fun joinWatcher() {
-        hasJoinedWatcher = true
+    /** Whether the program listens to the client. */
+    var isListenedTo = false
+        private set
+
+    private var onInput: () -> Unit = {}
+    private val received = mutableListOf<ByteArray>()
+    private var hasInputEnded = false
+    private var unsent = ""
+    private var sent = ""
+
+    /** The client sends [text]. */
+    fun clientSends(text: String) {
+        received += text.encodeToByteArray()
+        onInput()
     }
 
-    override fun close() {
+    /** The client says it won't send anything more. */
+    fun clientEndsInput() {
+        hasInputEnded = true
+        onInput()
+    }
+
+    /** What was sent since the last call. */
+    fun takeSentText(): String = sent.also { sent = "" }
+
+    override fun listen(onInput: () -> Unit) {
+        this.onInput = onInput
+        isListenedTo = true
+        if (received.isNotEmpty() || hasInputEnded) onInput()
+    }
+
+    override fun takeInput(): ClientInput =
+        ClientInput(received.toList(), hasInputEnded).also {
+            received.clear()
+            hasInputEnded = false
+        }
+
+    override fun enqueue(bytes: ByteArray) {
+        unsent += bytes.decodeToString()
+    }
+
+    override fun send() {
+        if (quitStatus != null) return
+        sent += unsent
+        unsent = ""
+    }
+
+    override fun quit(exitStatus: Int) {
+        quitStatus = exitStatus
+    }
+
+    override fun close(exitStatus: Int?) {
+        sent += unsent
+        unsent = ""
+        closeStatus = exitStatus
         isClosed = true
     }
 }

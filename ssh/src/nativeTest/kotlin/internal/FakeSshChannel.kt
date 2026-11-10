@@ -1,7 +1,5 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshChannel
-import io.github.dandidev.sshc.ssh.SshChannelEvents
 
 /**
  * A client's channel without libssh: a test decides what has arrived and how much the client's window

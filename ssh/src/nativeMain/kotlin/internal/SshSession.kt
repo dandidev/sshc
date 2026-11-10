@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshChannel
 
 /**
  * One client's SSH session, as the login sees it.

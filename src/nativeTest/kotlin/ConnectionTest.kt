@@ -2,45 +2,39 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatSession
+import io.github.dandidev.sshc.ssh.ClientOverflow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-
-private const val DEFAULT_MAX_INPUT_BYTES = 64 * 1024
 
 // A message from alice as the chat shows it: her colored nick, then the text up to the end of its line.
 private val ALICE_SAID = Regex("alice\u001b\\[0m: ([^\r\u001b]*)")
 
-/** One connection between a fake channel and a real chat, without libssh or sockets. */
+/** One connection between a fake client and a real chat: the program's decisions, without SSH or sockets. */
 class ConnectionTest {
     private val chat = Chat()
-    private var now = Duration.ZERO
     private val client = FakeSshClient()
-    private val channel = client.channel
 
     // Another user in the chat, to see what reaches it.
     private val bobScreen = StringBuilder()
     private val bob = chat.newSession("SHA256:bob", "bob", { bobScreen.append(it) }, onEvents = {}, tryTakeMessage = { true })
         .also { it.join(); it.deliver(); bobScreen.clear() }
 
-    // The chat session of the connection under test, and its output.
+    // The chat session of the connection under test.
     private lateinit var alice: ChatSession
-    private val output = OutputQueue()
 
-    private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES): Connection {
-        alice = chat.newSession("SHA256:alice", "alice", output::enqueue, onEvents = {}, tryTakeMessage = { true })
-        return Connection(
-            client, alice, output, { now },
-            onInput = {}, maxUnsentBytes = maxUnsentBytes, maxInputBytes = maxInputBytes,
+    private fun connect(): Connection {
+        lateinit var connection: Connection
+        alice = chat.newSession(
+            "SHA256:alice", "alice", { connection.enqueueOutput(it) },
+            onEvents = {}, tryTakeMessage = { true },
         )
+        connection = Connection(client, alice)
+        connection.joinChat()
+        return connection
     }
-
-    private fun connect(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES) =
-        newConnection(maxUnsentBytes, maxInputBytes).also { it.joinChat() }
 
     // What bob was shown since the last call.
     private fun bobSees(): String {
@@ -51,139 +45,96 @@ class ConnectionTest {
     // The messages from alice that bob was shown since the last call.
     private fun bobHeard(): List<String> = ALICE_SAID.findAll(bobSees()).map { it.groupValues[1] }.toList()
 
-    private fun clientSends(text: String) = channel.events.store(text.encodeToByteArray())
-
-    // A connection whose user has quit: the exit status is sent, and the client is to close it.
+    // A connection whose user has quit: the client was told, and is to close the connection.
     private fun quitting(): Connection {
         val connection = connect()
-        clientSends("/quit\r")
+        client.clientSends("/quit\r")
         connection.processInput()
         connection.sendOutput()
-        assertEquals(0, channel.exitStatus, "quitting")
-        channel.takeSentText()
+        assertEquals(0, client.quitStatus, "quitting")
+        client.takeSentText()
         return connection
     }
 
     @Test
-    fun `bytes that arrived before the listener are picked up when joining`() {
-        channel.waiting += "hello\r".encodeToByteArray()
+    fun `what the client sent reaches the chat`() {
         val connection = connect()
+        client.clientSends("hello\r")
         connection.processInput()
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
-    fun `an end of input that came before joining ends the session like a quit`() {
-        channel.hasInputEnded = true
+    fun `what the client sent before its end of input still counts and the end is a quit`() {
         val connection = connect()
+        client.clientSends("hello\r")
+        client.clientEndsInput()
         connection.processInput()
         connection.sendOutput()
-        assertEquals(0, channel.exitStatus)
-    }
-
-    @Test
-    fun `what the client sent before its end of input still counts`() {
-        val connection = connect()
-        clientSends("hello\r")
-        channel.events.handleInputEnd()
-        connection.processInput()
         assertEquals(listOf("hello"), bobHeard())
+        assertEquals(0, client.quitStatus)
     }
 
     @Test
-    fun `output that does not fit the client's window waits for a later round`() {
+    fun `the chat's output is sent`() {
         val connection = connect()
-        channel.windowBytes = 3
-        connection.enqueueOutput("abcdef")
+        connection.deliverEvents()
         connection.sendOutput()
-        assertEquals("abc", channel.takeSentText())
-        channel.windowBytes = 10
-        connection.sendOutput()
-        assertEquals("def", channel.takeSentText())
+        assertTrue("Welcome" in client.takeSentText())
     }
 
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
-        val connection = connect(maxUnsentBytes = 10)
-        channel.windowBytes = 0
-        connection.enqueueOutput("x".repeat(10))
-        connection.sendOutput()
-        assertNull(connection.dropReason, "at the limit")
-        connection.enqueueOutput("x")
+        val connection = connect()
+        client.overflow = ClientOverflow.OUTPUT
         connection.sendOutput()
         assertEquals(DropReason.NOT_READING, connection.dropReason)
         assertTrue(connection.shouldClose)
     }
 
     @Test
-    fun `input over the limit drops the client and tells it why`() {
-        val connection = connect(maxInputBytes = 8)
-        clientSends("x".repeat(9))
-        assertEquals(DropReason.INPUT_OVERFLOW, connection.dropReason)
-        connection.close()
-        assertTrue(channel.takeSentText().contains(DropReason.INPUT_OVERFLOW.userMessage!!))
-    }
-
-    @Test
-    fun `a quit tells the client its exit status and gives it time to close`() {
+    fun `input over the limit drops the client and tells it why once`() {
         val connection = connect()
-        clientSends("/quit\r")
+        client.overflow = ClientOverflow.INPUT
+        client.clientSends("lost\r")
         connection.processInput()
-        connection.sendOutput()
-        assertEquals(0, channel.exitStatus)
-        assertTrue(channel.isEofSent)
-        assertTrue(channel.isCloseSent)
-
-        now += 1.seconds
-        connection.refresh()
-        assertFalse(connection.shouldClose, "within the grace period")
-        now += 10.seconds
-        connection.refresh()
-        assertTrue(connection.shouldClose, "after the grace period")
+        connection.processInput()
+        assertEquals(DropReason.INPUT_OVERFLOW, connection.dropReason)
+        assertEquals(emptyList(), bobHeard(), "nothing after the overflow reaches the chat")
+        connection.close()
+        val sent = client.takeSentText()
+        assertEquals(1, sent.split(DropReason.INPUT_OVERFLOW.userMessage!!).size - 1, sent)
     }
 
     @Test
-    fun `a channel that fails to send closes the connection`() {
-        val connection = connect()
-        channel.isFailed = true
-        connection.enqueueOutput("x")
-        connection.sendOutput()
+    fun `a quit tells the client its exit status and ends when the client has ended`() {
+        val connection = quitting()
+        connection.refresh()
+        assertFalse(connection.shouldClose, "while the client closes")
+        client.hasEnded = true
+        connection.refresh()
         assertTrue(connection.shouldClose)
         assertNull(connection.dropReason)
     }
 
     @Test
-    fun `a dropped socket closes the connection and the user leaves`() {
+    fun `a client that has ended closes the connection and the user leaves`() {
         val connection = connect()
         bobSees()
-        client.isConnected = false
+        client.hasEnded = true
         connection.refresh()
         assertTrue(connection.shouldClose)
+        assertNull(connection.dropReason)
         assertTrue(bobSees().contains(Regex("alice.* left")))
     }
 
     @Test
-    fun `the end of the channel closes the connection`() {
+    fun `closing closes the client`() {
         val connection = connect()
-        channel.events.handleChannelEnd()
-        assertTrue(connection.shouldClose)
-    }
-
-    @Test
-    fun `closing sends what fits and closes the client`() {
-        val connection = connect()
-        connection.enqueueOutput("bye")
         connection.close()
-        assertEquals("bye", channel.takeSentText())
         assertTrue(client.isClosed)
+        assertNull(client.closeStatus)
         assertTrue(connection.isClosed)
-    }
-
-    @Test
-    fun `the end of the channel during a quit leaves closing to the client`() {
-        val connection = quitting()
-        channel.events.handleChannelEnd()
-        assertFalse(connection.shouldClose)
     }
 
     @Test
@@ -191,7 +142,7 @@ class ConnectionTest {
         val connection = quitting()
         connection.enqueueOutput("late")
         connection.sendOutput()
-        assertEquals("", channel.takeSentText())
+        assertEquals("", client.takeSentText())
     }
 
     @Test
@@ -199,25 +150,25 @@ class ConnectionTest {
         val connection = quitting()
         bob.receive("hi\r".encodeToByteArray())
         connection.deliverEvents()
-        assertEquals(0, output.unsentBytes, "nothing delivered")
-        alice.deliver()
-        assertTrue(output.unsentBytes > 0, "the event was waiting")
+        connection.close()
+        assertEquals("", client.takeSentText(), "nothing delivered")
     }
 
     @Test
-    fun `a connection that is to close does not begin a quit`() {
+    fun `a client that has ended does not begin a quit`() {
         val connection = connect()
-        clientSends("/quit\r")
+        client.clientSends("/quit\r")
         connection.processInput()
-        channel.events.handleChannelEnd()
+        client.hasEnded = true
         connection.sendOutput()
-        assertNull(channel.exitStatus)
+        assertNull(client.quitStatus)
+        assertTrue(connection.shouldClose)
     }
 
     @Test
     fun `input that is still waiting after closing is ignored`() {
         val connection = connect()
-        clientSends("hello\r")
+        client.clientSends("hello\r")
         connection.close()
         connection.processInput()
         assertEquals(emptyList(), bobHeard())
@@ -225,53 +176,30 @@ class ConnectionTest {
 
     @Test
     fun `a later drop reason replaces an earlier one`() {
-        val connection = connect(maxUnsentBytes = 10, maxInputBytes = 8)
-        clientSends("x".repeat(9))
+        val connection = connect()
+        client.overflow = ClientOverflow.INPUT
+        connection.processInput()
         assertEquals(DropReason.INPUT_OVERFLOW, connection.dropReason)
-        channel.windowBytes = 0
-        connection.enqueueOutput("x".repeat(11))
+        client.overflow = ClientOverflow.OUTPUT
         connection.sendOutput()
         assertEquals(DropReason.NOT_READING, connection.dropReason)
     }
 
     @Test
-    fun `a failed send keeps the drop reason`() {
-        val connection = connect(maxInputBytes = 8)
-        clientSends("x".repeat(9))
-        channel.isFailed = true
-        connection.sendOutput()
+    fun `a client that ends keeps the drop reason`() {
+        val connection = connect()
+        client.overflow = ClientOverflow.INPUT
+        connection.processInput()
+        client.hasEnded = true
+        connection.refresh()
         assertTrue(connection.shouldClose)
         assertEquals(DropReason.INPUT_OVERFLOW, connection.dropReason)
-    }
-
-    @Test
-    fun `an end of input gets through even when the input is full`() {
-        val connection = connect(maxInputBytes = 8)
-        clientSends("12345678")
-        channel.events.handleInputEnd()
-        assertNull(connection.dropReason, "a full input, not an overflow")
-        connection.processInput()
-        connection.sendOutput()
-        assertEquals(0, channel.exitStatus)
     }
 
     @Test
     fun `a closed connection still counts as one to close`() {
         val connection = connect()
         connection.close()
-        assertTrue(connection.shouldClose, "or the reactor would serve it on a freed channel")
-    }
-
-    @Test
-    fun `bytes that were waiting count even when the end of input is reported while reading them`() {
-        channel.waiting += "hello\r".encodeToByteArray()
-        var isEndReported = false
-        channel.onRead = {
-            if (!isEndReported) channel.events.handleInputEnd()
-            isEndReported = true
-        }
-        val connection = connect()
-        connection.processInput()
-        assertEquals(listOf("hello"), bobHeard())
+        assertTrue(connection.shouldClose, "or the reactor would serve it on a freed client")
     }
 }

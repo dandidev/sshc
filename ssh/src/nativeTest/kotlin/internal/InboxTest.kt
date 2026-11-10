@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh.internal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

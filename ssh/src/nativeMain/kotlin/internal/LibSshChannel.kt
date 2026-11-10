@@ -2,8 +2,6 @@
 
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshChannel
-import io.github.dandidev.sshc.ssh.SshChannelEvents
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi

@@ -113,7 +113,7 @@ class LoginTest {
         clientSends(signedBy("* alice"), SshRequest.SessionChannel, SshRequest.Shell)
         val status = login.advance()
         assertTrue(status is LoginStatus.Ready, "$status")
-        assertSame(session.channel, status.channel)
+        assertSame<SshChannel?>(session.channel, status.channel)
         assertEquals("* alice", status.username)
         assertEquals(FINGERPRINT, status.fingerprint)
         assertEquals(Answer.SHELL_ACCEPTED, session.answers.last())
