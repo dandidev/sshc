@@ -7,7 +7,6 @@ import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -112,10 +111,20 @@ class LoginsTest {
         assertEquals("alice", client.username)
         assertEquals("SHA256:alice", client.fingerprint)
         assertEquals(ALICE_IP, client.clientIp)
-        assertSame(session.channel, client.channel)
-        client.joinWatcher()
-        assertTrue(session.hasJoinedWatcher)
         assertTrue(logins.advance().isEmpty(), "handed over once")
+    }
+
+    @Test
+    fun `a handed-over client's waiting bytes are read before it joins the shared wait`() {
+        val session = loggingIn("alice", ALICE_IP)
+        val channel = session.channel!!
+        channel.waiting += "hello\r".encodeToByteArray()
+        var wasReadBeforeJoining = false
+        channel.onRead = { if (channel.waiting.isNotEmpty()) wasReadBeforeJoining = !session.hasJoinedWatcher }
+        val client = logIn(session)
+        assertTrue(wasReadBeforeJoining)
+        assertTrue(session.hasJoinedWatcher)
+        assertEquals("hello\r", client.takeInput().bytes.single().decodeToString())
     }
 
     @Test

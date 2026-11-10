@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshChannel
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
@@ -72,33 +71,9 @@ internal class Logins(
 
     private fun handOver(login: Login, ready: LoginStatus.Ready): SshClient {
         lateinit var client: LoggedInClient
-        client = LoggedInClient(login.session, ready, onClose = { handedOver.remove(client) })
+        client = LoggedInClient(login.session, ready, clock, onClose = { handedOver.remove(client) })
+        client.start()
         handedOver += client
         return client
-    }
-}
-
-/**
- * A client whose login is done: what the login established, on top of its session.
- *
- * It adds to the session what only the finished login knows, and on [close] it stops counting as a
- * connection of the server.
- */
-private class LoggedInClient(
-    private val session: SshSession,
-    ready: LoginStatus.Ready,
-    private val onClose: () -> Unit,
-) : SshClient {
-    override val clientIp: String get() = session.clientIp
-    override val username: String = ready.username
-    override val fingerprint: String = ready.fingerprint
-    override val channel: SshChannel = ready.channel
-    override val isConnected: Boolean get() = session.isConnected
-
-    override fun joinWatcher() = session.joinWatcher()
-
-    override fun close() {
-        session.close()
-        onClose()
     }
 }

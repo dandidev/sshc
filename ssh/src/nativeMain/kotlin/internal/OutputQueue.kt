@@ -1,13 +1,11 @@
-package io.github.dandidev.sshc
-
-import io.github.dandidev.sshc.ssh.SshChannel
+package io.github.dandidev.sshc.ssh.internal
 
 /**
  * The output for one client that waits for room in its window.
  *
- * It exists so the chat and the connection can share it without knowing each other: the chat only
- * enqueues, and the connection sends. Its size is bounded by the connection, which drops a client
- * that leaves too much of it unread. Reactor thread only.
+ * It exists because a client's window takes only what it has room for: the rest waits here for a later
+ * send. Its size is bounded by its [LoggedInClient], which reports an overflow once a client leaves too
+ * much of it unread. Reactor thread only.
  */
 internal class OutputQueue {
     private var unsent = ByteArray(0)
@@ -15,9 +13,9 @@ internal class OutputQueue {
     /** How many bytes wait to be sent. */
     val unsentBytes: Int get() = unsent.size
 
-    /** Adds [text] to the end. It never sends: see [trySendTo]. */
-    fun enqueue(text: String) {
-        unsent += text.encodeToByteArray()
+    /** Adds [bytes] to the end. It never sends: see [trySendTo]. */
+    fun enqueue(bytes: ByteArray) {
+        unsent += bytes
     }
 
     /**

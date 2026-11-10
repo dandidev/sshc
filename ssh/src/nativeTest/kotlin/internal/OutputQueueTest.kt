@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh.internal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,8 +12,8 @@ class OutputQueueTest {
 
     @Test
     fun `everything is sent when the window has room`() {
-        queue.enqueue("hello ")
-        queue.enqueue("world")
+        queue.enqueue("hello ".encodeToByteArray())
+        queue.enqueue("world".encodeToByteArray())
         assertTrue(queue.trySendTo(channel))
         assertEquals("hello world", channel.takeSentText())
         assertEquals(0, queue.unsentBytes)
@@ -21,7 +21,7 @@ class OutputQueueTest {
 
     @Test
     fun `what does not fit the window waits for a later send`() {
-        queue.enqueue("abcdef")
+        queue.enqueue("abcdef".encodeToByteArray())
         channel.windowBytes = 4
         assertTrue(queue.trySendTo(channel))
         assertEquals("abcd", channel.takeSentText())
@@ -33,7 +33,7 @@ class OutputQueueTest {
 
     @Test
     fun `a failed channel is reported and the output is kept`() {
-        queue.enqueue("abc")
+        queue.enqueue("abc".encodeToByteArray())
         channel.isFailed = true
         assertFalse(queue.trySendTo(channel))
         assertEquals(3, queue.unsentBytes)
@@ -41,10 +41,10 @@ class OutputQueueTest {
 
     @Test
     fun `output queued while sending goes out in the same send`() {
-        queue.enqueue("first ")
+        queue.enqueue("first ".encodeToByteArray())
         var isQueuedOnce = false
         channel.onSend = {
-            if (!isQueuedOnce) queue.enqueue("second")
+            if (!isQueuedOnce) queue.enqueue("second".encodeToByteArray())
             isQueuedOnce = true
         }
         assertTrue(queue.trySendTo(channel))
@@ -53,7 +53,7 @@ class OutputQueueTest {
 
     @Test
     fun `waiting output is counted in bytes`() {
-        queue.enqueue("é")
+        queue.enqueue("é".encodeToByteArray())
         assertEquals(2, queue.unsentBytes)
     }
 }

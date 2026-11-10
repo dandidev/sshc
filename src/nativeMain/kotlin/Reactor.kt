@@ -63,27 +63,23 @@ internal class Reactor(
             return
         }
         lateinit var connection: Connection
-        val output = OutputQueue()
         val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
         val chatSession = chat.newSession(
-            client.fingerprint, cleanNick(client.username, client.fingerprint), output::enqueue,
+            client.fingerprint, cleanNick(client.username, client.fingerprint),
+            enqueueOutput = { connection.enqueueOutput(it) },
             onEvents = { connectionsWithEvents += connection },
             tryTakeMessage = { messageTokens.tryTake(clock()) },
         )
-        connection = Connection(
-            client, chatSession, output, clock,
-            onInput = { connectionsWithInput += connection },
-        )
+        connection = Connection(client, chatSession)
         connection.joinChat()
-        client.joinWatcher() // only after joinChat: its reading would otherwise poll the shared context
+        client.listen(onInput = { connectionsWithInput += connection }) // after the welcome, which comes first
         connections += connection
     }
 
     private fun dropForInvalidName(client: SshClient) {
-        client.channel.sendSomeOrNull("${DropReason.INVALID_NAME.userMessage}$CRLF".encodeToByteArray())
-        client.channel.sendExitStatus(EXIT_STATUS_REFUSED)
+        client.enqueue("${DropReason.INVALID_NAME.userMessage}$CRLF".encodeToByteArray())
         logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
-        client.close()
+        client.close(exitStatus = EXIT_STATUS_REFUSED)
     }
 
     // Only those signalled before this started, as in serveEvents.

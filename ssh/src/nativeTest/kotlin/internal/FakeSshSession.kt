@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshChannel
 
 /**
  * A client's session without libssh: a test decides what the client sends and whether the socket still
@@ -19,7 +18,7 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
     val requests = ArrayDeque<SshRequest>()
 
     /** The channel that opening one gives, or null if it can't be opened. */
-    var channel: SshChannel? = StubSshChannel()
+    var channel: FakeSshChannel? = FakeSshChannel()
 
     /** Every answer, in order. */
     val answers = mutableListOf<Answer>()
