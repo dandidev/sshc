@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.MESSAGE_BURST
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

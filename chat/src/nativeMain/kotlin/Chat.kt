@@ -1,12 +1,17 @@
 package io.github.dandidev.sshc.chat
 
+import io.github.dandidev.sshc.chat.internal.ChatColor
+import io.github.dandidev.sshc.chat.internal.ChatUser
+import io.github.dandidev.sshc.chat.internal.Profile
+import io.github.dandidev.sshc.chat.internal.Room
+
 /**
  * The chat: its room, and the way into it.
  *
  * It exists so that whoever runs the chat gets one [ChatSession] per user and never touches the room:
  * who is in it, and how nicks and events work, stay behind this. It's also where more rooms would go.
  */
-internal class Chat {
+public class Chat {
     private val room = Room()
 
     /**
@@ -15,7 +20,7 @@ internal class Chat {
      * The session's output goes to [enqueueOutput]; [onEvents] runs when events start waiting for the user,
      * to be shown with [ChatSession.deliver]; and [tryTakeMessage] says whether one more message may go out.
      */
-    fun newSession(
+    public fun newSession(
         fingerprint: String,
         nick: String,
         enqueueOutput: (String) -> Unit,

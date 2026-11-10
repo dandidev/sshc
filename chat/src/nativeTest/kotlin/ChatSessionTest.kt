@@ -1,5 +1,10 @@
 package io.github.dandidev.sshc.chat
 
+import io.github.dandidev.sshc.chat.internal.ChatColor
+import io.github.dandidev.sshc.chat.internal.ChatUser
+import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
+import io.github.dandidev.sshc.chat.internal.Profile
+import io.github.dandidev.sshc.chat.internal.Room
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

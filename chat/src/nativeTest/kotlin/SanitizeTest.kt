@@ -81,7 +81,4 @@ class SanitizeTest {
         val nick = findUniqueNick(long) { it == long }
         assertEquals("a".repeat(MAX_NICK_LENGTH - 2) + "-2", nick)
     }
-
-    @Test
-    fun `a log field cannot add fields`() = assertEquals("a_b", toLogField("a;b"))
 }

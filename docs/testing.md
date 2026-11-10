@@ -16,11 +16,11 @@ Neither part knows the others' job: Gradle doesn't know when it runs, the script
 
 | Group | What it runs |
 |---|---|
-| `allTests` | the unit tests of the root project, which test its test tools; `:chat:allTests` those of the module `chat`, `:ssh:allTests` those of the module `ssh` |
+| `allTests` | the unit tests of the root project, which test the program (the reactor, logins, connections) and its test tools; `:chat:allTests` those of the module `chat`, `:ssh:allTests` those of the module `ssh` |
 | `functionalTest` | the tests against the real server binary, over real SSH |
 | `screenTest` | typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap`; needs `tmux`, `rlwrap`, `ssh` and `ssh-keygen` |
 | `checkTest` | `scripts/test-check.sh`: the event script and the git hooks |
-| `checkLibsshBoundary` | fails if the main code of the root project or the module `chat` uses libssh, which only the module `ssh` may call |
+| `checkLibsshBoundary` | fails if the main code of the root project uses libssh, which only the module `ssh` may call; `chat` doesn't depend on `ssh`, so it can't |
 | `quickCheck` | compile, `allTests`, `:chat:allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary` |
 | `fullCheck` | compile, `allTests`, `:chat:allTests`, `:ssh:allTests`, `checkTest`, `checkLibsshBoundary`, `functionalTest`, `screenTest` |
 

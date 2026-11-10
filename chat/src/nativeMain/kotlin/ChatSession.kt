@@ -1,7 +1,23 @@
 package io.github.dandidev.sshc.chat
 
+import io.github.dandidev.sshc.chat.internal.CLEAR_LINE
+import io.github.dandidev.sshc.chat.internal.CURSOR_POSITION_QUERY
+import io.github.dandidev.sshc.chat.internal.ChatUser
+import io.github.dandidev.sshc.chat.internal.InputEvent
+import io.github.dandidev.sshc.chat.internal.LineReader
+import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
+import io.github.dandidev.sshc.chat.internal.MIN_WIDTH
+import io.github.dandidev.sshc.chat.internal.ParsedLine
+import io.github.dandidev.sshc.chat.internal.Room
+import io.github.dandidev.sshc.chat.internal.containsLineEnd
+import io.github.dandidev.sshc.chat.internal.insertAboveTypedLine
+import io.github.dandidev.sshc.chat.internal.parseLine
+import io.github.dandidev.sshc.chat.internal.promptOf
+import io.github.dandidev.sshc.chat.internal.render
+import io.github.dandidev.sshc.chat.internal.wrapToWidth
+
 // Someone who keeps going after this many refused messages isn't just pasting a long text.
-const val MAX_REFUSED_IN_A_ROW = 100
+public const val MAX_REFUSED_IN_A_ROW: Int = 100
 
 private const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent$CRLF"
 private const val FLOODING_NOTICE = "* disconnected: too many messages$CRLF"
@@ -10,7 +26,7 @@ private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal si
 private const val RLWRAP_ON = "* rlwrap on$CRLF"
 private const val RLWRAP_OFF = "* rlwrap off$CRLF"
 private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>$CRLF"
-const val HELP_TEXT =
+public const val HELP_TEXT: String =
     "* /nick <name>   change your name$CRLF" +
     "* /color <name>  change your color (/color random picks one)$CRLF" +
     "* /quit          leave (or Ctrl-C, Ctrl-D)$CRLF" +
@@ -27,7 +43,7 @@ const val HELP_TEXT =
  * How many messages may go through is the caller's to say, with [tryTakeMessage]: this decides which
  * lines count, and when refused ones in a row make the user flooding.
  */
-internal class ChatSession(
+public class ChatSession internal constructor(
     private val user: ChatUser,
     private val room: Room,
     private val enqueueOutput: (String) -> Unit,
@@ -46,25 +62,29 @@ internal class ChatSession(
     private enum class WidthAnswer { NONE, TO_ASK, AWAITED, RECEIVED }
 
     /** Whether the user has asked to leave. */
-    var isQuitRequested = false
+    public var isQuitRequested: Boolean = false
         private set
 
     /** Whether the user kept sending refused messages, and is to be thrown out. */
-    var isFlooding = false
+    public var isFlooding: Boolean = false
         private set
 
     /** Enters the room. */
-    fun join() = room.join(user)
+    public fun join() {
+        room.join(user)
+    }
 
     /** Leaves the room. Calling it again does nothing. */
-    fun leave() = room.leave(user)
+    public fun leave() {
+        room.leave(user)
+    }
 
     /**
      * Acts on what the user sent, stopping at a quit, which sets [isQuitRequested]. Enter moved their
      * cursor to a new line, so that line gets a prompt: one per call, however many lines [bytes] hold.
      * The terminal's answer to `/width` counts only when asked for, and the next Enter confirms it.
      */
-    fun receive(bytes: ByteArray) {
+    public fun receive(bytes: ByteArray) {
         for (event in lines.read(bytes)) {
             if (isQuitRequested || isFlooding) break // after either, ignore the rest
             when (event) {
@@ -85,7 +105,7 @@ internal class ChatSession(
     }
 
     /** The user won't send anything more: for them, that's the same as a quit. */
-    fun handleInputEnd() {
+    public fun handleInputEnd() {
         if (!isQuitRequested) enqueueOutput(CRLF) // so that what the client prints next doesn't follow the prompt
         isQuitRequested = true
     }
@@ -98,7 +118,7 @@ internal class ChatSession(
      * - With rlwrap on, a tool such as `rlwrap` holds the line and draws it again after the prompt, however
      *   long it is. So the line is cleared, and the events and a new prompt take its place.
      */
-    fun deliver() {
+    public fun deliver() {
         val events = user.takeAll()
         if (events.isEmpty()) return
         when {

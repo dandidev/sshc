@@ -4,13 +4,19 @@
 
 ```mermaid
 flowchart LR
-    subgraph root["root project, puts it together"]
+    subgraph root["root project: the program"]
         Main
-    end
-    subgraph chat["module chat, no libssh"]
         Reactor
         Login
         Connection
+    end
+    subgraph chatApi["module chat: contract"]
+        Chat
+        ChatSession
+    end
+    subgraph chatImpl["module chat: internal"]
+        Room
+        Text["LineReader, Input, Render"]
     end
     subgraph api["module ssh: public API"]
         SshServer
@@ -22,8 +28,13 @@ flowchart LR
         LibSshSession["LibSshSession<br/>owns the ssh_session and the ssh_message"]
         LibSshChannel["LibSshChannel<br/>owns the ssh_channel and its callbacks"]
     end
-    Main -->|chatReactor| Reactor
+    Main --> Reactor
     Main -->|openSshServer| SshServer
+    Reactor -->|newSession| Chat
+    Connection --> ChatSession
+    Chat --> Room
+    ChatSession --> Room
+    ChatSession --> Text
     Reactor --> SshServer
     Reactor --> SshSession
     Login --> SshSession
@@ -35,7 +46,9 @@ flowchart LR
     LibSshChannel -.->|implements| SshChannel
 ```
 
-Three modules: the root project only puts things together, `chat` is the chat server, and `ssh` is the Kotlin binding of libssh. `Main` builds the server with `openSshServer()` and the reactor with `chatReactor()`, and the root's functional, screen and load tests test the binary that results. libssh is an external library, so it gets a module of its own, and `chat` builds on its API. The API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps `chat` and the root from the internals, and `checkLibsshBoundary` keeps them from calling libssh directly. `chat`, in turn, shows the root only `Reactor`, `LogQueue` and a few limits. The diagrams below show the same boundary at work, call by call.
+Two modules and the program. `chat` is everything chat: the room, its users and commands, and how they look in a terminal; it knows nothing about SSH and depends on no module. `ssh` is everything SSH, starting with the Kotlin binding of libssh. The root project is the program that joins them: `Main` builds the server with `openSshServer()` and the `Reactor` with a `Chat`, and the reactor runs the logins and connections that carry each user's bytes between the two. The root's functional, screen and load tests test the binary that results.
+
+Each module shows only its contract. `chat` describes its own in [chat/README.md](../chat/README.md): `Chat` gives one `ChatSession` per user, and everything else sits in its `internal` package. The `ssh` API has three groups, each for one thing with its own life: `SshServer` waits and accepts clients for as long as the server runs, `SshSession` is one client's protocol from key exchange to close, and `SshChannel` carries that client's bytes. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the root from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the `ssh` boundary at work, call by call.
 
 ## Connection sequence
 
@@ -211,7 +224,7 @@ sequenceDiagram
         R->>G: advanceLogins(), which calls advance() on every login
         G-->>R: Pending / Failed / Dropped / Ready, and hasMoreWork
         R->>C: serveInputs(): processInput(), sendOutput(), refresh() and close() if it should, for each connection in connectionsWithInput
-        Note over R,C: during the round the Room posts events to users (a join, a message, a departure), which adds their connections to connectionsWithEvents
+        Note over R,C: during the round the chat posts events to users (a join, a message, a departure), which adds their connections to connectionsWithEvents
         R->>C: serveEvents(): deliverEvents(), sendOutput() for each connection in connectionsWithEvents
         Note over C,L: sendOutput() calls ssh_channel_write(), which can run the poll and the callbacks again, so work can be waiting at the next round
         opt 500 ms have passed since the last housekeeping
