@@ -2,12 +2,21 @@ package io.github.dandidev.sshc.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private const val CLEAR = "\r\u001b[K"
 private const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
+private const val MESSAGE_BURST = 8
+
+/** Stands in for the caller's rate limit: [left] messages may go out, and a test can add more. */
+private class MessageAllowance(var left: Int = MESSAGE_BURST) {
+    fun tryTake(): Boolean {
+        if (left == 0) return false
+        left--
+        return true
+    }
+}
 
 // What the server sends around incoming lines once the prompt is shown: make room above the line being typed,
 // write there, and go back to where the user was typing.
@@ -18,14 +27,14 @@ private fun insertedAbove(vararg lines: String) =
 /** Whole users sending lines and reading, without threads, SSH or sockets. */
 class ChatSessionTest {
     private val room = Room()
-    private var now = Duration.ZERO
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
     private inner class Client(nick: String) {
         val screen = StringBuilder()
         val user = ChatUser("SHA256:$nick", Profile(nick, ChatColor.RED))
-        val session = ChatSession(user, room, { screen.append(it) }, { now }).also { it.join(); it.deliver() }
+        val allowance = MessageAllowance()
+        val session = ChatSession(user, room, { screen.append(it) }, allowance::tryTake).also { it.join(); it.deliver() }
 
         fun send(text: String) = session.receive(text.encodeToByteArray())
 
@@ -269,8 +278,8 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertEquals(DropReason.FLOODING, alice.session.dropReason)
-        assertTrue(alice.read().endsWith("${DropReason.FLOODING.userMessage}\r\n"))
+        assertTrue(alice.session.isFlooding)
+        assertTrue(alice.read().endsWith("* disconnected: too many messages\r\n"))
     }
 
     @Test
@@ -327,7 +336,7 @@ class ChatSessionTest {
         repeat(20) { alice.send("m$it\n") }
         assertEquals(MESSAGE_BURST, bob.read().split(CRLF).count { "alice" in it })
         assertEquals(20 - MESSAGE_BURST, alice.read().split("too many").size - 1)
-        now += 3.seconds
+        alice.allowance.left += 1
         alice.send("back\n")
         assertTrue("back" in bob.read())
     }
@@ -337,9 +346,9 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertEquals(null, alice.session.dropReason)
+        assertFalse(alice.session.isFlooding)
         alice.send("last\n")
-        assertEquals(DropReason.FLOODING, alice.session.dropReason)
+        assertTrue(alice.session.isFlooding)
         assertTrue("disconnected: too many messages" in alice.read())
     }
 
@@ -348,10 +357,10 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        now += 1.seconds
+        alice.allowance.left += 1
         alice.send("accepted\n")
         alice.send("refused again\n")
-        assertEquals(null, alice.session.dropReason)
+        assertFalse(alice.session.isFlooding)
     }
 
     @Test
@@ -365,9 +374,9 @@ class ChatSessionTest {
     @Test
     fun `limits can be set per session`() {
         val user = ChatUser("SHA256:a", Profile("a", ChatColor.RED))
-        val session = ChatSession(user, room, {}, { now }, messageBurst = 1, messagesPerSecond = 1.0, maxRefusedInARow = 2)
+        val session = ChatSession(user, room, {}, MessageAllowance(left = 1)::tryTake, maxRefusedInARow = 2)
         session.join()
         session.receive("one\ntwo\nthree\n".encodeToByteArray())
-        assertEquals(DropReason.FLOODING, session.dropReason)
+        assertTrue(session.isFlooding)
     }
 }

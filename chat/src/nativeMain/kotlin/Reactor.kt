@@ -9,14 +9,18 @@ internal const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
 
+// The messages a user may send to the room: a burst, then a steady rate.
+const val MESSAGE_BURST = 8
+const val MESSAGES_PER_SECOND = 1.0
+
 /**
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
  * Keeping everything on this thread means none of it needs locks. It only schedules: the login,
- * the chat and the connection each do their own work in [Login], [Room] and [Connection].
+ * the chat and the connection each do their own work in [Login], [Chat] and [Connection].
  */
 class Reactor internal constructor(
-    private val room: Room,
+    private val chat: Chat,
     private val admission: Admission,
     private val server: SshServer,
     private val logQueue: LogQueue,
@@ -90,12 +94,15 @@ class Reactor internal constructor(
 
     private fun createConnection(login: Login, ready: LoginStatus.Ready): Connection {
         lateinit var connection: Connection
-        val profile = Profile(ready.nick, ChatColor.entries.random())
-        val user = ChatUser(ready.fingerprint, profile, onEvents = { connectionsWithEvents += connection })
         val output = OutputQueue()
-        val chat = ChatSession(user, room, output::enqueue, clock)
+        val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
+        val chatSession = chat.newSession(
+            ready.fingerprint, ready.nick, output::enqueue,
+            onEvents = { connectionsWithEvents += connection },
+            tryTakeMessage = { messageTokens.tryTake(clock()) },
+        )
         connection = Connection(
-            login.session, ready.channel, chat, output, clock,
+            login.session, ready.channel, chatSession, output, clock,
             onInput = { connectionsWithInput += connection },
         )
         connection.joinChat()
@@ -172,4 +179,4 @@ fun chatReactor(
     maxConnections: Int,
     clock: () -> Duration,
     tryConsumeShutdownRequest: () -> Boolean,
-): Reactor = Reactor(Room(), Admission(maxConnections), server, logQueue, clock, tryConsumeShutdownRequest)
+): Reactor = Reactor(Chat(), Admission(maxConnections), server, logQueue, clock, tryConsumeShutdownRequest)

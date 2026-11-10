@@ -12,7 +12,7 @@ internal enum class DropReason(val userMessage: String? = null) {
     LOGIN_TIMEOUT,
     TOO_MANY_AUTH_REQUESTS,
     INVALID_NAME("* this name is not allowed, please connect with another one"),
-    FLOODING("* disconnected: too many messages"),
+    FLOODING, // the chat tells the user itself
     INPUT_OVERFLOW("* disconnected: too much input"),
     NOT_READING,
 }

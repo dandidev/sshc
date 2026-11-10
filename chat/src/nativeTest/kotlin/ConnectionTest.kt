@@ -10,30 +10,44 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val DEFAULT_MAX_INPUT_BYTES = 64 * 1024
 
+// A message from alice as the chat shows it: her colored nick, then the text up to the end of its line.
+private val ALICE_SAID = Regex("alice\u001b\\[0m: ([^\r\u001b]*)")
+
 /** One connection between a fake channel and a real chat, without libssh or sockets. */
 class ConnectionTest {
-    private val room = Room()
+    private val chat = Chat()
     private var now = Duration.ZERO
     private val session = FakeSshSession()
     private val channel = FakeSshChannel()
 
-    // Another user in the room, to see what reaches the chat.
-    private val bob = ChatUser("SHA256:bob", Profile("bob", ChatColor.RED)).also { room.join(it); it.takeAll() }
+    // Another user in the chat, to see what reaches it.
+    private val bobScreen = StringBuilder()
+    private val bob = chat.newSession("SHA256:bob", "bob", { bobScreen.append(it) }, onEvents = {}, tryTakeMessage = { true })
+        .also { it.join(); it.deliver(); bobScreen.clear() }
 
-    // The user of the connection under test, and their output.
-    private val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED))
+    // The chat session of the connection under test, and its output.
+    private lateinit var alice: ChatSession
     private val output = OutputQueue()
 
-    private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES) =
-        Connection(
-            session, channel, ChatSession(alice, room, output::enqueue, { now }), output, { now },
+    private fun newConnection(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES): Connection {
+        alice = chat.newSession("SHA256:alice", "alice", output::enqueue, onEvents = {}, tryTakeMessage = { true })
+        return Connection(
+            session, channel, alice, output, { now },
             onInput = {}, maxUnsentBytes = maxUnsentBytes, maxInputBytes = maxInputBytes,
         )
+    }
 
     private fun connect(maxUnsentBytes: Int = MAX_UNSENT_BYTES, maxInputBytes: Int = DEFAULT_MAX_INPUT_BYTES) =
         newConnection(maxUnsentBytes, maxInputBytes).also { it.joinChat() }
 
-    private fun bobHeard(): List<String> = bob.takeAll().filterIsInstance<ChatEvent.Said>().map { it.text }
+    // What bob was shown since the last call.
+    private fun bobSees(): String {
+        bob.deliver()
+        return bobScreen.toString().also { bobScreen.clear() }
+    }
+
+    // The messages from alice that bob was shown since the last call.
+    private fun bobHeard(): List<String> = ALICE_SAID.findAll(bobSees()).map { it.groupValues[1] }.toList()
 
     private fun clientSends(text: String) = channel.events.store(text.encodeToByteArray())
 
@@ -145,11 +159,11 @@ class ConnectionTest {
     @Test
     fun `a dropped socket closes the connection and the user leaves`() {
         val connection = connect()
-        bob.takeAll()
+        bobSees()
         session.isConnected = false
         connection.refresh()
         assertTrue(connection.shouldClose)
-        assertTrue(bob.takeAll().any { it is ChatEvent.Left })
+        assertTrue(bobSees().contains(Regex("alice.* left")))
     }
 
     @Test
@@ -187,9 +201,11 @@ class ConnectionTest {
     @Test
     fun `no events are delivered during a quit`() {
         val connection = quitting()
-        room.say(bob, "hi")
+        bob.receive("hi\r".encodeToByteArray())
         connection.deliverEvents()
-        assertEquals(listOf("hi"), alice.takeAll().filterIsInstance<ChatEvent.Said>().map { it.text })
+        assertEquals(0, output.unsentBytes, "nothing delivered")
+        alice.deliver()
+        assertTrue(output.unsentBytes > 0, "the event was waiting")
     }
 
     @Test

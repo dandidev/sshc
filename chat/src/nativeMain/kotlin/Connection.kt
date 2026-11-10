@@ -131,7 +131,7 @@ internal class Connection(
         for (bytes in received.filterIsInstance<ClientInput.Bytes>()) {
             if (shouldClose) break
             chat.receive(bytes.bytes)
-            chat.dropReason?.let(::markDropped)
+            if (chat.isFlooding) markDropped(DropReason.FLOODING)
         }
         // After all the bytes, whatever order they came in: see ClientInput.
         if (ClientInput.InputEnd in received) chat.handleInputEnd()

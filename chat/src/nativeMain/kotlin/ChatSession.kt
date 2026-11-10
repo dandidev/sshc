@@ -1,14 +1,10 @@
 package io.github.dandidev.sshc.chat
 
-import kotlin.time.Duration
-
-const val MESSAGE_BURST = 8
-const val MESSAGES_PER_SECOND = 1.0
-
 // Someone who keeps going after this many refused messages isn't just pasting a long text.
 const val MAX_REFUSED_IN_A_ROW = 100
 
 private const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent$CRLF"
+private const val FLOODING_NOTICE = "* disconnected: too many messages$CRLF"
 private const val DEFAULT_WIDTH = 80
 private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal size$CRLF"
 private const val RLWRAP_ON = "* rlwrap on$CRLF"
@@ -28,18 +24,17 @@ const val HELP_TEXT =
  *
  * It connects the client's bytes to the [room] and applies the message limits. Knowing nothing about
  * SSH, it lets a whole user's behaviour be tested without sockets. Output goes out through [enqueueOutput].
+ * How many messages may go through is the caller's to say, with [tryTakeMessage]: this decides which
+ * lines count, and when refused ones in a row make the user flooding.
  */
 internal class ChatSession(
     private val user: ChatUser,
     private val room: Room,
     private val enqueueOutput: (String) -> Unit,
-    private val clock: () -> Duration,
-    messageBurst: Int = MESSAGE_BURST,
-    messagesPerSecond: Double = MESSAGES_PER_SECOND,
+    private val tryTakeMessage: () -> Boolean,
     private val maxRefusedInARow: Int = MAX_REFUSED_IN_A_ROW,
 ) {
     private val lines = LineReader()
-    private val messageTokens = TokenBucket(messageBurst, messagesPerSecond, clock())
     private var refusedInARow = 0
     private var isPromptShown = false
     private var width = DEFAULT_WIDTH
@@ -54,8 +49,8 @@ internal class ChatSession(
     var isQuitRequested = false
         private set
 
-    /** Which rule the user broke, if they're to be thrown out. */
-    var dropReason: DropReason? = null
+    /** Whether the user kept sending refused messages, and is to be thrown out. */
+    var isFlooding = false
         private set
 
     /** Enters the room. */
@@ -71,13 +66,13 @@ internal class ChatSession(
      */
     fun receive(bytes: ByteArray) {
         for (event in lines.read(bytes)) {
-            if (isQuitRequested || dropReason != null) break // after either, ignore the rest
+            if (isQuitRequested || isFlooding) break // after either, ignore the rest
             when (event) {
                 is InputEvent.Line -> handleLine(event.text)
                 is InputEvent.CursorPosition -> acceptWidthAnswer(event.column)
             }
         }
-        if (containsLineEnd(bytes) && !isQuitRequested && dropReason == null) {
+        if (containsLineEnd(bytes) && !isQuitRequested && !isFlooding) {
             reportWidthAnswer()
             enqueueOutput(CLEAR_LINE + promptOf(user.profile))
             isPromptShown = true
@@ -163,14 +158,14 @@ internal class ChatSession(
 
     // Replies that concern only the sender stay outside the limit; whatever reaches the room counts.
     private inline fun withinMessageLimit(action: () -> Unit) {
-        if (messageTokens.tryTake(clock())) {
+        if (tryTakeMessage()) {
             refusedInARow = 0
             action()
         } else if (++refusedInARow < maxRefusedInARow) {
             enqueueOutput(TOO_MANY_MESSAGES)
         } else {
-            dropReason = DropReason.FLOODING
-            enqueueOutput("${DropReason.FLOODING.userMessage}$CRLF")
+            isFlooding = true
+            enqueueOutput(FLOODING_NOTICE)
         }
     }
 }
