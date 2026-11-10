@@ -99,7 +99,7 @@ class ScreenUser(private val tmux: Tmux, server: TestServer, val name: String, v
     private fun commandFor(server: TestServer): List<String> {
         val ssh = listOf(
             "ssh", "-T", "-F", NO_FILE,
-            "-i", server.clientKeyPath,
+            "-i", server.clientKeyPathOf(name),
             "-p", server.port.toString(),
             "-o", "BatchMode=yes",
             "-o", "IdentitiesOnly=yes",

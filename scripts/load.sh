@@ -24,16 +24,13 @@ max_connections="$("$GENERATOR" max-connections "$@")" || exit 2
 mkdir -p "$(dirname "$HOST_KEY")"
 if [ ! -f "$HOST_KEY" ]; then ssh-keygen -q -t ed25519 -N '' -f "$HOST_KEY" || exit 1; fi
 report="build/reports/load/$(date +%Y%m%d-%H%M%S)"
-keys="$(mktemp -d)"
 mkdir -p "$report"
-ssh-keygen -q -t ed25519 -N '' -f "$keys/botkey" || exit 1
 cp scripts/load-report.html "$report/report.html"
 
 server_pid=""
 # Stops only what this script started.
 cleanup() {
   if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null; fi
-  rm -rf "$keys"
 }
 trap cleanup EXIT
 
@@ -55,7 +52,7 @@ echo "stop early: Ctrl-C here"
 echo
 
 trap ':' INT # the generator handles Ctrl-C itself; the script carries on with the shutdown after it
-"$GENERATOR" --port "$PORT" --host-key "$HOST_KEY.pub" --client-key "$keys/botkey" --report-dir "$report" \
+"$GENERATOR" --port "$PORT" --host-key "$HOST_KEY.pub" --report-dir "$report" \
   --server-pid "$server_pid" "$@"
 result=$?
 

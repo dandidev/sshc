@@ -3,6 +3,7 @@
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
+import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.native.ShutdownSignal
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -13,7 +14,6 @@ import kotlinx.cinterop.value
 import libssh.SSH_OK
 import libssh.ssh_key
 import libssh.ssh_keyVar
-import libssh.ssh_pki_import_privkey_file
 import libssh.ssh_pki_import_pubkey_file
 import platform.posix.SIGPIPE
 import platform.posix.SIG_IGN
@@ -37,10 +37,10 @@ private const val REPORT_DATA_FILE = "data.js"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
     "users", "duration", "join-window", "min-gap", "max-gap", "seed",
-    "port", "host-key", "client-key", "report-dir", "server-pid",
+    "port", "host-key", "report-dir", "server-pid",
 )
 private const val USAGE =
-    "usage: load --port <port> --host-key <public key file> --client-key <private key file> --report-dir <dir> " +
+    "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
         "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]\n" +
         "       load max-connections [the same options]\n"
 
@@ -75,7 +75,6 @@ fun main(args: Array<String>) {
     val serverPid = options.required("server-pid").toIntOrNull() ?: exitWithUsage("--server-pid must be a number")
     val directory = options.required("report-dir")
     val hostKey = importKey(options.required("host-key"), ::ssh_pki_import_pubkey_file)
-    val clientKey = importKey(options.required("client-key")) { path, key -> ssh_pki_import_privkey_file(path, null, null, null, key) }
     signal(SIGPIPE, SIG_IGN) // a connection the server closed must end that bot only
     ShutdownSignal.install()
 
@@ -85,7 +84,8 @@ fun main(args: Array<String>) {
     val rows = mutableListOf<StatusRow>()
     val summary = LoadRunner(
         config = config,
-        connect = { bot -> TestClient(port, "bot-$bot", config.sourceOf(bot), clientKey, hostKey).also { it.login() } },
+        // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
+        connect = { bot -> TestClient(port, "bot-$bot", config.sourceOf(bot), generateKey(), hostKey).also { it.login() } },
         serverSampler = ProcessSampler(serverPid, ticksPerSecond),
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,

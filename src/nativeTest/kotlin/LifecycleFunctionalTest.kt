@@ -48,6 +48,26 @@ class LifecycleFunctionalTest {
     }
 
     @Test
+    fun `a new login with the same key closes the old one and carries on unseen by the others`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val old = server.connect("alice", source = "127.0.5.4")
+        old.await("Welcome")
+        bob.await("joined")
+        val new = server.connect("alice", source = "127.0.5.5")
+        old.await("logged in from elsewhere")
+        old.awaitServerHangUp()
+        val welcome = new.await("Type /help")
+        assertTrue("alice" in welcome && "alice-2" !in welcome, welcome) // the same user, not a second alice
+        bob.send("still here?\r")
+        new.await("still here?")
+        bob.send("/nick bob2\r")
+        val bobSaw = bob.await("is now")
+        assertFalse("left" in bobSaw, bobSaw)
+        assertFalse("joined" in bobSaw, bobSaw)
+    }
+
+    @Test
     fun `quitting is announced`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
@@ -209,7 +229,7 @@ class LifecycleFunctionalTest {
     private fun openSsh(server: TestServer, vararg options: String) = TestProcess(
         listOf(
             "ssh", "-F", "/dev/null", "-e", "none",
-            "-i", server.clientKeyPath,
+            "-i", server.clientKeyPathOf("alice"),
             "-p", server.port.toString(),
             "-o", "BatchMode=yes",
             "-o", "IdentitiesOnly=yes",

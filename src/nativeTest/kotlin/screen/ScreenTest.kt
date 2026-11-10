@@ -351,7 +351,7 @@ class ScreenTest {
         try {
             val bob = ScreenUser(tmux, server, "bob", kind)
             val alice = ScreenUser(tmux, server, "alice", ClientKind.PLAIN)
-            val joined = "* alice (${shortFingerprintOf(server)}) joined"
+            val joined = "* alice (${shortFingerprintOf(server, "alice")}) joined"
             val header = when (kind) {
                 ClientKind.PLAIN -> listOf(WELCOME_BOB, joined)
                 ClientKind.RLWRAP -> listOf(WELCOME_BOB, "bob: /rlwrap on", "* rlwrap on", joined)
@@ -364,9 +364,9 @@ class ScreenTest {
         }
     }
 
-    // The part of the test key's fingerprint that the server shows next to a nick.
-    private fun shortFingerprintOf(server: TestServer): String {
-        val keygen = TestProcess(listOf("ssh-keygen", "-l", "-E", "sha256", "-f", server.clientKeyPath))
+    // The part of [user]'s key's fingerprint that the server shows next to a nick.
+    private fun shortFingerprintOf(server: TestServer, user: String): String {
+        val keygen = TestProcess(listOf("ssh-keygen", "-l", "-E", "sha256", "-f", server.clientKeyPathOf(user)))
         keygen.awaitExit()
         return keygen.outputSoFar.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
     }

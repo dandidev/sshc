@@ -14,7 +14,7 @@ private const val MAX_TRACKED_REFUSALS = 4096
 
 /** What the flood guard counts by. */
 internal enum class FloodCounting {
-    /** Each session has its own allowance: two windows with the same key count apart. */
+    /** Each session has its own allowance: a new login starts afresh. */
     PER_SESSION,
 
     /** Each person's key has one allowance, however many sessions use it, and a new login doesn't reset it. */

@@ -11,7 +11,7 @@ classDiagram
 direction LR
 
 class Chat {
-    -users
+    -users by fingerprint
     -room
     +join(fingerprint, username) JoinResult
     +say(user, text)

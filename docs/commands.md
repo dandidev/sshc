@@ -12,6 +12,7 @@ ssh -T -p <port> <name>@<host>
 - **`-T`:** keeps `ssh` from asking for a pty. The server refuses one anyway, and without `-T` `ssh` prints `PTY allocation request failed`.
 - **Your nick:** the SSH username. If someone in the room already has it, you get the first free one with a suffix, such as `alice-2`.
 - **Your color:** random at first.
+- **Logging in again:** your key is you. A new login with the same key, from another window or after your connection dropped, takes over: the old one gets `* logged in from elsewhere` and is closed, and you carry on with your nick and color, without the others seeing you leave or join. `/width` and `/rlwrap` belong to one connection, so set them again.
 
 Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.
 
@@ -123,6 +124,6 @@ Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty
 
 **What counts:** messages, `/nick` and `/color`, because they reach the others. `/help`, `/width`, `/rlwrap` and `/quit` concern only you, so they don't count.
 
-**How much:** up to 8 at once, then one more each second.
+**How much:** up to 8 at once, then one more each second. The limit belongs to your key, so logging in again doesn't reset it.
 
 **Over the limit:** you get `* too many messages, this one was not sent`, and the message is lost. After 100 refused in a row, the server ends the connection with `* disconnected: too many messages`.

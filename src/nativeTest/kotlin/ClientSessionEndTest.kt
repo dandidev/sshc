@@ -193,4 +193,22 @@ class ClientSessionEndTest {
         assertTrue("server shutting down" in client.takeSentText())
         assertTrue(client.isClosed)
     }
+
+    @Test
+    fun `a new login elsewhere tells the person and closes the client`() {
+        val session = connect()
+        session.closeForNewLogin()
+        assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in client.takeSentText())
+        assertTrue(client.isClosed)
+    }
+
+    @Test
+    fun `a new login elsewhere keeps the user in the chat`() {
+        val session = connect()
+        session.user.takeEvents()
+        session.closeForNewLogin()
+        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "bob saw alice leave")
+        chat.say(bob, "still there?")
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), session.user.takeEvents())
+    }
 }
