@@ -1,16 +1,20 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
+
+import io.github.dandidev.sshc.ssh.SshChannel
 
 /**
- * One client's SSH session, as the login and the connection see it.
+ * One client's SSH session, as the login sees it.
  *
- * It exists so that their logic never touches libssh: the native side, with its handles and the order in
- * which they are freed, stays behind this contract, and tests can put a fake in its place.
+ * It exists so that the login's logic never touches libssh: the native side, with its handles and the order
+ * in which they are freed, stays behind this interface, and tests can put a fake in its place. Once the
+ * login is done, the program reaches the session only through the [io.github.dandidev.sshc.ssh.SshClient]
+ * that [Logins] hands over.
  *
  * During the login, requests come one at a time from [nextRequestOrNull]. Each gets at most one answer:
  * [askForSignature], [acceptAuth], [acceptChannelOrNull], [acceptShell] or [refuse]. One left unanswered
  * is dropped by the next [nextRequestOrNull] or by [close].
  */
-interface SshSession {
+internal interface SshSession {
     /** The client's numeric address, or "unknown", which the limits count as one source. */
     val clientIp: String
 
@@ -64,7 +68,7 @@ interface SshSession {
  * It replaces libssh's return codes, so the login decides on a closed set of answers. [Failed] keeps
  * libssh's explanation for the log, if it gave one.
  */
-sealed interface KeyExchangeStatus {
+internal sealed interface KeyExchangeStatus {
     data object Done : KeyExchangeStatus
     data object Pending : KeyExchangeStatus
     data class Failed(val error: String?) : KeyExchangeStatus
@@ -76,7 +80,7 @@ sealed interface KeyExchangeStatus {
  * It lets the login decide on plain values: which requests count towards the auth limit, and what each
  * phase accepts, is the login's business, not the native side's.
  */
-sealed interface SshRequest {
+internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
     sealed interface PublicKeyAuth : SshRequest {
         /** May this key be used? Asked before signing, so the client doesn't sign for nothing. */

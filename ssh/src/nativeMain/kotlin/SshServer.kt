@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.ssh
 
+import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 
 /**
@@ -9,28 +10,28 @@ import kotlin.time.Duration
  * login and its rules stay behind this contract, and tests can put a fake in its place. What it needs from
  * the program, and tells it, goes through [SshServerEvents].
  */
-interface SshServer {
+public interface SshServer {
     /**
      * Waits until there's something to do, or for at most [timeoutMs] milliseconds; 0 doesn't wait. It wakes for
      * a new client, a client logging in that sent something, a chatting client, or an fd passed to
      * [wakeWhenReadable]. While it waits, chatting clients report what happened on their channels.
      */
-    fun waitForActivity(timeoutMs: Int)
+    public fun waitForActivity(timeoutMs: Int)
 
     /**
      * Lets in a waiting client if [SshServerEvents.mayConnect] allows, does what the logins' data so far
      * allows, and returns the clients whose login is done. Each is the program's from then on.
      */
-    fun advanceLogins(): List<SshClient>
+    public fun advanceLogins(): List<SshClient>
 
     /** True if a login has more to do right away, so the next [waitForActivity] shouldn't wait. */
-    val hasMoreLoginWork: Boolean
+    public val hasMoreLoginWork: Boolean
 
     /** From now on, [waitForActivity] also wakes when [fd] becomes readable, as the shutdown pipe does. */
-    fun wakeWhenReadable(fd: Int)
+    public fun wakeWhenReadable(fd: Int)
 
     /** Closes the logins in progress, stops listening and frees everything. Every client must have been closed before. */
-    fun close()
+    public fun close()
 }
 
 /**
@@ -38,7 +39,7 @@ interface SshServer {
  * can't run at all. The logins' deadlines run on [clock]; [events] answers and hears what belongs to the
  * program, including what goes wrong, now or later.
  */
-fun openSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents): SshServer? {
+public fun openSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents): SshServer? {
     val server = LibSshServer(port, hostkey, clock, events)
     if (server.tryListen()) return server
     server.close()

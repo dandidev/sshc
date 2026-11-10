@@ -1,5 +1,8 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.SshChannel
+import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

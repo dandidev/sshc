@@ -7,28 +7,28 @@ package io.github.dandidev.sshc.ssh
  * The program owns it from then on and must [close] it, which also tells the server that the connection
  * no longer counts.
  */
-interface SshClient {
+public interface SshClient {
     /** The client's numeric address, or "unknown", which the limits count as one source. */
-    val clientIp: String
+    public val clientIp: String
 
     /** The SSH user name the client logged in with, as it sent it. */
-    val username: String
+    public val username: String
 
     /** The fingerprint of the key the client proved, "SHA256:...". */
-    val fingerprint: String
+    public val fingerprint: String
 
     /** The channel the client chats on, with its shell started. */
-    val channel: SshChannel
+    public val channel: SshChannel
 
     /** Whether the socket still works. A dropped socket gives no other signal. */
-    val isConnected: Boolean
+    public val isConnected: Boolean
 
     /**
      * Lets the server's shared wait serve the whole connection, where until now it only watched the socket.
      * Call it once the channel's waiting bytes are read: reading polls, and only then is that poll its own.
      */
-    fun joinWatcher()
+    public fun joinWatcher()
 
     /** Frees everything the connection holds. Nothing may be called after it. */
-    fun close()
+    public fun close()
 }

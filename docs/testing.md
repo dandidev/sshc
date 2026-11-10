@@ -16,7 +16,7 @@ Neither part knows the others' job: Gradle doesn't know when it runs, the script
 
 | Group | What it runs |
 |---|---|
-| `allTests` | the unit tests of the root project, which test the program (the reactor, logins, connections) and its test tools; `:chat:allTests` those of the module `chat`, `:ssh:allTests` those of the module `ssh` |
+| `allTests` | the unit tests of the root project, which test the program (the reactor, connections, the server events) and its test tools; `:chat:allTests` those of the module `chat`, `:ssh:allTests` those of the module `ssh` |
 | `functionalTest` | the tests against the real server binary, over real SSH |
 | `screenTest` | typing situations in real terminals (tmux), with `ssh -T` and with `rlwrap`; needs `tmux`, `rlwrap`, `ssh` and `ssh-keygen` |
 | `checkTest` | `scripts/test-check.sh`: the event script and the git hooks |

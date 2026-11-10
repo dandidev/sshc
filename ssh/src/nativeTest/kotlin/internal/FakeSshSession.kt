@@ -1,4 +1,6 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
+
+import io.github.dandidev.sshc.ssh.SshChannel
 
 /**
  * A client's session without libssh: a test decides what the client sends and whether the socket still

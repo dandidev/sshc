@@ -1,4 +1,7 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
+
+import io.github.dandidev.sshc.ssh.SshChannel
+import io.github.dandidev.sshc.ssh.SshChannelEvents
 
 /** A channel that a login only opens and hands over: nothing in these tests reads from it or sends on it. */
 internal class StubSshChannel : SshChannel {

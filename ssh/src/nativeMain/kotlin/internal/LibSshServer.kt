@@ -1,5 +1,8 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.SshServer
+import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**

@@ -1,4 +1,7 @@
-package io.github.dandidev.sshc.ssh
+package io.github.dandidev.sshc.ssh.internal
+
+import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.SshServerEvents
 
 /** The program's side without the program: a test decides who may connect, and reads what it was told. */
 internal class FakeServerEvents : SshServerEvents {
