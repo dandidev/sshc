@@ -11,8 +11,8 @@ Two Gradle modules and the program, each with one target, `linuxX64("native")`: 
 - Layers: UI / CLI → domain (chat logic) → SSH adapter → cinterop bindings. Dependencies point inwards only.
 - All code lives in `nativeMain`; add `commonMain` only when a second target exists.
 - Layers in the code:
-  - The module `chat`, package `io.github.dandidev.sshc.chat`: the chat, without libssh. It depends on no module. Its contract, how to use it and what it hides: `chat/README.md`. Inside, in `internal`: the chat domain without ANSI (`Room`, `ChatEvents.kt`), and the client text (`LineReader` with `InputEvent`, `Input.kt`, `Render.kt`, `Utf8Decoder`). All of it, `ChatSession` included, is unit tested without sockets.
-  - The root project, package `io.github.dandidev.sshc`: the program. `Reactor` (event loop, where a logged-in client enters the chat if its name is allowed), `Connection` (a client joined to its chat session: when it ends, and why), `ServerEvents` (the program's side of the SSH server: who may connect, and the login's log lines), with `Admission`, `RateLimit`, `DropReason` and `LogQueue`. They see SSH only through the `ssh` module's contract, so they are unit tested with fakes (`FakeSshServer`, `FakeSshClient`).
+  - The module `chat`, package `io.github.dandidev.sshc.chat`: the chat, without libssh. It depends on no module. Its contract, how to use it and what it hides: `chat/README.md`. A person is one `User`, which the room holds too; the user reaches the outside only through the `Connection` the program gives it. Inside, in `internal`: the chat domain without ANSI (`Room`, `ChatEvents.kt`), and the client text (`LineReader` with `InputEvent`, `Input.kt`, `Render.kt`, `Utf8Decoder`). All of it, `User` included, is unit tested without sockets, with a `FakeConnection`.
+  - The root project, package `io.github.dandidev.sshc`: the program. `Reactor` (event loop: a logged-in client becomes a user here, and a user who left is logged and closed here), `SshConnection` (a client of `ssh` as the chat's `Connection`, the one place the two modules meet), `ServerEvents` (the program's side of the SSH server: who may connect, and the login's log lines), with `Admission`, `RateLimit`, `DropReason` and `LogQueue`. They see SSH only through the `ssh` module's contract, so they are unit tested with fakes (`FakeSshServer`, `FakeSshClient`).
   - The module `ssh`, package `io.github.dandidev.sshc.ssh`: everything SSH, and the only module that sees libssh. It runs the logins and hands over clients that have logged in. Its contract, how to use it and what it hides: `ssh/README.md`. Inside, in `internal`: `Logins` runs the logins in progress, each a `Login` (state machine) over an `SshSession` (with `SshRequest` and `KeyExchangeStatus`), and hands each finished one over as a `LoggedInClient`, which keeps its input (`Inbox`) and the output its window has no room for (`OutputQueue`) and takes a quit through its steps; all unit tested with fakes; `LibSshServer` owns `SshListener` (the `ssh_bind`) and `ActivityWatcher` (the `ssh_event`), `LibSshSession` the `ssh_session`, `LibSshChannel` the `ssh_channel`; each frees what it owns, in order.
   - The root project's package `native`: `ShutdownSignal`, the signal pipe with its own C code (`shutdownsignal.def`). How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
 - Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, server (its logins in progress, its event and bind), log.
@@ -25,7 +25,7 @@ Two Gradle modules and the program, each with one target, `linuxX64("native")`: 
   - libssh can report the end of a client's input while it hands over bytes it already holds, so `LoggedInClient.takeInput` puts the end after all the bytes taken with it.
 - A reactor round serves input, then events, and only for connections that signalled, through `SshClient.listen` or the chat's `onEvents`: libssh callbacks only store and signal. Input comes first so that a reply or a departure notice goes out in the same round. What gives no signal (dropped sockets, deadlines, output that had no room) is checked by `doHousekeeping` every 500 ms.
 - The server refuses every pty request. That keeps the client's terminal in line mode: it edits and echoes locally, and sends a whole line on Enter, so the server isn't woken for every key. OpenSSH prints `PTY allocation request failed` unless run with `-T`.
-- `ChatSession` writes a prompt after the welcome and after each Enter, the only moments the server knows the client's line is empty. Later messages go above the line being typed, which moves down with the cursor (`insertAboveTypedLine`): the client's terminal holds that line, so the server must not clear or redraw it. Messages are wrapped to the user's width, 80 columns or what `/width` set, so each row is inserted. A typed text longer than one row still breaks this: Ctrl-R redraws it. `/rlwrap on` switches a user to the old output (clear the line, the messages, a new prompt), which is right with `rlwrap`: it holds the typed line and redraws it.
+- `User` writes a prompt after the welcome and after each Enter, the only moments the server knows the client's line is empty. Later messages go above the line being typed, which moves down with the cursor (`insertAboveTypedLine`): the client's terminal holds that line, so the server must not clear or redraw it. Messages are wrapped to the user's width, 80 columns or what `/width` set, so each row is inserted. A typed text longer than one row still breaks this: Ctrl-R redraws it. `/rlwrap on` switches a user to the old output (clear the line, the messages, a new prompt), which is right with `rlwrap`: it holds the typed line and redraws it.
 - The signal handler is in C (`shutdownsignal.def`) and only writes a byte to the `ShutdownSignal` pipe. Never write one in Kotlin, however small: a `staticCFunction` enters the Kotlin runtime on whichever thread the kernel picks, and on a thread that is still starting that crashes the server.
 
 ## Commands
@@ -101,8 +101,8 @@ Use one word per concept, in code, comments and documents. Generated libssh name
 |---|---|---|
 | The program on the other end of SSH | `client` | `peer`, `source` (`peer` is fine for the TCP peer, `source` for the general `PerSourceLimiter`) |
 | The person in the chat | `user` | `member`, `client` |
-| One established SSH connection | `connection` | `conn` |
-| The libssh object | `session` | any other meaning; `ChatSession` is the one exception |
+| How a user's bytes reach the server and go back (today one established SSH connection) | `connection` | `conn` |
+| The libssh object | `session` | any other meaning |
 | The whole login: key exchange, auth, channel and shell | `login` | `auth` |
 | The authentication step of a login | `auth` | `login` |
 | Entering the room | `join` | `start`, `enter` |
@@ -158,7 +158,7 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 
 ### Test layers
 Tests build on each other, so the layer that fails shows where to look:
-1. **Logic:** `Room`, `LineReader`, `ChatSession`, filters. Runs in milliseconds, always.
+1. **Logic:** `Room`, `LineReader`, `User`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.

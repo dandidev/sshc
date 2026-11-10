@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.NickColor
-import io.github.dandidev.sshc.chat.internal.ChatUser
+import io.github.dandidev.sshc.chat.internal.CRLF
 import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
 import io.github.dandidev.sshc.chat.internal.Profile
 import io.github.dandidev.sshc.chat.internal.Room
@@ -29,23 +29,24 @@ private fun insertedAbove(vararg lines: String) =
     "\u001bD".repeat(lines.size) + "\u001b[${lines.size}A\u001b7\r\u001b[${lines.size}L" +
         lines.joinToString("\r\n") + "\u001b8\u001b[${lines.size}B"
 
-/** Whole users sending lines and reading, without threads, SSH or sockets. */
-class ChatSessionTest {
+/** Whole users sending lines, reading, and leaving, over a fake connection: no threads, SSH or sockets. */
+class UserTest {
     private val room = Room()
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
     private inner class Client(nick: String) {
-        val screen = StringBuilder()
-        val user = ChatUser("SHA256:$nick", Profile(nick, NickColor.RED))
+        val connection = FakeConnection()
+        val screen = connection.screen
         val allowance = MessageAllowance()
-        val session = ChatSession(user, room, { screen.append(it) }, allowance::tryTake).also { it.join(); it.deliver() }
+        val user = User("SHA256:$nick", Profile(nick, NickColor.RED), room, connection, allowance::tryTake, onEvents = {})
+            .also { it.join(); it.deliver() }
 
-        fun send(text: String) = session.receive(text.encodeToByteArray())
+        fun send(text: String) = user.receive(text.encodeToByteArray())
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            session.deliver()
+            user.deliver()
             return screen.toString().also { screen.clear() }
         }
     }
@@ -283,7 +284,7 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertTrue(alice.session.isFlooding)
+        assertTrue(alice.user.isFlooding)
         assertTrue(alice.read().endsWith("* disconnected: too many messages\r\n"))
     }
 
@@ -291,8 +292,8 @@ class ChatSessionTest {
     fun `the end of input leaves the prompt line once`() {
         val alice = Client("alice")
         alice.read()
-        alice.session.handleInputEnd()
-        alice.session.handleInputEnd()
+        alice.user.handleInputEnd()
+        alice.user.handleInputEnd()
         assertEquals("\r\n", alice.read())
     }
 
@@ -322,15 +323,15 @@ class ChatSessionTest {
         val bob = Client("bob")
         bob.read()
         alice.send("/quit\nleak\n")
-        assertTrue(alice.session.isQuitRequested)
+        assertTrue(alice.user.isQuitRequested)
         assertEquals("", bob.read())
     }
 
     @Test
     fun `the end of input counts as a quit`() {
         val alice = Client("alice")
-        alice.session.handleInputEnd()
-        assertTrue(alice.session.isQuitRequested)
+        alice.user.handleInputEnd()
+        assertTrue(alice.user.isQuitRequested)
     }
 
     @Test
@@ -351,9 +352,9 @@ class ChatSessionTest {
         val alice = Client("alice")
         alice.read()
         alice.send((1..<MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" })
-        assertFalse(alice.session.isFlooding)
+        assertFalse(alice.user.isFlooding)
         alice.send("last\n")
-        assertTrue(alice.session.isFlooding)
+        assertTrue(alice.user.isFlooding)
         assertTrue("disconnected: too many messages" in alice.read())
     }
 
@@ -365,7 +366,7 @@ class ChatSessionTest {
         alice.allowance.left += 1
         alice.send("accepted\n")
         alice.send("refused again\n")
-        assertFalse(alice.session.isFlooding)
+        assertFalse(alice.user.isFlooding)
     }
 
     @Test
@@ -377,11 +378,170 @@ class ChatSessionTest {
     }
 
     @Test
-    fun `limits can be set per session`() {
-        val user = ChatUser("SHA256:a", Profile("a", NickColor.RED))
-        val session = ChatSession(user, room, {}, MessageAllowance(left = 1)::tryTake, maxRefusedInARow = 2)
-        session.join()
-        session.receive("one\ntwo\nthree\n".encodeToByteArray())
-        assertTrue(session.isFlooding)
+    fun `the refused messages before flooding can be set per user`() {
+        val user = User(
+            "SHA256:a", Profile("a", NickColor.RED), room, FakeConnection(),
+            MessageAllowance(left = 1)::tryTake, onEvents = {}, maxRefusedInARow = 2,
+        )
+        user.join()
+        user.receive("one\ntwo\nthree\n".encodeToByteArray())
+        assertTrue(user.isFlooding)
+    }
+
+    // A user who has quit: the connection was told, and is to close.
+    private fun quitting(): Client {
+        val alice = Client("alice")
+        alice.connection.userSends("/quit\r")
+        alice.user.processInput()
+        alice.user.sendOutput()
+        assertEquals(0, alice.connection.quitStatus, "quitting")
+        alice.connection.takeSentText()
+        return alice
+    }
+
+    @Test
+    fun `what came over the connection reaches the room`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.connection.userSends("hello\r")
+        alice.user.processInput()
+        assertTrue("hello" in bob.read())
+    }
+
+    @Test
+    fun `what was sent before the end of input still counts and the end is a quit`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.connection.userSends("hello\r")
+        alice.connection.userEndsInput()
+        alice.user.processInput()
+        alice.user.sendOutput()
+        assertTrue("hello" in bob.read())
+        assertEquals(0, alice.connection.quitStatus)
+    }
+
+    @Test
+    fun `the output goes out over the connection`() {
+        val alice = Client("alice")
+        alice.user.sendOutput()
+        assertTrue("Welcome" in alice.connection.takeSentText())
+    }
+
+    @Test
+    fun `a user who leaves too much output unread leaves for not reading`() {
+        val alice = Client("alice")
+        alice.connection.overflow = LeaveReason.NOT_READING
+        alice.user.sendOutput()
+        assertEquals(LeaveReason.NOT_READING, alice.user.leaveReason)
+        assertTrue(alice.user.hasLeft)
+    }
+
+    @Test
+    fun `too much input makes the user leave and tells them why once`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.connection.overflow = LeaveReason.INPUT_OVERFLOW
+        alice.connection.userSends("lost\r")
+        alice.user.processInput()
+        alice.user.processInput()
+        assertEquals(LeaveReason.INPUT_OVERFLOW, alice.user.leaveReason)
+        assertFalse("lost" in bob.read(), "nothing after the overflow reaches the room")
+        alice.user.close()
+        val sent = alice.connection.takeSentText()
+        assertEquals(1, sent.split("too much input").size - 1, sent)
+    }
+
+    @Test
+    fun `a quit ends when the connection has ended`() {
+        val alice = quitting()
+        alice.user.refresh()
+        assertFalse(alice.user.hasLeft, "while the connection closes")
+        alice.connection.hasEnded = true
+        alice.user.refresh()
+        assertEquals(LeaveReason.QUIT, alice.user.leaveReason)
+    }
+
+    @Test
+    fun `a lost connection makes the user leave and the others see it`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.connection.hasEnded = true
+        alice.user.refresh()
+        assertEquals(LeaveReason.CONNECTION_LOST, alice.user.leaveReason)
+        assertTrue(bob.read().contains(Regex("alice.* left")))
+    }
+
+    @Test
+    fun `closing closes the connection without an exit status`() {
+        val alice = Client("alice")
+        alice.user.close()
+        assertTrue(alice.connection.isClosed)
+        assertEquals(null, alice.connection.closeStatus)
+        assertTrue(alice.user.isClosed)
+        assertTrue(alice.user.hasLeft, "or whoever runs the chat would serve a freed connection")
+    }
+
+    @Test
+    fun `no events are delivered during a quit`() {
+        val alice = quitting()
+        val bob = Client("bob")
+        alice.screen.clear()
+        bob.send("hi\n")
+        alice.user.deliver()
+        assertEquals("", alice.screen.toString(), "nothing delivered")
+    }
+
+    @Test
+    fun `a connection that has ended doesn't begin a quit`() {
+        val alice = Client("alice")
+        alice.connection.userSends("/quit\r")
+        alice.user.processInput()
+        alice.connection.hasEnded = true
+        alice.user.sendOutput()
+        assertEquals(null, alice.connection.quitStatus)
+        assertTrue(alice.user.hasLeft)
+    }
+
+    @Test
+    fun `input still waiting after closing is ignored`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        bob.read()
+        alice.connection.userSends("hello\r")
+        alice.user.close()
+        alice.user.processInput()
+        assertFalse("hello" in bob.read())
+    }
+
+    @Test
+    fun `a later reason to leave replaces an earlier one`() {
+        val alice = Client("alice")
+        alice.connection.overflow = LeaveReason.INPUT_OVERFLOW
+        alice.user.processInput()
+        alice.connection.overflow = LeaveReason.NOT_READING
+        alice.user.sendOutput()
+        assertEquals(LeaveReason.NOT_READING, alice.user.leaveReason)
+    }
+
+    @Test
+    fun `a connection that ends keeps the reason to leave`() {
+        val alice = Client("alice")
+        alice.connection.overflow = LeaveReason.INPUT_OVERFLOW
+        alice.user.processInput()
+        alice.connection.hasEnded = true
+        alice.user.refresh()
+        assertEquals(LeaveReason.INPUT_OVERFLOW, alice.user.leaveReason)
+    }
+
+    @Test
+    fun `a shutdown tells the user and closes the connection`() {
+        val alice = Client("alice")
+        alice.user.shutDown()
+        assertTrue("server shutting down" in alice.connection.takeSentText())
+        assertTrue(alice.connection.isClosed)
     }
 }

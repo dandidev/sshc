@@ -1,9 +1,10 @@
 package io.github.dandidev.sshc.chat.internal
 
-import io.github.dandidev.sshc.chat.CRLF
 import io.github.dandidev.sshc.chat.shortFingerprint
 
 // Turns chat vocabulary into text for an ANSI terminal. The only place that knows these codes and texts.
+
+internal const val CRLF = "\r\n"
 
 /** Moves to the start of the current line and erases it, which removes the prompt shown there. */
 internal const val CLEAR_LINE = "\r\u001b[K"

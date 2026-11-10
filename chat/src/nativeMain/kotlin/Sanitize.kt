@@ -27,7 +27,7 @@ public fun isDisplayable(ch: Char): Boolean = when (ch.code) {
  * Whether [raw] is a name an honest client could send: OpenSSH itself refuses control characters,
  * so such a name only comes from a client that means harm.
  */
-public fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
+internal fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
 
 /** Turns an untrusted name (SSH username or /nick argument) into a safe nick. */
 public fun cleanNick(raw: String, fingerprint: String): String =

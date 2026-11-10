@@ -43,7 +43,7 @@ class ReactorTest {
         val hostile = FakeSshClient("ali\u0007ce", clientIp = "203.0.113.9")
         server.rounds += { server.loggedIn += hostile }
         run()
-        assertTrue(hostile.takeSentText().contains(DropReason.INVALID_NAME.userMessage!!))
+        assertTrue(hostile.takeSentText().contains("this name is not allowed"))
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")

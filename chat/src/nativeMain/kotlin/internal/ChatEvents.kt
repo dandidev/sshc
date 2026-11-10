@@ -40,24 +40,3 @@ internal sealed interface ChatEvent {
     data class UnknownColor(val known: List<String>) : ChatEvent
     data class ColorSet(val name: String) : ChatEvent
 }
-
-/**
- * One participant of the chat: who they are, and what they haven't seen yet.
- *
- * It exists so the room can address users without knowing how they're connected. The events wait
- * here until they're shown, and [onEvents] runs when the first one arrives, so that whoever shows them
- * is told once however many follow.
- */
-internal class ChatUser(val fingerprint: String, var profile: Profile, private val onEvents: () -> Unit = {}) {
-    private val events = ArrayDeque<ChatEvent>()
-
-    /** Queues [event] until the user is shown it. */
-    fun post(event: ChatEvent) {
-        val wasEmpty = events.isEmpty()
-        events.addLast(event)
-        if (wasEmpty) onEvents()
-    }
-
-    /** Returns the queued events, oldest first, and empties the queue. */
-    fun takeAll(): List<ChatEvent> = events.toList().also { events.clear() }
-}

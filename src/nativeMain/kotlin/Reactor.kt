@@ -1,9 +1,7 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.CRLF
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.cleanNick
-import io.github.dandidev.sshc.chat.isValidName
+import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
@@ -11,8 +9,6 @@ import kotlin.time.Duration
 // How often to check what gives no signal: dropped sockets, deadlines and output that had no room.
 internal const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
-private const val SHUTDOWN_NOTICE = "$CRLF* server shutting down$CRLF"
-private const val EXIT_STATUS_REFUSED = 1
 
 // The messages a user may send to the room: a burst, then a steady rate.
 const val MESSAGE_BURST = 8
@@ -21,9 +17,9 @@ const val MESSAGES_PER_SECOND = 1.0
 /**
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
- * Keeping everything on this thread means none of it needs locks. It only schedules: the logins, the
- * chat and the connection each do their own work in the [server], the [chat] and [Connection]. A client
- * whose login is done enters the chat here, if the chat accepts its name.
+ * Keeping everything on this thread means none of it needs locks. It only schedules: the logins and the
+ * users do their own work in the [server] and the [chat]. A client whose login is done becomes a user here;
+ * a user who left is logged and closed here.
  */
 internal class Reactor(
     private val chat: Chat,
@@ -32,9 +28,10 @@ internal class Reactor(
     private val clock: () -> Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val connections = mutableListOf<Connection>()
-    private val connectionsWithInput = ArrayDeque<Connection>()
-    private val connectionsWithEvents = ArrayDeque<Connection>()
+    // Every user, with the IP their client connects from, which only the log needs.
+    private val users = mutableMapOf<User, String>()
+    private val usersWithInput = ArrayDeque<User>()
+    private val usersWithEvents = ArrayDeque<User>()
     private var lastHousekeeping = clock()
 
     /** Runs on the reactor thread until shutdown is requested. */
@@ -42,11 +39,11 @@ internal class Reactor(
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = hasMoreWork || connectionsWithInput.isNotEmpty() || connectionsWithEvents.isNotEmpty()
+            val hasWork = hasMoreWork || usersWithInput.isNotEmpty() || usersWithEvents.isNotEmpty()
             server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (tryConsumeShutdownRequest()) break
 
-            server.advanceLogins().forEach(::startConnection)
+            server.advanceLogins().forEach(::letIn)
             hasMoreWork = server.hasMoreLoginWork
             serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
@@ -56,62 +53,52 @@ internal class Reactor(
         shutdown()
     }
 
-    // The chat's rule for names, checked once there's a channel to tell the client on.
-    private fun startConnection(client: SshClient) {
-        if (!isValidName(client.username)) {
-            dropForInvalidName(client)
+    // A refused name leaves at once, and is logged and closed like any other departure.
+    private fun letIn(client: SshClient) {
+        val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
+        val user = chat.join(
+            client.username, client.fingerprint, SshConnection(client),
+            tryTakeMessage = { messageTokens.tryTake(clock()) },
+            onEvents = usersWithEvents::add,
+        )
+        users[user] = client.clientIp
+        if (user.hasLeft) {
+            closeIfLeft(user)
             return
         }
-        lateinit var connection: Connection
-        val messageTokens = TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, clock())
-        val chatSession = chat.newSession(
-            client.fingerprint, cleanNick(client.username, client.fingerprint),
-            enqueueOutput = { connection.enqueueOutput(it) },
-            onEvents = { connectionsWithEvents += connection },
-            tryTakeMessage = { messageTokens.tryTake(clock()) },
-        )
-        connection = Connection(client, chatSession)
-        connection.joinChat()
-        client.listen(onInput = { connectionsWithInput += connection }) // after the welcome, which comes first
-        connections += connection
-    }
-
-    private fun dropForInvalidName(client: SshClient) {
-        client.enqueue("${DropReason.INVALID_NAME.userMessage}$CRLF".encodeToByteArray())
-        logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
-        client.close(exitStatus = EXIT_STATUS_REFUSED)
+        client.listen(onInput = { usersWithInput += user }) // after the welcome, which comes first
     }
 
     // Only those signalled before this started, as in serveEvents.
     private fun serveInputs() {
-        repeat(connectionsWithInput.size) {
-            val connection = connectionsWithInput.removeFirst()
-            if (!connection.isClosed) {
-                connection.processInput()
-                connection.sendOutput()
-                closeIfNeeded(connection)
+        repeat(usersWithInput.size) {
+            val user = usersWithInput.removeFirst()
+            if (!user.isClosed) {
+                user.processInput()
+                user.sendOutput()
+                closeIfLeft(user)
             }
         }
     }
 
     // Only those signalled before this started: sending can't add to this round.
     private fun serveEvents() {
-        repeat(connectionsWithEvents.size) {
-            val connection = connectionsWithEvents.removeFirst()
-            if (!connection.shouldClose) {
-                connection.deliverEvents()
-                connection.sendOutput()
+        repeat(usersWithEvents.size) {
+            val user = usersWithEvents.removeFirst()
+            if (!user.hasLeft) {
+                user.deliver()
+                user.sendOutput()
             }
         }
     }
 
-    private fun closeIfNeeded(connection: Connection) {
-        connection.refresh()
-        if (connection.shouldClose) {
-            connection.dropReason?.let { logQueue.enqueueDrop(connection.clientIp, it) }
-            connection.close()
-            connections.remove(connection)
-        }
+    private fun closeIfLeft(user: User) {
+        user.refresh()
+        if (!user.hasLeft) return
+        val clientIp = users.getValue(user)
+        user.leaveReason?.toDropReasonOrNull()?.let { logQueue.enqueueDrop(clientIp, it) }
+        user.close()
+        users.remove(user)
     }
 
     private fun untilHousekeeping(): Int {
@@ -121,20 +108,15 @@ internal class Reactor(
 
     private fun doHousekeeping() {
         lastHousekeeping = clock()
-        for (connection in connections.toList()) {
-            connection.sendOutput()
-            closeIfNeeded(connection)
+        for (user in users.keys.toList()) {
+            user.sendOutput()
+            closeIfLeft(user)
         }
     }
 
     private fun shutdown() {
-        for (connection in connections) {
-            connection.enqueueOutput(SHUTDOWN_NOTICE)
-            connection.sendOutput()
-            connection.close()
-        }
-        connections.clear()
+        users.keys.forEach(User::shutDown)
+        users.clear()
         logQueue.enqueue("Reactor stopped.")
     }
 }
-

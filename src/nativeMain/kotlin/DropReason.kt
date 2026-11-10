@@ -1,22 +1,23 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.LeaveReason
 import io.github.dandidev.sshc.ssh.LoginDropReason
 import kotlin.time.Clock.System.now as wallClockNow
 
 /**
- * Why the server threw a client out.
+ * Why the server threw a client out, as the log names it.
  *
- * The rules themselves live where their data is: in [Admission], the logins of the `ssh` module, the
- * names and the flooding of the chat, and [Connection]. This closed list is what makes them one system: every drop is logged the same way,
- * and [userMessage] holds what to tell the client, when there's a channel to tell it on.
+ * The rules themselves live where their data is: in [Admission], in the logins of the `ssh` module, and
+ * in the chat's users. This closed list is what makes them one system in the log: every drop is logged
+ * the same way, whichever part decided it. What to tell the client is said where the rule is.
  */
-internal enum class DropReason(val userMessage: String? = null) {
+internal enum class DropReason {
     TOO_MANY_CONNECTIONS,
     LOGIN_TIMEOUT,
     TOO_MANY_AUTH_REQUESTS,
-    INVALID_NAME("* this name is not allowed, please connect with another one"),
-    FLOODING, // the chat tells the user itself
-    INPUT_OVERFLOW("* disconnected: too much input"),
+    INVALID_NAME,
+    FLOODING,
+    INPUT_OVERFLOW,
     NOT_READING,
 }
 
@@ -24,6 +25,15 @@ internal enum class DropReason(val userMessage: String? = null) {
 internal fun LoginDropReason.toDropReason(): DropReason = when (this) {
     LoginDropReason.LOGIN_TIMEOUT -> DropReason.LOGIN_TIMEOUT
     LoginDropReason.TOO_MANY_AUTH_REQUESTS -> DropReason.TOO_MANY_AUTH_REQUESTS
+}
+
+/** The reason the program logs for a user who left, or null if they went on their own. */
+internal fun LeaveReason.toDropReasonOrNull(): DropReason? = when (this) {
+    LeaveReason.QUIT, LeaveReason.CONNECTION_LOST -> null
+    LeaveReason.INVALID_NAME -> DropReason.INVALID_NAME
+    LeaveReason.FLOODING -> DropReason.FLOODING
+    LeaveReason.INPUT_OVERFLOW -> DropReason.INPUT_OVERFLOW
+    LeaveReason.NOT_READING -> DropReason.NOT_READING
 }
 
 /** Logs that the client at [ip] was thrown out for [reason]. */

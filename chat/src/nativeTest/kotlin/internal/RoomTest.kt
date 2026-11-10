@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
+import io.github.dandidev.sshc.chat.FakeConnection
+import io.github.dandidev.sshc.chat.User
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -10,7 +12,7 @@ class RoomTest {
     private val room = Room()
 
     private fun user(nick: String, fingerprint: String = "SHA256:$nick") =
-        ChatUser(fingerprint, Profile(nick, NickColor.RED))
+        User(fingerprint, Profile(nick, NickColor.RED), room, FakeConnection(), tryTakeMessage = { true }, onEvents = {})
 
     private fun joined(nick: String) = user(nick).also { room.join(it); it.takeAll() }
 
@@ -103,7 +105,10 @@ class RoomTest {
     @Test
     fun `a user is signalled once until their events are taken`() {
         var signals = 0
-        val alice = ChatUser("SHA256:alice", Profile("alice", NickColor.RED), onEvents = { signals++ })
+        val alice = User(
+            "SHA256:alice", Profile("alice", NickColor.RED), room, FakeConnection(),
+            tryTakeMessage = { true }, onEvents = { signals++ },
+        )
         room.join(alice)
         val bob = joined("bob")
         assertEquals(1, signals)

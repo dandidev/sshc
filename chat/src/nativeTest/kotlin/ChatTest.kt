@@ -3,69 +3,83 @@ package io.github.dandidev.sshc.chat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The chat as whoever runs it sees it: sessions, bytes in, text out, and the signals. */
+/** The chat as whoever runs it sees it: people let in over a connection, bytes in, text out, and the signals. */
 class ChatTest {
     private val chat = Chat()
 
-    private inner class User(nick: String, tryTakeMessage: () -> Boolean = { true }) {
-        val screen = StringBuilder()
+    private inner class Person(username: String, tryTakeMessage: () -> Boolean = { true }) {
+        val connection = FakeConnection()
         var wakeUps = 0
-        val session = chat.newSession(
-            "SHA256:$nick", nick, { screen.append(it) },
-            onEvents = { wakeUps++ },
+        val user = chat.join(
+            username, "SHA256:$username", connection,
             tryTakeMessage = tryTakeMessage,
+            onEvents = { wakeUps++ },
         )
 
-        fun send(text: String) = session.receive(text.encodeToByteArray())
+        fun send(text: String) {
+            connection.userSends(text)
+            user.processInput()
+        }
 
         fun sees(): String {
-            session.deliver()
-            return screen.toString().also { screen.clear() }
+            user.deliver()
+            return connection.screen.toString().also { connection.screen.clear() }
         }
     }
 
     @Test
-    fun `users of one chat see each other's messages`() {
-        val alice = User("alice")
-        val bob = User("bob")
-        alice.session.join()
-        bob.session.join()
+    fun `people let into one chat see each other's messages`() {
+        val alice = Person("alice")
+        val bob = Person("bob")
+        bob.sees()
         alice.send("hi\r")
-        assertTrue("hi" in bob.sees())
+        assertTrue("alice" in bob.sees())
+        alice.send("there\r")
+        assertTrue("there" in bob.sees())
     }
 
     @Test
-    fun `a user enters the room only when joining`() {
-        val alice = User("alice")
-        alice.session.join()
-        alice.sees()
-        User("bob")
-        assertEquals("", alice.sees())
+    fun `a nick is the name tidied`() {
+        val alice = Person("* alice ")
+        assertTrue("alice\u001b[0m: " in alice.sees())
+        assertFalse(alice.user.hasLeft)
     }
 
     @Test
     fun `events wake the caller once until they are delivered`() {
-        val alice = User("alice")
-        alice.session.join()
+        val alice = Person("alice")
         alice.sees()
         alice.wakeUps = 0
-        User("bob").session.join()
-        User("carol").session.join()
+        Person("bob")
+        Person("carol")
         assertEquals(1, alice.wakeUps, "two events, one wake-up")
         alice.sees()
-        User("dave").session.join()
+        Person("dave")
         assertEquals(2, alice.wakeUps, "a new event after delivering")
     }
 
     @Test
-    fun `a user whose messages keep being refused is flooding`() {
-        val alice = User("alice", tryTakeMessage = { false })
-        alice.session.join()
+    fun `a name a terminal could act on is refused and never enters`() {
+        val bob = Person("bob")
+        bob.sees()
+        val hostile = Person("ali\u0007ce")
+        assertTrue(hostile.user.hasLeft)
+        assertEquals(LeaveReason.INVALID_NAME, hostile.user.leaveReason)
+        assertEquals("", bob.sees(), "nobody hears of it")
+        hostile.user.close()
+        assertTrue("this name is not allowed" in hostile.connection.takeSentText())
+        assertEquals(1, hostile.connection.closeStatus)
+    }
+
+    @Test
+    fun `a user whose messages keep being refused leaves for flooding`() {
+        val alice = Person("alice", tryTakeMessage = { false })
         alice.send((1..<MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\r" })
-        assertFalse(alice.session.isFlooding)
+        assertNull(alice.user.leaveReason)
         alice.send("last\r")
-        assertTrue(alice.session.isFlooding)
+        assertEquals(LeaveReason.FLOODING, alice.user.leaveReason)
     }
 }

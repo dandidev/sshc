@@ -7,12 +7,13 @@ flowchart LR
     subgraph root["root project: the program"]
         Main
         Reactor
-        Connection
+        SshConnection
         ServerEvents
     end
     subgraph chatApi["module chat: contract"]
         Chat
-        ChatSession
+        User
+        Connection
     end
     subgraph chatImpl["module chat: internal"]
         Room
@@ -34,15 +35,16 @@ flowchart LR
     end
     Main --> Reactor
     Main -->|openSshServer| SshServer
-    Reactor -->|newSession| Chat
-    Connection --> ChatSession
+    Reactor -->|join| Chat
+    Reactor --> User
     Chat --> Room
-    ChatSession --> Room
-    ChatSession --> Text
+    Room --> User
+    User --> Text
+    User --> Connection
+    SshConnection -.->|implements| Connection
     Reactor --> SshServer
-    Reactor --> SshClient
     ServerEvents -.->|implements| SshServerEvents
-    Connection --> SshClient
+    SshConnection --> SshClient
     LoggedInClient -.->|implements| SshClient
     Logins --> LoggedInClient
     LoggedInClient --> SshSession
@@ -55,7 +57,7 @@ flowchart LR
     LibSshChannel -.->|implements| SshChannel
 ```
 
-Two modules and the program. `chat` is everything chat: the room, its users and commands, and how they look in a terminal; it knows nothing about SSH and depends on no module. `ssh` is everything SSH, starting with the Kotlin binding of libssh. The root project is the program that joins them: `Main` builds the server with `openSshServer()` and the `Reactor` with a `Chat`, and the reactor runs the logins and connections that carry each user's bytes between the two. The root's functional, screen and load tests test the binary that results.
+Two modules and the program. `chat` is everything chat: the room, its users and commands, and how they look in a terminal; it knows nothing about SSH and depends on no module. `ssh` is everything SSH, starting with the Kotlin binding of libssh. The root project is the program that joins them: `Main` builds the server with `openSshServer()` and the `Reactor` with a `Chat`, and the reactor lets each client whose login is done into the chat as a `User`, over an `SshConnection`, the one place the two modules meet. The root's functional, screen and load tests test the binary that results.
 
 Each module shows only its contract, described in its README, and keeps everything else in its `internal` package. In [chat/README.md](../chat/README.md), `Chat` gives one `ChatSession` per user. In [ssh/README.md](../ssh/README.md), the server runs the logins and hands over clients that have logged in. The `ssh` API has three groups, each for one thing with its own life: `SshServer` waits, accepts clients and runs their logins for as long as the server runs, and asks the program, through `SshServerEvents`, who may connect and tells it what its log needs; `SshClient` is a client that has logged in, until it's closed; and `SshChannel` carries that client's bytes. Inside, `Logins` runs each login as a `Login` over the client's `SshSession`. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the root from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the `ssh` boundary at work, call by call.
 
@@ -66,7 +68,7 @@ sequenceDiagram
     participant R as Reactor (program)
     participant N as Logins (ssh module)
     participant G as Login (ssh module)
-    participant C as Connection (program)
+    participant C as User (chat module)
     participant K as LoggedInClient (ssh module)
     participant S as SshListener (ssh module)
     participant A as LibSshSession (ssh module)
@@ -187,9 +189,8 @@ sequenceDiagram
     K->>A: joinWatcher()
     A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through ActivityWatcher
     N-->>R: the LoggedInClient, as an SshClient
-    Note over R: checks the name with the chat's isValidName(); a refused client is told why and closed with exit status 1
-
-    R->>C: Connection(client, chatSession), then joinChat()
+    R->>C: Chat.join(username, fingerprint, SshConnection(client)), which checks the name and enters the room
+    Note over R,C: a refused name is told why, never enters, and has left at once: the Reactor logs it and closes it with exit status 1
     R->>K: listen(onInput), which signals at once if input is already waiting
     Note over CH,L: still allocated: ssh_session, ssh_channel, the callback struct and the StableRef. LibSshSession.close() frees them: ssh_event_remove_session, ssh_channel_close, ssh_channel_free, the callback struct, the StableRef, ssh_disconnect, ssh_free
 ```
@@ -202,7 +203,7 @@ sequenceDiagram
 sequenceDiagram
     participant R as Reactor (program)
     participant N as Logins (ssh module)
-    participant C as Connection (program)
+    participant C as User (chat module)
     participant K as LoggedInClient (ssh module)
     participant SS as ShutdownSignal (program)
     participant P as ActivityWatcher (ssh module)
@@ -220,7 +221,7 @@ sequenceDiagram
         opt a chatting session got data, an EOF or a closed channel
             L->>CH: onData / onEof / onClose (C callback, inside the poll)
             CH->>K: store(bytes) / handleInputEnd() / handleChannelEnd()
-            K->>R: onInput(), which adds the connection to connectionsWithInput
+            K->>R: onInput(), which adds the user to usersWithInput
             Note over C,R: only stores and signals, nothing is sent from inside the poll
         end
         Note over P,L: a readable fd that is only watched (the pipe, the listener, a login's socket) runs onReadable, which returns 0
@@ -231,22 +232,22 @@ sequenceDiagram
         Note over SS: reads the pipe, where the C signal handler writes a byte on SIGINT or SIGTERM
         SS-->>R: true / false
         opt true
-            Note over R: leaves the loop, and shutdown() closes every connection; Main's server.close() then closes the logins in progress
+            Note over R: leaves the loop, and shutdown() tells every user and closes them; Main's server.close() then closes the logins in progress
         end
 
         R->>N: advanceLogins(), through SshServer: accepts one waiting client if the program allows, and calls advance() on every login
         Note over R,N: a poll of the listener without waiting tells whether a client is waiting; what happens to a new session is in Connection sequence
         N-->>R: the clients whose login is done, and hasMoreLoginWork
-        Note over R: each client enters the chat as a Connection, if the chat accepts its name
-        R->>C: serveInputs(): processInput(), sendOutput(), refresh() and close() if it should, for each connection in connectionsWithInput
-        Note over R,C: during the round the chat posts events to users (a join, a message, a departure), which adds their connections to connectionsWithEvents
-        R->>C: serveEvents(): deliverEvents(), sendOutput() for each connection in connectionsWithEvents
-        Note over C,L: sendOutput() calls SshClient.send(), whose ssh_channel_write() can run the poll and the callbacks again, so work can be waiting at the next round
+        Note over R: each client becomes a user with Chat.join(), unless the chat refuses its name
+        R->>C: serveInputs(): processInput(), sendOutput(), refresh(), and if the user has left, log and close(), for each user in usersWithInput
+        Note over R,C: during the round the room posts events to users (a join, a message, a departure), which adds them to usersWithEvents
+        R->>C: serveEvents(): deliver(), sendOutput() for each user in usersWithEvents
+        Note over C,L: sendOutput() reaches SshClient.send() through the SshConnection, whose ssh_channel_write() can run the poll and the callbacks again, so work can be waiting at the next round
         opt 500 ms have passed since the last housekeeping
-            R->>C: doHousekeeping(): sendOutput(), refresh() for every connection
+            R->>C: doHousekeeping(): sendOutput(), refresh() for every user
             Note over R,C: catches what gives no signal: a dropped socket, a deadline, output that had no room
         end
     end
 ```
 
-The `Reactor` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onInput`, add its connection to `connectionsWithInput`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the connections with input, then those with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
+The `Reactor` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onInput`, add its user to `usersWithInput`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the users with input, then those with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
