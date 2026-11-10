@@ -1,60 +1,33 @@
 package io.github.dandidev.sshc.chat
 
-// The chat's own vocabulary. Nothing in here knows about terminals or SSH.
+import io.github.dandidev.sshc.chat.internal.NickColor
+import io.github.dandidev.sshc.chat.internal.ChatUser
+import io.github.dandidev.sshc.chat.internal.Profile
+import io.github.dandidev.sshc.chat.internal.Room
 
 /**
- * The colors a user can pick for their name.
+ * The chat: its room, and the way into it.
  *
- * It names them by meaning, so that only the rendering has to know how a terminal shows a color.
+ * It exists so that whoever runs the chat gets one [ChatSession] per user and never touches the room:
+ * who is in it, and how nicks and events work, stay behind this. It's also where more rooms would go.
  */
-internal enum class ChatColor(val label: String) {
-    RED("red"), GREEN("green"), YELLOW("yellow"), BLUE("blue"),
-    MAGENTA("magenta"), CYAN("cyan"), ORANGE("orange"), PINK("pink");
+public class Chat {
+    private val room = Room()
 
-    companion object {
-        /** The color called [name] in any letter case, or null if there is none. */
-        fun namedOrNull(name: String): ChatColor? = entries.firstOrNull { it.label == name.lowercase() }
+    /**
+     * A session for the user with [fingerprint] and the wanted [nick], with a color of their own. The user
+     * enters the room only with [ChatSession.join], so the caller can first set up what [onEvents] needs.
+     * The session's output goes to [enqueueOutput]; [onEvents] runs when events start waiting for the user,
+     * to be shown with [ChatSession.deliver]; and [tryTakeMessage] says whether one more message may go out.
+     */
+    public fun newSession(
+        fingerprint: String,
+        nick: String,
+        enqueueOutput: (String) -> Unit,
+        onEvents: () -> Unit,
+        tryTakeMessage: () -> Boolean,
+    ): ChatSession {
+        val user = ChatUser(fingerprint, Profile(nick, NickColor.entries.random()), onEvents)
+        return ChatSession(user, room, enqueueOutput, tryTakeMessage)
     }
-}
-
-/**
- * How a user appears to others at a given moment.
- *
- * It's immutable, so an event can keep the name and color its sender had when it happened.
- */
-internal data class Profile(val nick: String, val color: ChatColor)
-
-/**
- * What happened in the chat, from one user's point of view.
- *
- * It keeps the chat logic free of terminal text: [Room] decides what happened, `render` how it looks.
- * Each event carries the profile as it was at that moment, so later changes can't alter a past event.
- */
-internal sealed interface ChatEvent {
-    data class Welcome(val user: Profile) : ChatEvent
-    data class Joined(val user: Profile, val fingerprint: String) : ChatEvent
-    data class Left(val user: Profile, val fingerprint: String) : ChatEvent
-    data class Said(val user: Profile, val text: String) : ChatEvent
-    data class Renamed(val oldNick: String, val fingerprint: String, val user: Profile) : ChatEvent
-    data class NickTaken(val nick: String) : ChatEvent
-    data class UnknownColor(val known: List<String>) : ChatEvent
-    data class ColorSet(val name: String) : ChatEvent
-}
-
-/**
- * One participant of the chat: who they are, and what they haven't seen yet.
- *
- * It exists so the room can address users without knowing how they're connected. The events wait in
- * a [Inbox], which runs [onEvents] when the first one arrives, until the event loop delivers them.
- */
-internal class ChatUser(val fingerprint: String, var profile: Profile, onEvents: () -> Unit = {}) {
-    private val events = Inbox<ChatEvent>(onEvents)
-
-    /** Queues [event] until the user is shown it. */
-    fun post(event: ChatEvent) {
-        events.tryPut(event)
-    }
-
-    /** Returns the queued events, oldest first, and empties the queue. */
-    fun takeAll(): List<ChatEvent> = events.takeAll()
 }

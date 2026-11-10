@@ -5,16 +5,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # SSH Chat – Kotlin/Native (cinterop)
 
 SSH-based chat application built with Kotlin/Native, using a native library through cinterop.
-Three Gradle modules, each with one target, `linuxX64("native")`: the root project, which only puts things together (`Main`, `ShutdownSignal`, and the functional, screen and load tests of the binary), in `src/nativeMain` and `src/nativeTest`; `chat`, the chat server, in `chat/src/...`; and `ssh`, the Kotlin binding of libssh, in `ssh/src/...`. libssh is bound through `ssh/src/nativeInterop/cinterop/libssh.def` and must be installed on the system. It is meant to run as a public server: treat every client as hostile.
+Two Gradle modules and the program, each with one target, `linuxX64("native")`: `chat`, everything chat (the room, its users and commands, and how they look in a terminal), in `chat/src/...`; `ssh`, everything SSH, starting with the Kotlin binding of libssh, in `ssh/src/...`; and the root project, the program that joins them (the event loop, logins, connections, `Main`, `ShutdownSignal`, and the functional, screen and load tests of the binary), in `src/nativeMain` and `src/nativeTest`. The modules are cut by what they know, not by technology. libssh is bound through `ssh/src/nativeInterop/cinterop/libssh.def` and must be installed on the system. It is meant to run as a public server: treat every client as hostile.
 
 ## Architecture
 - Layers: UI / CLI → domain (chat logic) → SSH adapter → cinterop bindings. Dependencies point inwards only.
 - All code lives in `nativeMain`; add `commonMain` only when a second target exists.
 - Layers in the code:
-  - The module `chat`, package `io.github.dandidev.sshc.chat`, holds the next three layers. Its public API is only what the root project needs: `Reactor`, built by `chatReactor`, `LogQueue`, `DEFAULT_MAX_CONNECTIONS`, and the limits the root's tests measure against. Everything else is internal.
-  - Chat domain, without libssh or ANSI: `Room`, `Chat.kt` (`ChatUser`, `Profile`, `ChatEvent`).
-  - Client text, without libssh: `LineReader` (with `InputEvent`: lines, and the terminal's cursor position reports), `Render.kt`. `ChatSession` joins the client's lines to the room. All of these can be unit tested without sockets.
-  - SSH adapter, without libssh: `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session). They see libssh only through the `ssh` module's API, so all three are unit tested with fakes (`FakeSshServer`, `FakeSshSession`, `FakeSshChannel`).
+  - The module `chat`, package `io.github.dandidev.sshc.chat`: the chat, without libssh. It depends on no module. Its contract, how to use it and what it hides: `chat/README.md`. Inside, in `internal`: the chat domain without ANSI (`Room`, `ChatEvents.kt`), and the client text (`LineReader` with `InputEvent`, `Input.kt`, `Render.kt`, `Utf8Decoder`). All of it, `ChatSession` included, is unit tested without sockets.
+  - The root project, package `io.github.dandidev.sshc`: the program. `Reactor` (event loop), `Login` (state machine for one login), `Connection` (an established session), with `Admission`, `RateLimit`, `Inbox`, `OutputQueue`, `DropReason` and `LogQueue`. They see libssh only through the `ssh` module's API, so they are unit tested with fakes (`FakeSshServer`, `FakeSshSession`, `FakeSshChannel`).
   - The module `ssh`, package `io.github.dandidev.sshc.ssh`: its public API has three groups, each for one thing with its own life. `SshServer` (with `openSshServer`): waiting and accepting clients. `SshSession` (with `SshRequest` and `KeyExchangeStatus`): one client's protocol, from key exchange to close. `SshChannel` (with `SshChannelEvents`): the chat's bytes. Everything else is internal: `LibSshServer` owns `SshListener` (the `ssh_bind`) and `ActivityWatcher` (the `ssh_event`), `LibSshSession` the `ssh_session`, `LibSshChannel` the `ssh_channel`; each frees what it owns, in order.
   - The root project's package `native`: `ShutdownSignal`, the signal pipe with its own C code (`shutdownsignal.def`). How a connection calls libssh, and what wakes the reactor, step by step: `docs/architecture.md`.
 - Threads: `reactor` owns all libssh handles and all chat state, so these need no locks. `log` exists only because stdout can block. `main` starts them and runs the shutdown sequence: reactor, server (its event and bind), log.
@@ -34,7 +32,7 @@ Three Gradle modules, each with one target, `linuxX64("native")`: the root proje
   - Turn the git hooks on once per clone: `./gradlew installGitHooks`.
   - Never use `--no-verify`: it skips the hooks, and with them the checks.
 - Unit tests only: `./gradlew allTests :chat:allTests :ssh:allTests`
-- One test class: `./gradlew :chat:nativeTest --tests 'io.github.dandidev.sshc.chat.RoomTest'`
+- One test class: `./gradlew :chat:nativeTest --tests 'io.github.dandidev.sshc.chat.internal.RoomTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.
 - Functional tests against the real binary: `./gradlew functionalTest` (`allTests` leaves them out).
@@ -89,7 +87,8 @@ Three Gradle modules, each with one target, `linuxX64("native")`: the root proje
   - Narrowest visibility that works: `private` → `internal` → `public` only for real module API. Expose read-only views of mutable state.
   - Classic design patterns only where they solve a real problem; many (Strategy, Decorator, Singleton, Visitor) map to a lambda, delegation, an `object` or a sealed `when` in Kotlin — prefer that lighter form.
 - Isolate native (cinterop) calls in a thin adapter layer that owns native memory and translates C errors into domain types; domain code never sees the generated bindings.
-- Only the module `ssh` uses libssh; `checkLibsshBoundary` fails the build if the main code of the root project or the module `chat` does. A new libssh call goes into `ssh`, behind `SshServer`, `SshSession`, `SshChannel` or a new part of its API.
+- **A module shows a contract, and hides the rest.** The contract is what it declares `public`, and `explicitApi()` in its build file makes every declaration say whether it belongs to it. The files of the contract sit at the root of the module's package; everything else goes into its `internal` package. The module's `README.md` describes the contract: what it offers, how to use it, what it hides, and from which thread. The root project is the program, so it has no contract. (`ssh` gets this in the task that moves the login into it.)
+- Only the module `ssh` uses libssh; `checkLibsshBoundary` fails the build if the main code of the root project does, and `chat` can't, as it doesn't depend on `ssh`. A new libssh call goes into `ssh`, behind `SshServer`, `SshSession`, `SshChannel` or a new part of its API.
 - A name says what the code actually does: a function that only queues isn't `write`, and one with a side effect doesn't read like a question.
 - Constants: no magic numbers or strings inline. Keep each in the narrowest scope that uses it (file-level `private const val` or `companion object`; a feature-level `object` only when several files share it), named in SCREAMING_SNAKE_CASE.
 

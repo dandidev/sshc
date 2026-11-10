@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.chat.CONNECT_BURST
-import io.github.dandidev.sshc.chat.MAX_CONNECTIONS_PER_IP
-import io.github.dandidev.sshc.chat.MESSAGES_PER_SECOND
+import io.github.dandidev.sshc.CONNECT_BURST
+import io.github.dandidev.sshc.MAX_CONNECTIONS_PER_IP
+import io.github.dandidev.sshc.MESSAGES_PER_SECOND
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes

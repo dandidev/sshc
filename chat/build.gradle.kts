@@ -1,5 +1,5 @@
-// The chat server: the room, the client's text, logins and connections, and the event loop that runs them.
-// It builds on the ssh module's API; the root project only puts it together with Main.
+// The chat: its rooms, users and commands, and how they look in a terminal. It knows nothing about SSH,
+// so it depends on no other module; what others may use is its contract, described in README.md.
 plugins {
     kotlin("multiplatform")
 }
@@ -9,13 +9,12 @@ repositories {
 }
 
 kotlin {
+    // Every declaration says whether it's part of the contract, so nothing becomes public by accident.
+    explicitApi()
+
     linuxX64("native")
 
     sourceSets {
-        nativeMain.dependencies {
-            implementation(project(":ssh"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-        }
         nativeTest.dependencies {
             implementation(kotlin("test"))
         }

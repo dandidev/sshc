@@ -107,8 +107,8 @@ val libsshUse = Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.
 
 tasks.register("checkLibsshBoundary") {
     group = "verification"
-    description = "Fails if the main code of the root or the chat module uses libssh, which only the ssh module may call."
-    val sources = fileTree("src/nativeMain/kotlin") + fileTree("chat/src/nativeMain/kotlin")
+    description = "Fails if the main code of the root project uses libssh, which only the ssh module may call."
+    val sources = fileTree("src/nativeMain/kotlin")
     inputs.files(sources)
     doLast {
         val offenders = sources.files.filter { libsshUse.containsMatchIn(it.readText()) }
