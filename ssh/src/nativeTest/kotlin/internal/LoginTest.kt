@@ -1,10 +1,7 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.FakeSshSession.Answer
-import io.github.dandidev.sshc.ssh.KeyExchangeStatus
-import io.github.dandidev.sshc.ssh.SshChannel
-import io.github.dandidev.sshc.ssh.SshRequest
-import kotlinx.coroutines.runBlocking
+import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,9 +16,8 @@ private const val FINGERPRINT = "SHA256:abcdefghijk"
 class LoginTest {
     private var now = Duration.ZERO
     private val session = FakeSshSession()
-    private val logLines = mutableListOf<String>()
-    private val logQueue = LogQueue(output = { logLines += it })
-    private val login = Login(session, logQueue, { now })
+    private val events = FakeServerEvents()
+    private val login = Login(session, events, { now })
 
     private fun clientSends(vararg requests: SshRequest) {
         session.requests += requests
@@ -36,12 +32,6 @@ class LoginTest {
         return status
     }
 
-    private fun logged(): List<String> {
-        logQueue.close()
-        runBlocking { logQueue.drain() }
-        return logLines
-    }
-
     @Test
     fun `a key exchange still in progress keeps the login pending`() {
         session.keyExchange = KeyExchangeStatus.Pending
@@ -50,10 +40,10 @@ class LoginTest {
     }
 
     @Test
-    fun `a failed key exchange fails the login and is logged`() {
+    fun `a failed key exchange fails the login and is reported`() {
         session.keyExchange = KeyExchangeStatus.Failed("no common algorithm")
         assertEquals(LoginStatus.Failed, login.advance())
-        assertEquals(listOf("kex error: no common algorithm"), logged())
+        assertEquals(listOf("kex error: no common algorithm"), events.errors)
     }
 
     @Test
@@ -70,12 +60,11 @@ class LoginTest {
     }
 
     @Test
-    fun `a signed key authenticates the user and is logged with the clean nick`() {
+    fun `a signed key authenticates the user and is reported as it was sent`() {
         clientSends(signedBy("* alice"))
         login.advance()
         assertEquals(listOf(Answer.AUTH_ACCEPTED), session.answers)
-        val line = logged().single()
-        assertTrue(line.endsWith(";Connect;alice;$FINGERPRINT"), line)
+        assertEquals(listOf("* alice $FINGERPRINT"), events.authenticated)
     }
 
     @Test
@@ -96,7 +85,7 @@ class LoginTest {
         repeat(MAX_AUTH_REQUESTS) { clientSends(SshRequest.PublicKeyAuth.Probe) }
         assertEquals(LoginStatus.Pending, advanceAll(), "at the limit")
         clientSends(SshRequest.PublicKeyAuth.Probe)
-        assertEquals(LoginStatus.Dropped(DropReason.TOO_MANY_AUTH_REQUESTS), advanceAll())
+        assertEquals(LoginStatus.Dropped(LoginDropReason.TOO_MANY_AUTH_REQUESTS), advanceAll())
     }
 
     @Test
@@ -120,23 +109,24 @@ class LoginTest {
     }
 
     @Test
-    fun `a valid name gets the channel and its clean nick`() {
+    fun `the shell finishes the login with the channel and the username as sent`() {
         clientSends(signedBy("* alice"), SshRequest.SessionChannel, SshRequest.Shell)
         val status = login.advance()
         assertTrue(status is LoginStatus.Ready, "$status")
-        assertSame<SshChannel?>(session.channel, status.channel)
-        assertEquals("alice", status.nick)
+        assertSame(session.channel, status.channel)
+        assertEquals("* alice", status.username)
         assertEquals(FINGERPRINT, status.fingerprint)
         assertEquals(Answer.SHELL_ACCEPTED, session.answers.last())
     }
 
     @Test
-    fun `an invalid name is told why and dropped`() {
-        clientSends(signedBy("ali\u0007ce"), SshRequest.SessionChannel, SshRequest.Shell)
-        assertEquals(LoginStatus.Dropped(DropReason.INVALID_NAME), login.advance())
-        val channel = session.channel!!
-        assertTrue(channel.takeSentText().contains(DropReason.INVALID_NAME.userMessage!!))
-        assertEquals(1, channel.exitStatus)
+    fun `a finished login has the session discard further requests`() {
+        clientSends(signedBy("alice"), SshRequest.SessionChannel)
+        login.advance()
+        assertFalse(session.isDiscardingRequests, "not before the shell")
+        clientSends(SshRequest.Shell)
+        login.advance()
+        assertTrue(session.isDiscardingRequests)
     }
 
     @Test
@@ -151,7 +141,7 @@ class LoginTest {
         now = LOGIN_TIMEOUT - 1.seconds
         assertEquals(LoginStatus.Pending, login.advance(), "before the timeout")
         now = LOGIN_TIMEOUT
-        assertEquals(LoginStatus.Dropped(DropReason.LOGIN_TIMEOUT), login.advance())
+        assertEquals(LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT), login.advance())
     }
 
     @Test

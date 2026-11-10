@@ -1,13 +1,8 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.chat.CRLF
-import io.github.dandidev.sshc.chat.cleanNick
-import io.github.dandidev.sshc.chat.isValidName
-import io.github.dandidev.sshc.ssh.KeyExchangeStatus
+import io.github.dandidev.sshc.ssh.LoginDropReason
 import io.github.dandidev.sshc.ssh.SshChannel
-import io.github.dandidev.sshc.ssh.SshRequest
-import io.github.dandidev.sshc.ssh.SshSession
-import kotlin.time.Clock.System.now as wallClockNow
+import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -20,22 +15,19 @@ internal const val MAX_AUTH_REQUESTS = 20
 // One client's message burst must not hold up the reactor.
 internal const val MAX_SSH_MESSAGES_PER_ROUND = 16
 
-private const val EXIT_STATUS_REFUSED = 1
-
 /**
  * Where a [Login] stands after a step.
  *
- * It gives the event loop one exhaustive answer to act on. [Ready] carries what the chat needs from
- * the finished login, [Dropped] says which rule the client broke, and [Failed] means the connection
- * itself is gone.
+ * It gives [Logins] one exhaustive answer to act on. [Ready] carries what the finished login
+ * established, [Dropped] says which rule the client broke, and [Failed] means the connection itself is gone.
  */
 internal sealed interface LoginStatus {
     data object Pending : LoginStatus
     data object Failed : LoginStatus
-    data class Dropped(val reason: DropReason) : LoginStatus
+    data class Dropped(val reason: LoginDropReason) : LoginStatus
     data class Ready(
         val channel: SshChannel,
-        val nick: String,
+        val username: String,
         val fingerprint: String,
     ) : LoginStatus
 }
@@ -43,14 +35,14 @@ internal sealed interface LoginStatus {
 /**
  * The non-blocking login of one connection: key exchange, authentication, channel and shell.
  *
- * It exists so that a slow or silent client can't hold up anyone else: the reactor calls [advance]
- * whenever there's data, and it never waits for more. It also enforces the login rules, which it
- * checks at the shell request because only then can the client be told why it's refused.
- * Reactor thread only.
+ * It exists so that a slow or silent client can't hold up anyone else: [Logins] calls [advance]
+ * whenever there's data, and it never waits for more. It also enforces the login's own rules: public keys
+ * only, a deadline, and limits on requests. It tells [events] about a key exchange that failed and a user
+ * who authenticated. Reactor thread only.
  */
 internal class Login(
     val session: SshSession,
-    private val logQueue: LogQueue,
+    private val events: SshServerEvents,
     private val clock: () -> Duration,
 ) {
     /** What the login has established so far: each step holds exactly what it needs. */
@@ -79,7 +71,7 @@ internal class Login(
     /** Does whatever the client's data so far allows, without ever waiting for more. */
     fun advance(): LoginStatus {
         hasMoreWork = false
-        if (clock() >= deadline) return LoginStatus.Dropped(DropReason.LOGIN_TIMEOUT).also(::end)
+        if (clock() >= deadline) return LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT).also(::end)
         if (phase == Phase.KeyExchange) {
             when (val keyExchange = session.continueKeyExchange()) {
                 KeyExchangeStatus.Done -> {
@@ -89,7 +81,7 @@ internal class Login(
                 KeyExchangeStatus.Pending -> return if (!session.isConnected) LoginStatus.Failed
                                                     else LoginStatus.Pending
                 is KeyExchangeStatus.Failed -> {
-                    logQueue.enqueue("kex error: ${keyExchange.error}")
+                    events.onError("kex error: ${keyExchange.error}")
                     return LoginStatus.Failed
                 }
             }
@@ -130,7 +122,7 @@ internal class Login(
             return
         }
         if (auth.requests >= MAX_AUTH_REQUESTS) {
-            end(LoginStatus.Dropped(DropReason.TOO_MANY_AUTH_REQUESTS))
+            end(LoginStatus.Dropped(LoginDropReason.TOO_MANY_AUTH_REQUESTS))
             return
         }
         phase = auth.copy(requests = auth.requests + 1)
@@ -138,7 +130,7 @@ internal class Login(
             SshRequest.PublicKeyAuth.Probe -> session.askForSignature()
             is SshRequest.PublicKeyAuth.Signed -> {
                 session.acceptAuth()
-                logQueue.enqueue("${wallClockNow()};Connect;${toLogField(cleanNick(request.username, request.fingerprint))};${request.fingerprint}")
+                events.onAuthenticated(request.username, request.fingerprint)
                 phase = Phase.ChannelOpen(request.username, request.fingerprint)
             }
             SshRequest.PublicKeyAuth.Unreadable -> end(LoginStatus.Failed)
@@ -157,25 +149,12 @@ internal class Login(
     }
 
     // Accepts only the shell: a refused pty keeps the client's terminal in line mode, so the server
-    // gets whole lines instead of being woken for every key.
+    // gets whole lines instead of being woken for every key. After it, nobody takes the client's requests.
     private fun handleShell(request: SshRequest, shell: Phase.Shell) {
         if (request == SshRequest.Shell) {
             session.acceptShell()
-            finishLogin(shell)
+            session.discardRequests()
+            end(LoginStatus.Ready(shell.channel, shell.username, shell.fingerprint))
         } else session.refuse()
-    }
-
-    // The login rules: everything is known by now, and there's a channel to tell the client on.
-    private fun finishLogin(shell: Phase.Shell) {
-        if (isValidName(shell.username)) {
-            val nick = cleanNick(shell.username, shell.fingerprint)
-            end(LoginStatus.Ready(shell.channel, nick, shell.fingerprint))
-        } else dropForRule(shell.channel, DropReason.INVALID_NAME)
-    }
-
-    private fun dropForRule(channel: SshChannel, reason: DropReason) {
-        channel.sendSomeOrNull("${reason.userMessage}$CRLF".encodeToByteArray())
-        channel.sendExitStatus(EXIT_STATUS_REFUSED)
-        end(LoginStatus.Dropped(reason))
     }
 }

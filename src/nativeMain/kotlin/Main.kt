@@ -36,18 +36,19 @@ fun main(args: Array<String>) {
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     val logQueue = LogQueue()
+    val startedAt = TimeSource.Monotonic.markNow()
+    val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
     val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
-        onError = logQueue::enqueue,
+        clock = clock,
+        events = ServerEvents(Admission(maxConnections), logQueue, clock),
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
-    val startedAt = TimeSource.Monotonic.markNow()
     val reactor = Reactor(
-        Chat(), Admission(maxConnections), server, logQueue,
-        clock = { startedAt.elapsedNow() },
+        Chat(), server, logQueue, clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
@@ -55,8 +56,8 @@ fun main(args: Array<String>) {
         val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { reactor.run() }
 
-        reactorJob.join() // returns once signalled, with all sessions closed
-        server.close()
+        reactorJob.join() // returns once signalled, with all connections closed
+        server.close() // with the logins still in progress, once the reactor no longer runs
 
         logQueue.enqueue("Server stopped.")
         logQueue.close()

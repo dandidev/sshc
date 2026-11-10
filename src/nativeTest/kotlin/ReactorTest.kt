@@ -1,86 +1,70 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.FakeSshSession.Answer
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.ssh.KeyExchangeStatus
-import io.github.dandidev.sshc.ssh.SshRequest
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /** The event loop round by round, against a fake server: no libssh, no sockets, no timing. */
 class ReactorTest {
     private val server = FakeSshServer()
+    private val logLines = mutableListOf<String>()
+    private val logQueue = LogQueue(output = { logLines += it })
 
-    private fun run(admission: Admission = Admission()) {
+    private fun run() {
         val reactor = Reactor(
-            Chat(), admission, server, LogQueue(output = {}),
+            Chat(), server, logQueue,
             clock = { Duration.ZERO },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         reactor.run()
     }
 
-    // A client that logs in and chats once its key exchange is done, which takes more than the first try.
-    private fun chattingClient(nick: String) = FakeSshSession().apply {
-        keyExchange = KeyExchangeStatus.Pending
-        requests += SshRequest.PublicKeyAuth.Signed(nick, "SHA256:$nick")
-        requests += SshRequest.SessionChannel
-        requests += SshRequest.Shell
+    private fun logged(): List<String> {
+        logQueue.close()
+        runBlocking { logQueue.drain() }
+        return logLines
     }
 
     @Test
-    fun `a new client's login starts in the round it is accepted`() {
-        val client = FakeSshSession().apply { requests += SshRequest.PublicKeyAuth.Probe }
-        server.waitingClients += client
-        server.rounds += {}
+    fun `a client whose login is done joins the chat in that round`() {
+        val alice = FakeSshClient("alice")
+        server.rounds += { server.loggedIn += alice }
+        server.rounds += { assertTrue("Welcome" in alice.channel.takeSentText(), "welcomed in the first round") }
         run()
-        assertEquals(listOf(Answer.SIGNATURE_ASKED), client.answers)
+        assertTrue(alice.hasJoinedWatcher)
     }
 
     @Test
-    fun `a client the admission refuses is closed at once`() {
-        val client = FakeSshSession().apply { requests += SshRequest.PublicKeyAuth.Probe }
-        server.waitingClients += client
-        server.rounds += {}
-        run(Admission(maxConnections = 0))
-        assertTrue(client.isClosed)
-        assertEquals(emptyList(), client.answers, "no login")
-    }
-
-    @Test
-    fun `a login that fails closes its session`() {
-        val client = FakeSshSession().apply { keyExchange = KeyExchangeStatus.Failed("no common algorithm") }
-        server.waitingClients += client
-        server.rounds += {}
-        server.rounds += { assertTrue(client.isClosed, "closed before the shutdown") }
+    fun `a client with a name the chat refuses is told why and dropped`() {
+        val hostile = FakeSshClient("ali\u0007ce", clientIp = "203.0.113.9")
+        server.rounds += { server.loggedIn += hostile }
         run()
+        assertTrue(hostile.channel.takeSentText().contains(DropReason.INVALID_NAME.userMessage!!))
+        assertEquals(1, hostile.channel.exitStatus)
+        assertTrue(hostile.isClosed)
+        assertFalse(hostile.hasJoinedWatcher, "never a connection")
+        assertTrue(logged().any { it.endsWith(";Drop;INVALID_NAME;203.0.113.9") }, "$logLines")
     }
 
     @Test
-    fun `a shutdown tells the chatting users and closes every login and connection`() {
-        val chatting = chattingClient("alice")
-        val loggingIn = FakeSshSession().apply { requests += SshRequest.PublicKeyAuth.Probe }
-        server.waitingClients += chatting
-        server.rounds += {}
-        server.rounds += {
-            chatting.keyExchange = KeyExchangeStatus.Done
-            server.waitingClients += loggingIn
-        }
-        server.rounds += {}
+    fun `a shutdown tells the chatting users and closes every connection`() {
+        val alice = FakeSshClient("alice")
+        server.rounds += { server.loggedIn += alice }
+        server.rounds += { alice.channel.takeSentText() }
         run()
-        assertTrue(chatting.channel!!.takeSentText().contains("server shutting down"))
-        assertTrue(chatting.isClosed, "the connection")
-        assertTrue(loggingIn.isClosed, "the login")
+        assertTrue(alice.channel.takeSentText().contains("server shutting down"))
+        assertTrue(alice.isClosed)
     }
 
     @Test
-    fun `the reactor doesn't wait while a login has more to do`() {
-        val client = FakeSshSession()
-        repeat(2 * MAX_SSH_MESSAGES_PER_ROUND + 1) { client.requests += SshRequest.OtherAuth }
-        server.waitingClients += client
-        repeat(3) { server.rounds += {} }
+    fun `the reactor doesn't wait while the server has more login work`() {
+        server.rounds += { server.hasMoreLoginWork = true }
+        server.rounds += { server.hasMoreLoginWork = false }
+        server.rounds += {}
         run()
         assertEquals(listOf(HOUSEKEEPING_INTERVAL_MS.toInt(), 0, HOUSEKEEPING_INTERVAL_MS.toInt()), server.timeouts.take(3))
     }
