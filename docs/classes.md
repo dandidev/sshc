@@ -11,30 +11,30 @@ classDiagram
 direction LR
 
 class Chat {
-    -members
+    -users
     -room
     +join(fingerprint, username) JoinResult
-    +say(member, text)
-    +changeNick(member, wanted)
-    +changeColor(member, name)
-    +leave(member)
+    +say(user, text)
+    +changeNick(user, wanted)
+    +changeColor(user, name)
+    +leave(user)
 }
 class JoinResult {
     <<sealed>>
-    Joined(member)
+    Joined(user)
     NameRefused
 }
-class Member {
+class User {
     fingerprint
     profile
     -events not seen yet
     +takeEvents() List~ChatEvent~
 }
 class Room {
-    -members
-    +add(member)
-    +remove(member)
-    +say(member, text)
+    -users
+    +add(user)
+    +remove(user)
+    +say(user, text)
     +announce(event)
 }
 class Profile {
@@ -60,13 +60,13 @@ class NickPolicy {
     +shortFingerprint(fingerprint)
 }
 
-Chat o-- Member
+Chat o-- User
 Chat *-- Room
 Chat ..> NickPolicy
 Chat ..> JoinResult
-Room o-- Member
-Member --> Profile
-Member ..> ChatEvent
+Room o-- User
+User --> Profile
+User ..> ChatEvent
 Profile --> NickColor
 CommandParser ..> Command
 ```
@@ -78,8 +78,8 @@ This is the target, not today's code. Names come from the design review where th
 Four parts, each a Gradle module or the program, so the compiler keeps the borders:
 - **ssh**: everything SSH. Lets clients in, counts every connection in one place, and hands over SSH connections. A poll returns both the new connections and the ones that have input, so nobody outside needs callbacks.
 - **terminal**: one connection's screen and keyboard, with no idea of chat or SSH: bytes in, finished lines out; text out, put above the typed line (or the rlwrap way), wrapped to the width; `/width` and `/rlwrap` are its own commands.
-- **chat**: the pure domain. The chat knows the members by fingerprint, one per key, and the chat-wide name and color rules; a room knows who is in it and who gets what. Everything a member sees is an event, replies to commands included.
-- **program**: puts it together and holds the protections. One loop; one session per SSH connection, joining it to a terminal and a member; the flood guard by fingerprint; the admission; the log on its own thread.
+- **chat**: the pure domain. The chat knows the users by fingerprint, one per key, and the chat-wide name and color rules; a room knows who is in it and who gets what. Everything a user sees is an event, replies to commands included.
+- **program**: puts it together and holds the protections. One loop; one session per SSH connection, joining it to a terminal and a user; the flood guard by fingerprint; the admission; the log on its own thread.
 
 ### 1. The four parts and where they meet
 
@@ -113,7 +113,7 @@ namespace terminal {
 }
 namespace chat {
     class Chat
-    class Member
+    class User
     class CommandParser
 }
 
@@ -121,7 +121,7 @@ EventLoop --> SshServer
 Sessions --> Chat
 ClientSession --> SshConnection
 ClientSession *-- Terminal
-ClientSession --> Member
+ClientSession --> User
 ClientSession ..> CommandParser
 Admission ..|> AdmissionPolicy
 ServerLog ..|> LoginObserver
@@ -141,14 +141,14 @@ class EventLoop {
     -round() poll then input then events then housekeeping
 }
 class Sessions {
-    -session per member fingerprint
+    -session per user fingerprint
     +open(sshConnection)
     +close(session, reason)
 }
 class ClientSession {
     -sshConnection
     -terminal
-    -member
+    -user
     -phase
     +processInput()
     +deliver()
@@ -273,13 +273,13 @@ classDiagram
 direction LR
 
 class Chat {
-    -members by fingerprint
+    -users by fingerprint
     -rooms
     +join(fingerprint, username) JoinResult
-    +handle(member, command)
-    +leave(member)
+    +handle(user, command)
+    +leave(user)
 }
-class Member {
+class User {
     fingerprint
     nick
     color
@@ -287,10 +287,10 @@ class Member {
     -events not seen yet
 }
 class Room {
-    -members
-    +add(member)
-    +remove(member)
-    +say(member, text)
+    -users
+    +add(user)
+    +remove(user)
+    +say(user, text)
 }
 class CommandParser {
     +parse(line) Command
@@ -305,18 +305,18 @@ class ChatEvent {
     <<sealed>>
 }
 
-Chat o-- Member
+Chat o-- User
 Chat *-- Room
 Chat *-- NickPolicy
 Chat ..> ChatEvent
-Room o-- Member
+Room o-- User
 CommandParser ..> Command
 ```
 
 ### The flows
 
-- **Connecting:** `SshServer.poll` accepts, asks `AdmissionPolicy.mayConnect` with the counts of `ConnectionTable`, runs the login, tells `LoginObserver.authenticated` (the `Connect` log line, at the moment it is today), and returns the new connection. `Sessions.open` asks `Chat.join`: a refused name is told and closed with exit status 1; otherwise the member, an existing one for the same key or a new one, gets a `ClientSession`. When the key already has a session, the old one closes ("logged in from elsewhere") and the member stays.
+- **Connecting:** `SshServer.poll` accepts, asks `AdmissionPolicy.mayConnect` with the counts of `ConnectionTable`, runs the login, tells `LoginObserver.authenticated` (the `Connect` log line, at the moment it is today), and returns the new connection. `Sessions.open` asks `Chat.join`: a refused name is told and closed with exit status 1; otherwise the user, an existing one for the same key or a new one, gets a `ClientSession`. When the key already has a session, the old one closes ("logged in from elsewhere") and the user stays.
 - **Input:** `poll` returns the connections with input. `ClientSession.processInput`: `read()` → `Terminal.feed` (UTF-8, whole lines, `/width` and `/rlwrap` and the terminal's answers handled there) → `CommandParser` → for a message, `FloodGuard.check(fingerprint)` → `Chat.handle`, where the room or the chat rules decide and post events. Nothing is sent while input is handled.
-- **Output:** a member with new events signals the loop. `ClientSession.deliver`: `ChatView` turns each event into styled text → `Terminal.print` puts it above the typed line → `SshConnection.enqueue`. Then `sendOutput`, outside the handling of input, sends what the window takes.
-- **Leaving:** a quit, a lost connection, flooding, too much input or not reading → `ClientSession.close(reason)` → `Chat.leave(member)` (every room hears it) → `ServerLog.dropped` for a broken rule → `SshConnection.quit` or `close`. A quit's grace period lives inside `ssh`.
+- **Output:** a user with new events signals the loop. `ClientSession.deliver`: `ChatView` turns each event into styled text → `Terminal.print` puts it above the typed line → `SshConnection.enqueue`. Then `sendOutput`, outside the handling of input, sends what the window takes.
+- **Leaving:** a quit, a lost connection, flooding, too much input or not reading → `ClientSession.close(reason)` → `Chat.leave(user)` (every room hears it) → `ServerLog.dropped` for a broken rule → `SshConnection.quit` or `close`. A quit's grace period lives inside `ssh`.
 - **Housekeeping:** every 500 ms the loop has each session send what had no room and check whether its connection ended. This stays until the signals task.

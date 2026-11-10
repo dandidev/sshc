@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Member
+import io.github.dandidev.sshc.chat.User
 
 /**
  * A room in the chat: who is in it, and who gets what.
@@ -11,22 +11,22 @@ import io.github.dandidev.sshc.chat.Member
  * be tested alone.
  */
 internal class Room {
-    private val members = mutableSetOf<Member>()
+    private val users = mutableSetOf<User>()
 
-    /** Adds [member], and tells everyone else. */
-    fun add(member: Member) {
-        members += member
-        broadcast(ChatEvent.Joined(member.profile, member.fingerprint), except = member)
+    /** Adds [user], and tells everyone else. */
+    fun add(user: User) {
+        users += user
+        broadcast(ChatEvent.Joined(user.profile, user.fingerprint), except = user)
     }
 
-    /** Removes [member] and tells the others. Does nothing if they're not in the room. */
-    fun remove(member: Member) {
-        if (members.remove(member)) broadcast(ChatEvent.Left(member.profile, member.fingerprint))
+    /** Removes [user] and tells the others. Does nothing if they're not in the room. */
+    fun remove(user: User) {
+        if (users.remove(user)) broadcast(ChatEvent.Left(user.profile, user.fingerprint))
     }
 
-    /** Passes [text] from [member] to everyone else. */
-    fun say(member: Member, text: String) {
-        broadcast(ChatEvent.Said(member.profile, text), except = member)
+    /** Passes [text] from [user] to everyone else. */
+    fun say(user: User, text: String) {
+        broadcast(ChatEvent.Said(user.profile, text), except = user)
     }
 
     /** Tells everyone in the room about [event]. */
@@ -34,7 +34,7 @@ internal class Room {
         broadcast(event)
     }
 
-    private fun broadcast(event: ChatEvent, except: Member? = null) {
-        for (member in members) if (member !== except) member.post(event)
+    private fun broadcast(event: ChatEvent, except: User? = null) {
+        for (user in users) if (user !== except) user.post(event)
     }
 }

@@ -7,13 +7,13 @@ import kotlin.test.assertTrue
 
 /** The chat as whoever runs it sees it: people let in, what they ask for, and the events each one gets. */
 class ChatTest {
-    private val signals = mutableMapOf<Member, Int>()
+    private val signals = mutableMapOf<User, Int>()
     private val chat = Chat(onEvents = { signals[it] = (signals[it] ?: 0) + 1 })
 
-    private fun join(username: String, fingerprint: String = "SHA256:$username"): Member {
+    private fun join(username: String, fingerprint: String = "SHA256:$username"): User {
         val result = chat.join(fingerprint, username)
         assertIs<JoinResult.Joined>(result, username)
-        return result.member
+        return result.user
     }
 
     private fun joined(username: String) = join(username).also { it.takeEvents() }
@@ -112,7 +112,7 @@ class ChatTest {
     }
 
     @Test
-    fun `a member is signalled once until their events are taken`() {
+    fun `a user is signalled once until their events are taken`() {
         val alice = join("alice")
         val bob = joined("bob")
         assertEquals(1, signals[alice])

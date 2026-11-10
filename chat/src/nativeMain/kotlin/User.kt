@@ -4,15 +4,15 @@ package io.github.dandidev.sshc.chat
  * A person in the chat: who they are, how they appear, and what they haven't seen yet.
  *
  * It exists so that the chat and its room can address a person without knowing how they're connected, or
- * how what they see is shown. It knows no limits and checks nothing: the chat decides, the member only
+ * how what they see is shown. It knows no limits and checks nothing: the chat decides, the user only
  * holds. Its events wait here until they're taken, and [onEvents] runs when the first one arrives, so that
  * whoever shows them is told once however many follow.
  */
-public class Member internal constructor(
+public class User internal constructor(
     /** The fingerprint of the key that identifies the person. */
     public val fingerprint: String,
     profile: Profile,
-    private val onEvents: (Member) -> Unit,
+    private val onEvents: (User) -> Unit,
 ) {
     private val events = ArrayDeque<ChatEvent>()
 

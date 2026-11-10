@@ -27,7 +27,7 @@ class SessionsTest {
     fun `a client that logged in gets a session`() {
         val session = sessions.open(FakeSshClient("alice"))
         assertNotNull(session)
-        assertSame(session, sessions.sessionOrNull(session.member))
+        assertSame(session, sessions.sessionOrNull(session.user))
         assertEquals(listOf(session), sessions.all.toList())
     }
 
@@ -48,7 +48,7 @@ class SessionsTest {
         session.sendOutput()
         sessions.closeIfOver(session)
         assertTrue(client.isClosed)
-        assertNull(sessions.sessionOrNull(session.member))
+        assertNull(sessions.sessionOrNull(session.user))
         assertTrue(logged().single().endsWith(";Drop;NOT_READING;203.0.113.7"))
     }
 

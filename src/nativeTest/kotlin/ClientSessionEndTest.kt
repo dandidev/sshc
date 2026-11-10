@@ -3,7 +3,7 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.JoinResult
-import io.github.dandidev.sshc.chat.Member
+import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +20,7 @@ class ClientSessionEndTest {
     // Another person in the chat, to see what reaches it.
     private val bob = join("bob").also { it.takeEvents() }
 
-    private fun join(username: String): Member = (chat.join("SHA256:$username", username) as JoinResult.Joined).member
+    private fun join(username: String): User = (chat.join("SHA256:$username", username) as JoinResult.Joined).user
 
     private fun connect() = ClientSession(client, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice")
 

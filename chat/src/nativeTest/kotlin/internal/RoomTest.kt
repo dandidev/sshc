@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Member
+import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.Test
@@ -12,14 +12,14 @@ import kotlin.test.assertTrue
 class RoomTest {
     private val room = Room()
 
-    private fun member(nick: String) = Member("SHA256:$nick", Profile(nick, NickColor.RED), onEvents = {})
+    private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), onEvents = {})
 
-    private fun added(nick: String) = member(nick).also { room.add(it); it.takeEvents() }
+    private fun added(nick: String) = user(nick).also { room.add(it); it.takeEvents() }
 
     @Test
     fun `a newcomer is announced to everyone else`() {
         val alice = added("alice")
-        val bob = member("bob")
+        val bob = user("bob")
         room.add(bob)
         assertTrue(bob.takeEvents().isEmpty())
         assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())

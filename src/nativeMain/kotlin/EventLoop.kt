@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.Member
+import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
@@ -14,7 +14,7 @@ private const val POLL_WITHOUT_WAITING = 0
  * The event loop, and the one thread that owns all libssh sessions and all chat state.
  *
  * Keeping everything on this thread means none of it needs locks. It only decides when: it waits in the
- * [server], lets in the clients whose login is done, then serves the sessions with input, then the members
+ * [server], lets in the clients whose login is done, then serves the sessions with input, then the users
  * with events, in that order, so that whatever a person caused reaches the others in the same round. What
  * gives no signal it checks every [HOUSEKEEPING_INTERVAL_MS]. It knows no rules: [sessions] starts and ends
  * visits, and the chat decides.
@@ -26,9 +26,9 @@ internal class EventLoop(
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val sessionsWithInput = ArrayDeque<ClientSession>()
-    // Members, not sessions: a member's first events come while it joins, before it has a session.
-    private val membersWithEvents = ArrayDeque<Member>()
-    private val sessions = Sessions(Chat(onEvents = membersWithEvents::add), FloodGuard(clock), logQueue)
+    // Users, not sessions: a user's first events come while it joins, before it has a session.
+    private val usersWithEvents = ArrayDeque<User>()
+    private val sessions = Sessions(Chat(onEvents = usersWithEvents::add), FloodGuard(clock), logQueue)
     private var lastHousekeeping = clock()
 
     /** Runs on the reactor thread until shutdown is requested. */
@@ -36,7 +36,7 @@ internal class EventLoop(
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = hasMoreWork || sessionsWithInput.isNotEmpty() || membersWithEvents.isNotEmpty()
+            val hasWork = hasMoreWork || sessionsWithInput.isNotEmpty() || usersWithEvents.isNotEmpty()
             server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (tryConsumeShutdownRequest()) break
 
@@ -70,8 +70,8 @@ internal class EventLoop(
 
     // Only those signalled before this started: sending can't add to this round.
     private fun serveEvents() {
-        repeat(membersWithEvents.size) {
-            val session = sessions.sessionOrNull(membersWithEvents.removeFirst()) ?: return@repeat
+        repeat(usersWithEvents.size) {
+            val session = sessions.sessionOrNull(usersWithEvents.removeFirst()) ?: return@repeat
             if (!session.shouldClose) {
                 session.deliverEvents()
                 session.sendOutput()

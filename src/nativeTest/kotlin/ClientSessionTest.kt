@@ -32,8 +32,8 @@ class ClientSessionTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeSshClient(nick)
-        val member = (chat.join(client.fingerprint, nick) as JoinResult.Joined).member
-        val session = ClientSession(client, member, chat, guard, floodKey = nick).also { it.deliverEvents() }
+        val user = (chat.join(client.fingerprint, nick) as JoinResult.Joined).user
+        val session = ClientSession(client, user, chat, guard, floodKey = nick).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
@@ -384,7 +384,7 @@ class ClientSessionTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertEquals("alice", alice.member.profile.nick)
+        assertEquals("alice", alice.user.profile.nick)
     }
 
     @Test

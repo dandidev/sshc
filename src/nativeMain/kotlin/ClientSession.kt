@@ -3,7 +3,7 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.Command
 import io.github.dandidev.sshc.chat.CommandParser
-import io.github.dandidev.sshc.chat.Member
+import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.terminal.Terminal
@@ -11,18 +11,18 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_OK = 0
 
 /**
- * One person's visit over one connection: their [client], their [terminal], and the [member] they are in
+ * One person's visit over one connection: their [client], their [terminal], and the [user] they are in
  * the chat.
  *
  * It exists to join the three for as long as the connection lasts: what the client sends goes through the
  * terminal into lines, a line becomes a command for the [chat], a message passes the [floodGuard] first,
  * which counts it under [floodKey],
- * and what happened to the member goes back out through the terminal. It also decides when the visit ends
+ * and what happened to the user goes back out through the terminal. It also decides when the visit ends
  * and why: a quit, a lost connection, or a rule the person broke. Reactor thread only.
  */
 internal class ClientSession(
     private val client: SshClient,
-    val member: Member,
+    val user: User,
     private val chat: Chat,
     private val floodGuard: FloodGuard,
     private val floodKey: String,
@@ -80,7 +80,7 @@ internal class ClientSession(
 
     /** Shows the person what happened to them, unless they have quit. */
     fun deliverEvents() {
-        if (isProducingOutput) terminal.show(member.takeEvents().map(ChatView::show), ChatView.prompt(member.profile))
+        if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), ChatView.prompt(user.profile))
     }
 
     /**
@@ -103,7 +103,7 @@ internal class ClientSession(
      */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
-        if (shouldClose || isQuitRequested) chat.leave(member)
+        if (shouldClose || isQuitRequested) chat.leave(user)
     }
 
     /** Has the client send what it can of the output, then frees it. */
@@ -128,7 +128,7 @@ internal class ClientSession(
             if (isQuitRequested || isFlooding) break
             if (!terminal.tryHandleCommand(line)) handle(CommandParser.parse(line))
         }
-        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(ChatView.prompt(member.profile))
+        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(ChatView.prompt(user.profile))
     }
 
     private fun handle(command: Command) {
@@ -137,9 +137,9 @@ internal class ClientSession(
             Command.Help -> terminal.writeLines(HELP_LINES)
             is Command.Usage -> terminal.writeLine(ChatView.usage(command.text))
             is Command.Unknown -> terminal.writeLine(ChatView.unknownCommand(command.command))
-            is Command.Say -> withinMessageLimit { chat.say(member, command.text) }
-            is Command.Nick -> withinMessageLimit { chat.changeNick(member, command.name) }
-            is Command.Color -> withinMessageLimit { chat.changeColor(member, command.name) }
+            is Command.Say -> withinMessageLimit { chat.say(user, command.text) }
+            is Command.Nick -> withinMessageLimit { chat.changeNick(user, command.name) }
+            is Command.Color -> withinMessageLimit { chat.changeColor(user, command.name) }
         }
     }
 
