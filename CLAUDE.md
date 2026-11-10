@@ -32,7 +32,7 @@ Two Gradle modules and the program, each with one target, `linuxX64("native")`: 
 - Tests run by event: Gradle defines the groups, `scripts/check.sh <EVENT>` runs the group an event needs, and the git hooks (`COMMIT`, `PUSH`) and I (`TASK <group>` after each step of a task) send the events. A group runs only when what it tests has changed. The groups, the events, the push rules and how to extend it: `docs/testing.md`.
   - Turn the git hooks on once per clone: `./gradlew installGitHooks`.
   - Never use `--no-verify`: it skips the hooks, and with them the checks.
-- Unit tests only: `./gradlew allTests :chat:allTests :ssh:allTests`
+- Unit tests only: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests`
 - One test class: `./gradlew :chat:nativeTest --tests 'io.github.dandidev.sshc.chat.internal.RoomTest'`
 - Build the debug binary: `./gradlew linkDebugExecutableNative` (output in `build/bin/native/debugExecutable/sshc.kexe`)
 - Run: `sshc.kexe [port] [hostkey-file] [max-connections]`, by default port 2222, `./hostkey` and 256 connections. Create a host key with `ssh-keygen -t ed25519 -N '' -f hostkey`. Clients must log in with a public key.

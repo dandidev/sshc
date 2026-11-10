@@ -1,6 +1,6 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.terminal.internal
 
-import io.github.dandidev.sshc.chat.isDisplayable
+import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
 
 internal const val MAX_LINE_LENGTH = 1024
 

@@ -1,0 +1,39 @@
+# terminal
+
+One person's screen and keyboard, for as long as one connection lasts. It knows nothing about the chat or SSH and depends on no other module: bytes come in and finished lines go out; text goes in and is shown the way a terminal in line mode needs it.
+
+## What it offers
+
+The contract is what the package `io.github.dandidev.sshc.terminal` declares `public`; `explicitApi()` makes every declaration say whether it belongs to it. The files at the package root hold it:
+
+| File | Part of the contract |
+|---|---|
+| `Terminal.kt` | `Terminal`: `read` the bytes a client sent into lines, `tryHandleCommand` for its own commands (`/width`, `/rlwrap`), `prompt` after each Enter, `show` text that happened while the user may be typing, `writeLine` a reply, `newLine`. `TerminalInput`: what one read gave. |
+| `StyledText.kt` | `StyledText`, `Span` and `TextColor`: a line with colors but without terminal codes. |
+| `DisplayText.kt` | `DisplayText.isDisplayable`: the one rule for what may reach a terminal or the log. |
+
+## How to use it
+
+```kotlin
+val terminal = Terminal(output = { text -> connection.enqueue(text.encodeToByteArray()) })
+
+val input = terminal.read(bytes)
+for (line in input.lines) {
+    if (!terminal.tryHandleCommand(line)) handle(line)   // /width and /rlwrap are the terminal's
+}
+if (input.hasLineEnd) terminal.prompt(prompt)            // the line is empty only right after Enter
+
+terminal.show(lines, prompt)                             // text that happened meanwhile
+```
+
+- **One thread.** Every call comes from the same thread, the program's reactor.
+- **It only queues.** Its text goes to `output`, which must only queue it: sending is the caller's.
+- **It never redraws the typed line.** The client's terminal holds that line in line mode; the terminal writes above it, or, with rlwrap on, clears it and writes a new prompt, as `rlwrap` holds the line.
+
+## What it hides
+
+In the package `io.github.dandidev.sshc.terminal.internal`:
+
+- how bytes become lines: broken UTF-8, terminal escape sequences, the terminal's answers, at most 1024 characters a line (`LineReader`, `Utf8Decoder`, `EscapeFilter`);
+- the codes and the layout: colors, clearing the line, asking the terminal for its width, wrapping to the width, and writing above the typed line (`ScreenText.kt`);
+- the width, 80 columns until set, between 1 and 10000, and the rlwrap mode.

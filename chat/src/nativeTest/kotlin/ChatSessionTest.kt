@@ -2,7 +2,6 @@ package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.NickColor
 import io.github.dandidev.sshc.chat.internal.ChatUser
-import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
 import io.github.dandidev.sshc.chat.internal.Profile
 import io.github.dandidev.sshc.chat.internal.Room
 import kotlin.test.Test
@@ -10,6 +9,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+// The widest a terminal lets a user set.
+private const val MAX_WIDTH = 10_000
 private const val CLEAR = "\r\u001b[K"
 private const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
 private const val MESSAGE_BURST = 8

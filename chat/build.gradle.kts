@@ -1,5 +1,5 @@
-// The chat: its rooms, users and commands, and how they look in a terminal. It knows nothing about SSH,
-// so it depends on no other module; what others may use is its contract, described in README.md.
+// The chat: its rooms, users and commands. It knows nothing about SSH; for how text looks on a screen it uses
+// the module terminal. What others may use is its contract, described in README.md.
 plugins {
     kotlin("multiplatform")
 }
@@ -15,6 +15,9 @@ kotlin {
     linuxX64("native")
 
     sourceSets {
+        nativeMain.dependencies {
+            implementation(project(":terminal"))
+        }
         nativeTest.dependencies {
             implementation(kotlin("test"))
         }
