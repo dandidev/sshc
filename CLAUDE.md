@@ -171,6 +171,7 @@ A task is finished only when every item of this checklist holds; the pull reques
 - [ ] tests for the change, each seen failing for the right reason by breaking the code on purpose;
 - [ ] a screen test when what a user sees in a terminal changes;
 - [ ] docs for a feature (`docs/commands.md` or the document it concerns), or one sentence on why none are needed;
+- [ ] `docs/how-it-works.md` still tells the truth: a change that alters one of its stories updates it;
 - [ ] `docs/progress.md` updated;
 - [ ] new classes have KDoc and tests, and no unexplained `TODO` is left behind;
 - [ ] `./gradlew fullCheck` passed;
