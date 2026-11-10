@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.internal.ChatColor
+import io.github.dandidev.sshc.chat.internal.NickColor
 import io.github.dandidev.sshc.chat.internal.ChatUser
 import io.github.dandidev.sshc.chat.internal.Profile
 import io.github.dandidev.sshc.chat.internal.Room
@@ -27,7 +27,7 @@ public class Chat {
         onEvents: () -> Unit,
         tryTakeMessage: () -> Boolean,
     ): ChatSession {
-        val user = ChatUser(fingerprint, Profile(nick, ChatColor.entries.random()), onEvents)
+        val user = ChatUser(fingerprint, Profile(nick, NickColor.entries.random()), onEvents)
         return ChatSession(user, room, enqueueOutput, tryTakeMessage)
     }
 }

@@ -7,13 +7,13 @@ package io.github.dandidev.sshc.chat.internal
  *
  * It names them by meaning, so that only the rendering has to know how a terminal shows a color.
  */
-internal enum class ChatColor(val label: String) {
+internal enum class NickColor(val label: String) {
     RED("red"), GREEN("green"), YELLOW("yellow"), BLUE("blue"),
     MAGENTA("magenta"), CYAN("cyan"), ORANGE("orange"), PINK("pink");
 
     companion object {
         /** The color called [name] in any letter case, or null if there is none. */
-        fun namedOrNull(name: String): ChatColor? = entries.firstOrNull { it.label == name.lowercase() }
+        fun namedOrNull(name: String): NickColor? = entries.firstOrNull { it.label == name.lowercase() }
     }
 }
 
@@ -22,7 +22,7 @@ internal enum class ChatColor(val label: String) {
  *
  * It's immutable, so an event can keep the name and color its sender had when it happened.
  */
-internal data class Profile(val nick: String, val color: ChatColor)
+internal data class Profile(val nick: String, val color: NickColor)
 
 /**
  * What happened in the chat, from one user's point of view.

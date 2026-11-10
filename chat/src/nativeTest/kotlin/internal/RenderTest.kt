@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 /** The text a terminal shows for each chat event. */
 class RenderTest {
-    private val alice = Profile("alice", ChatColor.RED)
+    private val alice = Profile("alice", NickColor.RED)
     private val paint = "\u001b[31malice\u001b[0m"
     private val fingerprint = "SHA256:atfHV/yeRd+dZg"
 
@@ -51,7 +51,7 @@ class RenderTest {
 
     @Test
     fun `every color has its own code`() {
-        val codes = ChatColor.entries.map { colored(Profile("x", it)) }
+        val codes = NickColor.entries.map { colored(Profile("x", it)) }
         assertEquals(codes.size, codes.toSet().size)
     }
 }

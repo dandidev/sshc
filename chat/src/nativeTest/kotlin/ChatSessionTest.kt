@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.internal.ChatColor
+import io.github.dandidev.sshc.chat.internal.NickColor
 import io.github.dandidev.sshc.chat.internal.ChatUser
 import io.github.dandidev.sshc.chat.internal.MAX_WIDTH
 import io.github.dandidev.sshc.chat.internal.Profile
@@ -37,7 +37,7 @@ class ChatSessionTest {
 
     private inner class Client(nick: String) {
         val screen = StringBuilder()
-        val user = ChatUser("SHA256:$nick", Profile(nick, ChatColor.RED))
+        val user = ChatUser("SHA256:$nick", Profile(nick, NickColor.RED))
         val allowance = MessageAllowance()
         val session = ChatSession(user, room, { screen.append(it) }, allowance::tryTake).also { it.join(); it.deliver() }
 
@@ -378,7 +378,7 @@ class ChatSessionTest {
 
     @Test
     fun `limits can be set per session`() {
-        val user = ChatUser("SHA256:a", Profile("a", ChatColor.RED))
+        val user = ChatUser("SHA256:a", Profile("a", NickColor.RED))
         val session = ChatSession(user, room, {}, MessageAllowance(left = 1)::tryTake, maxRefusedInARow = 2)
         session.join()
         session.receive("one\ntwo\nthree\n".encodeToByteArray())

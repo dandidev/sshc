@@ -48,9 +48,9 @@ internal class Room {
 
     /** Sets the color of [user] to the one called [name], or to a random one if [name] says so. */
     fun changeColor(user: ChatUser, name: String) {
-        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) ChatColor.entries.random() else ChatColor.namedOrNull(name)
+        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) NickColor.entries.random() else NickColor.namedOrNull(name)
         if (color == null) {
-            user.post(ChatEvent.UnknownColor(ChatColor.entries.map { it.label }))
+            user.post(ChatEvent.UnknownColor(NickColor.entries.map { it.label }))
         } else {
             user.profile = user.profile.copy(color = color)
             user.post(ChatEvent.ColorSet(name))

@@ -10,7 +10,7 @@ class RoomTest {
     private val room = Room()
 
     private fun user(nick: String, fingerprint: String = "SHA256:$nick") =
-        ChatUser(fingerprint, Profile(nick, ChatColor.RED))
+        ChatUser(fingerprint, Profile(nick, NickColor.RED))
 
     private fun joined(nick: String) = user(nick).also { room.join(it); it.takeAll() }
 
@@ -47,7 +47,7 @@ class RoomTest {
         val bob = joined("bob")
         alice.takeAll()
         room.changeNick(alice, "carol")
-        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.fingerprint, Profile("carol", ChatColor.RED)))
+        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.fingerprint, Profile("carol", NickColor.RED)))
         assertEquals(expected, alice.takeAll())
         assertEquals(expected, bob.takeAll())
     }
@@ -81,10 +81,10 @@ class RoomTest {
     fun `changes color only for known names`() {
         val alice = joined("alice")
         room.changeColor(alice, "Green")
-        assertEquals(ChatColor.GREEN, alice.profile.color)
+        assertEquals(NickColor.GREEN, alice.profile.color)
         assertEquals(listOf<ChatEvent>(ChatEvent.ColorSet("Green")), alice.takeAll())
         room.changeColor(alice, "nope")
-        assertEquals(ChatColor.GREEN, alice.profile.color)
+        assertEquals(NickColor.GREEN, alice.profile.color)
         assertIs<ChatEvent.UnknownColor>(alice.takeAll().single())
     }
 
@@ -103,7 +103,7 @@ class RoomTest {
     @Test
     fun `a user is signalled once until their events are taken`() {
         var signals = 0
-        val alice = ChatUser("SHA256:alice", Profile("alice", ChatColor.RED), onEvents = { signals++ })
+        val alice = ChatUser("SHA256:alice", Profile("alice", NickColor.RED), onEvents = { signals++ })
         room.join(alice)
         val bob = joined("bob")
         assertEquals(1, signals)
@@ -131,6 +131,6 @@ class RoomTest {
         alice.takeAll()
         room.say(alice, "before")
         room.changeNick(alice, "carol")
-        assertEquals(ChatEvent.Said(Profile("alice", ChatColor.RED), "before"), bob.takeAll().first())
+        assertEquals(ChatEvent.Said(Profile("alice", NickColor.RED), "before"), bob.takeAll().first())
     }
 }

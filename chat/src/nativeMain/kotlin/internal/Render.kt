@@ -114,15 +114,15 @@ internal fun insertAboveTypedLine(lines: List<String>): String {
         lines.joinToString(CRLF) + RESTORE_CURSOR + "${CSI}${count}B"
 }
 
-private fun ChatColor.toAnsi(): String = when (this) {
-    ChatColor.RED -> "\u001b[31m"
-    ChatColor.GREEN -> "\u001b[32m"
-    ChatColor.YELLOW -> "\u001b[33m"
-    ChatColor.BLUE -> "\u001b[34m"
-    ChatColor.MAGENTA -> "\u001b[35m"
-    ChatColor.CYAN -> "\u001b[36m"
-    ChatColor.ORANGE -> "\u001b[38;5;208m" // 256-color palette
-    ChatColor.PINK -> "\u001b[38;5;213m"
+private fun NickColor.toAnsi(): String = when (this) {
+    NickColor.RED -> "\u001b[31m"
+    NickColor.GREEN -> "\u001b[32m"
+    NickColor.YELLOW -> "\u001b[33m"
+    NickColor.BLUE -> "\u001b[34m"
+    NickColor.MAGENTA -> "\u001b[35m"
+    NickColor.CYAN -> "\u001b[36m"
+    NickColor.ORANGE -> "\u001b[38;5;208m" // 256-color palette
+    NickColor.PINK -> "\u001b[38;5;213m"
 }
 
 /** The name of [user] in their color. */
