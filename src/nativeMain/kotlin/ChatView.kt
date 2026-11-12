@@ -13,6 +13,7 @@ internal const val FLOODING_NOTICE = "* disconnected: too many messages"
 internal const val INVALID_NAME_NOTICE = "* this name is not allowed, please connect with another one"
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
+internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
 
 /** The lines `/help` shows, one command each. */
 internal val HELP_LINES = listOf(

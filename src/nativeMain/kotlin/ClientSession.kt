@@ -113,9 +113,17 @@ internal class ClientSession(
     }
 
     /** Tells the person the server is shutting down, and closes. */
-    fun shutDown() {
+    fun shutDown() = closeWithNotice(SHUTDOWN_NOTICE)
+
+    /**
+     * Tells the person they logged in from elsewhere, and closes. Their user stays in the chat: it goes on
+     * with the new login's session, so nobody sees them leave.
+     */
+    fun closeForNewLogin() = closeWithNotice(LOGGED_IN_ELSEWHERE_NOTICE)
+
+    private fun closeWithNotice(notice: String) {
         terminal.newLine()
-        terminal.writeLine(SHUTDOWN_NOTICE)
+        terminal.writeLine(notice)
         sendOutput()
         close()
     }

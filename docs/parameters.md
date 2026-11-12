@@ -17,7 +17,7 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 |---|---|---|---|---|
 | `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshListener.tryListen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
 | `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshListener.tryListen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
-| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Admission.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.tryAdmit` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
+| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Admission.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `ServerEvents.mayConnect` → `Admission.tryAdmit` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
 
 ## Gradle
 `./gradlew repeatFunctionalTest -Pruns=<count> '-Pfilter=<pattern>'`
@@ -48,7 +48,7 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_CONNECTIONS_PER_IP` (`Admission.kt`) | 16 | Most connections from one IP address, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Reactor.admitNewConnection` → `Admission.tryAdmit` | Enforced: none. Recommended (estimate): 1 – 64, and at most `max-connections`. Users behind one NAT share an IP |
+| `MAX_CONNECTIONS_PER_IP` (`Admission.kt`) | 16 | Most connections from one IP address, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `ServerEvents.mayConnect` → `Admission.tryAdmit` | Enforced: none. Recommended (estimate): 1 – 64, and at most `max-connections`. Users behind one NAT share an IP |
 | `CONNECT_BURST` (`Admission.kt`) | 20 | Connection attempts one IP can make at once. When they run out, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Recommended (estimate): 5 – 50 |
 | `CONNECTS_PER_SECOND` (`Admission.kt`) | 0.2 (one per 5 s) | How fast an IP regains connection attempts. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Must be above 0, because the limiter divides by it. Recommended (estimate): 0.05 – 1 |
 | `MAX_TRACKED_SOURCES` (`RateLimit.kt`) | 4096 | Most IP addresses the connection limit remembers. When full, it forgets the idle ones, or all of them if none is idle. | Admission: `PerSourceLimiter.tryTake` | Enforced: none. Recommended (estimate): 1024 – 65536 |
@@ -66,23 +66,23 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MESSAGE_BURST` (`ChatSession.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 3 – 20 |
-| `MESSAGES_PER_SECOND` (`ChatSession.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 0.5 – 5 |
-| `MAX_REFUSED_IN_A_ROW` (`ChatSession.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ChatSession.withinMessageLimit` | Enforced: none. Recommended (estimate): 20 – 500 |
+| `MESSAGE_BURST` (`FloodGuard.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 3 – 20 |
+| `MESSAGES_PER_SECOND` (`FloodGuard.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 0.5 – 5 |
+| `MAX_REFUSED_IN_A_ROW` (`FloodGuard.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 20 – 500 |
 | `MAX_LINE_LENGTH` (`LineReader.kt`) | 1024 characters | Longest line kept. Whatever goes over it is discarded without notice. | Handling input: `LineReader.read` | Enforced: none. Recommended (estimate): 256 – 4096 characters |
-| `DEFAULT_WIDTH` (`ChatSession.kt`) | 80 columns | The screen width a user's incoming messages are wrapped to until they set one with `/width`. | Delivering: `ChatSession.deliver` → `wrapToWidth` | Enforced: none. Recommended (estimate): 80, the width most terminals open with |
-| `MIN_WIDTH`, `MAX_WIDTH` (`Input.kt`) | 1 and 10 000 columns | The widths `/width` accepts; a terminal's own answer is clamped to them. A narrow width only costs that user more rows. | `/width`: `parseLine`, `ChatSession.acceptWidthAnswer` | Enforced: none. The upper limit only guards the parsing |
-| `MAX_PARAMETER_CHARS` (`Input.kt`) | 16 characters | Longest parameter part of a terminal code that can still be a cursor position report. A longer one is swallowed and ignored. | Handling input: `EscapeFilter.tryPassChar` | Enforced: none. Must hold two numbers up to `MAX_WIDTH` and a `;` |
-| `MAX_NICK_LENGTH` (`Sanitize.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Login and `/nick`: `cleanNick`, `findUniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
+| `DEFAULT_WIDTH` (`Terminal.kt`) | 80 columns | The screen width a user's incoming messages are wrapped to until they set one with `/width`. | Delivering: `Terminal.show` → `wrapToWidth` | Enforced: none. Recommended (estimate): 80, the width most terminals open with |
+| `MIN_WIDTH`, `MAX_WIDTH` (`Terminal.kt`) | 1 and 10 000 columns | The widths `/width` accepts; a terminal's own answer is clamped to them. A narrow width only costs that user more rows. | `/width`: `Terminal.handleWidth`, `Terminal.acceptWidthAnswer` | Enforced: none. The upper limit only guards the parsing |
+| `MAX_PARAMETER_CHARS` (`EscapeFilter.kt`) | 16 characters | Longest parameter part of a terminal code that can still be a cursor position report. A longer one is swallowed and ignored. | Handling input: `EscapeFilter.tryPassChar` | Enforced: none. Must hold two numbers up to `MAX_WIDTH` and a `;` |
+| `MAX_NICK_LENGTH` (`NickPolicy.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Joining and `/nick`: `NickPolicy.cleanNick`, `NickPolicy.uniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
 
 ## Connection buffers and closing
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_UNSENT_BYTES` (`Connection.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. | Sending output: `Connection.sendOutput`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections (`max-connections`), this can reach about 256 MiB in total |
-| `MAX_INPUT_BYTES` (`Connection.kt`) | 64 KiB | Most client input waiting for the reactor. Above this, the client is dropped with `INPUT_OVERFLOW`. | Receiving input: `Connection.store` | Enforced: none. Recommended (estimate): 16 – 256 KiB |
-| `QUIT_GRACE` (`Connection.kt`) | 2 s | Time a client that quit gets to close the connection itself, before the server closes it. | Closing: `Connection.beginQuit`, `Connection.refresh` | Enforced: none. Recommended (estimate): 1 – 10 s, and at least twice `HOUSEKEEPING_INTERVAL_MS` |
-| `HOUSEKEEPING_INTERVAL_MS` (`Reactor.kt`) | 500 ms | How often the reactor checks what gives no signal: dropped sockets, deadlines and output that had no room. It's also how late these can be noticed. | Event loop: `Reactor.doHousekeeping` | Enforced: none. Recommended (estimate): 100 – 2000 ms |
+| `MAX_UNSENT_BYTES` (`SshClient.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. | Sending output: `LoggedInClient.send`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections (`max-connections`), this can reach about 256 MiB in total |
+| `MAX_INPUT_BYTES` (`LoggedInClient.kt`) | 64 KiB | Most client input waiting for the reactor. Above this, the client is dropped with `INPUT_OVERFLOW`. | Receiving input: `LoggedInClient.store` → `Inbox` | Enforced: none. Recommended (estimate): 16 – 256 KiB |
+| `QUIT_GRACE` (`LoggedInClient.kt`) | 2 s | Time a client that quit gets to close the connection itself, before the server closes it. | Closing: `LoggedInClient.quit`, `LoggedInClient.hasEnded` | Enforced: none. Recommended (estimate): 1 – 10 s, and at least twice `HOUSEKEEPING_INTERVAL_MS` |
+| `HOUSEKEEPING_INTERVAL_MS` (`EventLoop.kt`) | 500 ms | How often the reactor checks what gives no signal: dropped sockets, deadlines and output that had no room. It's also how late these can be noticed. | Event loop: `EventLoop.doHousekeeping` | Enforced: none. Recommended (estimate): 100 – 2000 ms |
 
 ## Noticing a vanished client
 Together these notice a vanished peer in about 90 seconds, whether the link is idle or not: 60 + 3 × 10 s, and the same limit for unacknowledged data. Change them together. If setting one fails, the session still works, but detection is slower.

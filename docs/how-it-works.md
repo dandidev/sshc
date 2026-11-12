@@ -33,7 +33,7 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 attempts with a key. When Alice's key is proved, the program writes a `Connect` line to the log.
 4. When the login is done, `ssh` hands over Alice's connection. If she typed something before this moment, it has kept it.
 5. The program asks the chat to let her in. The chat checks her SSH user name first. A name with anything a terminal could act on, or that could fake or reorder a line (control characters, line separators, bidi overrides), only comes from a client that means harm, as OpenSSH itself refuses them: Alice would be told "this name is not allowed", get exit status 1, and be thrown out with `Drop;INVALID_NAME` in the log. She never joined, so nobody else hears of it.
-6. The name is fine, so the chat makes Alice a user. Her nick is the name, tidied: spaces around it go, a leading `*` goes, as it would pass for a server notice, it's cut to 24 characters, and an empty one becomes `guest-` and the start of her key's fingerprint. If the nick is taken in the chat, it becomes `alice-2`. A `/nick` later goes through the same, and anything a terminal could act on is removed from it. Characters that only look alike, such as a zero-width space, still get through: that's an open task.
+6. The name is fine. If the chat already has a user for Alice's key, she gets that one back: see "A person logs in again". Otherwise the chat makes Alice a user. Her nick is the name, tidied: spaces around it go, a leading `*` goes, as it would pass for a server notice, it's cut to 24 characters, and an empty one becomes `guest-` and the start of her key's fingerprint. If the nick is taken in the chat, it becomes `alice-2`. A `/nick` later goes through the same, and anything a terminal could act on is removed from it. Characters that only look alike, such as a zero-width space, still get through: that's an open task.
 7. The chat welcomes her, and the room tells everyone else "alice joined". The program makes her a session, with her connection, a new terminal and her user. Her terminal shows the welcome, followed by her prompt with the nick she ended up with: `alice: `, or `alice-2: `.
 
 ## A message travels
@@ -42,12 +42,23 @@ Alice types `hi` and presses Enter. Bob is in the room too.
 
 1. Alice's terminal sends the whole line. Inside the loop's wait, libssh hands the bytes to Alice's connection, which only stores them and signals the loop that Alice has input.
 2. In the next round, the loop serves the sessions that signalled input. Alice's session takes her bytes from her connection and gives them to her terminal, which makes whole lines out of them. `/width`, `/rlwrap` and the terminal's own answers stop there.
-3. The session asks the chat's command parser what the line is: a message, not a command. For a message it asks the `FloodGuard` whether Alice may send one more: 8 at once, then one a second, counted for each session.
+3. The session asks the chat's command parser what the line is: a message, not a command. For a message it asks the `FloodGuard` whether Alice may send one more: 8 at once, then one a second, counted for her key, so logging in again doesn't start her afresh.
 4. The session gives the message to the chat, and the room's rule says it's for everyone but Alice, so Bob's user gets a "said" event, which signals the loop. Alice's terminal writes her a new prompt.
 5. Still in the same round, after the input, the loop serves the users with events. Bob's session turns the event into text, `alice: hi` in Alice's color, and his terminal puts it above the line Bob may be typing, which moves down with his cursor. The server never sees that line: in line mode Bob's own terminal holds it and echoes his keys. So the terminal doesn't redraw it; it sends codes that open an empty row above the cursor's line, write there, and put the cursor back, whatever the line holds. (With `/rlwrap on`, `rlwrap` holds the line instead and draws it again after a fresh prompt.)
 6. Bob's session has his connection send the text, as much as Bob's window takes. What doesn't fit waits for the next round.
 
 Alice's input is served before the events on purpose: so whatever she caused reaches the others in the same round.
+
+## A person logs in again
+
+Alice's laptop slept, and she connects again before the server has noticed that her old connection is gone. Or she simply opens a second window. She logs in with the same key, so to the chat she is the same person: there is one user per key.
+
+1. Her login runs as any other, and her name is checked the same way. A name a terminal could act on is refused, and her old session stays as it was.
+2. The chat finds the user for her key and gives it back. Her nick and her color stay, whatever name she logged in with this time, and only she is welcomed: the room hears nothing.
+3. The program sees that this user already has a session. The new login wins: the old session tells its client "logged in from elsewhere", sends what it can, and closes without an exit status. Its user doesn't leave the chat, so nobody sees Alice leave or join. Nothing goes to the log as a drop either, as she broke no rule; the new login's `Connect` line is there as always.
+4. The program makes her a new session, with the new connection, a new terminal and the same user. What happened to her meanwhile waits in her user, and comes out after the welcome. The terminal is new, so `/width` and `/rlwrap` are back to what they are at first.
+
+If Alice quit first and comes back within the moment her old connection takes to close, she has already left the chat: she joins as a new user, and the room hears it as usual.
 
 ## A person leaves
 
@@ -67,7 +78,7 @@ Alice's input is served before the events on purpose: so whatever she caused rea
 | The limit | 8 at once, then one a second | 64 KiB | 256 KiB |
 | What happens first | that one message isn't sent, and the person is told so; they stay | the person is told and thrown out | the person is thrown out |
 | Thrown out | only after 100 refused in a row (`FLOODING`) | at once (`INPUT_OVERFLOW`) | at once (`NOT_READING`) |
-| Whose rule | the program's `FloodGuard`, one rule for everyone, counted for each session (or each key, as a parameter) | the store is `ssh`'s; the session ends for it, and the program logs it | the store is `ssh`'s; the session ends for it, and the program logs it |
+| Whose rule | the program's `FloodGuard`, one rule for everyone, counted for each key (or each session, as a parameter) | the store is `ssh`'s; the session ends for it, and the program logs it | the store is `ssh`'s; the session ends for it, and the program logs it |
 
 A person pasting 20 lines sees 8 of them go out and "too many messages, this one was not sent" for the rest, and stays in. A script that sends 10 MB at once is thrown out for too much input.
 

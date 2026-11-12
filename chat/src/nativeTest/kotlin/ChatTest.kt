@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.chat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The chat as whoever runs it sees it: people let in, what they ask for, and the events each one gets. */
@@ -31,6 +32,38 @@ class ChatTest {
         val bob = joined("bob")
         assertEquals(JoinResult.NameRefused, chat.join("SHA256:evil", "ali\u0007ce"))
         assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `joining again with the same key gives the same user and only they are welcomed`() {
+        val bob = joined("bob")
+        val alice = joined("alice")
+        bob.takeEvents()
+        assertSame(alice, join("alice"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(alice.profile)), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `joining again with the same key keeps the nick whatever the name`() {
+        val alice = joined("alice")
+        chat.changeNick(alice, "ally")
+        assertEquals("ally", join("someone-else", alice.fingerprint).profile.nick)
+    }
+
+    @Test
+    fun `joining again with the same key still refuses a name a terminal could act on`() {
+        val alice = joined("alice")
+        assertEquals(JoinResult.NameRefused, chat.join(alice.fingerprint, "ali\u0007ce"))
+    }
+
+    @Test
+    fun `a user who joined again is still in the room`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        join("alice").takeEvents()
+        chat.say(bob, "hi")
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "hi")), alice.takeEvents())
     }
 
     @Test
@@ -109,6 +142,17 @@ class ChatTest {
         chat.leave(alice)
         assertEquals(1, bob.takeEvents().count { it is ChatEvent.Left })
         assertEquals("alice", join("alice", "SHA256:new").profile.nick)
+    }
+
+    // A session still quitting goes on asking the chat to let its user go, while the person is back.
+    @Test
+    fun `a user who left and joined again is not let go by the old user leaving again`() {
+        val old = joined("alice")
+        chat.leave(old)
+        val again = join("alice")
+        chat.leave(old)
+        assertSame(again, join("alice"), "the chat forgot the user who is back")
+        assertEquals("alice-2", join("alice", "SHA256:other").profile.nick, "the nick of the user who is back was freed")
     }
 
     @Test

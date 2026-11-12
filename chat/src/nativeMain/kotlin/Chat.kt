@@ -27,18 +27,25 @@ public class Chat(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val room = Room()
-    private val users = mutableSetOf<User>()
+    private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
 
     /**
-     * Lets in the person who logged in as [username] with the key [fingerprint]. Their nick is the name,
-     * tidied and made unique in the chat, and they get a color of their own. They are welcomed, and the
-     * room hears that they joined.
+     * Lets in the person who logged in as [username] with the key [fingerprint]. A person already in the
+     * chat with that key gets the same user back, with their nick and color, and only they are welcomed:
+     * for the others nothing happened. Anyone else becomes a new user: their nick is the name, tidied and
+     * made unique in the chat, and they get a color of their own. They are welcomed, and the room hears
+     * that they joined. A name a terminal could act on is refused either way.
      */
     public fun join(fingerprint: String, username: String): JoinResult {
         if (!NickPolicy.isValidName(username)) return JoinResult.NameRefused
+        val known = users[fingerprint]
+        if (known != null) {
+            known.post(ChatEvent.Welcome(known.profile))
+            return JoinResult.Joined(known)
+        }
         val nick = NickPolicy.uniqueNick(NickPolicy.cleanNick(username, fingerprint), ::isTaken)
         val user = User(fingerprint, Profile(nick, pickColor()), onEvents)
-        users += user
+        users[fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
         room.add(user)
         return JoinResult.Joined(user)
@@ -76,11 +83,13 @@ public class Chat(
 
     /** Lets [user] go: the room hears that they left. Calling it again does nothing. */
     public fun leave(user: User) {
-        if (users.remove(user)) room.remove(user)
+        if (users[user.fingerprint] !== user) return
+        users.remove(user.fingerprint)
+        room.remove(user)
     }
 
     private fun isTaken(nick: String) = isTaken(nick, ignoring = null)
 
     private fun isTaken(nick: String, ignoring: User?) =
-        users.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
+        users.values.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
 }

@@ -17,6 +17,7 @@ private const val TEST_PORT_RANGE = 10000
 private const val MAX_LOGIN_ATTEMPTS_TRIED = 100
 private const val MAX_CONNECTIONS_TO_STALL_LOG = 20_000
 private const val PRIVATE_FILE_MODE = 0x180u // 0600
+private const val GUESSER = "guesser"
 
 /** The server binary under test, which the functionalTest Gradle task provides. */
 val SERVER_BINARY: String
@@ -28,12 +29,15 @@ val RAMP_UP = 2.seconds
 /**
  * The real server binary on a free port, with temporary keys.
  *
- * It keeps functional tests free of setup details, and cleans up after them through [withServer].
+ * It keeps functional tests free of setup details, and cleans up after them through [withServer]. Each
+ * user name logs in with a key of its own, as each person has their own: the server takes the same key
+ * for the same person, and a new login with it closes the old one.
  */
 class TestServer(maxConnections: Int? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
-    private val clientKey = generateKey()
+    private val clientKeys = mutableMapOf<String, ssh_key>()
+    private val clientKeyPaths = mutableMapOf<String, String>()
     private val process: TestProcess
     private val clients = mutableListOf<TestClient>()
     private val sockets = mutableListOf<Int>()
@@ -41,12 +45,10 @@ class TestServer(maxConnections: Int? = null) {
 
     val port = findFreePort()
     val hostKeyPath = "$directory/hostkey"
-    val clientKeyPath = "$directory/clientkey"
     val knownHostsPath = "$directory/known_hosts"
 
     init {
         exportPrivateKey(hostKey, hostKeyPath)
-        exportPrivateKey(clientKey, clientKeyPath)
         writeKnownHosts()
         process = TestProcess(listOfNotNull(SERVER_BINARY, port.toString(), hostKeyPath, maxConnections?.toString()))
         process.awaitOutput("Listening on")
@@ -59,6 +61,14 @@ class TestServer(maxConnections: Int? = null) {
 
     /** How much memory the server holds right now, in KiB. */
     val residentMemoryKib: Long get() = process.residentMemoryKib
+
+    /** The key [user] logs in with, the same each time. */
+    fun clientKeyOf(user: String): ssh_key = clientKeys.getOrPut(user) { generateKey() }
+
+    /** The file that holds [user]'s key, for OpenSSH. */
+    fun clientKeyPathOf(user: String): String = clientKeyPaths.getOrPut(user) {
+        "$directory/clientkey-${clientKeyPaths.size}".also { exportPrivateKey(clientKeyOf(user), it) }
+    }
 
     fun connect(user: String, source: String = DEFAULT_SOURCE): TestClient =
         newClient(user, source).also {
@@ -115,15 +125,15 @@ class TestServer(maxConnections: Int? = null) {
         sockets.remove(fd)
     }
 
-    /** Keeps asking whether the client key would do, until the server stops answering. */
+    /** Keeps asking whether a client key would do, until the server stops answering. */
     fun tryLoginsUntilRefused() = memScoped {
         val session = ssh_new() ?: error("ssh_new failed")
         ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, LOCALHOST.cstr.ptr)
         ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
-        ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, "guesser".cstr.ptr)
+        ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, GUESSER.cstr.ptr)
         check(ssh_connect(session) == SSH_OK) { "connect failed" }
         val publicKey = alloc<ssh_keyVar>()
-        check(ssh_pki_export_privkey_to_pubkey(clientKey, publicKey.ptr) == SSH_OK) { "key export failed" }
+        check(ssh_pki_export_privkey_to_pubkey(clientKeyOf(GUESSER), publicKey.ptr) == SSH_OK) { "key export failed" }
         var attempts = 0
         while (ssh_userauth_try_publickey(session, null, publicKey.value) == SSH_AUTH_SUCCESS.toInt()) {
             check(++attempts <= MAX_LOGIN_ATTEMPTS_TRIED) { "the server never stopped answering" }
@@ -182,14 +192,14 @@ class TestServer(maxConnections: Int? = null) {
         sockets.forEach { close(it) }
         if (process.isRunning) stop(SIGKILL)
         ssh_key_free(hostKey)
-        ssh_key_free(clientKey)
-        listOf(hostKeyPath, clientKeyPath, knownHostsPath).forEach { unlink(it) }
+        clientKeys.values.forEach { ssh_key_free(it) }
+        (listOf(hostKeyPath, knownHostsPath) + clientKeyPaths.values).forEach { unlink(it) }
         rmdir(directory)
         check(survived) { "the server died during the test, its output: ${process.outputSoFar}" }
     }
 
     private fun newClient(user: String, source: String, existingSocket: Int? = null) =
-        TestClient(port, user, source, clientKey, hostKey, existingSocket)
+        TestClient(port, user, source, clientKeyOf(user), hostKey, existingSocket)
 
     private fun writeKnownHosts() = memScoped {
         val encoded = alloc<CPointerVar<ByteVar>>()
@@ -215,7 +225,8 @@ private fun temporaryDirectory(): String = memScoped {
     mkdtemp("/tmp/sshc-test-XXXXXX".cstr.ptr)?.toKString() ?: error("mkdtemp failed")
 }
 
-private fun generateKey(): ssh_key = memScoped {
+/** A new ed25519 key, as a person makes with `ssh-keygen`; the caller frees it. */
+internal fun generateKey(): ssh_key = memScoped {
     val key = alloc<ssh_keyVar>()
     check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, key.ptr) == SSH_OK) { "key generation failed" }
     key.value!!

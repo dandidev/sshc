@@ -71,9 +71,54 @@ class SessionsTest {
         assertTrue(sessions.all.isEmpty())
     }
 
-    // Two sessions with the same key, under a guard that lets one message through: does the second one get through?
-    private fun secondSessionIsRefused(counting: FloodCounting): Boolean {
-        val sessions = Sessions(Chat(onEvents = {}), FloodGuard(clock = { Duration.ZERO }, burst = 1), logQueue, counting)
+    @Test
+    fun `a new login with the same key tells the old session and closes it`() {
+        val old = FakeSshClient("alice")
+        sessions.open(old)
+        sessions.open(FakeSshClient("alice"))
+        assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in old.takeSentText())
+        assertTrue(old.isClosed)
+    }
+
+    @Test
+    fun `a new login with the same key carries on as the same user with a new session`() {
+        val oldSession = sessions.open(FakeSshClient("alice"))!!
+        val newSession = sessions.open(FakeSshClient("alice"))!!
+        assertSame(oldSession.user, newSession.user)
+        assertSame(newSession, sessions.sessionOrNull(newSession.user))
+        assertEquals(listOf(newSession), sessions.all.toList())
+    }
+
+    @Test
+    fun `a new login with the same key is not seen by the others`() {
+        val bob = FakeSshClient("bob")
+        val bobSession = sessions.open(bob)!!
+        sessions.open(FakeSshClient("alice"))
+        bobSession.user.takeEvents()
+        sessions.open(FakeSshClient("alice"))
+        assertTrue(bobSession.user.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a new login is not logged as a drop`() {
+        sessions.open(FakeSshClient("alice"))
+        sessions.open(FakeSshClient("alice"))
+        assertEquals(emptyList(), logged())
+    }
+
+    @Test
+    fun `a different key is a different person`() {
+        val alice = FakeSshClient("alice")
+        sessions.open(alice)
+        sessions.open(FakeSshClient("bob"))
+        assertEquals(false, alice.isClosed)
+        assertEquals(2, sessions.all.size)
+    }
+
+    // A login and a new login with the same key, under a guard that lets one message through: does the second one get through?
+    private fun newLoginIsRefused(counting: FloodCounting? = null): Boolean {
+        val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
+        val sessions = if (counting == null) Sessions(Chat(onEvents = {}), guard, logQueue) else Sessions(Chat(onEvents = {}), guard, logQueue, counting)
         val first = FakeSshClient("alice")
         val second = FakeSshClient("alice")
         sessions.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
@@ -83,12 +128,17 @@ class SessionsTest {
     }
 
     @Test
-    fun `counting per session keeps sessions with the same key apart`() {
-        assertEquals(false, secondSessionIsRefused(FloodCounting.PER_SESSION))
+    fun `counting per session gives a new login a fresh allowance`() {
+        assertEquals(false, newLoginIsRefused(FloodCounting.PER_SESSION))
     }
 
     @Test
-    fun `counting per key makes sessions with the same key share it`() {
-        assertEquals(true, secondSessionIsRefused(FloodCounting.PER_KEY))
+    fun `counting per key carries the allowance over to a new login`() {
+        assertEquals(true, newLoginIsRefused(FloodCounting.PER_KEY))
+    }
+
+    @Test
+    fun `by default the allowance is counted per key`() {
+        assertEquals(true, newLoginIsRefused())
     }
 }

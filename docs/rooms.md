@@ -6,7 +6,7 @@ This is where sshc is going, as agreed: one user per person, rooms that own thei
 
 A person is one user, and the program holds exactly one instance of them, identified by the fingerprint of their key. Their nick, color and everything else are the same wherever they are, and every room refers to that same user, never to a copy.
 
-Logging in again with the same key doesn't make a second user: the new login wins. The old connection is closed with "logged in from elsewhere", and the same user carries on with the new one, keeping their nick, rooms and conversations; nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. When a user's connection is lost, they leave every room.
+Logging in again with the same key doesn't make a second user: the new login wins, keeping their nick, rooms and conversations, and nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. It is built: [how-it-works.md](how-it-works.md) tells it under "A person logs in again". When a user's connection is lost, they leave every room.
 
 ## Who does what
 
@@ -52,6 +52,6 @@ Saving conversations, so they outlive both people leaving; and making deletion c
 
 ## Order of work
 
-1. **One user:** the pieces that stand for a person today become one user. No behaviour changes.
-2. **The user in the chat:** nick and color for the whole chat, replies meant only for the user straight to them, and the new login wins.
+1. **One user** (done): the pieces that stood for a person became one user, with nick and color for the whole chat. No behaviour changed.
+2. **The user in the chat** (done): the new login wins, and the message limit counts per key.
 3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits.
