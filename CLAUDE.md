@@ -5,7 +5,7 @@
 A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/nativeInterop/cinterop/libssh.def`, installed on the system). Treat every client as hostile.
 
 ## Where things are
-- `chat`: the chat (users, room, commands, nick and color rules), without SSH or terminals. Contract: `chat/README.md`.
+- `chat`: the chat (users, room, nick and color rules), without SSH or terminals. Contract: `chat/README.md`.
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`), and `DisplayText`, the one rule for what may be shown. Contract: `terminal/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and hands over logged-in clients. Contract: `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `Sessions`, `ClientSession`, `ChatView`, the protections, the log, `Main`, `ShutdownSignal`) and the functional, screen and load tests.

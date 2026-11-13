@@ -9,6 +9,7 @@ flowchart LR
         EventLoop
         Sessions
         ClientSession
+        UserCommand
         Protections["FloodGuard"]
         ChatView
         ServerEvents
@@ -16,7 +17,6 @@ flowchart LR
     subgraph chatApi["module chat: contract"]
         Chat
         User
-        CommandParser
     end
     subgraph chatImpl["module chat: internal"]
         Room
@@ -47,7 +47,8 @@ flowchart LR
     ClientSession --> SshClient
     ClientSession --> Terminal
     ClientSession --> User
-    ClientSession --> CommandParser
+    ClientSession --> UserCommand
+    UserCommand --> Terminal
     ClientSession --> Protections
     ClientSession --> ChatView
     Chat --> Room
@@ -65,7 +66,7 @@ flowchart LR
     LibSshChannel -.->|implements| SshChannel
 ```
 
-Three modules and the program. `chat` is everything chat: its users, room and commands; it knows nothing about SSH or terminals. `terminal` is one person's screen and keyboard. `ssh` is everything SSH, starting with the Kotlin binding of libssh. The root project is the program that joins them: `Main` builds the server with `openSshServer()` and the `EventLoop`, and the loop lets each client whose login is done into the chat, through `Sessions`, as a `ClientSession` that joins its connection to a terminal and a user. The root's functional, screen and load tests test the binary that results.
+Three modules and the program. `chat` is everything chat: its users, room and rules; it knows nothing about SSH or terminals. `terminal` is one person's screen and keyboard. `ssh` is everything SSH, starting with the Kotlin binding of libssh. The root project is the program that joins them: `Main` builds the server with `openSshServer()` and the `EventLoop`, and the loop lets each client whose login is done into the chat, through `Sessions`, as a `ClientSession` that joins its connection to a terminal and a user. The root's functional, screen and load tests test the binary that results.
 
 Each module shows only its contract, described in its README, and keeps everything else in its `internal` package. In [chat/README.md](../chat/README.md), `Chat` lets people in as users. In [terminal/README.md](../terminal/README.md), a `Terminal` turns bytes into lines and shows text above the typed line. In [ssh/README.md](../ssh/README.md), the server runs the logins and hands over clients that have logged in. The `ssh` API has three groups, each for one thing with its own life: `SshServer` waits, accepts clients and runs their logins for as long as the server runs, and asks the program, through `SshServerEvents`, who may connect and tells it what its log needs; `SshClient` is a client that has logged in, until it's closed; and `SshChannel` carries that client's bytes. Inside, `Logins` runs each login as a `Login` over the client's `SshSession`. Each internal class owns its libssh handles and frees them in order; nothing else in the API is public, so the compiler keeps the root from the internals, and `checkLibsshBoundary` keeps it from calling libssh directly. The diagrams below show the `ssh` boundary at work, call by call.
 

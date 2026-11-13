@@ -36,7 +36,7 @@ Then type `/rlwrap on` once you are in: see [`/rlwrap`](#rlwrap-onoff). `rlwrap`
 ## Commands
 
 ### `/help`
-Lists the commands.
+Lists the commands, from the program's one list of them, `UserCommand`.
 
 ### `/nick <name>`
 Changes your nick. Everyone in the room sees `* oldname (abcd1234) is now newname`, with the first 8 characters of your key's fingerprint, so a new name can still be traced to the same key.

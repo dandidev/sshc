@@ -68,7 +68,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `Terminal.write(lines, placement)`: the one place that writes.
 
 **Input and commands**
-- `UserCommand` (sealed, program, new): what a user types; one object per command, with its name, usage, help and `run`. Local.
+- `UserCommand` (enum, program, new): what a user types; one entry per command, with its word, arguments, help, whether it needs an argument and counts as a message, and its own `run`. An enum, as Kotlin/Native can't list a sealed type's variants and `/help` needs the complete list. Local.
 - `ChatCommand` (sealed data classes, `chat`, new): one change of the chat's state (`Join`, `Say`, `ChangeNick`, `Go`, `Leave`...); what goes to the log. Replicated.
 - `CommandLog` (interface, program, new): `propose` and `apply`; a local version now, Raft later.
 

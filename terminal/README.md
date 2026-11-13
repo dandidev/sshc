@@ -8,7 +8,7 @@ The contract is what the package `io.github.dandidev.sshc.terminal` declares `pu
 
 | File | Part of the contract |
 |---|---|
-| `Terminal.kt` | `Terminal`: `read` the bytes a client sent into lines, `tryHandleCommand` for its own commands (`/width`, `/rlwrap`), `prompt` after each Enter, and `write`, the one way other text reaches the screen. `TerminalInput`: what one read gave. |
+| `Terminal.kt` | `Terminal`: `read` the bytes a client sent into lines, `askWidth`, `trySetWidth`, `turnRlwrapOn` and `turnRlwrapOff` for the screen's settings, `prompt` after each Enter, and `write`, the one way other text reaches the screen. `TerminalInput`: what one read gave. |
 | `Placement.kt` | `Placement`: where `write` puts its lines: `Reply` right after Enter, `Event` while the user may be typing (with the prompt that may follow), `Last` for the connection's last lines. |
 | `StyledText.kt` | `StyledText`, `Span` and `TextColor`: a line with colors but without terminal codes. |
 | `DisplayText.kt` | `DisplayText.isDisplayable`: the one rule for what may reach a terminal or the log. |
@@ -20,7 +20,7 @@ val terminal = Terminal(output = { text -> connection.enqueue(text.encodeToByteA
 
 val input = terminal.read(bytes)
 for (line in input.lines) {
-    if (!terminal.tryHandleCommand(line)) handle(line)   // /width and /rlwrap are the terminal's
+    handle(line)                                         // the terminal knows no "/" commands
 }
 if (input.hasLineEnd) terminal.prompt(prompt)            // the line is empty only right after Enter
 

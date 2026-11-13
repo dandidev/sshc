@@ -1,8 +1,6 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.Command
-import io.github.dandidev.sshc.chat.CommandParser
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import io.github.dandidev.sshc.ssh.SshClient
@@ -37,6 +35,7 @@ internal class ClientSession(
     }
 
     private val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
+    private val commandContext = CommandContext(chat, user, terminal, write = ::write, requestQuit = { isQuitRequested = true })
     private var phase: Phase = Phase.Open
     private var isQuitRequested = false
     private var isFlooding = false
@@ -118,21 +117,22 @@ internal class ClientSession(
         val input = terminal.read(bytes)
         for (line in input.lines) {
             if (isQuitRequested || isFlooding) break
-            if (!terminal.tryHandleCommand(line)) handle(CommandParser.parse(line))
+            handle(parseLine(line))
         }
         if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(promptText())
     }
 
-    private fun handle(command: Command) {
-        when (command) {
-            Command.Quit -> isQuitRequested = true
-            Command.Help -> write(Notice.Help)
-            is Command.Usage -> write(Notice.Usage(command.text))
-            is Command.Unknown -> write(Notice.UnknownCommand(command.command))
-            is Command.Say -> withinMessageLimit { chat.say(user, command.text) }
-            is Command.Nick -> withinMessageLimit { chat.changeNick(user, command.name) }
-            is Command.Color -> withinMessageLimit { chat.changeColor(user, command.name) }
+    private fun handle(line: TypedLine) {
+        when (line) {
+            is TypedLine.Message -> withinMessageLimit { chat.say(user, line.text) }
+            is TypedLine.Command -> run(line.command, line.argument)
+            is TypedLine.Misused -> write(line.command.usage())
+            is TypedLine.Unknown -> write(Notice.UnknownCommand(line.word))
         }
+    }
+
+    private fun run(command: UserCommand, argument: String) {
+        if (command.countsAsMessage) withinMessageLimit { command.run(argument, commandContext) } else command.run(argument, commandContext)
     }
 
     // Replies that concern only the sender stay outside the limit; whatever reaches the chat counts.

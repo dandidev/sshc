@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** One terminal on its own: its commands, its prompt, and how it shows text. */
+/** One terminal on its own: its width and rlwrap mode, its prompt, and how it shows text. */
 class TerminalTest {
     private val screen = StringBuilder()
     private val terminal = Terminal { screen.append(it) }
@@ -13,47 +13,34 @@ class TerminalTest {
 
     private fun read(): String = screen.toString().also { screen.clear() }
 
-    private fun command(line: String): String {
-        assertTrue(terminal.tryHandleCommand(line), line)
-        return read()
-    }
-
     @Test
-    fun `width with a number sets it and alone asks the terminal`() {
-        assertEquals("* width set to 120\r\n", command("/width 120"))
-        assertEquals("* width set to 1\r\n", command("/width 1"))
-        assertEquals("* width set to 10000\r\n", command("/width 10000"))
-        assertEquals("* press Enter to send your terminal size\r\n", command("/width"))
-        assertEquals("* press Enter to send your terminal size\r\n", command("/width   "))
-    }
-
-    @Test
-    fun `width outside the limits or not a number asks for usage`() {
-        for (argument in listOf("0", "10001", "-5", "abc", "12x", "99999999999999999999")) {
-            assertEquals("* usage: /width [columns]\r\n", command("/width $argument"), argument)
+    fun `a width in range is set and confirmed`() {
+        for (columns in listOf(120, 1, 10_000)) {
+            assertTrue(terminal.trySetWidth(columns), "$columns")
+            assertEquals("* width set to $columns\r\n", read())
         }
     }
 
     @Test
-    fun `rlwrap takes on or off in any case`() {
-        assertEquals("* rlwrap on\r\n", command("/rlwrap on"))
-        assertEquals("* rlwrap off\r\n", command("/rlwrap off"))
-        assertEquals("* rlwrap on\r\n", command("/rlwrap ON"))
-    }
-
-    @Test
-    fun `rlwrap without on or off asks for usage`() {
-        for (argument in listOf("", "maybe", "on off")) {
-            assertEquals("* usage: /rlwrap on|off\r\n", command("/rlwrap $argument"), argument)
-        }
-    }
-
-    @Test
-    fun `other lines are not the terminal's`() {
-        for (line in listOf("hello", "/widthx", "//width 40", "/nick bob", "/rlwrapon")) {
-            assertFalse(terminal.tryHandleCommand(line), line)
-        }
+    fun `a width out of range is refused and nothing is written`() {
+        for (columns in listOf(0, 10_001, -5)) assertFalse(terminal.trySetWidth(columns), "$columns")
         assertEquals("", read())
+    }
+
+    @Test
+    fun `asking for the width tells to press Enter and asks after the next prompt`() {
+        terminal.askWidth()
+        assertEquals("* press Enter to send your terminal size\r\n", read())
+        terminal.prompt(prompt)
+        assertTrue(read().endsWith("\u001b[6n\u001b8"))
+    }
+
+    @Test
+    fun `rlwrap is turned on and off`() {
+        terminal.turnRlwrapOn()
+        assertEquals("* rlwrap on\r\n", read())
+        terminal.turnRlwrapOff()
+        assertEquals("* rlwrap off\r\n", read())
     }
 
     @Test

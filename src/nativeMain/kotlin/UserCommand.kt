@@ -1,0 +1,91 @@
+package io.github.dandidev.sshc
+
+import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.terminal.Terminal
+
+private const val COMMAND_PREFIX = "/"
+private const val LITERAL_SLASH_PREFIX = "//"
+private const val ARGUMENT_SEPARATOR = ' '
+private const val RLWRAP_ON = "on"
+private const val RLWRAP_OFF = "off"
+
+/** Everything a command may act on during one visit. */
+internal class CommandContext(
+    val chat: Chat,
+    val user: User,
+    val terminal: Terminal,
+    val write: (Notice) -> Unit,
+    val requestQuit: () -> Unit,
+)
+
+/**
+ * The commands a user can type, one entry each with all that is known about it, so that a new command is one
+ * new entry. [entries] is the complete list that `/help` and [parseLine] use.
+ */
+internal enum class UserCommand(
+    val word: String,
+    val arguments: String,
+    val help: String?,
+    val needsArgument: Boolean,
+    val countsAsMessage: Boolean,
+) {
+    NICK("/nick", "<name>", "change your name", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) = context.chat.changeNick(context.user, argument)
+    },
+    COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) = context.chat.changeColor(context.user, argument)
+    },
+    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {
+        override fun run(argument: String, context: CommandContext) = context.requestQuit()
+    },
+    HELP("/help", "", help = null, needsArgument = false, countsAsMessage = false) {
+        override fun run(argument: String, context: CommandContext) = context.write(Notice.Help)
+    },
+    WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false, countsAsMessage = false) {
+        override fun run(argument: String, context: CommandContext) {
+            if (argument.isEmpty()) return context.terminal.askWidth()
+            val columns = argument.toIntOrNull()
+            if (columns == null || !context.terminal.trySetWidth(columns)) context.write(usage())
+        }
+    },
+    RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true, countsAsMessage = false) {
+        override fun run(argument: String, context: CommandContext) = when (argument.lowercase()) {
+            RLWRAP_ON -> context.terminal.turnRlwrapOn()
+            RLWRAP_OFF -> context.terminal.turnRlwrapOff()
+            else -> context.write(usage())
+        }
+    },
+    ;
+
+    /** Carries out the command with the [argument] after its word, already trimmed. */
+    abstract fun run(argument: String, context: CommandContext)
+
+    /** Returns the notice that tells how to use the command. */
+    fun usage(): Notice = Notice.Usage("$word $arguments".trim())
+}
+
+/** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */
+internal sealed interface TypedLine {
+    /** Text for the room. */
+    data class Message(val text: String) : TypedLine
+
+    /** A known [command] with its [argument], trimmed. */
+    data class Command(val command: UserCommand, val argument: String) : TypedLine
+
+    /** A known [command] without the argument it needs. */
+    data class Misused(val command: UserCommand) : TypedLine
+
+    /** A line that starts like a command no one knows; it never reaches the room, so a typo can't leak. */
+    data class Unknown(val word: String) : TypedLine
+}
+
+/** Returns what [line] is; "//" sends a literal leading slash. */
+internal fun parseLine(line: String): TypedLine {
+    if (!line.startsWith(COMMAND_PREFIX)) return TypedLine.Message(line)
+    if (line.startsWith(LITERAL_SLASH_PREFIX)) return TypedLine.Message(line.removePrefix(COMMAND_PREFIX))
+    val word = line.substringBefore(ARGUMENT_SEPARATOR)
+    val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
+    val command = UserCommand.entries.firstOrNull { it.word == word } ?: return TypedLine.Unknown(word)
+    return if (command.needsArgument && argument.isEmpty()) TypedLine.Misused(command) else TypedLine.Command(command, argument)
+}
