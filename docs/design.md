@@ -79,16 +79,16 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `RoomId` (sealed, `chat`, new): `Main`, or `Private(a, b)` with the two fingerprints.
 
 **The local side**
-- `Visit` (class, program, now `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
-- `VisitRegistry` (class, program, now `Sessions`): the node's visits by user; begins and ends them, and hands the events of `apply` to the visit on this node.
+- `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
+- `VisitRegistry` (class, program, was `Sessions`): the node's visits by user; begins and ends them, and hands the events of `apply` to the visit on this node.
 - `FloodGuard` and `EventLoop`: unchanged.
 - `ssh`: unchanged; with `ClientSession` gone, "session" means only the SSH session.
 
 ## 11. Order of work
 Each step is one pull request that passes `fullCheck`:
-1. **Output:** `Notice`, `Placement`, `Prompt`, `Terminal.write`; the user sees the same as before.
-2. **Commands:** `UserCommand`, one object per command; `/help` comes from the list.
-3. **Renames:** `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
+1. **Output** (done): `Notice`, `Placement`, `Prompt`, `Terminal.write`; the user sees the same as before.
+2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
+3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
 4. **The chat as a state machine:** `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
 5. **Rooms:** `RoomId`, private rooms, `/msg`, `/go`, `/leave`, `/delete`, `/rooms`.
 

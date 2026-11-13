@@ -20,10 +20,10 @@ internal class EventLoop(
     private val clock: () -> Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val sessionsWithInput = ArrayDeque<ClientSession>()
-    // Users, not sessions: a user's first events come while it joins, before it has a session.
+    private val visitsWithInput = ArrayDeque<Visit>()
+    // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
-    private val sessions = Sessions(Chat(onEvents = usersWithEvents::add), FloodGuard(clock), logQueue)
+    private val visits = VisitRegistry(Chat(onEvents = usersWithEvents::add), FloodGuard(clock), logQueue)
     private var lastHousekeeping = clock()
 
     /** Runs the loop until shutdown is requested. */
@@ -31,7 +31,7 @@ internal class EventLoop(
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = hasMoreWork || sessionsWithInput.isNotEmpty() || usersWithEvents.isNotEmpty()
+            val hasWork = hasMoreWork || visitsWithInput.isNotEmpty() || usersWithEvents.isNotEmpty()
             server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (tryConsumeShutdownRequest()) break
 
@@ -42,23 +42,23 @@ internal class EventLoop(
             if (untilHousekeeping() == 0) doHousekeeping()
         }
 
-        sessions.shutDownAll()
+        visits.shutDownAll()
         logQueue.enqueue("Reactor stopped.")
     }
 
     private fun letIn(client: SshClient) {
-        val session = sessions.open(client) ?: return
-        client.listen(onInput = { sessionsWithInput += session }) // after the welcome, which comes first
+        val visit = visits.open(client) ?: return
+        client.listen(onInput = { visitsWithInput += visit }) // after the welcome, which comes first
     }
 
     // Only those signalled before this started, as in serveEvents.
     private fun serveInputs() {
-        repeat(sessionsWithInput.size) {
-            val session = sessionsWithInput.removeFirst()
-            if (!session.isClosed) {
-                session.processInput()
-                session.sendOutput()
-                sessions.closeIfOver(session)
+        repeat(visitsWithInput.size) {
+            val visit = visitsWithInput.removeFirst()
+            if (!visit.isClosed) {
+                visit.processInput()
+                visit.sendOutput()
+                visits.closeIfOver(visit)
             }
         }
     }
@@ -66,10 +66,10 @@ internal class EventLoop(
     // Only those signalled before this started: sending can't add to this round.
     private fun serveEvents() {
         repeat(usersWithEvents.size) {
-            val session = sessions.sessionOrNull(usersWithEvents.removeFirst()) ?: return@repeat
-            if (!session.shouldClose) {
-                session.deliverEvents()
-                session.sendOutput()
+            val visit = visits.visitOrNull(usersWithEvents.removeFirst()) ?: return@repeat
+            if (!visit.shouldClose) {
+                visit.deliverEvents()
+                visit.sendOutput()
             }
         }
     }
@@ -81,9 +81,9 @@ internal class EventLoop(
 
     private fun doHousekeeping() {
         lastHousekeeping = clock()
-        for (session in sessions.all.toList()) {
-            session.sendOutput()
-            sessions.closeIfOver(session)
+        for (visit in visits.all.toList()) {
+            visit.sendOutput()
+            visits.closeIfOver(visit)
         }
     }
 }

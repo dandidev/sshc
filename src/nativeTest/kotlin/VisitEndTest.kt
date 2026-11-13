@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /** How a visit ends, and why: the program's decisions over a fake client and a real chat. */
-class ClientSessionEndTest {
+class VisitEndTest {
     private val chat = Chat(onEvents = {})
     private val client = FakeSshClient("alice")
 
@@ -22,193 +22,193 @@ class ClientSessionEndTest {
 
     private fun join(username: String): User = (chat.join("SHA256:$username", username) as JoinResult.Joined).user
 
-    private fun connect() = ClientSession(client, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice")
+    private fun connect() = Visit(client, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice")
 
     // The messages bob was shown since the last call.
     private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
 
-    // A session whose person has quit: the client was told, and is to close the connection.
-    private fun quitting(): ClientSession {
-        val session = connect()
+    // A visit whose person has quit: the client was told, and is to close the connection.
+    private fun quitting(): Visit {
+        val visit = connect()
         client.clientSends("/quit\r")
-        session.processInput()
-        session.sendOutput()
+        visit.processInput()
+        visit.sendOutput()
         assertEquals(0, client.quitStatus, "quitting")
         client.takeSentText()
-        return session
+        return visit
     }
 
     @Test
     fun `what the client sent reaches the chat`() {
-        val session = connect()
+        val visit = connect()
         client.clientSends("hello\r")
-        session.processInput()
+        visit.processInput()
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `what the client sent before its end of input still counts and the end is a quit`() {
-        val session = connect()
+        val visit = connect()
         client.clientSends("hello\r")
         client.clientEndsInput()
-        session.processInput()
-        session.sendOutput()
+        visit.processInput()
+        visit.sendOutput()
         assertEquals(listOf("hello"), bobHeard())
         assertEquals(0, client.quitStatus)
     }
 
     @Test
     fun `the chat's output is sent`() {
-        val session = connect()
-        session.deliverEvents()
-        session.sendOutput()
+        val visit = connect()
+        visit.deliverEvents()
+        visit.sendOutput()
         assertTrue("Welcome" in client.takeSentText())
     }
 
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
-        val session = connect()
+        val visit = connect()
         client.overflow = ClientOverflow.OUTPUT
-        session.sendOutput()
-        assertEquals(DropReason.NOT_READING, session.dropReason)
-        assertTrue(session.shouldClose)
+        visit.sendOutput()
+        assertEquals(DropReason.NOT_READING, visit.dropReason)
+        assertTrue(visit.shouldClose)
     }
 
     @Test
     fun `input over the limit drops the client and tells it why once`() {
-        val session = connect()
+        val visit = connect()
         client.overflow = ClientOverflow.INPUT
         client.clientSends("lost\r")
-        session.processInput()
-        session.processInput()
-        assertEquals(DropReason.INPUT_OVERFLOW, session.dropReason)
+        visit.processInput()
+        visit.processInput()
+        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
         assertEquals(emptyList(), bobHeard(), "nothing after the overflow reaches the chat")
-        session.close()
+        visit.close()
         val sent = client.takeSentText()
         assertEquals(1, sent.split(INPUT_OVERFLOW_NOTICE).size - 1, sent)
     }
 
     @Test
     fun `a quit tells the client its exit status and ends when the client has ended`() {
-        val session = quitting()
-        session.refresh()
-        assertFalse(session.shouldClose, "while the client closes")
+        val visit = quitting()
+        visit.refresh()
+        assertFalse(visit.shouldClose, "while the client closes")
         client.hasEnded = true
-        session.refresh()
-        assertTrue(session.shouldClose)
-        assertNull(session.dropReason)
+        visit.refresh()
+        assertTrue(visit.shouldClose)
+        assertNull(visit.dropReason)
     }
 
     @Test
-    fun `a client that has ended closes the session and the person leaves`() {
-        val session = connect()
+    fun `a client that has ended closes the visit and the person leaves`() {
+        val visit = connect()
         bob.takeEvents()
         client.hasEnded = true
-        session.refresh()
-        assertTrue(session.shouldClose)
-        assertNull(session.dropReason)
+        visit.refresh()
+        assertTrue(visit.shouldClose)
+        assertNull(visit.dropReason)
         assertTrue(bob.takeEvents().any { it is ChatEvent.Left })
     }
 
     @Test
     fun `closing closes the client`() {
-        val session = connect()
-        session.close()
+        val visit = connect()
+        visit.close()
         assertTrue(client.isClosed)
         assertNull(client.closeStatus)
-        assertTrue(session.isClosed)
+        assertTrue(visit.isClosed)
     }
 
     @Test
     fun `nothing more is sent during a quit`() {
-        val session = quitting()
+        val visit = quitting()
         chat.say(bob, "hi")
-        session.deliverEvents()
-        session.sendOutput()
+        visit.deliverEvents()
+        visit.sendOutput()
         assertEquals("", client.takeSentText())
     }
 
     @Test
     fun `no events are delivered during a quit`() {
-        val session = quitting()
+        val visit = quitting()
         chat.say(bob, "hi")
-        session.deliverEvents()
-        session.close()
+        visit.deliverEvents()
+        visit.close()
         assertEquals("", client.takeSentText(), "nothing delivered")
     }
 
     @Test
     fun `a client that has ended does not begin a quit`() {
-        val session = connect()
+        val visit = connect()
         client.clientSends("/quit\r")
-        session.processInput()
+        visit.processInput()
         client.hasEnded = true
-        session.sendOutput()
+        visit.sendOutput()
         assertNull(client.quitStatus)
-        assertTrue(session.shouldClose)
+        assertTrue(visit.shouldClose)
     }
 
     @Test
     fun `input that is still waiting after closing is ignored`() {
-        val session = connect()
+        val visit = connect()
         client.clientSends("hello\r")
-        session.close()
-        session.processInput()
+        visit.close()
+        visit.processInput()
         assertEquals(emptyList(), bobHeard())
     }
 
     @Test
     fun `a later drop reason replaces an earlier one`() {
-        val session = connect()
+        val visit = connect()
         client.overflow = ClientOverflow.INPUT
-        session.processInput()
-        assertEquals(DropReason.INPUT_OVERFLOW, session.dropReason)
+        visit.processInput()
+        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
         client.overflow = ClientOverflow.OUTPUT
-        session.sendOutput()
-        assertEquals(DropReason.NOT_READING, session.dropReason)
+        visit.sendOutput()
+        assertEquals(DropReason.NOT_READING, visit.dropReason)
     }
 
     @Test
     fun `a client that ends keeps the drop reason`() {
-        val session = connect()
+        val visit = connect()
         client.overflow = ClientOverflow.INPUT
-        session.processInput()
+        visit.processInput()
         client.hasEnded = true
-        session.refresh()
-        assertTrue(session.shouldClose)
-        assertEquals(DropReason.INPUT_OVERFLOW, session.dropReason)
+        visit.refresh()
+        assertTrue(visit.shouldClose)
+        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
     }
 
     @Test
-    fun `a closed session still counts as one to close`() {
-        val session = connect()
-        session.close()
-        assertTrue(session.shouldClose, "or the loop would serve it on a freed client")
+    fun `a closed visit still counts as one to close`() {
+        val visit = connect()
+        visit.close()
+        assertTrue(visit.shouldClose, "or the loop would serve it on a freed client")
     }
 
     @Test
     fun `a shutdown tells the person and closes the client`() {
-        val session = connect()
-        session.shutDown()
+        val visit = connect()
+        visit.shutDown()
         assertTrue("server shutting down" in client.takeSentText())
         assertTrue(client.isClosed)
     }
 
     @Test
     fun `a new login elsewhere tells the person and closes the client`() {
-        val session = connect()
-        session.closeForNewLogin()
+        val visit = connect()
+        visit.closeForNewLogin()
         assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in client.takeSentText())
         assertTrue(client.isClosed)
     }
 
     @Test
     fun `a new login elsewhere keeps the user in the chat`() {
-        val session = connect()
-        session.user.takeEvents()
-        session.closeForNewLogin()
+        val visit = connect()
+        visit.user.takeEvents()
+        visit.closeForNewLogin()
         assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "bob saw alice leave")
         chat.say(bob, "still there?")
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), session.user.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), visit.user.takeEvents())
     }
 }

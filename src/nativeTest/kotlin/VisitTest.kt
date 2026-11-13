@@ -23,7 +23,7 @@ private fun insertedAbove(vararg lines: String) =
         lines.joinToString("\r\n") + "\u001b8\u001b[${lines.size}B"
 
 /** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
-class ClientSessionTest {
+class VisitTest {
     private var now = Duration.ZERO
     private val chat = Chat(onEvents = {}, pickColor = { NickColor.RED })
     private val floodGuard = FloodGuard(clock = { now })
@@ -33,30 +33,30 @@ class ClientSessionTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeSshClient(nick)
         val user = (chat.join(client.fingerprint, nick) as JoinResult.Joined).user
-        val session = ClientSession(client, user, chat, guard, floodKey = nick).also { it.deliverEvents() }
+        val visit = Visit(client, user, chat, guard, floodKey = nick).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
-            session.processInput()
+            visit.processInput()
         }
 
         fun endInput() {
             client.clientEndsInput()
-            session.processInput()
+            visit.processInput()
         }
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            session.deliverEvents()
+            visit.deliverEvents()
             client.send()
             return client.takeSentText()
         }
 
-        val isFlooding: Boolean get() = session.dropReason == DropReason.FLOODING
+        val isFlooding: Boolean get() = visit.dropReason == DropReason.FLOODING
 
         // A quit shows once the output is sent: the client is told its exit status.
         val isQuitting: Boolean get() {
-            session.sendOutput()
+            visit.sendOutput()
             return client.quitStatus == 0
         }
     }

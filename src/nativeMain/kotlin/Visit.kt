@@ -13,7 +13,7 @@ private const val EXIT_STATUS_OK = 0
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
  * and why it ends. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
  */
-internal class ClientSession(
+internal class Visit(
     private val client: SshClient,
     val user: User,
     private val chat: Chat,
@@ -27,7 +27,7 @@ internal class ClientSession(
         /** The person quit: the client was told, and closes the connection itself. */
         data object Quitting : Phase
 
-        /** The session is to be closed, with a [dropReason] if the server throws the person out. */
+        /** The visit is to be closed, with a [dropReason] if the server throws the person out. */
         data class Ending(val dropReason: DropReason?) : Phase
 
         /** The client is freed, so nothing may touch it. */
@@ -42,7 +42,7 @@ internal class ClientSession(
 
     val clientIp: String get() = client.clientIp
 
-    /** Whether the session is to be closed or already is; either way, the loop is done with it. */
+    /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
