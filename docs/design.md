@@ -1,6 +1,6 @@
 # Design: the parts
 
-The parts the [user stories](stories.md) need, and who owns what, agreed before naming any class. The numbers in brackets are stories. Classes come next, from this; it replaces the target in [classes.md](classes.md) and [how-it-will-work.md](how-it-will-work.md), which get rewritten with the classes.
+The parts the [user stories](stories.md) need, and who owns what, agreed before naming any class. The numbers in brackets are stories. The classes follow in section 10. It replaces the earlier target, `classes.md` and `how-it-will-work.md`, now deleted.
 
 ## 1. What is stored where
 - **User:** nick, color, current room, rooms, and the events not shown yet (4, 11, 30). The current room is the user's own data, so it survives a new login.
