@@ -1,6 +1,6 @@
 # Testing
 
-How the tests are grouped, when each group runs, and what to do when one fails. What each test layer covers is in `CLAUDE.md` ("Test layers"); how users see the server is in [commands.md](commands.md).
+How the tests are grouped, when each group runs, and what to do when one fails. What each test layer covers is under "Test layers" below; how users see the server is in [commands.md](commands.md).
 
 ## Three parts, each with one job
 
@@ -102,3 +102,12 @@ How we got here, so that a later change can build on the reasons and not only on
 - **`RELEASE`:** `fullCheck` repeated, and the load run with pass criteria (task 4).
 - **CI:** it would send `PUSH` for every pull request, with the same script, and so cover what local hooks can't, such as a forgotten `installGitHooks`.
 - **Running groups in parallel,** once the timing-dependent tests are stable (task 1).
+
+## Test layers
+Tests build on each other, so the layer that fails shows where to look:
+1. **Logic:** `Chat`, `Room`, `Terminal`, `LineReader`, `ClientSession`, filters. Runs in milliseconds, always.
+2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
+3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
+4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
+
+Layer 2 doesn't exist yet apart from the load generator's own client assumptions, and layer 4 has only the load run (`scripts/load.sh`), which no check runs. `quickCheck` runs layer 1; `fullCheck` runs layers 1 and 3.
