@@ -104,6 +104,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **A shorter `CLAUDE.md`:** from 211 lines and about 4600 words to about half, each rule once and in one sentence where it can be; the module details point to the READMEs and `docs/architecture.md`, and the test layers moved to `docs/testing.md`. No rule changed.
 - **Merge on request:** a pull request's description starts with its merge commit message, and Claude merges it with `gh pr merge --body-file` when the user says so, so that `git log --first-parent main` tells what each merge did. `CLAUDE.md` states it.
 - **Short answers:** `CLAUDE.md` limits answers to 8 lines, and design talk to one point, one example, one recommendation and one question, with detail only on request.
 - **Short KDoc:** every class has a short summary, every non-private function one sentence that adds to its name, and nothing repeats what the code says. Following the Kotlin coding conventions, the Javadoc spec and the Google Java style, each KDoc's first sentence is a summary on its own: a noun phrase for a class, a third-person verb phrase for a function, "Whether" for a Boolean, and no `@param`; `CLAUDE.md` states the rule. Comment lines in the main code went from about 690 to 420. Two stale remarks went with it: "the limits count `unknown` as one source" and "per source address", both from the per-IP limits. No behaviour changed.
