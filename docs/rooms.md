@@ -32,7 +32,7 @@ The room is identified by the two keys, so a change of nick doesn't break it.
 
 ## Commands
 
-- `/go @bob` moves Alice to the conversation with Bob: her prompt shows it, its last messages are shown, and her lines go there from now on. If she had left it, she is a member again; if there is none, she gets "no conversation with bob". `/go #main` moves her back and shows its last messages. Moving changes only where her lines go: she stays in every room she's in.
+- `/go @bob` moves Alice to the conversation with Bob: her prompt shows it, its last messages are shown, and her lines go there from now on. If she had left it, she is a member again; if there is none, she gets "no conversation with bob". Going to a private room takes her out of `#main`, whose members see "alice left"; `/go #main` brings her back ("alice joined") and shows its last messages. She stays a member of her private rooms.
 - `/leave @bob` ends the conversation for Alice: she is no longer in it, and gets no notices from it. Bob is told that Alice left it. If she was in it, she is back in `#main`. If Bob writes to her again, the same room opens again, with Alice in it, and she gets a notice as for a first message. When both have left, the room is gone.
 - `/delete @bob` removes the room for both at once, and Bob is told that Alice deleted it.
 - `/rooms` lists the rooms the user is in.
@@ -40,7 +40,7 @@ The room is identified by the two keys, so a change of nick doesn't break it.
 
 ## What a line looks like
 
-A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, `#main` shows nothing. The prompt always shows the current room.
+A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt always shows the current room.
 
 ## Limits
 
