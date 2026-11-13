@@ -23,7 +23,7 @@ The target and its reasons are in [rooms.md](rooms.md). In this order, each with
 ### 0.1 (after the structure tasks)
 In this order, after approval:
 
-1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF.
+1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF. And "a client that lets too much output pile up is thrown out" failed once in a `fullCheck` on 2026-11-13, while a kernel build loaded the machine, yet passed 10 of 10 runs alone; a hypothesis, not a cause: its 10 s wait for the drop is too short under load.
 2. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
 3. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
 4. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
