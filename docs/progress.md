@@ -10,14 +10,10 @@ Put the tests in order and build them up in layers. Whatever isn't covered gets 
 ## Tasks by version
 
 ### Structure (now, before the rest of 0.1)
-A review against SOLID and the OOP rules in `CLAUDE.md` found where a small change spreads over many parts. In this order, each with its own plan:
+The redesign in [design.md](design.md): its five steps, in the order of section 11 (output, commands, renames, the chat as a state machine, rooms). The deeper `ssh` and waking without the 500 ms check are in its "Open for later". Besides:
 
-1. **One output path:** a person gets output two ways: events, which `ChatView` turns into text, and raw text the `ClientSession` writes itself (`/help`, usage, an unknown command, the message limit, the notices). So who sees an output is decided in two places. One path would let visibility be set in one place, later even from a parameter.
-2. **Command table:** a new command today means edits in several places: the constant and `Command` in `Command.kt`, `ClientSession.handle`, `HELP_LINES` in `ChatView`, and for others to see it `Chat`, `ChatEvent` and `ChatView.show`. One entry per command would keep them together.
-3. **The deeper `ssh`:** `SshServer.poll` returns both the new connections and those with input, so `listen`, `advanceLogins` and `hasMoreLoginWork` go; one `ConnectionTable` counts every connection; `SshServerEvents` becomes `LoginObserver`, and the log lines go into a `ServerLog`. The target is drawn in [classes.md](classes.md) and told in [how-it-will-work.md](how-it-will-work.md).
-4. **Chat decisions out of the SSH adapter:** `ServerEvents` cleans the nick for the `Connect` line. The log part belongs to "User events in the log" in 0.2.
-5. **The name of `SshClient`:** "client" means the program on the other end, not a logged-in connection. The user picks the name.
-6. **Signals instead of housekeeping:** the reactor visits every connection every 500 ms for what gives no signal: output that had no room, a quit's deadline, a lost socket. Each client could signal instead: libssh's callback for an opening window (`channel_write_wontblock_function`), a wait only until the nearest deadline, and whatever a dead socket wakes in the poll. All of it is inside `ssh` now. First, a libssh behaviour test (layer 2) for the window callback and for a dead socket, as both are hypotheses.
+1. **Chat decisions out of the SSH adapter:** `ServerEvents` cleans the nick for the `Connect` line. The log part belongs to "User events in the log" in 0.2.
+2. **The name of `SshClient`:** "client" means the program on the other end, not a logged-in connection. The user picks the name.
 
 ### Rooms (decided, after the structure tasks above)
 The target and its reasons are in [rooms.md](rooms.md). In this order, each with its own plan:

@@ -1,6 +1,6 @@
 # How sshc works
 
-This is the story of the program: what its parts are, who decides what, and what happens, step by step, when a person joins, writes, and leaves. It names the parts but shows no code. The contracts of the modules are in [chat/README.md](../chat/README.md), [terminal/README.md](../terminal/README.md) and [ssh/README.md](../ssh/README.md), and every libssh call in order is in [architecture.md](architecture.md). Where this is going is in [how-it-will-work.md](how-it-will-work.md) and [rooms.md](rooms.md).
+This is the story of the program: what its parts are, who decides what, and what happens, step by step, when a person joins, writes, and leaves. It names the parts but shows no code. The contracts of the modules are in [chat/README.md](../chat/README.md), [terminal/README.md](../terminal/README.md) and [ssh/README.md](../ssh/README.md), and every libssh call in order is in [architecture.md](architecture.md). Where this is going is in [design.md](design.md) and [rooms.md](rooms.md).
 
 When a change makes one of these stories untrue, the change fixes the story.
 
