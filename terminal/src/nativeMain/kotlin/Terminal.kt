@@ -10,11 +10,6 @@ import io.github.dandidev.sshc.terminal.internal.containsLineEnd
 import io.github.dandidev.sshc.terminal.internal.insertAboveTypedLine
 import io.github.dandidev.sshc.terminal.internal.wrapToWidth
 
-private const val ARGUMENT_SEPARATOR = ' '
-private const val COMMAND_WIDTH = "/width"
-private const val COMMAND_RLWRAP = "/rlwrap"
-private const val ON = "on"
-private const val OFF = "off"
 private const val DEFAULT_WIDTH = 80
 
 // A narrow width only costs the user who asks for it more rows; the upper limit only guards the parsing.
@@ -25,8 +20,6 @@ private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal si
 private const val RLWRAP_ON = "* rlwrap on"
 private const val RLWRAP_OFF = "* rlwrap off"
 private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>"
-private const val WIDTH_USAGE = "* usage: $COMMAND_WIDTH [columns]"
-private const val RLWRAP_USAGE = "* usage: $COMMAND_RLWRAP $ON|$OFF"
 
 /** The lines one read finished; [hasLineEnd] is true even for an empty line. */
 public class TerminalInput(public val lines: List<String>, public val hasLineEnd: Boolean)
@@ -57,16 +50,31 @@ public class Terminal(private val output: (String) -> Unit) {
         return TerminalInput(lines, containsLineEnd(bytes))
     }
 
-    /** Carries out `/width` or `/rlwrap`; returns false if [line] is neither. */
-    public fun tryHandleCommand(line: String): Boolean {
-        val command = line.substringBefore(ARGUMENT_SEPARATOR)
-        val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
-        when (command) {
-            COMMAND_WIDTH -> handleWidth(argument)
-            COMMAND_RLWRAP -> handleRlwrap(argument)
-            else -> return false
-        }
+    /** Asks the terminal for its width after the next prompt; the next Enter reports the answer, or that none came. */
+    public fun askWidth() {
+        widthAnswer = WidthAnswer.TO_ASK
+        reply(PRESS_ENTER_FOR_SIZE)
+    }
+
+    /** Sets the width to [columns] and confirms it; returns false, writing nothing, if it's out of range. */
+    public fun trySetWidth(columns: Int): Boolean {
+        if (columns !in MIN_WIDTH..MAX_WIDTH) return false
+        width = columns
+        widthAnswer = WidthAnswer.NONE
+        reply(widthSetText())
         return true
+    }
+
+    /** Switches to the rlwrap way of writing, as `rlwrap` holds the typed line, and confirms it. */
+    public fun turnRlwrapOn() {
+        isRlwrapOn = true
+        reply(RLWRAP_ON)
+    }
+
+    /** Switches back to writing above the typed line, and confirms it. */
+    public fun turnRlwrapOff() {
+        isRlwrapOn = false
+        reply(RLWRAP_OFF)
     }
 
     /** Writes [prompt] after each Enter, the only moment the typed line is known to be empty. */
@@ -104,34 +112,6 @@ public class Terminal(private val output: (String) -> Unit) {
             isRlwrapOn -> output(CLEAR_LINE + asLines(lines) + ansiOf(prompt))
             else -> output(insertAboveTypedLine(lines.flatMap { wrapToWidth(ansiOf(it), width) }))
         }
-    }
-
-    private fun handleWidth(argument: String) {
-        if (argument.isEmpty()) {
-            widthAnswer = WidthAnswer.TO_ASK
-            reply(PRESS_ENTER_FOR_SIZE)
-            return
-        }
-        val columns = argument.toIntOrNull()
-        if (columns == null || columns !in MIN_WIDTH..MAX_WIDTH) {
-            reply(WIDTH_USAGE)
-            return
-        }
-        width = columns
-        widthAnswer = WidthAnswer.NONE
-        reply(widthSetText())
-    }
-
-    private fun handleRlwrap(argument: String) {
-        when (argument.lowercase()) {
-            ON -> isRlwrapOn = true
-            OFF -> isRlwrapOn = false
-            else -> {
-                reply(RLWRAP_USAGE)
-                return
-            }
-        }
-        reply(if (isRlwrapOn) RLWRAP_ON else RLWRAP_OFF)
     }
 
     // Only the first answer after asking counts: any other one may be a key, or a client's trick.

@@ -15,16 +15,19 @@ internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
 
-/** The lines `/help` shows, one command each. */
-internal val HELP_LINES = listOf(
-    "* /nick <name>   change your name",
-    "* /color <name>  change your color (/color random picks one)",
-    "* /quit          leave (or Ctrl-C, Ctrl-D)",
-    "* /width [n]     wrap messages at n columns; alone, ask your terminal",
-    "* /rlwrap on|off on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>",
-    "* Ctrl-R         show again what you are typing",
-    "* //text         send text starting with a slash",
+// What /help shows besides the commands: keys and forms that aren't commands.
+private val HELP_EXTRAS = listOf(
+    "Ctrl-R" to "show again what you are typing",
+    "//text" to "send text starting with a slash",
 )
+
+/** The lines `/help` shows: every listed command from [UserCommand], then [HELP_EXTRAS], in aligned columns. */
+internal val HELP_LINES: List<String> = run {
+    val commands = UserCommand.entries.mapNotNull { command -> command.help?.let { "${command.word} ${command.arguments}".trim() to it } }
+    val entries = commands + HELP_EXTRAS
+    val column = entries.maxOf { it.first.length } + 1
+    entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
+}
 
 /** The `/help` text as it reaches the client, for tests that measure against it. */
 internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }

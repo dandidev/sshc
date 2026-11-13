@@ -11,7 +11,6 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | `Chat.kt` | `Chat`: `join` lets a person in (`JoinResult`: joined as a user, or the name refused), `say`, `changeNick`, `changeColor`, `leave`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
-| `Command.kt` | `Command` and `CommandParser`: what a line asks the chat for. `/width` and `/rlwrap` are the terminal's, not the chat's. |
 | `NickPolicy.kt` | `NickPolicy`: the rules for names. `cleanNick` and `shortFingerprint` are public, as the program's log and screen need them. |
 
 ## How to use it
@@ -24,12 +23,9 @@ when (val result = chat.join(fingerprint, username)) {
     is JoinResult.Joined -> start(result.user)                         // welcomed, and the room heard it
 }
 
-when (val command = CommandParser.parse(line)) {
-    is Command.Say -> chat.say(user, command.text)
-    is Command.Nick -> chat.changeNick(user, command.name)
-    is Command.Color -> chat.changeColor(user, command.name)
-    // Quit, Help, Usage and Unknown are the caller's to act on
-}
+chat.say(user, text)                // what the user typed; the chat knows no "/" commands
+chat.changeNick(user, wanted)
+chat.changeColor(user, name)
 
 show(user.takeEvents())   // after onEvents
 chat.leave(user)          // the room hears it, once
