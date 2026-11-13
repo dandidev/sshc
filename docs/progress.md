@@ -104,6 +104,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **Three nodes in the design:** [design.md](design.md) leaves room for running on three nodes kept in step by Raft: what is replicated and what is local, the chat as a deterministic state machine behind a narrow propose/apply border, replies as events, and what happens when a node is lost or cut off.
 - **The parts of the redesign:** [design.md](design.md) says, from the user stories, what is stored where, who decides what, how output and commands flow, user and visit, the loop, the limits and the log, with what is left for later. `/go` now leaves `#main` and joining it again is announced; [stories.md](stories.md) and [rooms.md](rooms.md) say so.
 - **User stories:** [stories.md](stories.md) lists what a user does and sees, rooms included, as 36 stories; the structure is redesigned from them. [rooms.md](rooms.md) took the decisions made with them: `/go` makes a member again after `/leave`, `#main` shows nothing while in a private room and its last messages on return, a private notice comes wherever the user is, and a new login starts in the room the user was in.
 - **A shorter `CLAUDE.md`:** from 211 lines and about 4600 words to about half, each rule once and in one sentence where it can be; the module details point to the READMEs and `docs/architecture.md`, and the test layers moved to `docs/testing.md`. No rule changed.
