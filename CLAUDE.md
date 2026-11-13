@@ -8,7 +8,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `chat`: the chat (users, room, nick and color rules), without SSH or terminals. Contract: `chat/README.md`.
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`), and `DisplayText`, the one rule for what may be shown. Contract: `terminal/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and hands over logged-in clients. Contract: `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `Sessions`, `ClientSession`, `ChatView`, the protections, the log, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, the log, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
 - The stories: `docs/how-it-works.md`; every libssh call in order: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
@@ -62,7 +62,8 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `client` | the program on the other end | `peer` (fine for TCP), `source` (fine in `PerSourceLimiter`) |
 | `user` | the person in the chat | `member`, `client` |
 | `connection` | one established SSH connection | `conn` |
-| `session` | the libssh object in `ssh` (`ClientSession` is the one exception) | other meanings |
+| `session` | the libssh object in `ssh` | other meanings |
+| `visit` | one user's time on one connection, in the program | `session` |
 | `login` / `auth` | the whole login / its authentication step | each other |
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
 | `drop` / `refuse` | throw a client out / deny one request | each other, `kick` |

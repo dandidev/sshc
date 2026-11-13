@@ -12,10 +12,10 @@ const val MAX_REFUSED_IN_A_ROW = 100
 // How many keys' refusals it keeps at most: a key needs a connection to get one, so this is ample.
 private const val MAX_TRACKED_REFUSALS = 4096
 
-/** What a message allowance belongs to: a session or a key. */
+/** What a message allowance belongs to: a visit or a key. */
 internal enum class FloodCounting {
-    /** An allowance per session, so a new login starts afresh. */
-    PER_SESSION,
+    /** An allowance per visit, so a new login starts afresh. */
+    PER_VISIT,
 
     /** An allowance per key, which a new login doesn't reset. */
     PER_KEY,

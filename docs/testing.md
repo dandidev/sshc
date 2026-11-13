@@ -105,7 +105,7 @@ How we got here, so that a later change can build on the reasons and not only on
 
 ## Test layers
 Tests build on each other, so the layer that fails shows where to look:
-1. **Logic:** `Chat`, `Room`, `Terminal`, `LineReader`, `ClientSession`, filters. Runs in milliseconds, always.
+1. **Logic:** `Chat`, `Room`, `Terminal`, `LineReader`, `Visit`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
 4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
