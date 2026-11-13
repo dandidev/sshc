@@ -104,6 +104,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **User stories:** [stories.md](stories.md) lists what a user does and sees, rooms included, as 36 stories; the structure is redesigned from them. [rooms.md](rooms.md) took the decisions made with them: `/go` makes a member again after `/leave`, `#main` shows nothing while in a private room and its last messages on return, a private notice comes wherever the user is, and a new login starts in the room the user was in.
 - **A shorter `CLAUDE.md`:** from 211 lines and about 4600 words to about half, each rule once and in one sentence where it can be; the module details point to the READMEs and `docs/architecture.md`, and the test layers moved to `docs/testing.md`. No rule changed.
 - **Merge on request:** a pull request's description starts with its merge commit message, and Claude merges it with `gh pr merge --body-file` when the user says so, so that `git log --first-parent main` tells what each merge did. `CLAUDE.md` states it.
 - **Short answers:** `CLAUDE.md` limits answers to 8 lines, and design talk to one point, one example, one recommendation and one question, with detail only on request.

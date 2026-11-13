@@ -1,12 +1,12 @@
 # Rooms and private conversations: the target
 
-This is where sshc is going, as agreed: one user per person, rooms that own their rules, and private conversations as rooms of two. None of it is built yet beyond what [how-it-works.md](how-it-works.md) tells; each task that builds a part moves it there, and into [commands.md](commands.md), in the same pull request.
+This is where sshc is going, as agreed: one user per person, rooms that own their rules, and private conversations as rooms of two. The user stories it serves are in [stories.md](stories.md). None of it is built yet beyond what [how-it-works.md](how-it-works.md) tells; each task that builds a part moves it there, and into [commands.md](commands.md), in the same pull request.
 
 ## One user
 
 A person is one user, and the program holds exactly one instance of them, identified by the fingerprint of their key. Their nick, color and everything else are the same wherever they are, and every room refers to that same user, never to a copy.
 
-Logging in again with the same key doesn't make a second user: the new login wins, keeping their nick, rooms and conversations, and nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. It is built: [how-it-works.md](how-it-works.md) tells it under "A person logs in again". When a user's connection is lost, they leave every room.
+Logging in again with the same key doesn't make a second user: the new login wins, keeping their nick, rooms and conversations, starting in the room they were in, and nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. It is built: [how-it-works.md](how-it-works.md) tells it under "A person logs in again". When a user's connection is lost, they leave every room.
 
 ## Who does what
 
@@ -26,13 +26,13 @@ There is one room everyone enters, `#main`, and lines go there until the user mo
 
 ## Private conversations
 
-`@bob hi` or `/msg bob hi` opens a room for Alice and Bob, if they don't have one yet, and sends `hi` in it. Alice stays where she is. Bob gets a notice in his stream for every such message, saying only that a message came and from whom; the text isn't shown there. Bob answers the same way. If Bob isn't logged in, Alice is told "bob is not here".
+`@bob hi` or `/msg bob hi` opens a room for Alice and Bob, if they don't have one yet, and sends `hi` in it. Alice stays where she is. Bob gets a notice for every such message, wherever he is, saying only that a message came and from whom; the text is shown only in that room itself. Bob answers the same way. If Bob isn't logged in, Alice is told "bob is not here".
 
 The room is identified by the two keys, so a change of nick doesn't break it.
 
 ## Commands
 
-- `/go @bob` moves Alice to the conversation with Bob: her prompt shows it, its messages so far are shown, and her lines go there from now on. `/go #main` moves her back. Moving changes only where her lines go: she stays in every room she's in.
+- `/go @bob` moves Alice to the conversation with Bob: her prompt shows it, its last messages are shown, and her lines go there from now on. If she had left it, she is a member again; if there is none, she gets "no conversation with bob". `/go #main` moves her back and shows its last messages. Moving changes only where her lines go: she stays in every room she's in.
 - `/leave @bob` ends the conversation for Alice: she is no longer in it, and gets no notices from it. Bob is told that Alice left it. If she was in it, she is back in `#main`. If Bob writes to her again, the same room opens again, with Alice in it, and she gets a notice as for a first message. When both have left, the room is gone.
 - `/delete @bob` removes the room for both at once, and Bob is told that Alice deleted it.
 - `/rooms` lists the rooms the user is in.
@@ -40,11 +40,11 @@ The room is identified by the two keys, so a change of nick doesn't break it.
 
 ## What a line looks like
 
-A line from the user's current room looks as it does now. A line from another room starts with that room's mark: `#main`, or at Alice `@bob` and at Bob `@alice`, the same mark she writes to start a conversation. The prompt always shows the current room.
+A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, `#main` shows nothing. The prompt always shows the current room.
 
 ## Limits
 
-A private room keeps only a bounded number of its last messages. A user can open only a bounded number of private rooms. The message limit covers `/msg` and `@` messages too, so a notice per message can't flood anyone more than messages can.
+A room, `#main` too, keeps only a bounded number of its last messages. A user can open only a bounded number of private rooms. The message limit covers `/msg` and `@` messages too, so a notice per message can't flood anyone more than messages can.
 
 ## Later, not now
 
