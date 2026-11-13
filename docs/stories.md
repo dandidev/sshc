@@ -15,9 +15,9 @@ What a user does and sees, rooms included, one story a line. The design starts f
 ## Private conversations
 9. Alice types `@bob szia`: their room opens, Bob gets a notice ("alice wrote to you"), and Alice stays in `#main`.
 10. Bob gets a notice for every private message, wherever he is, without its text; only in that room itself does he see the text.
-11. Bob types `/go @alice`: his prompt shows `@alice`, he gets the conversation's last messages, and his lines go there from now on.
-12. Bob types `/go #main`: his prompt goes back, his lines go to `#main` again, he gets its last messages, and he stays a member of `@alice`.
-13. While Alice is in a private room, she gets nothing from `#main`.
+11. Bob types `/go @alice`: he leaves `#main` (its members see "bob left"), his prompt shows `@alice`, he gets the conversation's last messages, and his lines go there from now on.
+12. Bob types `/go #main`: he joins `#main` again (its members see "bob joined"), his prompt goes back, he gets its last messages, and he stays a member of `@alice`.
+13. While Alice is in a private room, she isn't a member of `#main`, so she gets nothing from it.
 14. Alice types `@carol szia`, and Carol isn't logged in: only Alice gets "carol is not here".
 15. Alice types `/leave @bob`: she is no longer a member, Bob gets "alice left the conversation".
 16. After that, Bob writes to Alice, or Alice types `/go @bob`: she is a member again; a message from Bob brings a notice as for a first one.
@@ -47,6 +47,3 @@ What a user does and sees, rooms included, one story a line. The design starts f
 34. Alice joins with a name holding control characters: only she gets "this name is not allowed", and her connection closes.
 35. The server is full: Alice's connection closes before the login, and only the log gets a `Drop` line.
 36. The server shuts down: everyone gets "server shutting down".
-
-## Notes for the design
-- The prompt is a class of its own: nick, color, and the current room.
