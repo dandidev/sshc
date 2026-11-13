@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.MAX_CONNECTIONS_PER_IP
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,13 +17,13 @@ class LoadConfigTest {
     }
 
     @Test
-    fun `the bots leave 127_0_0_1 free and no address gets more than the server allows`() {
+    fun `the bots leave 127_0_0_1 free and no address gets more than its share of bots`() {
         val config = LoadConfig(users = LoadConfig.MAX_USERS)
         val botsPerSource = (0 until config.users).groupingBy(config::sourceOf).eachCount()
         assertTrue("127.0.0.1" !in botsPerSource)
         assertEquals("127.0.0.2", config.sourceOf(0))
         assertEquals("127.0.0.254", config.sourceOf(config.users - 1))
-        assertTrue(botsPerSource.values.all { it <= MAX_CONNECTIONS_PER_IP })
+        assertTrue(botsPerSource.values.all { it <= LoadConfig.BOTS_PER_SOURCE })
     }
 
     @Test

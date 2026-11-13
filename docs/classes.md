@@ -91,7 +91,6 @@ namespace program {
     class EventLoop
     class Sessions
     class ClientSession
-    class Admission
     class ServerLog
 }
 namespace ssh {
@@ -99,9 +98,6 @@ namespace ssh {
         <<interface>>
     }
     class SshConnection {
-        <<interface>>
-    }
-    class AdmissionPolicy {
         <<interface>>
     }
     class LoginObserver {
@@ -123,9 +119,7 @@ ClientSession --> SshConnection
 ClientSession *-- Terminal
 ClientSession --> User
 ClientSession ..> CommandParser
-Admission ..|> AdmissionPolicy
 ServerLog ..|> LoginObserver
-SshServer --> AdmissionPolicy
 SshServer --> LoginObserver
 ```
 
@@ -164,9 +158,6 @@ class FloodGuard {
     -one rule
     -counters by fingerprint
     +check(fingerprint) Verdict
-}
-class Admission {
-    +mayConnect(ip, counts) Boolean
 }
 class ServerLog {
     own thread, bounded queue
@@ -216,10 +207,6 @@ class SshConnection {
     +quit(status)
     +close(status)
 }
-class AdmissionPolicy {
-    <<interface>>
-    +mayConnect(ip, counts) Boolean
-}
 class LoginObserver {
     <<interface>>
     +authenticated(username, fingerprint)
@@ -227,13 +214,12 @@ class LoginObserver {
     +error(text)
 }
 class ConnectionTable {
-    the one count of connections by IP
+    the one count of connections, up to maxConnections
 }
 class Logins
 
 SshServer ..> PollResult
 PollResult ..> SshConnection
-SshServer --> AdmissionPolicy
 SshServer --> LoginObserver
 SshServer *-- ConnectionTable
 SshServer *-- Logins
@@ -315,7 +301,7 @@ CommandParser ..> Command
 
 ### The flows
 
-- **Connecting:** `SshServer.poll` accepts, asks `AdmissionPolicy.mayConnect` with the counts of `ConnectionTable`, runs the login, tells `LoginObserver.authenticated` (the `Connect` log line, at the moment it is today), and returns the new connection. `Sessions.open` asks `Chat.join`: a refused name is told and closed with exit status 1; otherwise the user, an existing one for the same key or a new one, gets a `ClientSession`. When the key already has a session, the old one closes ("logged in from elsewhere") and the user stays.
+- **Connecting:** `SshServer.poll` accepts while `ConnectionTable` is below the limit, runs the login, tells `LoginObserver.authenticated` (the `Connect` log line, at the moment it is today), and returns the new connection. `Sessions.open` asks `Chat.join`: a refused name is told and closed with exit status 1; otherwise the user, an existing one for the same key or a new one, gets a `ClientSession`. When the key already has a session, the old one closes ("logged in from elsewhere") and the user stays.
 - **Input:** `poll` returns the connections with input. `ClientSession.processInput`: `read()` → `Terminal.feed` (UTF-8, whole lines, `/width` and `/rlwrap` and the terminal's answers handled there) → `CommandParser` → for a message, `FloodGuard.check(fingerprint)` → `Chat.handle`, where the room or the chat rules decide and post events. Nothing is sent while input is handled.
 - **Output:** a user with new events signals the loop. `ClientSession.deliver`: `ChatView` turns each event into styled text → `Terminal.print` puts it above the typed line → `SshConnection.enqueue`. Then `sendOutput`, outside the handling of input, sends what the window takes.
 - **Leaving:** a quit, a lost connection, flooding, too much input or not reading → `ClientSession.close(reason)` → `Chat.leave(user)` (every room hears it) → `ServerLog.dropped` for a broken rule → `SshConnection.quit` or `close`. A quit's grace period lives inside `ssh`.

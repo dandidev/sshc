@@ -2,7 +2,6 @@ package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.LoginDropReason
 import io.github.dandidev.sshc.ssh.SshClient
-import io.github.dandidev.sshc.ssh.internal.FakeServerEvents.ConnectRequest
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,13 +11,14 @@ import kotlin.time.Duration
 
 private const val ALICE_IP = "203.0.113.7"
 private const val BOB_IP = "203.0.113.8"
+private const val MAX_CONNECTIONS = 2
 
 /** The logins in progress, round by round, against fake sessions: what the program sees of them. */
 class LoginsTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val events = FakeServerEvents()
-    private val logins = Logins({ waiting.removeFirstOrNull() }, events, { now })
+    private val logins = Logins({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now })
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
     // more than the round it's accepted in.
@@ -57,28 +57,29 @@ class LoginsTest {
     }
 
     @Test
-    fun `the program is asked with every open connection counted until it is closed`() {
-        val alice = logIn(loggingIn("alice", ALICE_IP))
-        waiting += probing(ALICE_IP)
-        logins.advance()
-        assertEquals(ConnectRequest(ALICE_IP, connectionsFromIp = 1, totalConnections = 1), events.connectRequests.last())
+    fun `a client beyond the limit is dropped and reported and gets no login`() {
+        logIn(loggingIn("alice", ALICE_IP))
         waiting += probing(BOB_IP)
         logins.advance()
-        assertEquals(ConnectRequest(BOB_IP, connectionsFromIp = 0, totalConnections = 2), events.connectRequests.last())
-        alice.close()
-        waiting += probing(ALICE_IP)
+        val over = probing(BOB_IP)
+        waiting += over
         logins.advance()
-        assertEquals(ConnectRequest(ALICE_IP, connectionsFromIp = 1, totalConnections = 2), events.connectRequests.last())
+        assertTrue(over.isClosed)
+        assertEquals(emptyList(), over.answers)
+        assertEquals(listOf(LoginDropReason.TOO_MANY_CONNECTIONS), events.drops)
     }
 
     @Test
-    fun `a client the program refuses is closed and gets no login`() {
-        events.isConnectAllowed = false
-        val client = probing(ALICE_IP)
-        waiting += client
+    fun `a closed client frees its place`() {
+        val alice = logIn(loggingIn("alice", ALICE_IP))
+        waiting += probing(BOB_IP)
         logins.advance()
-        assertTrue(client.isClosed)
-        assertEquals(emptyList(), client.answers)
+        alice.close()
+        val next = probing(ALICE_IP)
+        waiting += next
+        logins.advance()
+        assertEquals(listOf(Answer.SIGNATURE_ASKED), next.answers)
+        assertEquals(emptyList(), events.drops)
     }
 
     @Test

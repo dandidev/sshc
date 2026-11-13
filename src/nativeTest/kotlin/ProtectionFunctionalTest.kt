@@ -7,7 +7,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-private const val CONNECTIONS_PER_IP_LIMIT = 16
 private const val BUSY_ROOM_SENDERS = 12
 private const val RESET_SOURCES = 16
 private const val RESETS_PER_SOURCE = 10
@@ -99,13 +98,6 @@ class ProtectionFunctionalTest {
         client.send("/help\r".repeat(HELP_REQUESTS_FAR_OVER_WINDOW))
         server.awaitLog("Drop;NOT_READING;127.0.6.201")
         bob.await("left")
-    }
-
-    @Test
-    fun `connections per IP are capped without affecting others`() = withServer { server ->
-        repeat(CONNECTIONS_PER_IP_LIMIT + 1) { server.openSilentConnection("127.0.3.3") }
-        server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.3")
-        server.connect("other", source = "127.0.3.4").await("Welcome")
     }
 
     @Test

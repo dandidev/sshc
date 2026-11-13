@@ -18,6 +18,8 @@ import kotlin.time.TimeSource
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
 private const val MAX_ARGUMENTS = 3
+// Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
+private const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MIN_CONNECTION_LIMIT = 1
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
@@ -41,8 +43,9 @@ fun main(args: Array<String>) {
     val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
+        maxConnections = maxConnections,
         clock = clock,
-        events = ServerEvents(Admission(maxConnections), logQueue, clock),
+        events = ServerEvents(logQueue),
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 

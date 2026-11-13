@@ -6,7 +6,7 @@ import kotlin.time.Clock.System.now as wallClockNow
 /**
  * Why the server threw a client out, as the log names it.
  *
- * The rules themselves live where their data is: in [Admission], in the logins of the `ssh` module, in the
+ * The rules themselves live where their data is: in the `ssh` module's connections and logins, in the
  * chat's names, in the [FloodGuard], and in [ClientSession]. This closed list is what makes them one system
  * in the log: every drop is logged the same way, whichever part decided it.
  */
@@ -22,6 +22,7 @@ internal enum class DropReason {
 
 /** The reason the program logs for a client the `ssh` module dropped during its login. */
 internal fun LoginDropReason.toDropReason(): DropReason = when (this) {
+    LoginDropReason.TOO_MANY_CONNECTIONS -> DropReason.TOO_MANY_CONNECTIONS
     LoginDropReason.LOGIN_TIMEOUT -> DropReason.LOGIN_TIMEOUT
     LoginDropReason.TOO_MANY_AUTH_REQUESTS -> DropReason.TOO_MANY_AUTH_REQUESTS
 }

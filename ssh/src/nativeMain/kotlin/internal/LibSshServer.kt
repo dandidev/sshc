@@ -13,10 +13,16 @@ import kotlin.time.Duration
  * the same watcher; [Logins] runs their logins. It frees them in order: the logins in progress, out of the
  * watcher, then the event, then the bind.
  */
-internal class LibSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents) : SshServer {
+internal class LibSshServer(
+    port: String,
+    hostkey: String,
+    maxConnections: Int,
+    clock: () -> Duration,
+    events: SshServerEvents,
+) : SshServer {
     private val watcher = ActivityWatcher()
     private val listener = SshListener(port, hostkey, watcher, events::onError)
-    private val logins = Logins(listener::acceptOrNull, events, clock)
+    private val logins = Logins(listener::acceptOrNull, maxConnections, events, clock)
     private val watchedFds = mutableListOf<Int>()
 
     /** Binds the port and loads the host key, then wakes the wait for new clients. False means the server can't run. */

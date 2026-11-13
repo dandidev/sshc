@@ -8,10 +8,10 @@ When a change makes one of these stories untrue, the change fixes the story.
 
 The program is three modules and the program itself, and each knows one thing.
 
-- **ssh** knows everything SSH. It listens, lets clients in, runs their logins with the rules a public server needs, and counts every connection. It hands over each connection once its login is done: who logged in, the bytes they send, the output that waits for room in their window, and how the connection ends. It knows nothing about the chat.
+- **ssh** knows everything SSH. It listens, lets clients in up to the connection limit, runs their logins with the rules a public server needs, and counts every connection. It hands over each connection once its login is done: who logged in, the bytes they send, the output that waits for room in their window, and how the connection ends. It knows nothing about the chat.
 - **terminal** knows one person's screen and keyboard. Bytes come in, whole lines go out; text goes in, and comes out above the line being typed, wrapped to the width, or the rlwrap way. `/width` and `/rlwrap` are its own commands. It knows nothing about the chat or SSH.
 - **chat** knows the chat. It lets people in as users, one object per person that the room holds too, and holds the rules for the whole chat: which name is allowed, whether a nick is free, which colors exist. The room knows who is in it and who gets what. What happens to a user is an event. It knows nothing about SSH or terminals.
-- **The program** puts the three together and keeps the server safe. It runs the one loop, holds one session per connection, decides who may connect and how many messages a person may send, and writes the log.
+- **The program** puts the three together and keeps the server safe. It runs the one loop, holds one session per connection, decides how many messages a person may send, and writes the log.
 
 The same person is seen at three levels. To `ssh` they are a **connection**, which lives as long as the network link. To the program they are a **session**, which joins that connection to a terminal and to a user, and lives as long as the connection. To the chat they are a **user**.
 
@@ -23,13 +23,13 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 - **The chat** decides about names and colors for the whole chat, and gives a user the events meant only for them: "this nick is taken", "unknown color", "color set".
 - **The terminal** decides how text looks on one screen, and what a line is.
 - **ssh** decides everything about the login and the connection: its rules, its limits, the order libssh reports things in, and the steps of a quit.
-- **The program** decides who may connect (`Admission`), how many messages a person may send (`FloodGuard`), and when a session ends and why. It answers the commands that concern only the person: `/help`, a misused or unknown command. It writes the log, on its own thread, as writing to stdout can block.
+- **The program** decides how many connections the server holds (its command line), how many messages a person may send (`FloodGuard`), and when a session ends and why. It answers the commands that concern only the person: `/help`, a misused or unknown command. It writes the log, on its own thread, as writing to stdout can block.
 - **The loop** decides only when: which session is served in which round. It knows no rules.
 
 ## A person joins
 
 1. Alice runs `ssh -T -p 2222 alice@server`. The program's loop is waiting; the new connection wakes it.
-2. The module `ssh` asks the program whether a connection from Alice's address may start. The program allows at most 256 connections (or what the server was started with), at most 16 from one address, and from one address 20 new ones at once, then one every 5 seconds. Logins in progress count too: a client holds a socket before it has proved anything. The rate is there so that one address can't keep opening logins, nor flood the room with arrivals by reconnecting.
+2. The firewall has already let Alice's connection through: it allows at most 16 from one address, and from one address 20 new ones at once, then one every 5 seconds ([nftables.md](nftables.md)). The module `ssh` lets her in if it holds fewer than 256 connections (or what the server was started with). Logins in progress count too: a client holds a socket before it has proved anything. The rate is there so that one address can't keep opening logins, nor flood the room with arrivals by reconnecting.
 3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 attempts with a key. When Alice's key is proved, the program writes a `Connect` line to the log.
 4. When the login is done, `ssh` hands over Alice's connection. If she typed something before this moment, it has kept it.
 5. The program asks the chat to let her in. The chat checks her SSH user name first. A name with anything a terminal could act on, or that could fake or reorder a line (control characters, line separators, bidi overrides), only comes from a client that means harm, as OpenSSH itself refuses them: Alice would be told "this name is not allowed", get exit status 1, and be thrown out with `Drop;INVALID_NAME` in the log. She never joined, so nobody else hears of it.
