@@ -1,6 +1,6 @@
 # chat
 
-The chat: its users, its room, and the rules for the whole chat. It knows nothing about SSH or terminals: people come in by their key and name, ask for things with commands, and get events. Whoever runs it, the program in the root project, carries their lines in and shows them the events. For the one rule on what text may hold it uses the module `terminal` (`DisplayText`), and nothing else.
+The chat: its users, its room, and the rules for the whole chat. It knows nothing about SSH or terminals: people come in by their key and name, ask for things with commands, and get events. It is a deterministic state machine: `apply` is the one way to change it, so that several nodes applying the same commands in the same order get the same chat. Whoever runs it, the program in the root project, carries their lines in and shows them the events. For the one rule on what text may hold it uses the module `terminal` (`DisplayText`), and nothing else.
 
 ## What it offers
 
@@ -8,31 +8,30 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 
 | File | Part of the contract |
 |---|---|
-| `Chat.kt` | `Chat`: `join` lets a person in (`JoinResult`: joined as a user, or the name refused), `say`, `changeNick`, `changeColor`, `leave`. |
+| `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `Leave`. What is random (a color) or names a join (`joinId`) comes in the command. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
-| `NickPolicy.kt` | `NickPolicy`: the rules for names. `cleanNick` and `shortFingerprint` are public, as the program's log and screen need them. |
+| `NickPolicy.kt` | `NickPolicy`: the rules for names. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
 
 ## How to use it
 
 ```kotlin
 val chat = Chat(onEvents = { user -> usersWithEvents += user })   // only signals
 
-when (val result = chat.join(fingerprint, username)) {
-    JoinResult.NameRefused -> refuse()
-    is JoinResult.Joined -> start(result.user)                         // welcomed, and the room heard it
-}
+if (!NickPolicy.isValidName(username)) refuse()                       // the chat would ignore such a join
+chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welcomed, and the room heard it
+val user = chat.userOrNull(fingerprint)
 
-chat.say(user, text)                // what the user typed; the chat knows no "/" commands
-chat.changeNick(user, wanted)
-chat.changeColor(user, name)
+chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
+chat.apply(ChatCommand.ChangeColor(fingerprint, name, randomColor))
 
-show(user.takeEvents())   // after onEvents
-chat.leave(user)          // the room hears it, once
+show(user.takeEvents())                            // after onEvents
+chat.apply(ChatCommand.Leave(fingerprint, joinId)) // only this join's leave counts
 ```
 
 - **One thread.** Every call comes from the same thread, the program's loop; nothing in here has locks.
-- **Callbacks only signal.** `onEvents` runs inside any call that changes the room, such as another user's `say`: it must only note that this user has events.
+- **Callbacks only signal.** `onEvents` runs inside any `apply` that changes the room, such as another user's `Say`: it must only note that this user has events.
 - **The chat decides, the user holds.** A name and a color are the chat's rules for the whole chat; a user only holds them and its events. Limits such as how many messages someone may send are the program's.
 
 ## What it hides

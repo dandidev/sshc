@@ -8,6 +8,7 @@ public class User internal constructor(
     /** The fingerprint of the key that identifies the person. */
     public val fingerprint: String,
     profile: Profile,
+    joinId: String,
     private val onEvents: (User) -> Unit,
 ) {
     private val events = ArrayDeque<ChatEvent>()
@@ -15,6 +16,9 @@ public class User internal constructor(
     /** The nick and color, as the others see them now. */
     public var profile: Profile = profile
         internal set
+
+    /** The join the person is in the chat by now; only its own leave lets them go. */
+    internal var joinId: String = joinId
 
     /** Returns the events not seen yet, oldest first, and empties the queue. */
     public fun takeEvents(): List<ChatEvent> = events.toList().also { events.clear() }

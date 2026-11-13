@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.terminal.Terminal
 
@@ -10,11 +11,12 @@ private const val ARGUMENT_SEPARATOR = ' '
 private const val RLWRAP_ON = "on"
 private const val RLWRAP_OFF = "off"
 
-/** Everything a command may act on during one visit. */
+/** Everything a command may act on during one visit; what changes the chat is proposed, with [pickColor] for chance. */
 internal class CommandContext(
-    val chat: Chat,
     val user: User,
     val terminal: Terminal,
+    val propose: (ChatCommand) -> Unit,
+    val pickColor: () -> NickColor,
     val write: (Notice) -> Unit,
     val requestQuit: () -> Unit,
 )
@@ -31,10 +33,12 @@ internal enum class UserCommand(
     val countsAsMessage: Boolean,
 ) {
     NICK("/nick", "<name>", "change your name", needsArgument = true, countsAsMessage = true) {
-        override fun run(argument: String, context: CommandContext) = context.chat.changeNick(context.user, argument)
+        override fun run(argument: String, context: CommandContext) =
+            context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true, countsAsMessage = true) {
-        override fun run(argument: String, context: CommandContext) = context.chat.changeColor(context.user, argument)
+        override fun run(argument: String, context: CommandContext) =
+            context.propose(ChatCommand.ChangeColor(context.user.fingerprint, argument, context.pickColor()))
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()

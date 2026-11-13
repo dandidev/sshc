@@ -4,52 +4,47 @@ import io.github.dandidev.sshc.chat.internal.Room
 
 private const val RANDOM_COLOR = "random"
 
-/** What became of someone who asked to join the chat. */
-public sealed interface JoinResult {
-    /** A person let in as [user]. */
-    public data class Joined(val user: User) : JoinResult
-
-    /** A person kept out, as their name holds what a terminal could act on. */
-    public data object NameRefused : JoinResult
-}
-
 /**
- * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors).
- * [onEvents] runs when events start waiting for a user; [pickColor] colors each newcomer. Reactor thread only.
+ * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors). A
+ * deterministic state machine: [apply] is the only way to change it. [onEvents] runs when events start waiting
+ * for a user. Reactor thread only.
  */
-public class Chat(
-    private val onEvents: (User) -> Unit,
-    private val pickColor: () -> NickColor = { NickColor.entries.random() },
-) {
+public class Chat(private val onEvents: (User) -> Unit) {
     private val room = Room()
     private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
 
-    /**
-     * Lets a person in: a known [fingerprint] gets its user back and only that user is welcomed, anyone else joins
-     * as a new user with a unique nick.
-     */
-    public fun join(fingerprint: String, username: String): JoinResult {
-        if (!NickPolicy.isValidName(username)) return JoinResult.NameRefused
-        val known = users[fingerprint]
-        if (known != null) {
-            known.post(ChatEvent.Welcome(known.profile))
-            return JoinResult.Joined(known)
+    /** Returns the user with the key [fingerprint], or null if they aren't in the chat. */
+    public fun userOrNull(fingerprint: String): User? = users[fingerprint]
+
+    /** Applies [command]; a command about someone not in the chat, or a join with a refused name, changes nothing. */
+    public fun apply(command: ChatCommand) {
+        when (command) {
+            is ChatCommand.Join -> join(command)
+            is ChatCommand.Say -> users[command.fingerprint]?.let { room.say(it, command.text) }
+            is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wanted) }
+            is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.name, command.randomColor) }
+            is ChatCommand.Leave -> users[command.fingerprint]?.takeIf { it.joinId == command.joinId }?.let(::leave)
         }
-        val nick = NickPolicy.uniqueNick(NickPolicy.cleanNick(username, fingerprint), ::isTaken)
-        val user = User(fingerprint, Profile(nick, pickColor()), onEvents)
-        users[fingerprint] = user
+    }
+
+    // A known key gets its user back, and only that user is welcomed; anyone else joins as a new user with a
+    // unique nick.
+    private fun join(command: ChatCommand.Join) {
+        if (!NickPolicy.isValidName(command.username)) return
+        val known = users[command.fingerprint]
+        if (known != null) {
+            known.joinId = command.joinId
+            known.post(ChatEvent.Welcome(known.profile))
+            return
+        }
+        val nick = NickPolicy.uniqueNick(NickPolicy.cleanNick(command.username, command.fingerprint), ::isTaken)
+        val user = User(command.fingerprint, Profile(nick, command.color), command.joinId, onEvents)
+        users[command.fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
         room.add(user)
-        return JoinResult.Joined(user)
     }
 
-    /** Passes [text] from [user] to everyone else in the room. */
-    public fun say(user: User, text: String) {
-        room.say(user, text)
-    }
-
-    /** Renames [user] to a cleaned-up [wanted], unless someone else in the chat has that name. */
-    public fun changeNick(user: User, wanted: String) {
+    private fun changeNick(user: User, wanted: String) {
         val old = user.profile.nick
         val clean = NickPolicy.cleanNick(wanted, user.fingerprint)
         when {
@@ -62,9 +57,8 @@ public class Chat(
         }
     }
 
-    /** Sets the color of [user] to the one called [name], or to a random one if [name] says so. */
-    public fun changeColor(user: User, name: String) {
-        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) NickColor.entries.random() else NickColor.namedOrNull(name)
+    private fun changeColor(user: User, name: String, randomColor: NickColor) {
+        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) randomColor else NickColor.namedOrNull(name)
         if (color == null) {
             user.post(ChatEvent.UnknownColor(NickColor.entries.map { it.label }))
         } else {
@@ -73,9 +67,7 @@ public class Chat(
         }
     }
 
-    /** Removes [user] from the chat and tells the room; a second call does nothing. */
-    public fun leave(user: User) {
-        if (users[user.fingerprint] !== user) return
+    private fun leave(user: User) {
         users.remove(user.fingerprint)
         room.remove(user)
     }

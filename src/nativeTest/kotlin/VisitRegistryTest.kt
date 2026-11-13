@@ -1,6 +1,8 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -15,7 +17,21 @@ import kotlin.time.Duration
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
     private val logQueue = LogQueue(output = { logLines += it })
-    private val visits = VisitRegistry(Chat(onEvents = {}), FloodGuard(clock = { Duration.ZERO }), logQueue)
+    private val proposed = mutableListOf<ChatCommand>()
+
+    private fun registry(guard: FloodGuard, logQueue: LogQueue, counting: FloodCounting = FloodCounting.PER_KEY): VisitRegistry {
+        val chat = Chat(onEvents = {})
+        val local = LocalCommandLog(chat)
+        val recording = object : CommandLog {
+            override fun propose(command: ChatCommand) {
+                proposed += command
+                local.propose(command)
+            }
+        }
+        return VisitRegistry(chat, recording, guard, logQueue, counting, pickColor = { NickColor.CYAN })
+    }
+
+    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue)
 
     private fun logged(): List<String> {
         logQueue.close()
@@ -118,7 +134,7 @@ class VisitRegistryTest {
     // A login and a new login with the same key, under a guard that lets one message through: does the second one get through?
     private fun newLoginIsRefused(counting: FloodCounting? = null): Boolean {
         val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
-        val visits = if (counting == null) VisitRegistry(Chat(onEvents = {}), guard, logQueue) else VisitRegistry(Chat(onEvents = {}), guard, logQueue, counting)
+        val visits = if (counting == null) registry(guard, logQueue) else registry(guard, logQueue, counting)
         val first = FakeSshClient("alice")
         val second = FakeSshClient("alice")
         visits.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
@@ -140,5 +156,21 @@ class VisitRegistryTest {
     @Test
     fun `by default the allowance is counted per key`() {
         assertEquals(true, newLoginIsRefused())
+    }
+
+    @Test
+    fun `a join is proposed with the picked color and a join id of its own`() {
+        val first = visits.open(FakeSshClient("alice"))!!
+        visits.open(FakeSshClient("alice"))
+        val joins = proposed.filterIsInstance<ChatCommand.Join>()
+        assertEquals(listOf(NickColor.CYAN, NickColor.CYAN), joins.map { it.color })
+        assertEquals(2, joins.map { it.joinId }.toSet().size)
+        assertEquals(NickColor.CYAN, first.user.profile.color)
+    }
+
+    @Test
+    fun `a refused name proposes nothing`() {
+        runCatching { visits.open(FakeSshClient("ali\u0007ce")) } // only so that a join proposed by mistake shows below
+        assertTrue(proposed.isEmpty(), "proposed: $proposed")
     }
 }

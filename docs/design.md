@@ -89,7 +89,7 @@ Each step is one pull request that passes `fullCheck`:
 1. **Output** (done): `Notice`, `Placement`, `Prompt`, `Terminal.write`; the user sees the same as before.
 2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
 3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
-4. **The chat as a state machine:** `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
+4. **The chat as a state machine** (done): `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
 5. **Rooms:** `RoomId`, private rooms, `/msg`, `/go`, `/leave`, `/delete`, `/rooms`.
 
 ## Open for later
@@ -99,3 +99,6 @@ Each step is one pull request that passes `fullCheck`:
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.
 - **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
+- **With Raft, a join is applied later:** `VisitRegistry.open` reads the user right after proposing the join, which only the local log allows; the visit must then wait for the applied join.
+- **Command ids:** so that a command sent again after a leader change is applied once.
+- **Users on other nodes:** their events must not pile up in this node's users, which no visit takes from.
