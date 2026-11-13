@@ -58,6 +58,40 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - **A node is lost:** the leader appends a `Leave` for each user on it, so the others see "alice left" (29).
 - **A node is cut off:** until the leader declares it lost, its users get "not sent: the server is unavailable"; once it counts as lost, it drops its users ("server unavailable, please reconnect"), so they log in to a working node and the two views never clash.
 
+## 10. Classes
+**Output**
+- `ChatEvent` (sealed, `chat`, exists): what happened in the chat, replies to replicated commands included ("name is taken").
+- `Notice` (sealed, program, new): the local messages: help, usage, unknown command, message limit, drops, shutdown, "not sent".
+- `ChatView` (object, program, exists): turns a `ChatEvent` or a `Notice` into a colored line.
+- `Prompt` (data class, program, new): nick, color and current room.
+- `Placement` (enum, `terminal`, new): `REPLY` at the cursor, only for local notices; `EVENT` above the typed line, for every `ChatEvent`.
+- `Terminal.write(lines, placement)`: the one place that writes.
+
+**Input and commands**
+- `UserCommand` (sealed, program, new): what a user types; one object per command, with its name, usage, help and `run`. Local.
+- `ChatCommand` (sealed data classes, `chat`, new): one change of the chat's state (`Join`, `Say`, `ChangeNick`, `Go`, `Leave`...); what goes to the log. Replicated.
+- `CommandLog` (interface, program, new): `propose` and `apply`; a local version now, Raft later.
+
+**The chat's state (replicated)**
+- `Chat` (class, `chat`, exists): the state machine; `apply(ChatCommand)` updates the state and returns events with their recipients.
+- `User` (class, `chat`, exists): nick, color, current room, rooms, and the node they are on.
+- `Room` (class, `chat`, exists): members, bounded history, and who gets an event. One class for `#main` and private rooms; what differs is decided in `Chat` by a `when (roomId)`, so a later split finds every place.
+- `RoomId` (sealed, `chat`, new): `Main`, or `Private(a, b)` with the two fingerprints.
+
+**The local side**
+- `Visit` (class, program, now `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
+- `VisitRegistry` (class, program, now `Sessions`): the node's visits by user; begins and ends them, and hands the events of `apply` to the visit on this node.
+- `FloodGuard` and `EventLoop`: unchanged.
+- `ssh`: unchanged; with `ClientSession` gone, "session" means only the SSH session.
+
+## 11. Order of work
+Each step is one pull request that passes `fullCheck`:
+1. **Output:** `Notice`, `Placement`, `Prompt`, `Terminal.write`; the user sees the same as before.
+2. **Commands:** `UserCommand`, one object per command; `/help` comes from the list.
+3. **Renames:** `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
+4. **The chat as a state machine:** `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
+5. **Rooms:** `RoomId`, private rooms, `/msg`, `/go`, `/leave`, `/delete`, `/rooms`.
+
 ## Open for later
 - **The current room on the user:** revisit if more behaviour attaches to it.
 - **Waking without the 500 ms check:** find out what libssh offers (a callback when the window opens, a signal for a dead socket).
