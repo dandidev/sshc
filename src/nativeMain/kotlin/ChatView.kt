@@ -29,10 +29,10 @@ internal val HELP_LINES = listOf(
 /** The `/help` text as it reaches the client, for tests that measure against it. */
 internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
 
-/** The words and colors a person sees: each event, the prompt and the notices. The terminal lays them out. */
+/** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
-    /** Returns the prompt: the nick of [user] in its color. */
-    fun prompt(user: Profile): StyledText = StyledText(colored(user), Span(": "))
+    /** Returns the prompt: the nick in its color. */
+    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.user), Span(": "))
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
@@ -47,11 +47,20 @@ internal object ChatView {
         is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
     }
 
-    /** Returns the notice for a misused command, with [text] telling how to use it. */
-    fun usage(text: String): String = "* usage: $text"
+    /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
+    fun show(notice: Notice): List<StyledText> = when (notice) {
+        Notice.Help -> HELP_LINES.map(::plain)
+        is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
+        is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
+        Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES))
+        Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
+        Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
+        Notice.NameRefused -> listOf(plain(INVALID_NAME_NOTICE))
+        Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
+        Notice.LoggedInElsewhere -> listOf(plain(LOGGED_IN_ELSEWHERE_NOTICE))
+    }
 
-    /** Returns the notice for an unknown [command], pointing to `/help`. */
-    fun unknownCommand(command: String): String = "* unknown command $command, try /help"
+    private fun plain(text: String): StyledText = StyledText(Span(text))
 
     private fun colored(user: Profile): Span = Span(user.nick, textColorOf(user.color))
 

@@ -74,15 +74,40 @@ class TerminalTest {
     }
 
     @Test
-    fun `before the first prompt text is followed by one`() {
-        terminal.show(listOf(StyledText(Span("Welcome"))), prompt)
+    fun `before the first prompt an event is followed by one`() {
+        terminal.write(listOf(StyledText(Span("Welcome"))), Placement.Event(prompt))
         assertEquals("Welcome\r\n\u001b[31malice\u001b[0m: ", read())
     }
 
     @Test
-    fun `several lines are written in one piece`() {
+    fun `after the prompt an event goes above the typed line`() {
+        terminal.prompt(prompt)
+        read()
+        terminal.write(listOf(StyledText(Span("hi"))), Placement.Event(prompt))
+        val written = read()
+        assertTrue(written.contains("hi") && !written.contains("alice"), written)
+        assertTrue(written.startsWith("\u001bD"), written)
+    }
+
+    @Test
+    fun `a reply is written in one piece where the cursor is`() {
         val pieces = mutableListOf<String>()
-        Terminal { pieces += it }.writeLines(listOf("one", "two"))
+        Terminal { pieces += it }.write(listOf(StyledText(Span("one")), StyledText(Span("two"))), Placement.Reply)
         assertEquals(listOf("one\r\ntwo\r\n"), pieces)
+    }
+
+    @Test
+    fun `the last lines start on a line of its own`() {
+        terminal.write(listOf(StyledText(Span("bye"))), Placement.Last)
+        assertEquals("\r\nbye\r\n", read())
+        terminal.write(emptyList(), Placement.Last)
+        assertEquals("\r\n", read())
+    }
+
+    @Test
+    fun `no lines write nothing as a reply or an event`() {
+        terminal.write(emptyList(), Placement.Reply)
+        terminal.write(emptyList(), Placement.Event(prompt))
+        assertEquals("", read())
     }
 }
