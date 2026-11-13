@@ -3,13 +3,14 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The words and colors a person sees for each chat event. */
+/** The words and colors a person sees for each chat event, notice and prompt. */
 class ChatViewTest {
     private val alice = Profile("alice", NickColor.RED)
     private val name = Span("alice", TextColor.RED)
@@ -28,13 +29,37 @@ class ChatViewTest {
     }
 
     @Test
+    fun `shows every notice`() {
+        fun text(notice: Notice) = ChatView.show(notice).map { it.plain }
+        assertEquals(HELP_LINES, text(Notice.Help))
+        assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
+        assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
+        assertEquals(listOf(TOO_MANY_MESSAGES), text(Notice.TooManyMessages))
+        assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
+        assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
+        assertEquals(listOf(INVALID_NAME_NOTICE), text(Notice.NameRefused))
+        assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
+        assertEquals(listOf(LOGGED_IN_ELSEWHERE_NOTICE), text(Notice.LoggedInElsewhere))
+    }
+
+    @Test
+    fun `only the closing notices end the output and the rest reply`() {
+        val closing = setOf<Notice>(Notice.ShuttingDown, Notice.LoggedInElsewhere)
+        val all = listOf(Notice.Help, Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.TooManyMessages,
+            Notice.Flooding, Notice.InputOverflow, Notice.NameRefused, Notice.ShuttingDown, Notice.LoggedInElsewhere)
+        for (notice in all) {
+            assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())
+        }
+    }
+
+    @Test
     fun `the prompt is the colored nick and a colon`() {
-        assertEquals(StyledText(name, Span(": ")), ChatView.prompt(alice))
+        assertEquals(StyledText(name, Span(": ")), ChatView.show(Prompt(alice)))
     }
 
     @Test
     fun `every nick color has a color of its own on the terminal`() {
-        val colors = NickColor.entries.map { ChatView.prompt(Profile("x", it)).spans.first().color }
+        val colors = NickColor.entries.map { ChatView.show(Prompt(Profile("x", it))).spans.first().color }
         assertEquals(colors.size, colors.toSet().size)
     }
 }

@@ -6,6 +6,7 @@ import io.github.dandidev.sshc.chat.CommandParser
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Terminal
 
 private const val EXIT_STATUS_OK = 0
@@ -71,7 +72,7 @@ internal class ClientSession(
 
     /** Shows the person what happened to them, unless they have quit. */
     fun deliverEvents() {
-        if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), ChatView.prompt(user.profile))
+        if (isProducingOutput) terminal.write(user.takeEvents().map(ChatView::show), Placement.Event(promptText()))
     }
 
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
@@ -97,17 +98,16 @@ internal class ClientSession(
     }
 
     /** Tells the person the server is shutting down, and closes. */
-    fun shutDown() = closeWithNotice(SHUTDOWN_NOTICE)
+    fun shutDown() = closeWithNotice(Notice.ShuttingDown)
 
     /**
      * Tells the person they logged in from elsewhere, and closes. The user stays in the chat, so nobody sees them
      * leave.
      */
-    fun closeForNewLogin() = closeWithNotice(LOGGED_IN_ELSEWHERE_NOTICE)
+    fun closeForNewLogin() = closeWithNotice(Notice.LoggedInElsewhere)
 
-    private fun closeWithNotice(notice: String) {
-        terminal.newLine()
-        terminal.writeLine(notice)
+    private fun closeWithNotice(notice: Notice) {
+        write(notice)
         sendOutput()
         close()
     }
@@ -120,15 +120,15 @@ internal class ClientSession(
             if (isQuitRequested || isFlooding) break
             if (!terminal.tryHandleCommand(line)) handle(CommandParser.parse(line))
         }
-        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(ChatView.prompt(user.profile))
+        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(promptText())
     }
 
     private fun handle(command: Command) {
         when (command) {
             Command.Quit -> isQuitRequested = true
-            Command.Help -> terminal.writeLines(HELP_LINES)
-            is Command.Usage -> terminal.writeLine(ChatView.usage(command.text))
-            is Command.Unknown -> terminal.writeLine(ChatView.unknownCommand(command.command))
+            Command.Help -> write(Notice.Help)
+            is Command.Usage -> write(Notice.Usage(command.text))
+            is Command.Unknown -> write(Notice.UnknownCommand(command.command))
             is Command.Say -> withinMessageLimit { chat.say(user, command.text) }
             is Command.Nick -> withinMessageLimit { chat.changeNick(user, command.name) }
             is Command.Color -> withinMessageLimit { chat.changeColor(user, command.name) }
@@ -139,23 +139,24 @@ internal class ClientSession(
     private inline fun withinMessageLimit(action: () -> Unit) {
         when (floodGuard.check(floodKey)) {
             FloodGuard.Verdict.Allowed -> action()
-            FloodGuard.Verdict.Refused -> terminal.writeLine(TOO_MANY_MESSAGES)
+            FloodGuard.Verdict.Refused -> write(Notice.TooManyMessages)
             FloodGuard.Verdict.Flooding -> {
                 isFlooding = true
-                terminal.writeLine(FLOODING_NOTICE)
+                write(Notice.Flooding)
             }
         }
     }
 
     // The person won't send anything more: for them, that's the same as a quit.
     private fun handleInputEnd() {
-        if (!isQuitRequested) terminal.newLine() // so that what the client prints next doesn't follow the prompt
+        // So that what the client prints next doesn't follow the prompt.
+        if (!isQuitRequested) terminal.write(emptyList(), Placement.Last)
         isQuitRequested = true
     }
 
     // Told once, however much more arrives: close sends it.
     private fun dropForInputOverflow() {
-        terminal.writeLine(INPUT_OVERFLOW_NOTICE)
+        write(Notice.InputOverflow)
         markDropped(DropReason.INPUT_OVERFLOW)
     }
 
@@ -168,6 +169,10 @@ internal class ClientSession(
     private fun end() {
         if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
+
+    private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)
+
+    private fun promptText() = ChatView.show(Prompt(user.profile))
 
     private fun beginQuit() {
         client.quit(EXIT_STATUS_OK)

@@ -1,0 +1,56 @@
+package io.github.dandidev.sshc
+
+import io.github.dandidev.sshc.terminal.Placement
+
+/**
+ * A message of the program to one person, as data; [ChatView] gives its words. Each knows its [placement]:
+ * a reply goes right after the person's Enter, a closing one ends the connection's output.
+ */
+internal sealed interface Notice {
+    val placement: Placement
+
+    /** The list of commands. */
+    data object Help : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A command used wrongly, with [text] telling how to use it. */
+    data class Usage(val text: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A line that starts like a [command] no one knows. */
+    data class UnknownCommand(val command: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A message refused by the message limit. */
+    data object TooManyMessages : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The person is dropped for flooding. */
+    data object Flooding : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The person is dropped for sending too much input. */
+    data object InputOverflow : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The person's name holds what a terminal could act on; written before anything else. */
+    data object NameRefused : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The server is stopping. */
+    data object ShuttingDown : Notice {
+        override val placement = Placement.Last
+    }
+
+    /** A new login with the same key took over. */
+    data object LoggedInElsewhere : Notice {
+        override val placement = Placement.Last
+    }
+}

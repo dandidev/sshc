@@ -64,7 +64,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `Notice` (sealed, program, new): the local messages: help, usage, unknown command, message limit, drops, shutdown, "not sent".
 - `ChatView` (object, program, exists): turns a `ChatEvent` or a `Notice` into a colored line.
 - `Prompt` (data class, program, new): nick, color and current room.
-- `Placement` (enum, `terminal`, new): `REPLY` at the cursor, only for local notices; `EVENT` above the typed line, for every `ChatEvent`.
+- `Placement` (sealed, `terminal`, new): `Reply` at the cursor, only for local notices; `Event(prompt)` above the typed line, for every `ChatEvent`, with the prompt that rlwrap mode and the first output need; `Last` for the closing notices, on a line of their own with nothing after them.
 - `Terminal.write(lines, placement)`: the one place that writes.
 
 **Input and commands**

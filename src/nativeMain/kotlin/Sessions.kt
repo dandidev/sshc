@@ -27,7 +27,8 @@ internal class Sessions(
     fun open(client: SshClient): ClientSession? {
         when (val result = chat.join(client.fingerprint, client.username)) {
             JoinResult.NameRefused -> {
-                Terminal(output = { client.enqueue(it.encodeToByteArray()) }).writeLine(INVALID_NAME_NOTICE)
+                val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
+                terminal.write(ChatView.show(Notice.NameRefused), Notice.NameRefused.placement)
                 logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
                 client.close(exitStatus = EXIT_STATUS_REFUSED)
                 return null

@@ -82,50 +82,44 @@ public class Terminal(private val output: (String) -> Unit) {
     }
 
     /**
-     * Shows [lines] while the user may be typing: above the typed line, or with rlwrap on in its place and
-     * followed by a new [prompt]. Before the first prompt they are followed by [prompt].
+     * Writes [lines] where [placement] says: the one way text other than the prompt reaches the screen. An empty
+     * [lines] writes nothing, except that [Placement.Last] still ends the cursor's line.
      */
-    public fun show(lines: List<StyledText>, prompt: StyledText) {
-        if (lines.isEmpty()) return
-        when {
-            !isPromptShown -> {
-                output(lines.joinToString("", postfix = ansiOf(prompt)) { ansiOf(it) + CRLF })
-                isPromptShown = true
-            }
-            isRlwrapOn -> output(lines.joinToString("", CLEAR_LINE, ansiOf(prompt)) { ansiOf(it) + CRLF })
-            else -> output(insertAboveTypedLine(lines.flatMap { wrapToWidth(ansiOf(it), width) }))
+    public fun write(lines: List<StyledText>, placement: Placement) {
+        when (placement) {
+            Placement.Reply -> if (lines.isNotEmpty()) output(asLines(lines))
+            is Placement.Event -> if (lines.isNotEmpty()) writeEvent(lines, placement.prompt)
+            Placement.Last -> output(CRLF + asLines(lines))
         }
     }
 
-    /** Writes [text] as a line where the cursor is, for a reply right after the user's Enter. */
-    public fun writeLine(text: String) {
-        output(text + CRLF)
-    }
-
-    /** Writes [lines] in one piece, where the cursor is. */
-    public fun writeLines(lines: List<String>) {
-        output(lines.joinToString("") { it + CRLF })
-    }
-
-    /** Ends the cursor's line, so that what comes next starts on a line of its own. */
-    public fun newLine() {
-        output(CRLF)
+    // Before the first prompt, as with the welcome, the lines are followed by it. After that they go above the
+    // typed line, or with rlwrap on they replace it, followed by a new prompt.
+    private fun writeEvent(lines: List<StyledText>, prompt: StyledText) {
+        when {
+            !isPromptShown -> {
+                output(asLines(lines) + ansiOf(prompt))
+                isPromptShown = true
+            }
+            isRlwrapOn -> output(CLEAR_LINE + asLines(lines) + ansiOf(prompt))
+            else -> output(insertAboveTypedLine(lines.flatMap { wrapToWidth(ansiOf(it), width) }))
+        }
     }
 
     private fun handleWidth(argument: String) {
         if (argument.isEmpty()) {
             widthAnswer = WidthAnswer.TO_ASK
-            writeLine(PRESS_ENTER_FOR_SIZE)
+            reply(PRESS_ENTER_FOR_SIZE)
             return
         }
         val columns = argument.toIntOrNull()
         if (columns == null || columns !in MIN_WIDTH..MAX_WIDTH) {
-            writeLine(WIDTH_USAGE)
+            reply(WIDTH_USAGE)
             return
         }
         width = columns
         widthAnswer = WidthAnswer.NONE
-        writeLine(widthSetText())
+        reply(widthSetText())
     }
 
     private fun handleRlwrap(argument: String) {
@@ -133,11 +127,11 @@ public class Terminal(private val output: (String) -> Unit) {
             ON -> isRlwrapOn = true
             OFF -> isRlwrapOn = false
             else -> {
-                writeLine(RLWRAP_USAGE)
+                reply(RLWRAP_USAGE)
                 return
             }
         }
-        writeLine(if (isRlwrapOn) RLWRAP_ON else RLWRAP_OFF)
+        reply(if (isRlwrapOn) RLWRAP_ON else RLWRAP_OFF)
     }
 
     // Only the first answer after asking counts: any other one may be a key, or a client's trick.
@@ -149,15 +143,19 @@ public class Terminal(private val output: (String) -> Unit) {
 
     private fun reportWidthAnswer() {
         when (widthAnswer) {
-            WidthAnswer.RECEIVED -> writeLine(widthSetText())
-            WidthAnswer.AWAITED -> writeLine(NO_SIZE_SENT)
+            WidthAnswer.RECEIVED -> reply(widthSetText())
+            WidthAnswer.AWAITED -> reply(NO_SIZE_SENT)
             WidthAnswer.NONE, WidthAnswer.TO_ASK -> return
         }
         widthAnswer = WidthAnswer.NONE
     }
 
     private fun widthSetText() = "* width set to $width"
+
+    private fun reply(text: String) = write(listOf(StyledText(Span(text))), Placement.Reply)
 }
+
+private fun asLines(lines: List<StyledText>): String = lines.joinToString("") { ansiOf(it) + CRLF }
 
 private fun ansiOf(text: StyledText): String = text.spans.joinToString("") { span ->
     val color = span.color ?: return@joinToString span.text
