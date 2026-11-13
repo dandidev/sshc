@@ -46,9 +46,22 @@ Unchanged: one thread that only decides when: wait, serve input, serve events, a
 ## 8. Log
 Unchanged for now: the program writes `Connect`, `Drop` and errors, on its own thread.
 
+## 9. Three nodes
+The server will run on three nodes kept in step by Raft. The design leaves room for it now; Raft itself comes later.
+- **Replicated, the same on every node:** users (nick, color, current room, rooms), rooms (members, history), and who is logged in on which node (14).
+- **Local, on the user's node:** the connection, the terminal, the visit, the events not written yet, and the message limit.
+- **The chat is a deterministic state machine:** every change is a command, applied in the same order on every node, giving the same events. Randomness and time come in the command, decided by the node that proposes it (`Join(alice, color = red)`); the chat adds none.
+- **One narrow border:** a node proposes a command (`propose(Say(alice, "szia"))`), and the log hands commands back in order (`apply`). Now a local log applies at once; later Raft does it after a majority, and the chat doesn't notice.
+- **Replies are events:** a replicated command's reply arrives after the majority, so it goes above the typed line; the prompt never waits. Only local commands (`/help`, `/width`, `/rlwrap`, usage, unknown command) reply at the cursor.
+- **A new login on another node** (30) is a replicated `Join`; the node with the old visit closes it ("logged in from elsewhere").
+- **Drops** are replicated events, so every node knows; the message limit itself stays local.
+- **A node is lost:** the leader appends a `Leave` for each user on it, so the others see "alice left" (29).
+- **A node is cut off:** until the leader declares it lost, its users get "not sent: the server is unavailable"; once it counts as lost, it drops its users ("server unavailable, please reconnect"), so they log in to a working node and the two views never clash.
+
 ## Open for later
 - **The current room on the user:** revisit if more behaviour attaches to it.
 - **Waking without the 500 ms check:** find out what libssh offers (a callback when the window opens, a signal for a dead socket).
 - **The deeper `ssh`:** a narrower contract for the loop.
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.
+- **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
