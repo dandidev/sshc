@@ -6,10 +6,8 @@ import kotlin.time.DurationUnit
 private const val MAX_TRACKED_SOURCES = 4096
 
 /**
- * A rate limit that allows short bursts, and a steady rate beyond them.
- *
- * People write in bursts, so a plain "n per second" would punish normal use. The caller supplies
- * the time, so the limiter itself never reads a clock, and tests don't have to wait.
+ * A rate limit that allows bursts, then a steady rate, as people write in bursts. The caller gives the time, so
+ * tests don't wait.
  */
 internal class TokenBucket(
     private val capacity: Int,
@@ -19,7 +17,7 @@ internal class TokenBucket(
     private var tokens = capacity.toDouble()
     private var last = start
 
-    /** Takes one token at time [now], returning false if none is left. */
+    /** Takes one token at [now]; returns false if none is left. */
     fun tryTake(now: Duration): Boolean {
         val elapsed = (now - last).toDouble(DurationUnit.SECONDS)
         tokens = minOf(capacity.toDouble(), tokens + elapsed * refillPerSecond)
@@ -31,10 +29,8 @@ internal class TokenBucket(
 }
 
 /**
- * One [TokenBucket] per source address, for limits that must hold across connections.
- *
- * An attacker controls how many sources it shows, so the table is bounded: a source is forgotten
- * once its bucket has fully refilled, which loses nothing.
+ * A rate limit with one [TokenBucket] per source, in a bounded table: a source is forgotten once its bucket is
+ * full again, which loses nothing.
  */
 internal class PerSourceLimiter(
     private val capacity: Int,
@@ -45,10 +41,9 @@ internal class PerSourceLimiter(
 
     private val sources = mutableMapOf<String, Source>()
 
-    /** How many sources are currently remembered. */
     val trackedSources: Int get() = sources.size
 
-    /** Takes one token from the bucket of [source] at time [now], returning false if none is left. */
+    /** Takes one token of [source] at [now]; returns false if none is left. */
     fun tryTake(source: String, now: Duration): Boolean {
         if (source !in sources && sources.size >= maxSources) forgetIdle(now)
         val entry = sources.getOrPut(source) { Source(TokenBucket(capacity, refillPerSecond, now), now) }

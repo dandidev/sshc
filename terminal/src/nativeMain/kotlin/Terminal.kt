@@ -28,21 +28,15 @@ private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /wid
 private const val WIDTH_USAGE = "* usage: $COMMAND_WIDTH [columns]"
 private const val RLWRAP_USAGE = "* usage: $COMMAND_RLWRAP $ON|$OFF"
 
-/** What one read gave: the finished [lines], in order, and whether it held a line end, even of an empty line. */
+/** The lines one read finished; [hasLineEnd] is true even for an empty line. */
 public class TerminalInput(public val lines: List<String>, public val hasLineEnd: Boolean)
 
 /**
- * One person's screen and keyboard, for as long as one connection lasts.
- *
- * It exists so that nobody else knows how a terminal in line mode works: it makes finished lines out of
- * whatever bytes arrive, writes a prompt after each Enter, the only moment the line is known to be empty, and
- * puts later text above the line being typed, wrapped to the width, or, with rlwrap on, clears the line and
- * writes a new prompt, as `rlwrap` holds the typed line. `/width` and `/rlwrap` are its own commands. Its text
- * goes to [output], which only queues it. Reactor thread only.
+ * One person's screen and keyboard for one connection, so that nobody else knows how a terminal in line mode
+ * works. [output] only queues. Reactor thread only.
  */
 public class Terminal(private val output: (String) -> Unit) {
-    // Where asking the terminal for its width stands: the question goes out after the prompt, the answer
-    // arrives as if typed, and the next Enter reports what happened.
+    // The question goes out after the prompt, the answer arrives as if typed, and the next Enter reports it.
     private enum class WidthAnswer { NONE, TO_ASK, AWAITED, RECEIVED }
 
     private val reader = LineReader()
@@ -51,10 +45,7 @@ public class Terminal(private val output: (String) -> Unit) {
     private var widthAnswer = WidthAnswer.NONE
     private var isRlwrapOn = false
 
-    /**
-     * Takes newly read [bytes] and returns the lines they finish. The terminal's answer to a width question
-     * counts only when it was asked for; the next prompt confirms it.
-     */
+    /** Returns the lines [bytes] finish; a width answer among them counts only if it was asked for. */
     public fun read(bytes: ByteArray): TerminalInput {
         val lines = mutableListOf<String>()
         for (event in reader.read(bytes)) {
@@ -66,7 +57,7 @@ public class Terminal(private val output: (String) -> Unit) {
         return TerminalInput(lines, containsLineEnd(bytes))
     }
 
-    /** Carries out [line] if it's one of the terminal's own commands, `/width` or `/rlwrap`, and says whether it was. */
+    /** Carries out `/width` or `/rlwrap`; returns false if [line] is neither. */
     public fun tryHandleCommand(line: String): Boolean {
         val command = line.substringBefore(ARGUMENT_SEPARATOR)
         val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
@@ -78,7 +69,7 @@ public class Terminal(private val output: (String) -> Unit) {
         return true
     }
 
-    /** Writes [prompt] on the line the user is about to type on, after each Enter. */
+    /** Writes [prompt] after each Enter, the only moment the typed line is known to be empty. */
     public fun prompt(prompt: StyledText) {
         reportWidthAnswer()
         output(CLEAR_LINE + ansiOf(prompt))
@@ -91,10 +82,8 @@ public class Terminal(private val output: (String) -> Unit) {
     }
 
     /**
-     * Shows [lines] that happened while the user may be typing. Until the first prompt, as with the welcome,
-     * they are followed by [prompt]. After that, by default they go above the typed line, which moves down
-     * unchanged: clearing it would leave text on the client that it can't see but still erases and sends.
-     * With rlwrap on, the line is cleared, and the lines and a new [prompt] take its place.
+     * Shows [lines] while the user may be typing: above the typed line, or with rlwrap on in its place and
+     * followed by a new [prompt]. Before the first prompt they are followed by [prompt].
      */
     public fun show(lines: List<StyledText>, prompt: StyledText) {
         if (lines.isEmpty()) return
@@ -108,17 +97,17 @@ public class Terminal(private val output: (String) -> Unit) {
         }
     }
 
-    /** Writes [text] as a line of its own, where the cursor is: a reply right after the user's Enter. */
+    /** Writes [text] as a line where the cursor is, for a reply right after the user's Enter. */
     public fun writeLine(text: String) {
         output(text + CRLF)
     }
 
-    /** Writes each of [lines] as a line of its own, in one piece, where the cursor is. */
+    /** Writes [lines] in one piece, where the cursor is. */
     public fun writeLines(lines: List<String>) {
         output(lines.joinToString("") { it + CRLF })
     }
 
-    /** Ends the line the cursor is on, so that what comes next starts on a line of its own. */
+    /** Ends the cursor's line, so that what comes next starts on a line of its own. */
     public fun newLine() {
         output(CRLF)
     }

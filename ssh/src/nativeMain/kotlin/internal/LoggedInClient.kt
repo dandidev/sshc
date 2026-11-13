@@ -15,11 +15,8 @@ internal const val MAX_INPUT_BYTES = 64 * 1024
 internal val QUIT_GRACE = 2.seconds
 
 /**
- * What a client sent: bytes, or the end of its input.
- *
- * Both wait in the same store, but not always in the order the client sent them: libssh can report the
- * end while handing over bytes it already holds, so [LoggedInClient.takeInput] puts the end after all the
- * bytes taken with it. The end weighs nothing, so it fits even when the bytes have filled the store.
+ * What a client sent: bytes, or the end of its input. libssh can report the end before bytes it still holds, so
+ * [LoggedInClient.takeInput] puts it after them.
  */
 private sealed interface Received {
     val weight: Int
@@ -34,12 +31,9 @@ private sealed interface Received {
 }
 
 /**
- * A client whose login is done, and everything its connection needs from libssh.
- *
- * It exists so that the program sees bytes in, output out, a quit and an end, and none of libssh's ways:
- * it listens to the [session]'s channel, keeps the input until the program takes it, keeps the output the
- * client's window has no room for yet, and takes a quit through its steps. Its callbacks only store and
- * signal. On [close] it frees the session, and [onClose] stops the server counting it. Reactor thread only.
+ * The [SshClient] of a finished login, so that the program sees bytes in, output out, a quit and an end, and none
+ * of libssh's ways. Its callbacks only store and signal; [onClose] stops the server counting it. Reactor thread
+ * only.
  */
 internal class LoggedInClient(
     private val session: SshSession,
@@ -70,9 +64,8 @@ internal class LoggedInClient(
         }
 
     /**
-     * Starts listening, and picks up what the client sent before that: it can send right after its shell
-     * request. Then lets the shared wait serve the whole session. Only in this order: reading can poll, and
-     * only before the session joins the shared wait is that poll its own.
+     * Starts listening and picks up what came right after the shell request before joining the shared wait:
+     * reading can poll, and only before that is the poll this session's own.
      */
     fun start() {
         channel.listen(this)
@@ -92,7 +85,7 @@ internal class LoggedInClient(
     override fun takeInput(): ClientInput {
         val received = input.takeAll()
         val bytes = received.filterIsInstance<Received.Bytes>().map { it.bytes }
-        return ClientInput(bytes, hasEnded = Received.InputEnd in received) // the end after all the bytes
+        return ClientInput(bytes, hasEnded = Received.InputEnd in received)
     }
 
     override fun enqueue(bytes: ByteArray) = output.enqueue(bytes)
@@ -119,19 +112,17 @@ internal class LoggedInClient(
         onClose()
     }
 
-    /** Called by libssh with the client's [bytes]. Only stores them. */
     override fun store(bytes: ByteArray) {
         if (input.tryPut(Received.Bytes(bytes))) return
         overflow = ClientOverflow.INPUT
         onInput()
     }
 
-    /** Called by libssh when the client won't send anything more, as with Ctrl-D. */
     override fun handleInputEnd() {
         input.tryPut(Received.InputEnd) // weighs nothing, so it always fits
     }
 
-    /** Called by libssh when the client ends the channel. While quitting, the client closes the connection itself. */
+    // While quitting, the client closes the connection itself.
     override fun handleChannelEnd() {
         if (quitDeadline == null) isEnded = true
         onInput()

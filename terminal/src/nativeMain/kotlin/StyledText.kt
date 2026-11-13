@@ -5,15 +5,10 @@ public enum class TextColor {
     RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, ORANGE, PINK,
 }
 
-/** A piece of text, in [color] or in the terminal's own color when that's null. */
+/** A piece of text in [color], or in the terminal's own color when that's null. */
 public data class Span(val text: String, val color: TextColor? = null)
 
-/**
- * A line of text with colors, but without terminal codes.
- *
- * It exists so that whoever decides what a line says never writes terminal codes: the [Terminal] alone turns
- * colors into codes.
- */
+/** A line of text with colors but no terminal codes, as only the [Terminal] turns colors into codes. */
 public class StyledText(public val spans: List<Span>) {
     public constructor(vararg spans: Span) : this(spans.toList())
 

@@ -70,12 +70,9 @@ private const val UNKNOWN_CLIENT_IP = "unknown"
 private const val SSH_MESSAGE_HANDLED = 0
 
 /**
- * The libssh session of one accepted client, and the only owner of its `ssh_session`.
- *
- * It keeps what libssh requires of a session in one place: how the [watcher] watches it during the login and
- * after, how a libssh message becomes a [SshRequest] and is freed once answered, and the order in which
- * everything is freed: out of the watcher first, then its channel, then the session. From the start the watcher
- * watches only its socket. Reactor thread only.
+ * The libssh [SshSession], the only owner of one client's `ssh_session`. It turns libssh messages into
+ * [SshRequest]s, and frees everything in order: out of the [watcher], the channel, then the session. Reactor
+ * thread only.
  */
 internal class LibSshSession(
     private val handle: ssh_session,
@@ -182,8 +179,7 @@ private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
         else -> SshRequest.PublicKeyAuth.Unverified
     }
 
-// Computes the SHA256 fingerprint ("SHA256:...") of a public key, or null on failure.
-// The signature is already verified by libssh before this is called.
+// libssh has verified the signature before this is called.
 private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
     val hash = alloc<CPointerVar<UByteVar>>()
     val hashLen = alloc<size_tVar>()
@@ -193,15 +189,15 @@ private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
     }
 
     val fp = ssh_get_fingerprint_hash(ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.value, hashLen.value)
-    val result = fp?.toKString() // copy into a Kotlin String before freeing
+    val result = fp?.toKString() // copied before freeing
 
-    ssh_clean_pubkey_hash(hash.ptr) // free the raw hash bytes
-    ssh_string_free_char(fp) // free the libssh-allocated string
+    ssh_clean_pubkey_hash(hash.ptr)
+    ssh_string_free_char(fp)
 
     result
 }
 
-// Numeric address of the connected client; limits count "unknown" clients as one source.
+// "unknown" if the address can't be read.
 private fun clientIpOf(fd: Int): String = memScoped {
     val addr = alloc<sockaddr_storage>()
     val addrLen = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }

@@ -26,20 +26,15 @@ internal val HELP_LINES = listOf(
     "* //text         send text starting with a slash",
 )
 
-/** What `/help` shows, as it reaches the client, for tests that measure against it. */
+/** The `/help` text as it reaches the client, for tests that measure against it. */
 internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
 
-/**
- * What a person sees of the chat: the words and colors of each event, the prompt, and the program's notices.
- *
- * It exists so that what the chat decides and how a screen shows it stay apart: the chat gives events, the
- * terminal lays text out, and this says what the text is.
- */
+/** The words and colors a person sees: each event, the prompt and the notices. The terminal lays them out. */
 internal object ChatView {
-    /** What stands before the text [user] types: their nick in their color. */
+    /** Returns the prompt: the nick of [user] in its color. */
     fun prompt(user: Profile): StyledText = StyledText(colored(user), Span(": "))
 
-    /** The line a person sees for [event]. */
+    /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
         is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.user), Span("! Type /help for commands."))
         is ChatEvent.Joined -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) joined"))
@@ -52,10 +47,10 @@ internal object ChatView {
         is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
     }
 
-    /** What a misused command shows, with [text] telling how to use it. */
+    /** Returns the notice for a misused command, with [text] telling how to use it. */
     fun usage(text: String): String = "* usage: $text"
 
-    /** What a command no one knows shows. */
+    /** Returns the notice for an unknown [command], pointing to `/help`. */
     fun unknownCommand(command: String): String = "* unknown command $command, try /help"
 
     private fun colored(user: Profile): Span = Span(user.nick, textColorOf(user.color))

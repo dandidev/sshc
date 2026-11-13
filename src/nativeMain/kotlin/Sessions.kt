@@ -9,13 +9,8 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_REFUSED = 1
 
 /**
- * The visits in progress: it starts one for each client that logged in, and ends each one that is over.
- *
- * It exists so that how a visit begins and ends has one home: a client becomes a user of the [chat] with
- * a session, or is refused for its name; a session that is over is logged with its reason, if it broke a
- * rule, and closed. One person, one key, has one session: a new login closes the old one. The flood
- * guard counts each key as one, or each session apart, as [floodCounting] says.
- * The loop only says when. Reactor thread only.
+ * The visits in progress, and the one home of how a visit begins and ends. One key has one session: a new login
+ * closes the old one. Reactor thread only.
  */
 internal class Sessions(
     private val chat: Chat,
@@ -26,14 +21,9 @@ internal class Sessions(
     private val sessions = mutableMapOf<User, ClientSession>()
     private var sessionsOpened = 0L
 
-    /** Every session in progress. */
     val all: Collection<ClientSession> get() = sessions.values
 
-    /**
-     * Lets [client] into the chat and returns its session, or returns null if the chat refused its name:
-     * then the client is told why, closed with exit status 1, and logged. A person who logs in again with
-     * the same key gets the same user, and the new login wins: their old session is told and closed.
-     */
+    /** Lets [client] into the chat, or returns null if the chat refused its name: then it's told, closed and logged. */
     fun open(client: SshClient): ClientSession? {
         when (val result = chat.join(client.fingerprint, client.username)) {
             JoinResult.NameRefused -> {
@@ -43,7 +33,7 @@ internal class Sessions(
                 return null
             }
             is JoinResult.Joined -> {
-                sessions.remove(result.user)?.closeForNewLogin() // the new login wins
+                sessions.remove(result.user)?.closeForNewLogin()
                 val session = ClientSession(client, result.user, chat, floodGuard, floodKeyOf(client))
                 sessions[result.user] = session
                 return session
@@ -51,10 +41,10 @@ internal class Sessions(
         }
     }
 
-    /** The session of [user], or null if they have none any more. */
+    /** Returns the session of [user], or null once they have none. */
     fun sessionOrNull(user: User): ClientSession? = sessions[user]
 
-    /** Brings [session] up to date, and if it's over, logs why if the person broke a rule, and closes it. */
+    /** Closes [session] if it's over, logging the drop reason if there is one. */
     fun closeIfOver(session: ClientSession) {
         session.refresh()
         if (!session.shouldClose) return

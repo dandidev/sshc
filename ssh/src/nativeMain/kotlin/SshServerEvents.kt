@@ -1,19 +1,14 @@
 package io.github.dandidev.sshc.ssh
 
-/**
- * What the SSH server tells the program that runs it about logins.
- *
- * It exists because what goes into the log belongs to the program. The server keeps everything SSH and tells
- * only these, on the thread that drives it. Each call returns at once.
- */
+/** The program's listener for login events, for its log; called on the server's thread, returning at once. */
 public interface SshServerEvents {
-    /** The user [username] proved the key with [fingerprint]: the login goes on to the channel and the shell. */
+    /** Reports a proven key; the login goes on to the channel and the shell. */
     public fun onAuthenticated(username: String, fingerprint: String)
 
-    /** The login of the client at [clientIp] broke a rule, for [reason], and was closed. */
+    /** Reports a login that broke a rule and was closed. */
     public fun onLoginDropped(clientIp: String, reason: LoginDropReason)
 
-    /** Something went wrong that only the log needs to know, described by [text]. */
+    /** Reports an error that only the log needs to know. */
     public fun onError(text: String)
 }
 

@@ -6,12 +6,8 @@ import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**
- * The libssh server: the listening socket and the shared wait, and the owner of both.
- *
- * It puts together what [SshServer] promises: [SshListener] owns the `ssh_bind` and accepts clients,
- * [ActivityWatcher] owns the `ssh_event` that everything waits in, and every session it accepts is watched by
- * the same watcher; [Logins] runs their logins. It frees them in order: the logins in progress, out of the
- * watcher, then the event, then the bind.
+ * The libssh [SshServer], joining the [SshListener], the shared [ActivityWatcher] and the [Logins]. It frees them
+ * in order: the logins, the watched fds, the event, then the bind.
  */
 internal class LibSshServer(
     port: String,
@@ -25,7 +21,7 @@ internal class LibSshServer(
     private val logins = Logins(listener::acceptOrNull, maxConnections, events, clock)
     private val watchedFds = mutableListOf<Int>()
 
-    /** Binds the port and loads the host key, then wakes the wait for new clients. False means the server can't run. */
+    /** Starts listening; returns false if the server can't run. */
     fun tryListen(): Boolean {
         if (!listener.tryListen()) return false
         watchFd(listener.fd)

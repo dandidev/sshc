@@ -7,10 +7,8 @@ private val BIDI_OVERRIDES = 0x202A..0x202E
 private val BIDI_ISOLATES = 0x2066..0x2069
 
 /**
- * The one rule for what may reach a terminal, or the server's log.
- *
- * It exists because anything a terminal could act on, or that could fake or reorder a line, must never get
- * from one person's input onto another person's screen. Whoever lets text through asks this.
+ * The one rule for what may reach a terminal or the log, so that one person's input can't act on or fake
+ * another's screen.
  */
 public object DisplayText {
     /** Whether [ch] may be shown: false for control characters, line separators and bidi overrides. */

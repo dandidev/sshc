@@ -11,13 +11,8 @@ internal const val HOUSEKEEPING_INTERVAL_MS = 500L
 private const val POLL_WITHOUT_WAITING = 0
 
 /**
- * The event loop, and the one thread that owns all libssh sessions and all chat state.
- *
- * Keeping everything on this thread means none of it needs locks. It only decides when: it waits in the
- * [server], lets in the clients whose login is done, then serves the sessions with input, then the users
- * with events, in that order, so that whatever a person caused reaches the others in the same round. What
- * gives no signal it checks every [HOUSEKEEPING_INTERVAL_MS]. It knows no rules: [sessions] starts and ends
- * visits, and the chat decides.
+ * The event loop of the one thread that owns all libssh and chat state, so that nothing needs locks. It only
+ * decides when: input before events, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
     private val server: SshServer,
@@ -31,7 +26,7 @@ internal class EventLoop(
     private val sessions = Sessions(Chat(onEvents = usersWithEvents::add), FloodGuard(clock), logQueue)
     private var lastHousekeeping = clock()
 
-    /** Runs on the reactor thread until shutdown is requested. */
+    /** Runs the loop until shutdown is requested. */
     fun run() {
         var hasMoreWork = false
         while (true) {

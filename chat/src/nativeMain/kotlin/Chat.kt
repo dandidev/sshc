@@ -6,21 +6,16 @@ private const val RANDOM_COLOR = "random"
 
 /** What became of someone who asked to join the chat. */
 public sealed interface JoinResult {
-    /** They're in, as [user]. */
+    /** A person let in as [user]. */
     public data class Joined(val user: User) : JoinResult
 
-    /** Their name holds what a terminal could act on: they're not let in. */
+    /** A person kept out, as their name holds what a terminal could act on. */
     public data object NameRefused : JoinResult
 }
 
 /**
- * The chat: its users, its room, and the rules for the whole chat.
- *
- * It exists so that whoever runs the chat lets people in, passes on what they ask for, and lets them go,
- * without knowing the room or the rules. A name and a color belong to a user for the whole chat, so they
- * are decided here: whether a name is allowed, whether a nick is free, which colors exist. [onEvents] runs
- * when events start waiting for a user, which [User.takeEvents] then gives; [pickColor] gives each newcomer
- * a color. Reactor thread only.
+ * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors).
+ * [onEvents] runs when events start waiting for a user; [pickColor] colors each newcomer. Reactor thread only.
  */
 public class Chat(
     private val onEvents: (User) -> Unit,
@@ -30,11 +25,8 @@ public class Chat(
     private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
 
     /**
-     * Lets in the person who logged in as [username] with the key [fingerprint]. A person already in the
-     * chat with that key gets the same user back, with their nick and color, and only they are welcomed:
-     * for the others nothing happened. Anyone else becomes a new user: their nick is the name, tidied and
-     * made unique in the chat, and they get a color of their own. They are welcomed, and the room hears
-     * that they joined. A name a terminal could act on is refused either way.
+     * Lets a person in: a known [fingerprint] gets its user back and only that user is welcomed, anyone else joins
+     * as a new user with a unique nick.
      */
     public fun join(fingerprint: String, username: String): JoinResult {
         if (!NickPolicy.isValidName(username)) return JoinResult.NameRefused
@@ -51,7 +43,7 @@ public class Chat(
         return JoinResult.Joined(user)
     }
 
-    /** Passes [text] from [user] to the room. */
+    /** Passes [text] from [user] to everyone else in the room. */
     public fun say(user: User, text: String) {
         room.say(user, text)
     }
@@ -61,7 +53,7 @@ public class Chat(
         val old = user.profile.nick
         val clean = NickPolicy.cleanNick(wanted, user.fingerprint)
         when {
-            clean == old -> {} // no change
+            clean == old -> {}
             isTaken(clean, ignoring = user) -> user.post(ChatEvent.NickTaken(clean))
             else -> {
                 user.profile = user.profile.copy(nick = clean)
@@ -81,7 +73,7 @@ public class Chat(
         }
     }
 
-    /** Lets [user] go: the room hears that they left. Calling it again does nothing. */
+    /** Removes [user] from the chat and tells the room; a second call does nothing. */
     public fun leave(user: User) {
         if (users[user.fingerprint] !== user) return
         users.remove(user.fingerprint)

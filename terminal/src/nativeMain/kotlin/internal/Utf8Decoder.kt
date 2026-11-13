@@ -8,16 +8,11 @@ private val TWO_BYTE_LEADS = 0xC2..0xDF
 private val THREE_BYTE_LEADS = 0xE0..0xEF
 private val FOUR_BYTE_LEADS = 0xF0..0xF4
 
-/**
- * Decodes a byte stream whose reads can end in the middle of a multi-byte character.
- *
- * Decoding each read alone would turn such a character into replacement characters, so this holds
- * back an unfinished one until its remaining bytes arrive.
- */
+/** A UTF-8 decoder for reads that can end inside a character, which it holds back until it is complete. */
 internal class Utf8Decoder {
     private var pending = ByteArray(0)
 
-    /** Returns the complete characters so far, holding back any unfinished one at the end of [chunk]. */
+    /** Returns the complete characters, holding back an unfinished one at the end of [chunk] for the next call. */
     fun decode(chunk: ByteArray): String {
         val bytes = pending + chunk
         val complete = bytes.size - unfinishedTailLength(bytes)
@@ -28,7 +23,7 @@ internal class Utf8Decoder {
     private fun unfinishedTailLength(bytes: ByteArray): Int {
         for (back in 1..minOf(MAX_BYTES_BEFORE_LAST, bytes.size)) {
             val byte = bytes[bytes.size - back].toInt() and BYTE_MASK
-            if (byte and CONTINUATION_MASK == CONTINUATION_BITS) continue // keep looking for the lead byte
+            if (byte and CONTINUATION_MASK == CONTINUATION_BITS) continue
             val needed = when (byte) {
                 in TWO_BYTE_LEADS -> 2
                 in THREE_BYTE_LEADS -> 3

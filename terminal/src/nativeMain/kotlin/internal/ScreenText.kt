@@ -4,7 +4,7 @@ package io.github.dandidev.sshc.terminal.internal
 
 internal const val CRLF = "\r\n"
 
-/** Moves to the start of the current line and erases it, which removes the prompt shown there. */
+/** The code that erases the current line, and the prompt on it. */
 internal const val CLEAR_LINE = "\r\u001b[K"
 
 internal const val RESET = "\u001b[0m"
@@ -17,21 +17,20 @@ private const val ESC = '\u001b'
 private const val SPACE = ' '
 
 /**
- * Asks the terminal for its width: the cursor goes as far right as it can, reports where it is, and goes
- * back. The answer arrives as if the user typed it.
+ * The query for the terminal's width: the cursor goes far right, reports where it is, and goes back. The answer
+ * arrives as if typed.
  */
 internal const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
 
 /**
- * Breaks [text] into lines of at most [columns] characters, between words where it can and inside a word
- * that is longer than a line. Terminal codes, such as colors, take no columns; every other character
- * takes one, which is wrong only for the few that are two columns wide.
+ * Breaks [text] into lines of at most [columns], between words where it can. Terminal codes take no column and
+ * every other character one, which is wrong only for wide ones.
  */
 internal fun wrapToWidth(text: String, columns: Int): List<String> {
     val lines = mutableListOf<String>()
     val line = StringBuilder()
     var width = 0
-    var lastSpace = -1 // where in line the last space is, if any
+    var lastSpace = -1
     var index = 0
     while (index < text.length) {
         val ch = text[index]
@@ -102,10 +101,8 @@ private fun visibleLengthOf(text: String): Int {
 }
 
 /**
- * Writes [lines] above the line the user is typing, which moves down with the cursor where it was. The
- * server can't see that line, the client's terminal holds it: moving it keeps the screen in step with what
- * the terminal will erase and send. Each line must fit the width of the screen, which the server doesn't
- * know: a longer one wraps over the typed line.
+ * Returns the codes that write [lines] above the typed line, which the client's terminal holds, so it moves down
+ * instead of being redrawn. A line wider than the screen wraps over it.
  */
 internal fun insertAboveTypedLine(lines: List<String>): String {
     val count = lines.size

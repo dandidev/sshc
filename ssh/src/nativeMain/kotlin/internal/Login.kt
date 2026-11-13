@@ -14,12 +14,7 @@ internal const val MAX_AUTH_REQUESTS = 20
 // One client's message burst must not hold up the reactor.
 internal const val MAX_SSH_MESSAGES_PER_ROUND = 16
 
-/**
- * Where a [Login] stands after a step.
- *
- * It gives [Logins] one exhaustive answer to act on. [Ready] carries what the finished login
- * established, [Dropped] says which rule the client broke, and [Failed] means the connection itself is gone.
- */
+/** Where a [Login] stands after a step; [Failed] means the connection itself is gone. */
 internal sealed interface LoginStatus {
     data object Pending : LoginStatus
     data object Failed : LoginStatus
@@ -32,19 +27,15 @@ internal sealed interface LoginStatus {
 }
 
 /**
- * The non-blocking login of one connection: key exchange, authentication, channel and shell.
- *
- * It exists so that a slow or silent client can't hold up anyone else: [Logins] calls [advance]
- * whenever there's data, and it never waits for more. It also enforces the login's own rules: public keys
- * only, a deadline, and limits on requests. It tells [events] about a key exchange that failed and a user
- * who authenticated. Reactor thread only.
+ * The login of one connection, a non-blocking state machine so that a slow client holds up nobody. It enforces
+ * public keys only, a deadline and limits on requests. Reactor thread only.
  */
 internal class Login(
     val session: SshSession,
     private val events: SshServerEvents,
     private val clock: () -> Duration,
 ) {
-    /** What the login has established so far: each step holds exactly what it needs. */
+    /** What the login has established, each step holding exactly what it needs. */
     private sealed interface Phase {
         data object KeyExchange : Phase
         data class Auth(val requests: Int = 0) : Phase
@@ -57,7 +48,6 @@ internal class Login(
         data class Ended(val status: LoginStatus) : Phase
     }
 
-    /** The client's numeric address. */
     val clientIp: String get() = session.clientIp
 
     private val deadline = clock() + LOGIN_TIMEOUT
@@ -67,7 +57,7 @@ internal class Login(
     var hasMoreWork = false
         private set
 
-    /** Does whatever the client's data so far allows, without ever waiting for more. */
+    /** Advances the login as far as the data so far allows, never waiting for more. */
     fun advance(): LoginStatus {
         hasMoreWork = false
         if (clock() >= deadline) return LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT).also(::end)

@@ -4,65 +4,51 @@ package io.github.dandidev.sshc.ssh
 public const val MAX_UNSENT_BYTES: Int = 256 * 1024
 
 /**
- * A client that has logged in: who it is, what it sends, and the way to send it output and to end it.
- *
- * It's what the server hands over once a login is done, so the program never sees SSH: the client's window,
- * the order in which libssh reports input, and how a quit ends a connection all stay behind it. The program
- * owns it from then on and must [close] it, which also tells the server that the connection no longer
- * counts. Reactor thread only.
+ * A client that has logged in, so that the program never sees SSH: the window, libssh's input order and a quit's
+ * steps stay behind it. The program must [close] it. Reactor thread only.
  */
 public interface SshClient {
-    /** The client's numeric address, or "unknown", which the limits count as one source. */
+    /** The client's numeric address, or "unknown". */
     public val clientIp: String
 
-    /** The SSH user name the client logged in with, as it sent it. */
+    /** The SSH username, as the client sent it, untrusted. */
     public val username: String
 
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val fingerprint: String
 
     /**
-     * From now on, runs [onInput] when the client has something new for [takeInput], or the connection has
-     * ended. It runs inside libssh's poll, so it must only signal. If something arrived before this call, it
-     * runs at once. Call it once.
+     * Runs [onInput] whenever there's something new for [takeInput], at once if something came before. It runs
+     * inside libssh's poll, so it must only signal. Call it once.
      */
     public fun listen(onInput: () -> Unit)
 
     /** Takes everything the client sent since the last call, and whether its input ended after it. */
     public fun takeInput(): ClientInput
 
-    /** Adds [bytes] to the output. It never sends: sending runs libssh's poll, see [send]. */
+    /** Adds [bytes] to the output without sending, as sending runs libssh's poll; see [send]. */
     public fun enqueue(bytes: ByteArray)
 
-    /**
-     * Sends as much of the output as the client's window takes, and keeps the rest for a later call. Call it
-     * outside the handling of input, as it can run libssh's poll. After [quit], it sends nothing.
-     */
+    /** Sends what the client's window takes; call it outside input handling, as it can run libssh's poll. */
     public fun send()
 
-    /** Which of the client's stores is full, if one is: the program should end such a client. */
+    /** The store that ran full, if any; the program should end such a client. */
     public val overflow: ClientOverflow?
 
-    /**
-     * Whether the connection is over: the socket was lost, the client ended the channel, sending failed,
-     * or a [quit] is done. Once true, it stays true.
-     */
+    /** Whether the connection is over: lost socket, ended channel, failed send or finished [quit]. Stays true. */
     public val hasEnded: Boolean
 
     /**
-     * Ends the connection the way the client expects: tells it the [exitStatus], that nothing more comes,
-     * and asks it to close. The client gets a short time to do so before [hasEnded] turns true anyway.
+     * Ends the connection the way the client expects: exit status, EOF, close. The client gets a short time
+     * before [hasEnded] turns true anyway.
      */
     public fun quit(exitStatus: Int)
 
-    /**
-     * Sends what fits of the output, and the [exitStatus] if there is one, then frees everything the
-     * connection holds. Nothing may be called after it.
-     */
+    /** Sends what fits and the [exitStatus], then frees everything; nothing may be called after it. */
     public fun close(exitStatus: Int? = null)
 }
 
-/** What a client sent since it was last asked: its [bytes] in order, and whether its input [hasEnded] after them. */
+/** What a client sent since it was last asked; [hasEnded] means after all the [bytes]. */
 public class ClientInput(public val bytes: List<ByteArray>, public val hasEnded: Boolean)
 
 /** A client's store that ran full. */
