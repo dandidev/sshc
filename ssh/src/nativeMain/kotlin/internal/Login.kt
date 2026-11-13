@@ -27,7 +27,7 @@ internal sealed interface LoginStatus {
 }
 
 /**
- * One connection's login as a non-blocking state machine, so that a slow client holds up nobody; it enforces
+ * The login of one connection, a non-blocking state machine so that a slow client holds up nobody. It enforces
  * public keys only, a deadline and limits on requests. Reactor thread only.
  */
 internal class Login(
@@ -35,7 +35,7 @@ internal class Login(
     private val events: SshServerEvents,
     private val clock: () -> Duration,
 ) {
-    /** Each step holds exactly what it needs. */
+    /** What the login has established, each step holding exactly what it needs. */
     private sealed interface Phase {
         data object KeyExchange : Phase
         data class Auth(val requests: Int = 0) : Phase
@@ -57,7 +57,7 @@ internal class Login(
     var hasMoreWork = false
         private set
 
-    /** Never waits for more data. */
+    /** Advances the login as far as the data so far allows, never waiting for more. */
     fun advance(): LoginStatus {
         hasMoreWork = false
         if (clock() >= deadline) return LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT).also(::end)
@@ -88,7 +88,7 @@ internal class Login(
         return LoginStatus.Pending
     }
 
-    /** For an unfinished login. */
+    /** Closes an unfinished login. */
     fun close() = session.close()
 
     private fun end(status: LoginStatus) {

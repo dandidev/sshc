@@ -3,27 +3,30 @@ package io.github.dandidev.sshc.chat.internal
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.User
 
-/** Who is in a room and who gets what: a message everyone but its sender, a join everyone else, a departure or rename everyone. */
+/**
+ * A room: who is in it and who gets what. A message goes to everyone but its sender, a join to everyone else,
+ * a departure or a rename to everyone.
+ */
 internal class Room {
     private val users = mutableSetOf<User>()
 
-    /** Everyone else is told. */
+    /** Adds [user] and tells everyone else. */
     fun add(user: User) {
         users += user
         broadcast(ChatEvent.Joined(user.profile, user.fingerprint), except = user)
     }
 
-    /** Everyone is told; does nothing if [user] isn't in the room. */
+    /** Removes [user] and tells the others; does nothing if [user] isn't in the room. */
     fun remove(user: User) {
         if (users.remove(user)) broadcast(ChatEvent.Left(user.profile, user.fingerprint))
     }
 
-    /** Everyone but [user] gets it. */
+    /** Passes [text] from [user] to everyone else. */
     fun say(user: User, text: String) {
         broadcast(ChatEvent.Said(user.profile, text), except = user)
     }
 
-    /** Everyone in the room gets [event]. */
+    /** Posts [event] to everyone in the room. */
     fun announce(event: ChatEvent) {
         broadcast(event)
     }

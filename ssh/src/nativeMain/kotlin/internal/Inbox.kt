@@ -15,7 +15,7 @@ internal class Inbox<T>(
 
     val isEmpty: Boolean get() = items.isEmpty()
 
-    /** False if [item] doesn't fit. */
+    /** Stores [item]; returns false if it doesn't fit. */
     fun tryPut(item: T): Boolean {
         val itemWeight = weight(item)
         if (itemWeight > maxWeight - storedWeight) return false
@@ -26,7 +26,7 @@ internal class Inbox<T>(
         return true
     }
 
-    /** Oldest first. */
+    /** Returns everything stored, oldest first, and empties the store. */
     fun takeAll(): List<T> {
         val taken = items.toList()
         items.clear()

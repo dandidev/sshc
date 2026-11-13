@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.chat
 
 /**
- * A person in the chat and the events they haven't seen; it decides nothing, the chat does. [onEvents] runs
- * when the first event waits, so whoever shows them is told once however many follow.
+ * A person in the chat, with the events they haven't seen yet. It decides nothing: the chat does. [onEvents]
+ * runs when the first event waits, so whoever shows them is told once however many follow.
  */
 public class User internal constructor(
     /** The fingerprint of the key that identifies the person. */
@@ -12,11 +12,11 @@ public class User internal constructor(
 ) {
     private val events = ArrayDeque<ChatEvent>()
 
-    /** As the others see it now. */
+    /** The nick and color, as the others see them now. */
     public var profile: Profile = profile
         internal set
 
-    /** Oldest first; empties the queue. */
+    /** Returns the events not seen yet, oldest first, and empties the queue. */
     public fun takeEvents(): List<ChatEvent> = events.toList().also { events.clear() }
 
     /** Queues [event] until the person is shown it. */

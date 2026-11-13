@@ -6,16 +6,16 @@ private const val RANDOM_COLOR = "random"
 
 /** What became of someone who asked to join the chat. */
 public sealed interface JoinResult {
-    /** They're in, as [user]. */
+    /** A person let in as [user]. */
     public data class Joined(val user: User) : JoinResult
 
-    /** Their name holds what a terminal could act on: they're not let in. */
+    /** A person kept out, as their name holds what a terminal could act on. */
     public data object NameRefused : JoinResult
 }
 
 /**
- * The chat's users, its room and the rules for the whole chat: allowed names, free nicks, colors. [onEvents]
- * runs when events start waiting for a user; [pickColor] colors each newcomer. Reactor thread only.
+ * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors).
+ * [onEvents] runs when events start waiting for a user; [pickColor] colors each newcomer. Reactor thread only.
  */
 public class Chat(
     private val onEvents: (User) -> Unit,
@@ -24,7 +24,10 @@ public class Chat(
     private val room = Room()
     private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
 
-    /** A known [fingerprint] gets its user back and only it is welcomed; anyone else joins as a new user with a unique nick. */
+    /**
+     * Lets a person in: a known [fingerprint] gets its user back and only that user is welcomed, anyone else joins
+     * as a new user with a unique nick.
+     */
     public fun join(fingerprint: String, username: String): JoinResult {
         if (!NickPolicy.isValidName(username)) return JoinResult.NameRefused
         val known = users[fingerprint]
@@ -40,7 +43,7 @@ public class Chat(
         return JoinResult.Joined(user)
     }
 
-    /** Passes [text] from [user] to the room. */
+    /** Passes [text] from [user] to everyone else in the room. */
     public fun say(user: User, text: String) {
         room.say(user, text)
     }
@@ -70,7 +73,7 @@ public class Chat(
         }
     }
 
-    /** The room hears that [user] left; a second call does nothing. */
+    /** Removes [user] from the chat and tells the room; a second call does nothing. */
     public fun leave(user: User) {
         if (users[user.fingerprint] !== user) return
         users.remove(user.fingerprint)

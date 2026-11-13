@@ -6,8 +6,9 @@ import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**
- * The logins in progress, so that the program sees only logged-in clients; it counts every connection until
- * closed, for [maxConnections]. One accept a round: more waiting keep the socket readable. Reactor thread only.
+ * The logins in progress, so that the program sees only logged-in clients. It counts every connection until
+ * closed, for [maxConnections], and accepts one a round: more waiting keep the socket readable. Reactor thread
+ * only.
  */
 internal class Logins(
     private val acceptOrNull: () -> SshSession?,
@@ -18,11 +19,11 @@ internal class Logins(
     private val pending = mutableListOf<Login>()
     private val handedOver = mutableListOf<LoggedInClient>()
 
-    /** A login has more to do without waiting for its socket. */
+    /** Whether a login has more to do without waiting for its socket. */
     var hasMoreWork = false
         private set
 
-    /** Returns the clients whose login is done. */
+    /** Accepts a client within the limit, advances every login, and returns the finished ones. */
     fun advance(): List<SshClient> {
         admitNewClient()
         val finished = mutableListOf<SshClient>()
@@ -44,7 +45,7 @@ internal class Logins(
         return finished
     }
 
-    /** Handed-over clients are the program's to close. */
+    /** Closes the logins in progress; handed-over clients are the program's to close. */
     fun close() {
         pending.forEach(Login::close)
         pending.clear()

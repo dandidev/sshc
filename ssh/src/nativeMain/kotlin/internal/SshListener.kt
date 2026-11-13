@@ -79,7 +79,7 @@ internal class SshListener(
         return true
     }
 
-    /** Null if no connection waits. */
+    /** Accepts the next waiting connection, or returns null if none waits. */
     fun acceptOrNull(): SshSession? {
         if (!hasWaitingConnection()) return null
         val session = ssh_new()
@@ -99,7 +99,7 @@ internal class SshListener(
         return LibSshSession(session, watcher)
     }
 
-    /** Also closes the listening socket. */
+    /** Frees the bind, which also closes the listening socket. */
     fun close() = ssh_bind_free(bind)
 
     private fun hasWaitingConnection(): Boolean = memScoped {

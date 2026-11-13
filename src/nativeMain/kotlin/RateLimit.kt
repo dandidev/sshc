@@ -5,7 +5,10 @@ import kotlin.time.DurationUnit
 
 private const val MAX_TRACKED_SOURCES = 4096
 
-/** Bursts, then a steady rate, as people write in bursts; the caller gives the time, so tests don't wait. */
+/**
+ * A rate limit that allows bursts, then a steady rate, as people write in bursts. The caller gives the time, so
+ * tests don't wait.
+ */
 internal class TokenBucket(
     private val capacity: Int,
     private val refillPerSecond: Double,
@@ -14,7 +17,7 @@ internal class TokenBucket(
     private var tokens = capacity.toDouble()
     private var last = start
 
-    /** False if none is left. */
+    /** Takes one token at [now]; returns false if none is left. */
     fun tryTake(now: Duration): Boolean {
         val elapsed = (now - last).toDouble(DurationUnit.SECONDS)
         tokens = minOf(capacity.toDouble(), tokens + elapsed * refillPerSecond)
@@ -25,7 +28,10 @@ internal class TokenBucket(
     }
 }
 
-/** One [TokenBucket] per source, bounded: a source is forgotten once its bucket is full again, which loses nothing. */
+/**
+ * A rate limit with one [TokenBucket] per source, in a bounded table: a source is forgotten once its bucket is
+ * full again, which loses nothing.
+ */
 internal class PerSourceLimiter(
     private val capacity: Int,
     private val refillPerSecond: Double,
@@ -37,7 +43,7 @@ internal class PerSourceLimiter(
 
     val trackedSources: Int get() = sources.size
 
-    /** False if [source] has none left. */
+    /** Takes one token of [source] at [now]; returns false if none is left. */
     fun tryTake(source: String, now: Duration): Boolean {
         if (source !in sources && sources.size >= maxSources) forgetIdle(now)
         val entry = sources.getOrPut(source) { Source(TokenBucket(capacity, refillPerSecond, now), now) }

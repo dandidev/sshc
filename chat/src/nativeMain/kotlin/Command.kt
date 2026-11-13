@@ -23,9 +23,12 @@ public sealed interface Command {
     public data class Unknown(val command: String) : Command
 }
 
-/** A line starting with "/" is always a command, so a typo can't leak to the chat; "//" sends a literal slash. */
+/**
+ * The parser of chat commands. A line starting with "/" is always a command, so a typo can't leak to the chat;
+ * "//" sends a literal slash.
+ */
 public object CommandParser {
-    /** `/width` and `/rlwrap` never get here: the terminal takes them first. */
+    /** Returns the command [line] asks for; `/width` and `/rlwrap` never get here, as the terminal takes them. */
     public fun parse(line: String): Command {
         if (!line.startsWith(COMMAND_PREFIX)) return Command.Say(line)
         if (line.startsWith(LITERAL_SLASH_PREFIX)) return Command.Say(line.removePrefix(COMMAND_PREFIX))

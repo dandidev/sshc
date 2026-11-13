@@ -70,8 +70,9 @@ private const val UNKNOWN_CLIENT_IP = "unknown"
 private const val SSH_MESSAGE_HANDLED = 0
 
 /**
- * The only owner of one client's `ssh_session`: it turns libssh messages into [SshRequest]s and frees them, and
- * frees everything in order: out of the [watcher], the channel, then the session. Reactor thread only.
+ * The libssh [SshSession], the only owner of one client's `ssh_session`. It turns libssh messages into
+ * [SshRequest]s, and frees everything in order: out of the [watcher], the channel, then the session. Reactor
+ * thread only.
  */
 internal class LibSshSession(
     private val handle: ssh_session,

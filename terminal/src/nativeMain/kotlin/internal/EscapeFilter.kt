@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc.terminal.internal
 
 /**
- * Swallows escape sequences (arrow keys, bracketed paste) from the input, even across reads, and keeps the
- * cursor position report that answers `/width`. Ctrl-F3 sends the same shape, so only the caller knows whether it was asked for.
+ * A filter that swallows escape sequences (arrow keys, bracketed paste), even across reads, and keeps the
+ * cursor position report that answers `/width`. Ctrl-F3 sends the same shape, so only the caller knows whether
+ * it was asked for.
  */
 internal class EscapeFilter {
     private enum class State { TEXT, ESCAPE, CSI, SS3 }
@@ -12,10 +13,10 @@ internal class EscapeFilter {
     private var isTooLong = false
     private var cursorPosition: InputEvent.CursorPosition? = null
 
-    /** The report that ended the last swallowed sequence, given only once. */
+    /** Returns the report that ended the last swallowed sequence, only once, or null. */
     fun takeCursorPositionOrNull(): InputEvent.CursorPosition? = cursorPosition.also { cursorPosition = null }
 
-    /** False if [ch] belongs to an escape sequence. */
+    /** Passes [ch] on as input; returns false if it belongs to an escape sequence. */
     fun tryPassChar(ch: Char): Boolean {
         // A control char can't be part of a sequence: Enter or Ctrl-C after a lone ESC still counts.
         if (ch != ESC && ch.code < FIRST_PRINTABLE) {

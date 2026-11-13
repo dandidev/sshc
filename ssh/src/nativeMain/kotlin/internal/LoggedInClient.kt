@@ -15,7 +15,7 @@ internal const val MAX_INPUT_BYTES = 64 * 1024
 internal val QUIT_GRACE = 2.seconds
 
 /**
- * Bytes or the input's end; libssh can report the end before bytes it still holds, so
+ * What a client sent: bytes, or the end of its input. libssh can report the end before bytes it still holds, so
  * [LoggedInClient.takeInput] puts it after them.
  */
 private sealed interface Received {
@@ -31,8 +31,9 @@ private sealed interface Received {
 }
 
 /**
- * A logged-in client, so that the program sees bytes in, output out, a quit and an end, and none of libssh's
- * ways. Its callbacks only store and signal; [onClose] stops the server counting it. Reactor thread only.
+ * The [SshClient] of a finished login, so that the program sees bytes in, output out, a quit and an end, and none
+ * of libssh's ways. Its callbacks only store and signal; [onClose] stops the server counting it. Reactor thread
+ * only.
  */
 internal class LoggedInClient(
     private val session: SshSession,
@@ -63,8 +64,8 @@ internal class LoggedInClient(
         }
 
     /**
-     * Picks up what came right after the shell request before joining the shared wait: reading can poll, and
-     * only before that is the poll this session's own.
+     * Starts listening and picks up what came right after the shell request before joining the shared wait:
+     * reading can poll, and only before that is the poll this session's own.
      */
     fun start() {
         channel.listen(this)

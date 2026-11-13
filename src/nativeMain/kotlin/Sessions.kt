@@ -9,8 +9,8 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_REFUSED = 1
 
 /**
- * The one home of how a visit begins and ends. One key has one session: a new login closes the old one.
- * Reactor thread only.
+ * The visits in progress, and the one home of how a visit begins and ends. One key has one session: a new login
+ * closes the old one. Reactor thread only.
  */
 internal class Sessions(
     private val chat: Chat,
@@ -23,7 +23,7 @@ internal class Sessions(
 
     val all: Collection<ClientSession> get() = sessions.values
 
-    /** Null if the chat refused the name: the client is told, closed with exit status 1, and logged. */
+    /** Lets [client] into the chat, or returns null if the chat refused its name: then it's told, closed and logged. */
     fun open(client: SshClient): ClientSession? {
         when (val result = chat.join(client.fingerprint, client.username)) {
             JoinResult.NameRefused -> {
@@ -41,10 +41,10 @@ internal class Sessions(
         }
     }
 
-    /** Null once the user has none. */
+    /** Returns the session of [user], or null once they have none. */
     fun sessionOrNull(user: User): ClientSession? = sessions[user]
 
-    /** Logs the drop reason, if there is one. */
+    /** Closes [session] if it's over, logging the drop reason if there is one. */
     fun closeIfOver(session: ClientSession) {
         session.refresh()
         if (!session.shouldClose) return
@@ -59,7 +59,7 @@ internal class Sessions(
         FloodCounting.PER_KEY -> client.fingerprint
     }
 
-    /** Tells every person first. */
+    /** Tells every person the server is shutting down, and closes every session. */
     fun shutDownAll() {
         sessions.values.forEach(ClientSession::shutDown)
         sessions.clear()

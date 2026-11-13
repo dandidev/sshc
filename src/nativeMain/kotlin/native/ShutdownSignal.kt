@@ -14,7 +14,7 @@ private const val READ_END = 0
 private const val WRITE_END = 1
 
 /**
- * Carries SIGINT/SIGTERM to the reactor through a pipe. The handler is in C: a Kotlin one would enter the
+ * The pipe that carries SIGINT and SIGTERM to the reactor. The handler is in C: a Kotlin one would enter the
  * runtime on any thread, and crash one still starting. The pipe is the process's, so this is an `object`.
  */
 internal object ShutdownSignal {
@@ -26,14 +26,14 @@ internal object ShutdownSignal {
         fcntl(pipeFds[WRITE_END], F_SETFL, O_NONBLOCK)
     }
 
-    /** Readable when a shutdown is requested. */
+    /** The read end, readable when a shutdown is requested. */
     val fd: Int get() = pipeFds[READ_END]
 
-    /** Before the server says it's listening. */
+    /** Starts handling SIGINT and SIGTERM; call it before the server says it's listening. */
     fun install() {
         if (install_shutdown_handler(pipeFds[WRITE_END]) != 0) error("sigaction failed")
     }
 
-    /** Since the last call. */
+    /** Consumes a shutdown request; returns true if one arrived since the last call. */
     fun tryConsumeRequest(): Boolean = memScoped { read(fd, alloc<ByteVar>().ptr, 1u) > 0 }
 }

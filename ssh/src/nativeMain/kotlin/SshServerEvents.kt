@@ -1,14 +1,14 @@
 package io.github.dandidev.sshc.ssh
 
-/** What the server tells the program about logins, for its log; on the server's thread, returning at once. */
+/** The program's listener for login events, for its log; called on the server's thread, returning at once. */
 public interface SshServerEvents {
-    /** The login goes on to the channel and the shell. */
+    /** Reports a proven key; the login goes on to the channel and the shell. */
     public fun onAuthenticated(username: String, fingerprint: String)
 
-    /** The login broke a rule and was closed. */
+    /** Reports a login that broke a rule and was closed. */
     public fun onLoginDropped(clientIp: String, reason: LoginDropReason)
 
-    /** Only the log needs to know. */
+    /** Reports an error that only the log needs to know. */
     public fun onError(text: String)
 }
 

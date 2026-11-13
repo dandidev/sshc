@@ -2,41 +2,44 @@ package io.github.dandidev.sshc.ssh.internal
 
 
 /**
- * A client's SSH session as the login sees it, without libssh, so tests can fake it. Each request from
+ * One client's SSH session as the login sees it, without libssh, so that tests can fake it. Each request from
  * [nextRequestOrNull] gets at most one answer; an unanswered one is dropped by the next call or by [close].
  */
 internal interface SshSession {
-    /** The numeric address, or "unknown". */
+    /** The client's numeric address, or "unknown". */
     val clientIp: String
 
-    /** A dropped socket gives no other signal. */
+    /** Whether the socket still works; a dropped socket gives no other signal. */
     val isConnected: Boolean
 
-    /** Never waits for more data. */
+    /** Continues the key exchange as far as the data so far allows, never waiting for more. */
     fun continueKeyExchange(): KeyExchangeStatus
 
-    /** Passwords and the other methods are not offered. */
+    /** Offers only public key authentication, not passwords or the other methods. */
     fun allowOnlyPublicKeyAuth()
 
-    /** Null if none has arrived yet. */
+    /** Returns the client's next request, or null if none has arrived yet. */
     fun nextRequestOrNull(): SshRequest?
 
     /** Answers a probe: the client may sign with that key. */
     fun askForSignature()
 
-    /** The client is authenticated. */
+    /** Accepts a signed key: the client is authenticated. */
     fun acceptAuth()
 
-    /** The channel belongs to this session. */
+    /** Opens the channel the client asked for, which belongs to this session, or returns null. */
     fun acceptChannelOrNull(): SshChannel?
 
-    /** The client may start. */
+    /** Accepts the shell request: the client may start. */
     fun acceptShell()
 
-    /** The way libssh does by default. */
+    /** Refuses the request, the way libssh does by default. */
     fun refuse()
 
-    /** Without a reply: libssh would keep every request nobody takes, so one client could grow memory without limit. */
+    /**
+     * Discards every later SSH request without a reply: libssh would keep each one nobody takes, so one client
+     * could grow the server's memory without limit.
+     */
     fun discardRequests()
 
     /**
@@ -46,25 +49,25 @@ internal interface SshSession {
      */
     fun joinWatcher()
 
-    /** Out of the watcher first; nothing may be called after it. */
+    /** Frees the session, out of the watcher first; nothing may be called after it. */
     fun close()
 }
 
-/** Libssh's return codes as a closed set; [Failed] keeps libssh's explanation for the log. */
+/** Where the key exchange stands, libssh's return codes as a closed set; [Failed] keeps libssh's explanation. */
 internal sealed interface KeyExchangeStatus {
     data object Done : KeyExchangeStatus
     data object Pending : KeyExchangeStatus
     data class Failed(val error: String?) : KeyExchangeStatus
 }
 
-/** A login request read out of libssh's message, so the login decides on plain values. */
+/** A request a client makes during the login, read out of libssh's message, so the login decides on plain values. */
 internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
     sealed interface PublicKeyAuth : SshRequest {
-        /** May this key be used? Asked before signing, so the client doesn't sign for nothing. */
+        /** A question whether a key may be used, asked before signing, so the client doesn't sign for nothing. */
         data object Probe : PublicKeyAuth
 
-        /** libssh has verified the signature. */
+        /** A key whose signature libssh has verified. */
         data class Signed(val username: String, val fingerprint: String) : PublicKeyAuth
 
         /** A verified key whose user name or fingerprint couldn't be read. */

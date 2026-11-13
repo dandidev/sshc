@@ -138,10 +138,13 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 - Never hardcode credentials; never disable host key verification, not even "temporarily".
 
 ## Documentation in code
-- Every class gets a short KDoc in `/** ... */`: a short summary of what it does and why it exists.
-- Every non-private function gets one sentence that adds to its name and signature. No parameter lists; link a parameter with `[name]` only inside the sentence.
-- A private function gets a sentence only when its name isn't enough; an `override` gets none, as it inherits its interface's.
-- Never write what the name or the code already says. A `//` comment only for a reason the code can't show, such as libssh behaviour.
+- The first sentence of every KDoc (`/** ... */`) is a summary on its own, as the IDE and generated docs show it alone; never a bare fragment such as "Oldest first.".
+- **Class, interface, object, enum:** a noun phrase ("The logins in progress, ..."), then why it exists if that isn't obvious, then its thread ("Reactor thread only."). Never "It exists..." or "This class...".
+- **Non-private function:** one sentence, a third-person verb phrase that says what it does ("Returns ...", "Sends ...", "Closes ..."), extended with what the name and signature don't say. Never "This method ...".
+- **Property and value:** a noun phrase; a Boolean starts with "Whether ...". A `try*` function says "...; returns false if ...", a nullable result "..., or null if ...".
+- No `@param` or `@return`: link a parameter with `[name]` inside the sentence (Kotlin coding conventions).
+- A private function, or a property whose name says it all, gets a KDoc only when its name isn't enough; an `override` gets none, as it inherits its interface's.
+- Don't restate the code. A `//` comment only for a reason the code can't show, such as libssh behaviour.
 - Everything that goes into the repository is in English: code, comments, commit messages and documents.
 
 ## Tests

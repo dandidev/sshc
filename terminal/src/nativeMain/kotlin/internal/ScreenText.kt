@@ -4,7 +4,7 @@ package io.github.dandidev.sshc.terminal.internal
 
 internal const val CRLF = "\r\n"
 
-/** Erases the current line, and the prompt on it. */
+/** The code that erases the current line, and the prompt on it. */
 internal const val CLEAR_LINE = "\r\u001b[K"
 
 internal const val RESET = "\u001b[0m"
@@ -16,10 +16,16 @@ private const val CSI = "\u001b["
 private const val ESC = '\u001b'
 private const val SPACE = ' '
 
-/** Asks for the width: the cursor goes far right, reports where it is, and goes back. The answer arrives as if typed. */
+/**
+ * The query for the terminal's width: the cursor goes far right, reports where it is, and goes back. The answer
+ * arrives as if typed.
+ */
 internal const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
 
-/** Breaks between words where it can; terminal codes take no column, every other character one, wrong only for wide ones. */
+/**
+ * Breaks [text] into lines of at most [columns], between words where it can. Terminal codes take no column and
+ * every other character one, which is wrong only for wide ones.
+ */
 internal fun wrapToWidth(text: String, columns: Int): List<String> {
     val lines = mutableListOf<String>()
     val line = StringBuilder()
@@ -95,8 +101,8 @@ private fun visibleLengthOf(text: String): Int {
 }
 
 /**
- * The client's terminal holds the typed line, so it moves down instead of being redrawn. A line wider than
- * the screen wraps over it.
+ * Returns the codes that write [lines] above the typed line, which the client's terminal holds, so it moves down
+ * instead of being redrawn. A line wider than the screen wraps over it.
  */
 internal fun insertAboveTypedLine(lines: List<String>): String {
     val count = lines.size

@@ -11,8 +11,8 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_OK = 0
 
 /**
- * One visit over one connection, joining the [client], its [terminal] and the [user], and deciding when and
- * why it ends. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
+ * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
+ * and why it ends. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
  */
 internal class ClientSession(
     private val client: SshClient,
@@ -21,17 +21,17 @@ internal class ClientSession(
     private val floodGuard: FloodGuard,
     private val floodKey: String,
 ) {
-    /** Each phase allows only what makes sense in it. */
+    /** Where the visit stands, each phase allowing only what makes sense in it. */
     private sealed interface Phase {
         data object Open : Phase
 
-        /** The client was told, and closes the connection itself. */
+        /** The person quit: the client was told, and closes the connection itself. */
         data object Quitting : Phase
 
-        /** [dropReason] is set if the server throws the person out. */
+        /** The session is to be closed, with a [dropReason] if the server throws the person out. */
         data class Ending(val dropReason: DropReason?) : Phase
 
-        /** Nothing may touch the client. */
+        /** The client is freed, so nothing may touch it. */
         data object Closed : Phase
     }
 
@@ -42,18 +42,21 @@ internal class ClientSession(
 
     val clientIp: String get() = client.clientIp
 
-    /** Either way, the loop is done with it. */
+    /** Whether the session is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
-    /** Nothing else may be called after it. */
+    /** Whether [close] has freed the client; nothing else may be called after it. */
     val isClosed: Boolean get() = phase == Phase.Closed
 
     // While quitting, the exit status is sent, and output would only follow it; once closed, there's no client.
     private val isProducingOutput: Boolean get() = phase == Phase.Open || phase is Phase.Ending
 
-    /** Even after a hang-up, as what came before still counts; the input's end takes effect last. */
+    /**
+     * Acts on what the client sent, even after a hang-up, as what came before still counts; the input's end takes
+     * effect last.
+     */
     fun processInput() {
         if (isClosed) return
         val received = client.takeInput()
@@ -66,12 +69,12 @@ internal class ClientSession(
         if (received.hasEnded) handleInputEnd()
     }
 
-    /** Not after a quit. */
+    /** Shows the person what happened to them, unless they have quit. */
     fun deliverEvents() {
         if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), ChatView.prompt(user.profile))
     }
 
-    /** The only way output leaves, outside input handling, as sending runs libssh's poll. */
+    /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
     fun sendOutput() {
         if (!isProducingOutput) return
         client.send()
@@ -81,22 +84,25 @@ internal class ClientSession(
         }
     }
 
-    /** Once per round, as a lost client gives no other sign. */
+    /** Brings the state up to date once per round, as a lost client gives no other sign. */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
         if (shouldClose || isQuitRequested) chat.leave(user)
     }
 
-    /** Sends what it can first. */
+    /** Sends what it can of the output, then frees the client. */
     fun close() {
         client.close()
         phase = Phase.Closed
     }
 
-    /** Tells the person first. */
+    /** Tells the person the server is shutting down, and closes. */
     fun shutDown() = closeWithNotice(SHUTDOWN_NOTICE)
 
-    /** The user stays in the chat with the new session, so nobody sees them leave. */
+    /**
+     * Tells the person they logged in from elsewhere, and closes. The user stays in the chat, so nobody sees them
+     * leave.
+     */
     fun closeForNewLogin() = closeWithNotice(LOGGED_IN_ELSEWHERE_NOTICE)
 
     private fun closeWithNotice(notice: String) {

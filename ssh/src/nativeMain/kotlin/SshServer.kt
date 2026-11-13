@@ -3,25 +3,28 @@ package io.github.dandidev.sshc.ssh
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 
-/** The SSH server as the program sees it: logged-in clients and the one place to wait; libssh and logins stay behind it. */
+/**
+ * The SSH server as the program sees it: logged-in clients and the one place to wait. libssh and the logins
+ * stay behind it.
+ */
 public interface SshServer {
-    /** At most [timeoutMs], 0 doesn't wait; chatting clients' callbacks run meanwhile. */
+    /** Waits for activity for at most [timeoutMs], 0 not at all; chatting clients' callbacks run meanwhile. */
     public fun waitForActivity(timeoutMs: Int)
 
-    /** Returns the clients whose login is done; each is the program's from then on. */
+    /** Advances the logins and returns the clients whose login is done, each the program's from then on. */
     public fun advanceLogins(): List<SshClient>
 
-    /** Then the next [waitForActivity] shouldn't wait. */
+    /** Whether a login has more to do at once, so the next [waitForActivity] shouldn't wait. */
     public val hasMoreLoginWork: Boolean
 
-    /** As for the shutdown pipe. */
+    /** Makes [waitForActivity] also wake when [fd] is readable, as for the shutdown pipe. */
     public fun wakeWhenReadable(fd: Int)
 
-    /** Every client must have been closed before. */
+    /** Closes the logins in progress and stops listening; every client must have been closed before. */
     public fun close()
 }
 
-/** Null if the server can't run; [maxConnections] counts logins in progress too. */
+/** Starts the server, or returns null if it can't run; [maxConnections] counts logins in progress too. */
 public fun openSshServer(
     port: String,
     hostkey: String,

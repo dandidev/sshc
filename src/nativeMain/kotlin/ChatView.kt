@@ -15,7 +15,7 @@ internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
 
-/** One command each. */
+/** The lines `/help` shows, one command each. */
 internal val HELP_LINES = listOf(
     "* /nick <name>   change your name",
     "* /color <name>  change your color (/color random picks one)",
@@ -26,15 +26,15 @@ internal val HELP_LINES = listOf(
     "* //text         send text starting with a slash",
 )
 
-/** As it reaches the client, for tests that measure against it. */
+/** The `/help` text as it reaches the client, for tests that measure against it. */
 internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
 
-/** The words and colors a person sees for each event, the prompt and the notices; the terminal lays them out. */
+/** The words and colors a person sees: each event, the prompt and the notices. The terminal lays them out. */
 internal object ChatView {
-    /** The nick in its color. */
+    /** Returns the prompt: the nick of [user] in its color. */
     fun prompt(user: Profile): StyledText = StyledText(colored(user), Span(": "))
 
-    /** One line per event. */
+    /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
         is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.user), Span("! Type /help for commands."))
         is ChatEvent.Joined -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) joined"))
@@ -47,10 +47,10 @@ internal object ChatView {
         is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
     }
 
-    /** [text] tells how to use the command. */
+    /** Returns the notice for a misused command, with [text] telling how to use it. */
     fun usage(text: String): String = "* usage: $text"
 
-    /** Points to `/help`. */
+    /** Returns the notice for an unknown [command], pointing to `/help`. */
     fun unknownCommand(command: String): String = "* unknown command $command, try /help"
 
     private fun colored(user: Profile): Span = Span(user.nick, textColorOf(user.color))
