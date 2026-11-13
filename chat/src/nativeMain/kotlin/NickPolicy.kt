@@ -16,7 +16,7 @@ private const val NOTICE_MARK = '*'
  */
 public object NickPolicy {
     /** Whether [raw] holds no control characters, which OpenSSH refuses itself, so only a hostile client sends them. */
-    internal fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
+    public fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
 
     /** Turns an untrusted name, an SSH username or a `/nick` argument, into a safe nick. */
     public fun cleanNick(raw: String, fingerprint: String): String =

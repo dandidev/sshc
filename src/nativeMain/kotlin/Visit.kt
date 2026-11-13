@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import io.github.dandidev.sshc.ssh.SshClient
@@ -11,14 +12,17 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
- * and why it ends. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
+ * and why it ends. What changes the chat goes to [commandLog]; [joinId] names this visit's join, so that its leave
+ * can't let a later visit's user go. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
  */
 internal class Visit(
     private val client: SshClient,
     val user: User,
-    private val chat: Chat,
+    private val joinId: String,
+    private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     private val floodKey: String,
+    pickColor: () -> NickColor,
 ) {
     /** Where the visit stands, each phase allowing only what makes sense in it. */
     private sealed interface Phase {
@@ -35,10 +39,17 @@ internal class Visit(
     }
 
     private val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
-    private val commandContext = CommandContext(chat, user, terminal, write = ::write, requestQuit = { isQuitRequested = true })
+    private val commandContext = CommandContext(
+        user, terminal,
+        propose = commandLog::propose,
+        pickColor = pickColor,
+        write = ::write,
+        requestQuit = { isQuitRequested = true },
+    )
     private var phase: Phase = Phase.Open
     private var isQuitRequested = false
     private var isFlooding = false
+    private var hasLeft = false
 
     val clientIp: String get() = client.clientIp
 
@@ -87,7 +98,7 @@ internal class Visit(
     /** Brings the state up to date once per round, as a lost client gives no other sign. */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
-        if (shouldClose || isQuitRequested) chat.leave(user)
+        if ((shouldClose || isQuitRequested) && !hasLeft) leave()
     }
 
     /** Sends what it can of the output, then frees the client. */
@@ -124,7 +135,7 @@ internal class Visit(
 
     private fun handle(line: TypedLine) {
         when (line) {
-            is TypedLine.Message -> withinMessageLimit { chat.say(user, line.text) }
+            is TypedLine.Message -> withinMessageLimit { commandLog.propose(ChatCommand.Say(user.fingerprint, line.text)) }
             is TypedLine.Command -> run(line.command, line.argument)
             is TypedLine.Misused -> write(line.command.usage())
             is TypedLine.Unknown -> write(Notice.UnknownCommand(line.word))
@@ -168,6 +179,12 @@ internal class Visit(
     // Ending without a reason keeps the one there may already be.
     private fun end() {
         if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
+    }
+
+    // Once: the log would otherwise get the same leave every round.
+    private fun leave() {
+        hasLeft = true
+        commandLog.propose(ChatCommand.Leave(user.fingerprint, joinId))
     }
 
     private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)

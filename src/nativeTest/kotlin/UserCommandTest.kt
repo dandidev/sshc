@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.JoinResult
+import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.terminal.Terminal
 import kotlin.test.Test
@@ -10,13 +10,16 @@ import kotlin.test.assertTrue
 
 /** How a typed line becomes a command, and what each command does. */
 class UserCommandTest {
-    private val chat = Chat(onEvents = {}, pickColor = { NickColor.RED })
-    private val user = (chat.join("SHA256:alice", "alice") as JoinResult.Joined).user
+    private val chat = Chat(onEvents = {})
+    private val proposed = mutableListOf<ChatCommand>()
+    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", "alice#1", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
     private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
     private var isQuitRequested = false
     private val context = CommandContext(
-        chat, user, Terminal { screen.append(it) },
+        user, Terminal { screen.append(it) },
+        propose = { proposed += it; chat.apply(it) },
+        pickColor = { NickColor.GREEN },
         write = { notices += it },
         requestQuit = { isQuitRequested = true },
     )
@@ -83,11 +86,16 @@ class UserCommandTest {
     }
 
     @Test
-    fun `nick and color change the user`() {
+    fun `nick and color are proposed to the log and change the user`() {
         type("/nick ali")
-        type("/color blue")
+        type("/color random")
+        val expected = listOf<ChatCommand>(
+            ChatCommand.ChangeNick("SHA256:alice", "ali"),
+            ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
+        )
+        assertEquals(expected, proposed)
         assertEquals("ali", user.profile.nick)
-        assertEquals(NickColor.BLUE, user.profile.color)
+        assertEquals(NickColor.GREEN, user.profile.color)
     }
 
     @Test

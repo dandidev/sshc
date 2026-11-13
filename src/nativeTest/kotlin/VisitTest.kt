@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.JoinResult
+import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,15 +25,17 @@ private fun insertedAbove(vararg lines: String) =
 /** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
 class VisitTest {
     private var now = Duration.ZERO
-    private val chat = Chat(onEvents = {}, pickColor = { NickColor.RED })
+    private val chat = Chat(onEvents = {})
+    private val commandLog = LocalCommandLog(chat)
     private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeSshClient(nick)
-        val user = (chat.join(client.fingerprint, nick) as JoinResult.Joined).user
-        val visit = Visit(client, user, chat, guard, floodKey = nick).also { it.deliverEvents() }
+        val joinId = "$nick#1"
+        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, joinId, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
+        val visit = Visit(client, user, joinId, commandLog, guard, floodKey = nick, pickColor = { NickColor.RED }).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)

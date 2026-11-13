@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.JoinResult
+import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.ClientOverflow
 import kotlin.test.Test
@@ -15,14 +16,27 @@ import kotlin.time.Duration
 /** How a visit ends, and why: the program's decisions over a fake client and a real chat. */
 class VisitEndTest {
     private val chat = Chat(onEvents = {})
+    private val proposed = mutableListOf<ChatCommand>()
+    private val commandLog = object : CommandLog {
+        override fun propose(command: ChatCommand) {
+            proposed += command
+            chat.apply(command)
+        }
+    }
     private val client = FakeSshClient("alice")
 
     // Another person in the chat, to see what reaches it.
     private val bob = join("bob").also { it.takeEvents() }
 
-    private fun join(username: String): User = (chat.join("SHA256:$username", username) as JoinResult.Joined).user
+    private fun join(username: String): User {
+        commandLog.propose(ChatCommand.Join("SHA256:$username", username, "$username#1", NickColor.RED))
+        return chat.userOrNull("SHA256:$username")!!
+    }
 
-    private fun connect() = Visit(client, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice")
+    private fun say(user: User, text: String) = commandLog.propose(ChatCommand.Say(user.fingerprint, text))
+
+    private fun connect() =
+        Visit(client, join("alice"), "alice#1", commandLog, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice", pickColor = { NickColor.RED })
 
     // The messages bob was shown since the last call.
     private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
@@ -111,6 +125,14 @@ class VisitEndTest {
     }
 
     @Test
+    fun `the leave is proposed once with the visit's own join id however many rounds follow`() {
+        val visit = connect()
+        client.hasEnded = true
+        repeat(3) { visit.refresh() }
+        assertEquals(listOf(ChatCommand.Leave("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.Leave>())
+    }
+
+    @Test
     fun `closing closes the client`() {
         val visit = connect()
         visit.close()
@@ -122,7 +144,7 @@ class VisitEndTest {
     @Test
     fun `nothing more is sent during a quit`() {
         val visit = quitting()
-        chat.say(bob, "hi")
+        say(bob, "hi")
         visit.deliverEvents()
         visit.sendOutput()
         assertEquals("", client.takeSentText())
@@ -131,7 +153,7 @@ class VisitEndTest {
     @Test
     fun `no events are delivered during a quit`() {
         val visit = quitting()
-        chat.say(bob, "hi")
+        say(bob, "hi")
         visit.deliverEvents()
         visit.close()
         assertEquals("", client.takeSentText(), "nothing delivered")
@@ -208,7 +230,7 @@ class VisitEndTest {
         visit.user.takeEvents()
         visit.closeForNewLogin()
         assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "bob saw alice leave")
-        chat.say(bob, "still there?")
+        say(bob, "still there?")
         assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), visit.user.takeEvents())
     }
 }

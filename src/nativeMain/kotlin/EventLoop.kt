@@ -23,7 +23,8 @@ internal class EventLoop(
     private val visitsWithInput = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
-    private val visits = VisitRegistry(Chat(onEvents = usersWithEvents::add), FloodGuard(clock), logQueue)
+    private val chat = Chat(onEvents = usersWithEvents::add)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue)
     private var lastHousekeeping = clock()
 
     /** Runs the loop until shutdown is requested. */
