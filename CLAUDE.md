@@ -196,7 +196,7 @@ A task is finished only when every item of this checklist holds; the pull reques
 
 ## Communication
 - Answer in Hungarian, but keep technical terms in English: signal handler, commit, callback, stub, pty, hook, and so on.
-- Keep answers short. Explain in detail only when asked a question.
+- Keep answers short: at most 8 lines. In design talk and discussion: one point, one example, one recommendation, one question. Explain in detail only when I ask for detail ("részletesen").
 - When you mention the next task, give its name, what it fixes or solves, and a few sentences to refresh my memory. Don't start it.
 
 ## Reporting back
