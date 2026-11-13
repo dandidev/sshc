@@ -1,13 +1,8 @@
 package io.github.dandidev.sshc.terminal.internal
 
 /**
- * Swallows terminal escape sequences (arrow keys, function keys, bracketed paste) from the input.
- *
- * Without it their tail would end up in messages as text like "[A". It keeps its state between
- * calls, because a sequence can span two reads. One sequence matters to the server: the terminal's
- * answer to `/width`, a cursor position report (`ESC [ row ; column R`). It is swallowed like the others,
- * and kept for [takeCursorPositionOrNull]. Ctrl-F3 sends the same shape in some terminals, so only the
- * caller can tell whether it was asked for.
+ * Swallows escape sequences (arrow keys, bracketed paste) from the input, even across reads, and keeps the
+ * cursor position report that answers `/width`. Ctrl-F3 sends the same shape, so only the caller knows whether it was asked for.
  */
 internal class EscapeFilter {
     private enum class State { TEXT, ESCAPE, CSI, SS3 }
@@ -17,10 +12,10 @@ internal class EscapeFilter {
     private var isTooLong = false
     private var cursorPosition: InputEvent.CursorPosition? = null
 
-    /** The cursor position report that ended the last swallowed sequence, once; null if there was none. */
+    /** The report that ended the last swallowed sequence, given only once. */
     fun takeCursorPositionOrNull(): InputEvent.CursorPosition? = cursorPosition.also { cursorPosition = null }
 
-    /** True if ch is ordinary input, false if it belongs to an escape sequence. */
+    /** False if [ch] belongs to an escape sequence. */
     fun tryPassChar(ch: Char): Boolean {
         // A control char can't be part of a sequence: Enter or Ctrl-C after a lone ESC still counts.
         if (ch != ESC && ch.code < FIRST_PRINTABLE) {

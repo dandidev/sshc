@@ -10,17 +10,9 @@ private const val SHORT_FINGERPRINT_LENGTH = 8
 private const val FIRST_NICK_SUFFIX = 2
 private const val NOTICE_MARK = '*'
 
-/**
- * The chat's rules for names.
- *
- * It exists so that what a name may hold, how a nick is tidied and how it's made unique are decided in one
- * place: for the SSH user name a person logs in with, and for every `/nick` after.
- */
+/** The one place that decides what a name may hold and how a nick is tidied and made unique, at login and at each `/nick`. */
 public object NickPolicy {
-    /**
-     * Whether [raw] is a name an honest client could send: OpenSSH itself refuses control characters,
-     * so such a name only comes from a client that means harm.
-     */
+    /** OpenSSH refuses control characters itself, so a name with them comes only from a hostile client. */
     internal fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
 
     /** Turns an untrusted name (SSH username or /nick argument) into a safe nick. */

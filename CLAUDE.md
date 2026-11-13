@@ -138,8 +138,10 @@ The general Kotlin naming patterns are in `.claude/rules/kotlin.md`. This projec
 - Never hardcode credentials; never disable host key verification, not even "temporarily".
 
 ## Documentation in code
-- Every new class gets a KDoc block in `/** ... */` form: what it does, **why it exists** and its responsibility. Explain intent, don't restate the code.
-- For public functions, describe parameters and return values in the KDoc text, linking them with `[name]`.
+- Every class gets a short KDoc in `/** ... */`: a short summary of what it does and why it exists.
+- Every non-private function gets one sentence that adds to its name and signature. No parameter lists; link a parameter with `[name]` only inside the sentence.
+- A private function gets a sentence only when its name isn't enough; an `override` gets none, as it inherits its interface's.
+- Never write what the name or the code already says. A `//` comment only for a reason the code can't show, such as libssh behaviour.
 - Everything that goes into the repository is in English: code, comments, commit messages and documents.
 
 ## Tests

@@ -11,21 +11,16 @@ private const val LOG_SEPARATOR_REPLACEMENT = '_'
 /** Log lines are ";"-separated, and a nick may contain that character. */
 internal fun toLogField(value: String): String = value.replace(LOG_FIELD_SEPARATOR, LOG_SEPARATOR_REPLACEMENT)
 
-/**
- * The bounded queue that log lines wait in until the log thread writes them to stdout.
- *
- * It exists because writing to stdout can block (full pipe, paused terminal), and the reactor must
- * never wait on that. If stdout stalls and the queue fills up, the oldest lines are dropped.
- */
+/** Log lines waiting for the log thread, as stdout can block and the reactor must not; when full, the oldest go. */
 class LogQueue(private val output: (String) -> Unit = ::println) {
     private val lines = Channel<String>(QUEUE_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** Lines can quote what a client sent (libssh errors do), so control chars are removed centrally. */
+    /** Removes control characters: lines can quote what a client sent, as libssh errors do. */
     fun enqueue(line: String) {
         lines.trySend(line.filter(::isDisplayable))
     }
 
-    /** Writes lines to the output until [close] is called. Runs on the log thread. */
+    /** On the log thread, until [close]. */
     suspend fun drain() {
         for (line in lines) output(line)
     }

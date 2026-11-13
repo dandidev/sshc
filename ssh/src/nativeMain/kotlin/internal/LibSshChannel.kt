@@ -33,10 +33,8 @@ import libssh.ssh_set_channel_callbacks
 private const val READ_BUFFER_BYTES = 4096
 
 /**
- * The libssh channel of one client, and the only owner of its `ssh_channel` and of what its callbacks need.
- *
- * It turns libssh's C callbacks into calls on [SshChannelEvents], and the C return values into plain results.
- * Its [LibSshSession] frees it, so that the session and its channel go in the right order. Reactor thread only.
+ * The only owner of one client's `ssh_channel`, turning its C callbacks into [SshChannelEvents]. Its
+ * [LibSshSession] frees it, so they go in the right order. Reactor thread only.
  */
 internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
     private var events: StableRef<SshChannelEvents>? = null
@@ -81,7 +79,7 @@ internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
         ssh_channel_close(handle)
     }
 
-    /** Frees the channel, then what its callbacks needed. Only its session calls this. */
+    /** Then what its callbacks needed; only its session calls this. */
     fun close() {
         ssh_channel_close(handle)
         ssh_channel_free(handle)

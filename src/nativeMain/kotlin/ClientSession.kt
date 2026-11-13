@@ -11,14 +11,8 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_OK = 0
 
 /**
- * One person's visit over one connection: their [client], their [terminal], and the [user] they are in
- * the chat.
- *
- * It exists to join the three for as long as the connection lasts: what the client sends goes through the
- * terminal into lines, a line becomes a command for the [chat], a message passes the [floodGuard] first,
- * which counts it under [floodKey],
- * and what happened to the user goes back out through the terminal. It also decides when the visit ends
- * and why: a quit, a lost connection, or a rule the person broke. Reactor thread only.
+ * One visit over one connection, joining the [client], its [terminal] and the [user], and deciding when and
+ * why it ends. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
  */
 internal class ClientSession(
     private val client: SshClient,
@@ -27,18 +21,17 @@ internal class ClientSession(
     private val floodGuard: FloodGuard,
     private val floodKey: String,
 ) {
-    /** Where the visit stands: each phase allows only what makes sense in it. */
+    /** Each phase allows only what makes sense in it. */
     private sealed interface Phase {
-        /** The person chats. */
         data object Open : Phase
 
-        /** The person quit: the client was told, and closes the connection itself. */
+        /** The client was told, and closes the connection itself. */
         data object Quitting : Phase
 
-        /** The session is to be closed, for [dropReason] if the server throws the person out. */
+        /** [dropReason] is set if the server throws the person out. */
         data class Ending(val dropReason: DropReason?) : Phase
 
-        /** The client is freed, so nothing may touch it. */
+        /** Nothing may touch the client. */
         data object Closed : Phase
     }
 
@@ -47,25 +40,20 @@ internal class ClientSession(
     private var isQuitRequested = false
     private var isFlooding = false
 
-    /** The client's numeric address. */
     val clientIp: String get() = client.clientIp
 
-    /** Whether the session is to be closed, or already is: either way, the loop is done with it. */
+    /** Either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 
-    /** Why the server is throwing the person out, if it is. */
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
-    /** Whether [close] has freed the client, after which nothing else may be called. */
+    /** Nothing else may be called after it. */
     val isClosed: Boolean get() = phase == Phase.Closed
 
     // While quitting, the exit status is sent, and output would only follow it; once closed, there's no client.
     private val isProducingOutput: Boolean get() = phase == Phase.Open || phase is Phase.Ending
 
-    /**
-     * Acts on what the client has sent. Runs even if the client has hung up since, because what it
-     * sent before that still counts. Only then does the end of its input take effect.
-     */
+    /** Even after a hang-up, as what came before still counts; the input's end takes effect last. */
     fun processInput() {
         if (isClosed) return
         val received = client.takeInput()
@@ -78,16 +66,12 @@ internal class ClientSession(
         if (received.hasEnded) handleInputEnd()
     }
 
-    /** Shows the person what happened to them, unless they have quit. */
+    /** Not after a quit. */
     fun deliverEvents() {
         if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), ChatView.prompt(user.profile))
     }
 
-    /**
-     * Has the client send what it can of the output. The only way output leaves, and it must run outside
-     * the handling of input: sending runs libssh's poll, which can bring more input. Once the person quit
-     * and their output is out, the client is told.
-     */
+    /** The only way output leaves, outside input handling, as sending runs libssh's poll. */
     fun sendOutput() {
         if (!isProducingOutput) return
         client.send()
@@ -97,28 +81,22 @@ internal class ClientSession(
         }
     }
 
-    /**
-     * Brings the state up to date, once per round. A lost client gives no other sign, so it has to be
-     * checked for. A person who quit is gone from the chat, even while the connection closes.
-     */
+    /** Once per round, as a lost client gives no other sign. */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
         if (shouldClose || isQuitRequested) chat.leave(user)
     }
 
-    /** Has the client send what it can of the output, then frees it. */
+    /** Sends what it can first. */
     fun close() {
         client.close()
         phase = Phase.Closed
     }
 
-    /** Tells the person the server is shutting down, and closes. */
+    /** Tells the person first. */
     fun shutDown() = closeWithNotice(SHUTDOWN_NOTICE)
 
-    /**
-     * Tells the person they logged in from elsewhere, and closes. Their user stays in the chat: it goes on
-     * with the new login's session, so nobody sees them leave.
-     */
+    /** The user stays in the chat with the new session, so nobody sees them leave. */
     fun closeForNewLogin() = closeWithNotice(LOGGED_IN_ELSEWHERE_NOTICE)
 
     private fun closeWithNotice(notice: String) {

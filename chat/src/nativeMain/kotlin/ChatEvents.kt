@@ -2,34 +2,21 @@ package io.github.dandidev.sshc.chat
 
 // The chat's own vocabulary. Nothing in here knows about terminals or SSH.
 
-/**
- * The colors a user can pick for their name.
- *
- * It names them by meaning, so that only whoever shows them has to know how a screen draws a color.
- */
+/** Named by meaning, so that only whoever shows a color knows how a screen draws it. */
 public enum class NickColor(public val label: String) {
     RED("red"), GREEN("green"), YELLOW("yellow"), BLUE("blue"),
     MAGENTA("magenta"), CYAN("cyan"), ORANGE("orange"), PINK("pink");
 
     internal companion object {
-        /** The color called [name] in any letter case, or null if there is none. */
+        /** [name] in any letter case. */
         fun namedOrNull(name: String): NickColor? = entries.firstOrNull { it.label == name.lowercase() }
     }
 }
 
-/**
- * How a user appears to others at a given moment.
- *
- * It's immutable, so an event can keep the name and color its sender had when it happened.
- */
+/** How a user appears to others; immutable, so an event keeps the nick and color its sender had then. */
 public data class Profile(val nick: String, val color: NickColor)
 
-/**
- * What happened in the chat, from one user's point of view.
- *
- * It keeps the chat free of terminal text: the chat decides what happened, whoever shows it how it looks.
- * Each event carries the profile as it was at that moment, so later changes can't alter a past event.
- */
+/** What happened, from one user's point of view, with profiles as they were then; whoever shows it decides how it looks. */
 public sealed interface ChatEvent {
     public data class Welcome(val user: Profile) : ChatEvent
     public data class Joined(val user: Profile, val fingerprint: String) : ChatEvent

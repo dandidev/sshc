@@ -12,22 +12,18 @@ const val MAX_REFUSED_IN_A_ROW = 100
 // How many keys' refusals it keeps at most: a key needs a connection to get one, so this is ample.
 private const val MAX_TRACKED_REFUSALS = 4096
 
-/** What the flood guard counts by. */
+/** Whether the allowance belongs to a session or to a key. */
 internal enum class FloodCounting {
-    /** Each session has its own allowance: a new login starts afresh. */
+    /** A new login starts afresh. */
     PER_SESSION,
 
-    /** Each person's key has one allowance, however many sessions use it, and a new login doesn't reset it. */
+    /** A new login doesn't reset it. */
     PER_KEY,
 }
 
 /**
- * The one protection against too many messages: how many a person may send, and when they are flooding.
- *
- * It exists so that the rule has one home, apart from the people it watches. It counts by a key its caller
- * gives, one for each session or one for each person's key, as [FloodCounting] says. The rate is
- * [MESSAGE_BURST] at once, then [MESSAGES_PER_SECOND]; [maxRefusedInARow] refused in a row make a person
- * flooding. It reads the time from [clock]. Reactor thread only.
+ * The one home of the message limit: [MESSAGE_BURST] at once, then [MESSAGES_PER_SECOND], and flooding after
+ * [maxRefusedInARow] refused in a row. Reactor thread only.
  */
 internal class FloodGuard(
     private val clock: () -> Duration,
@@ -37,20 +33,19 @@ internal class FloodGuard(
 ) {
     /** What becomes of one more message. */
     sealed interface Verdict {
-        /** It may go to the room. */
         data object Allowed : Verdict
 
-        /** It may not; the person stays. */
+        /** The person stays. */
         data object Refused : Verdict
 
-        /** It may not, and the person has had too many refused in a row: they have to go. */
+        /** Too many refused in a row: the person has to go. */
         data object Flooding : Verdict
     }
 
     private val rates = PerSourceLimiter(burst, perSecond)
     private val refusedInARow = mutableMapOf<String, Int>()
 
-    /** Takes one message from the allowance counted under [key], and says what becomes of it. */
+    /** Takes one message from [key]'s allowance. */
     fun check(key: String): Verdict {
         if (rates.tryTake(key, clock())) {
             refusedInARow.remove(key)

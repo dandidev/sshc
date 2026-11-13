@@ -16,11 +16,8 @@ import libssh.ssh_session
 import platform.posix.POLLIN
 
 /**
- * The one place the reactor waits: libssh's shared `ssh_event`, which watches sockets and whole sessions.
- *
- * It owns the native event, so that nothing else has to know how it is made or freed. Watching a whole
- * session also runs that session's callbacks while waiting; watching only a socket just wakes the loop.
- * Reactor thread only.
+ * The one place the reactor waits, and the owner of libssh's shared `ssh_event`. A watched session also runs
+ * its callbacks while waiting; a watched socket only wakes the loop. Reactor thread only.
  */
 internal class ActivityWatcher {
     private val event = ssh_event_new() ?: error("ssh_event_new failed")
@@ -50,7 +47,7 @@ internal class ActivityWatcher {
         ssh_event_dopoll(event, timeoutMs)
     }
 
-    /** Frees the event. Everything watched must have been taken out before. */
+    /** Everything watched must have been taken out before. */
     fun close() {
         ssh_event_free(event)
     }

@@ -2,52 +2,41 @@ package io.github.dandidev.sshc.ssh.internal
 
 
 /**
- * One client's SSH session, as the login sees it.
- *
- * It exists so that the login's logic never touches libssh: the native side, with its handles and the order
- * in which they are freed, stays behind this interface, and tests can put a fake in its place. Once the
- * login is done, the program reaches the session only through the [io.github.dandidev.sshc.ssh.SshClient]
- * that [Logins] hands over.
- *
- * During the login, requests come one at a time from [nextRequestOrNull]. Each gets at most one answer:
- * [askForSignature], [acceptAuth], [acceptChannelOrNull], [acceptShell] or [refuse]. One left unanswered
- * is dropped by the next [nextRequestOrNull] or by [close].
+ * A client's SSH session as the login sees it, without libssh, so tests can fake it. Each request from
+ * [nextRequestOrNull] gets at most one answer; an unanswered one is dropped by the next call or by [close].
  */
 internal interface SshSession {
-    /** The client's numeric address, or "unknown", which the limits count as one source. */
+    /** The numeric address, or "unknown". */
     val clientIp: String
 
-    /** Whether the socket still works. A dropped socket gives no other signal. */
+    /** A dropped socket gives no other signal. */
     val isConnected: Boolean
 
-    /** Does what the client's data so far allows of the key exchange, without waiting for more. */
+    /** Never waits for more data. */
     fun continueKeyExchange(): KeyExchangeStatus
 
-    /** Offers the client public key authentication only. */
+    /** Passwords and the other methods are not offered. */
     fun allowOnlyPublicKeyAuth()
 
-    /** The client's next request, or null if none has arrived yet. */
+    /** Null if none has arrived yet. */
     fun nextRequestOrNull(): SshRequest?
 
-    /** Answers a public key probe: the key may be used, so the client should sign with it. */
+    /** Answers a probe: the client may sign with that key. */
     fun askForSignature()
 
-    /** Answers a signed public key: the client is authenticated. */
+    /** The client is authenticated. */
     fun acceptAuth()
 
-    /** Opens the channel the client asked for, which belongs to this session, or returns null if it can't. */
+    /** The channel belongs to this session. */
     fun acceptChannelOrNull(): SshChannel?
 
-    /** Answers the shell request: the client may start. */
+    /** The client may start. */
     fun acceptShell()
 
-    /** Says no to the request, the way libssh does by default. */
+    /** The way libssh does by default. */
     fun refuse()
 
-    /**
-     * From now on, throws away every SSH request without a reply. After the login nobody takes them, and
-     * libssh would otherwise keep them all, so one client could grow the server's memory without limit.
-     */
+    /** Without a reply: libssh would keep every request nobody takes, so one client could grow memory without limit. */
     fun discardRequests()
 
     /**
@@ -57,35 +46,25 @@ internal interface SshSession {
      */
     fun joinWatcher()
 
-    /** Frees everything the session holds, taking it out of the watcher first. Nothing may be called after it. */
+    /** Out of the watcher first; nothing may be called after it. */
     fun close()
 }
 
-/**
- * Where the key exchange stands after a step.
- *
- * It replaces libssh's return codes, so the login decides on a closed set of answers. [Failed] keeps
- * libssh's explanation for the log, if it gave one.
- */
+/** Libssh's return codes as a closed set; [Failed] keeps libssh's explanation for the log. */
 internal sealed interface KeyExchangeStatus {
     data object Done : KeyExchangeStatus
     data object Pending : KeyExchangeStatus
     data class Failed(val error: String?) : KeyExchangeStatus
 }
 
-/**
- * What a client asks for during the login, already read out of libssh's message.
- *
- * It lets the login decide on plain values: which requests count towards the auth limit, and what each
- * phase accepts, is the login's business, not the native side's.
- */
+/** A login request read out of libssh's message, so the login decides on plain values. */
 internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
     sealed interface PublicKeyAuth : SshRequest {
         /** May this key be used? Asked before signing, so the client doesn't sign for nothing. */
         data object Probe : PublicKeyAuth
 
-        /** A key whose signature libssh has verified, by the user [username] with the key [fingerprint]. */
+        /** libssh has verified the signature. */
         data class Signed(val username: String, val fingerprint: String) : PublicKeyAuth
 
         /** A verified key whose user name or fingerprint couldn't be read. */
