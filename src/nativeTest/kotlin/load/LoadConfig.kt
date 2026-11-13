@@ -1,7 +1,5 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.CONNECT_BURST
-import io.github.dandidev.sshc.MAX_CONNECTIONS_PER_IP
 import io.github.dandidev.sshc.MESSAGES_PER_SECOND
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -52,7 +50,6 @@ internal data class LoadConfig(
         require(busiestUserMessagesPerSecond <= MESSAGES_PER_SECOND) {
             "a talker would send $busiestUserMessagesPerSecond messages/s, above the server's limit of $MESSAGES_PER_SECOND"
         }
-        check(MAX_CONNECTIONS_PER_IP <= CONNECT_BURST) { "one address can't connect all its bots at once" }
     }
 
     /** How many bots talk a lot. */
@@ -78,7 +75,7 @@ internal data class LoadConfig(
     }
 
     /** The address the bot numbered [bot] connects from. */
-    fun sourceOf(bot: Int): String = "$LOOPBACK_PREFIX${FIRST_BOT_HOST + bot / MAX_CONNECTIONS_PER_IP}"
+    fun sourceOf(bot: Int): String = "$LOOPBACK_PREFIX${FIRST_BOT_HOST + bot / BOTS_PER_SOURCE}"
 
     private val busiestUserMessagesPerSecond: Double
         get() = messagesPerSecond * maxOf(
@@ -88,7 +85,8 @@ internal data class LoadConfig(
 
     companion object {
         const val DEFAULT_USERS = 20
+        const val BOTS_PER_SOURCE = 16
         const val MIN_USERS = 2
-        const val MAX_USERS = MAX_CONNECTIONS_PER_IP * (LAST_LOOPBACK_HOST - FIRST_BOT_HOST + 1)
+        const val MAX_USERS = BOTS_PER_SOURCE * (LAST_LOOPBACK_HOST - FIRST_BOT_HOST + 1)
     }
 }

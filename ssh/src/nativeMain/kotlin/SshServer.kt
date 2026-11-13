@@ -19,8 +19,8 @@ public interface SshServer {
     public fun waitForActivity(timeoutMs: Int)
 
     /**
-     * Lets in a waiting client if [SshServerEvents.mayConnect] allows, does what the logins' data so far
-     * allows, and returns the clients whose login is done. Each is the program's from then on.
+     * Lets in a waiting client if the server holds fewer connections than its limit, does what the logins' data
+     * so far allows, and returns the clients whose login is done. Each is the program's from then on.
      */
     public fun advanceLogins(): List<SshClient>
 
@@ -36,11 +36,18 @@ public interface SshServer {
 
 /**
  * Starts listening on [port] with the host key in the file [hostkey], and returns the server, or null if it
- * can't run at all. The logins' deadlines run on [clock]; [events] answers and hears what belongs to the
- * program, including what goes wrong, now or later.
+ * can't run at all. It holds at most [maxConnections], logins in progress and handed-over clients alike, and
+ * drops the ones beyond. The logins' deadlines run on [clock]; [events] hears what belongs to the program,
+ * including what goes wrong, now or later.
  */
-public fun openSshServer(port: String, hostkey: String, clock: () -> Duration, events: SshServerEvents): SshServer? {
-    val server = LibSshServer(port, hostkey, clock, events)
+public fun openSshServer(
+    port: String,
+    hostkey: String,
+    maxConnections: Int,
+    clock: () -> Duration,
+    events: SshServerEvents,
+): SshServer? {
+    val server = LibSshServer(port, hostkey, maxConnections, clock, events)
     if (server.tryListen()) return server
     server.close()
     return null

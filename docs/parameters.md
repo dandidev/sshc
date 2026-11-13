@@ -17,7 +17,7 @@ A bad `max-connections` value or too many arguments print the usage and exit wit
 |---|---|---|---|---|
 | `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshListener.tryListen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
 | `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshListener.tryListen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
-| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Admission.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `ServerEvents.mayConnect` → `Admission.tryAdmit` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
+| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Main.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | `openSshServer` → `Logins` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
 
 ## Gradle
 `./gradlew repeatFunctionalTest -Pruns=<count> '-Pfilter=<pattern>'`
@@ -34,7 +34,7 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `--users` (`LoadConfig.kt`) | Default: 20 | Bots in the room: 15% talk a lot and write 60% of the messages (`TALKER_MESSAGE_SHARE`), 25% only read, the rest write now and then. They connect from 127.0.0.2 on, at most `MAX_CONNECTIONS_PER_IP` from each address. | `LoadConfig.roleOf`, `LoadConfig.sourceOf` | Enforced: 2 – 4048 (16 bots on each of 253 addresses) |
+| `--users` (`LoadConfig.kt`) | Default: 20 | Bots in the room: 15% talk a lot and write 60% of the messages (`TALKER_MESSAGE_SHARE`), 25% only read, the rest write now and then. They connect from 127.0.0.2 on, at most `BOTS_PER_SOURCE` (16) from each address. | `LoadConfig.roleOf`, `LoadConfig.sourceOf` | Enforced: 2 – 4048 (16 bots on each of 253 addresses) |
 | `--duration` (`LoadConfig.kt`) | Default: 20 min | The whole run, joining included. | `LoadRunner.run` | Enforced: must be positive and longer than the join window |
 | `--join-window` (`LoadConfig.kt`) | Default: 2 min | Each bot joins at a random moment within this time from the start. | `ChatScenario.joinTimes` | Enforced: not negative, and shorter than the duration |
 | `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `ChatScenario.nextGap` | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |
@@ -46,12 +46,10 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 
 ## Accepting connections
 
+The limits per IP address are the firewall's: [nftables.md](nftables.md).
+
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_CONNECTIONS_PER_IP` (`Admission.kt`) | 16 | Most connections from one IP address, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `ServerEvents.mayConnect` → `Admission.tryAdmit` | Enforced: none. Recommended (estimate): 1 – 64, and at most `max-connections`. Users behind one NAT share an IP |
-| `CONNECT_BURST` (`Admission.kt`) | 20 | Connection attempts one IP can make at once. When they run out, new ones are dropped with `TOO_MANY_CONNECTIONS`. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Recommended (estimate): 5 – 50 |
-| `CONNECTS_PER_SECOND` (`Admission.kt`) | 0.2 (one per 5 s) | How fast an IP regains connection attempts. | Admission: `Admission.tryAdmit` → `PerSourceLimiter` | Enforced: none. Must be above 0, because the limiter divides by it. Recommended (estimate): 0.05 – 1 |
-| `MAX_TRACKED_SOURCES` (`RateLimit.kt`) | 4096 | Most IP addresses the connection limit remembers. When full, it forgets the idle ones, or all of them if none is idle. | Admission: `PerSourceLimiter.tryTake` | Enforced: none. Recommended (estimate): 1024 – 65536 |
 | `LISTEN_BACKLOG` (`SshListener.kt`) | 512 | Connections that can wait for the reactor to accept them. | Startup: `SshListener.tryListen` | Enforced: the kernel caps it at `net.core.somaxconn`. Recommended (estimate): 128 – 4096 |
 
 ## Login
@@ -69,6 +67,7 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 | `MESSAGE_BURST` (`FloodGuard.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 3 – 20 |
 | `MESSAGES_PER_SECOND` (`FloodGuard.kt`) | 1.0 | How fast a user regains messages. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 0.5 – 5 |
 | `MAX_REFUSED_IN_A_ROW` (`FloodGuard.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `ClientSession.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 20 – 500 |
+| `MAX_TRACKED_SOURCES` (`RateLimit.kt`) | 4096 | Most sessions or keys the message limit remembers. When full, it forgets the idle ones, or all of them if none is idle. | Handling input: `FloodGuard.check` → `PerSourceLimiter.tryTake` | Enforced: none. Recommended (estimate): 1024 – 65536 |
 | `MAX_LINE_LENGTH` (`LineReader.kt`) | 1024 characters | Longest line kept. Whatever goes over it is discarded without notice. | Handling input: `LineReader.read` | Enforced: none. Recommended (estimate): 256 – 4096 characters |
 | `DEFAULT_WIDTH` (`Terminal.kt`) | 80 columns | The screen width a user's incoming messages are wrapped to until they set one with `/width`. | Delivering: `Terminal.show` → `wrapToWidth` | Enforced: none. Recommended (estimate): 80, the width most terminals open with |
 | `MIN_WIDTH`, `MAX_WIDTH` (`Terminal.kt`) | 1 and 10 000 columns | The widths `/width` accepts; a terminal's own answer is clamped to them. A narrow width only costs that user more rows. | `/width`: `Terminal.handleWidth`, `Terminal.acceptWidthAnswer` | Enforced: none. The upper limit only guards the parsing |

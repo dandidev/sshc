@@ -9,7 +9,7 @@ flowchart LR
         EventLoop
         Sessions
         ClientSession
-        Protections["FloodGuard, Admission"]
+        Protections["FloodGuard"]
         ChatView
         ServerEvents
     end
@@ -99,7 +99,7 @@ sequenceDiagram
     L-->>A: socket fd
     Note over A,L: the init also calls ActivityWatcher.watch(fd), which calls ssh_event_add_fd()
     S-->>N: LibSshSession / null
-    Note over N,A: Logins asks SshServerEvents.mayConnect() with the connections it counts, and if the program refuses, LibSshSession.close() frees the session at once
+    Note over N,A: if Logins already holds maxConnections, it tells SshServerEvents.onLoginDropped(TOO_MANY_CONNECTIONS) and LibSshSession.close() frees the session at once
 
     N->>G: Login(session, events, clock)
     Note over N,G: advance() runs once per loop round. Between rounds the EventLoop waits in the poll until the client's socket is readable, see Loop round

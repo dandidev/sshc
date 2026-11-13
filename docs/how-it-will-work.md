@@ -19,13 +19,13 @@ The same person is seen at three levels. To `ssh` they are a **connection**, whi
 - **The chat** decides about names and colors for the whole chat, and gives a user the events meant only for them: "this nick is taken", the help text, an unknown command.
 - **The terminal** decides how text looks on one screen, and what a line is.
 - **ssh** decides everything about the login and the connection: its rules, its limits, the order libssh reports things in, and the steps of a quit.
-- **The program** decides who may connect (`Admission`), how many messages a person may send (`FloodGuard`), and when a session ends and why. It also writes the log (`ServerLog`), on its own thread, as writing to stdout can block.
+- **The program** decides how many connections the server holds (its command line), how many messages a person may send (`FloodGuard`), and when a session ends and why. It also writes the log (`ServerLog`), on its own thread, as writing to stdout can block.
 - **The loop** decides only when: which session is served in which round. It knows no rules.
 
 ## A person connects
 
 1. Alice runs `ssh -T -p 2222 alice@server`. The loop waits in `SshServer.poll`, which wakes for her.
-2. `ssh` asks the program's `Admission` whether she may start, and gives it the counts from its one table of connections: how many there are, and how many come from her address.
+2. The firewall has let her through ([nftables.md](nftables.md)), and `ssh` lets her start if its one table of connections is below the limit.
 3. `ssh` runs her login: the key exchange, a public key only, a session channel and a shell, no pty, in 60 seconds and at most 20 attempts. When her key is proved, it tells the program's `ServerLog`, which writes the `Connect` line.
 4. The next `poll` returns Alice's connection as a new one.
 5. `Sessions.open` asks the chat to let her in. The chat checks her name. A name with anything a terminal could act on is refused: Alice is told why, her connection closes with exit status 1, and the log gets `Drop;INVALID_NAME`.
@@ -57,7 +57,7 @@ Alice's laptop slept, and she connects again before the server has noticed. The 
 
 ## The protections, each in one place
 
-- **Who may connect:** the program's `Admission`, with the counts of `ssh`'s one table: at most 256 connections, 16 from one address, and 20 new ones from an address at once, then one every 5 seconds.
+- **Who may connect:** the firewall, per address: 16 from one address, and 20 new ones from an address at once, then one every 5 seconds ([nftables.md](nftables.md)); `ssh`'s one table: at most 256 connections.
 - **The login's limits:** `ssh`: a public key only, 60 seconds, 20 attempts, 16 SSH messages a round, no pty.
 - **The connection's stores:** `ssh`: at most 64 KiB of unhandled input and 256 KiB of unsent output. A full store ends the session.
 - **The name:** the chat's `NickPolicy`: what a terminal could act on is refused, the nick is tidied, and it's unique in the whole chat.
