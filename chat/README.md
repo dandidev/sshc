@@ -9,7 +9,8 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | File | Part of the contract |
 |---|---|
 | `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
-| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `Leave`. What is random (a color) or names a join (`joinId`) comes in the command. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `SayTo`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
+| `RoomId.kt` | `RoomId`: a room's name, `Main` or `Private` by the two keys, the same in either order (`RoomId.between`). |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
 | `NickPolicy.kt` | `NickPolicy`: the rules for names. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
@@ -24,10 +25,11 @@ chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welco
 val user = chat.userOrNull(fingerprint)
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
+chat.apply(ChatCommand.SayTo(fingerprint, "bob", text)) // bob gets a notice, or the sender "not here"
 chat.apply(ChatCommand.ChangeColor(fingerprint, name, randomColor))
 
 show(user.takeEvents())                            // after onEvents
-chat.apply(ChatCommand.Leave(fingerprint, joinId)) // only this join's leave counts
+chat.apply(ChatCommand.LeaveChat(fingerprint, joinId)) // only this join's leave counts
 ```
 
 - **One thread.** Every call comes from the same thread, the program's loop; nothing in here has locks.
@@ -36,4 +38,4 @@ chat.apply(ChatCommand.Leave(fingerprint, joinId)) // only this join's leave cou
 
 ## What it hides
 
-In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: the room, `Room`, who is in it and who gets what. A message goes to everyone in it but its sender; a join to everyone else; a departure and a change of nick to everyone.
+In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: a room, `Room`, who is in it and who gets what, for `#main` and for each private room of two. A message goes to everyone in it but its sender; a join to everyone else; a departure and a change of nick to everyone.

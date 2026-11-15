@@ -165,4 +165,25 @@ class ChatFunctionalTest {
         carol.send("marker\r")
         assertEquals(MESSAGE_BURST, Regex("flood").findAll(bob.await("marker")).count())
     }
+
+    @Test
+    fun `a private message brings only its recipient a notice and nobody its text`() = twoUsers { server, alice, bob ->
+        val carol = server.connect("carol", source = "127.0.0.3")
+        carol.await("Welcome")
+        bob.await("joined")
+        alice.await("joined")
+        alice.send("@bob titok\r")
+        assertFalse("titok" in bob.await("wrote to you"))
+        alice.send("marker\r")
+        val carolSaw = carol.await("marker")
+        assertFalse("titok" in carolSaw || "wrote to you" in carolSaw, carolSaw)
+    }
+
+    @Test
+    fun `a private message to someone not logged in tells only the sender`() = twoUsers { _, alice, bob ->
+        alice.send("/msg carol hi\r")
+        alice.await("carol is not here")
+        alice.send("marker\r")
+        assertFalse("not here" in bob.await("marker"))
+    }
 }

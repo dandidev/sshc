@@ -10,7 +10,7 @@ The program is three modules and the program itself, and each knows one thing.
 
 - **ssh** knows everything SSH. It listens, lets clients in up to the connection limit, runs their logins with the rules a public server needs, and counts every connection. It hands over each connection once its login is done: who logged in, the bytes they send, the output that waits for room in their window, and how the connection ends. It knows nothing about the chat.
 - **terminal** knows one person's screen and keyboard. Bytes come in, whole lines go out; text goes in, and comes out above the line being typed, wrapped to the width, or the rlwrap way. `/width` and `/rlwrap` are its own commands. It knows nothing about the chat or SSH.
-- **chat** knows the chat. It lets people in as users, one object per person that the room holds too, and holds the rules for the whole chat: which name is allowed, whether a nick is free, which colors exist. The room knows who is in it and who gets what. What happens to a user is an event. It knows nothing about SSH or terminals.
+- **chat** knows the chat. It lets people in as users, one object per person that the rooms hold too, and holds the rules for the whole chat: which name is allowed, whether a nick is free, which colors exist. Each room knows who is in it and who gets what: `#main`, which everyone joins, and the private rooms of two. What happens to a user is an event. It knows nothing about SSH or terminals.
 - **The program** puts the three together and keeps the server safe. It runs the one loop, holds one visit per connection, decides how many messages a person may send, and writes the log.
 
 The same person is seen at three levels. To `ssh` they are a **connection**, which lives as long as the network link. To the program they are a **visit**, which joins that connection to a terminal and to a user, and lives as long as the connection. To the chat they are a **user**.
@@ -20,7 +20,7 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 ## Who decides what
 
 - **The room** decides who gets an event: a message goes to everyone in it but its sender; a join to everyone else; a departure or a change of nick to everyone.
-- **The chat** decides about names and colors for the whole chat, and gives a user the events meant only for them: "this nick is taken", "unknown color", "color set".
+- **The chat** decides about names and colors for the whole chat, who a private message is for and whether they are logged in, and gives a user the events meant only for them: "this nick is taken", "unknown color", "color set", "bob is not here".
 - **The terminal** decides how text looks on one screen, and what a line is.
 - **ssh** decides everything about the login and the connection: its rules, its limits, the order libssh reports things in, and the steps of a quit.
 - **The program** decides how many connections the server holds (its command line), how many messages a person may send (`FloodGuard`), and when a visit ends and why. It answers the commands that concern only the person: `/help`, a misused or unknown command. It writes the log, on its own thread, as writing to stdout can block.
@@ -49,6 +49,17 @@ Alice types `hi` and presses Enter. Bob is in the room too.
 
 Alice's input is served before the events on purpose: so whatever she caused reaches the others in the same round.
 
+## A private message travels
+
+Alice types `@bob szia`. Bob and Carol are in `#main` too.
+
+1. Alice's line reaches her visit as any line does. The program's command list reads `@bob szia` as `/msg bob szia`, and it counts against her message limit like a message.
+2. The visit proposes a `SayTo` command with the nick `bob` and the text. The chat looks for a user called `bob`, in any case. If there is none, only Alice gets "bob is not here"; if it is herself, only she gets "you can't write to yourself".
+3. Bob is there. The chat finds the private room of the two, named by their keys, or opens it with both in it, without a line to anyone. Alice stays in `#main`.
+4. The room's rule says the message is for everyone in it but Alice: Bob's user gets a "private notice" event with Alice's profile, and no text. From here it goes as any event: `* @alice wrote to you` above the line Bob may be typing. Carol gets nothing.
+
+The text isn't shown yet: it belongs to the room's history, which comes with `/go`.
+
 ## A person logs in again
 
 Alice's laptop slept, and she connects again before the server has noticed that her old connection is gone. Or she simply opens a second window. She logs in with the same key, so to the chat she is the same person: there is one user per key.
@@ -62,7 +73,7 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## A person leaves
 
-**Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat, and the room tells everyone "alice left". Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
+**Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat: `#main` tells everyone "alice left", and she leaves her private rooms without a line in them. A private room both have left is gone. Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
 
 **Alice's connection is lost**, because her laptop slept or the network went away. Nothing signals this, so every 500 ms the loop's housekeeping asks each visit whether its connection has ended. When Alice's has, her user leaves, the room tells everyone "alice left", and the program closes her visit.
 

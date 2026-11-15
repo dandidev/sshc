@@ -70,7 +70,7 @@ class UserCommandTest {
 
     @Test
     fun `only the commands that reach the chat count as messages`() {
-        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR), UserCommand.entries.filter { it.countsAsMessage }.toSet())
+        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG), UserCommand.entries.filter { it.countsAsMessage }.toSet())
     }
 
     @Test
@@ -123,5 +123,24 @@ class UserCommandTest {
         type("/rlwrap maybe")
         type("/rlwrap on off")
         assertEquals(List(2) { UserCommand.RLWRAP.usage() }, notices)
+    }
+
+    @Test
+    fun `an at sign starts a private message`() {
+        assertEquals(TypedLine.Command(UserCommand.MSG, "bob szia te"), parseLine("@bob szia te "))
+        assertEquals(TypedLine.Misused(UserCommand.MSG), parseLine("@ "))
+    }
+
+    @Test
+    fun `a private message is proposed with its nick and text`() {
+        type("/msg bob   szia te")
+        assertEquals(listOf<ChatCommand>(ChatCommand.SayTo("SHA256:alice", "bob", "szia te")), proposed)
+    }
+
+    @Test
+    fun `a private message without text shows the usage and proposes nothing`() {
+        type("/msg bob")
+        assertEquals(listOf(UserCommand.MSG.usage()), notices)
+        assertTrue(proposed.isEmpty())
     }
 }

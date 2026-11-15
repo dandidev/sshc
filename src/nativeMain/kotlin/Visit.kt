@@ -184,7 +184,7 @@ internal class Visit(
     // Once: the log would otherwise get the same leave every round.
     private fun leave() {
         hasLeft = true
-        commandLog.propose(ChatCommand.Leave(user.fingerprint, joinId))
+        commandLog.propose(ChatCommand.LeaveChat(user.fingerprint, joinId))
     }
 
     private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)

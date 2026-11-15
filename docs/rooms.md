@@ -54,4 +54,4 @@ Saving conversations, so they outlive both people leaving; and making deletion c
 
 1. **One user** (done): the pieces that stood for a person became one user, with nick and color for the whole chat. No behaviour changed.
 2. **The user in the chat** (done): the new login wins, and the message limit counts per key.
-3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits.
+3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Built so far: `@` and `/msg` open the room of two and bring a notice; the text waits for `/go`.

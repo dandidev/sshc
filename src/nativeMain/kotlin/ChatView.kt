@@ -48,6 +48,10 @@ internal object ChatView {
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
         is ChatEvent.UnknownColor -> StyledText(Span("* unknown color — try: ${event.known.joinToString(", ")}"))
         is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
+        // the room's mark, the same the person types to answer
+        is ChatEvent.PrivateNotice -> StyledText(Span("* $PRIVATE_PREFIX"), colored(event.user), Span(" wrote to you"))
+        is ChatEvent.NotHere -> StyledText(Span("* ${event.nick} is not here"))
+        ChatEvent.NotToYourself -> StyledText(Span("* you can't write to yourself"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
