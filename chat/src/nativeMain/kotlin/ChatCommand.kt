@@ -9,7 +9,7 @@ public sealed interface ChatCommand {
     public val fingerprint: String
 
     /**
-     * A person logged in as [username]; [joinId] names this join, so that only its own [Leave] counts, and [color]
+     * A person logged in as [username]; [joinId] names this join, so that only its own [LeaveChat] counts, and [color]
      * is used if they are new.
      */
     public data class Join(
@@ -22,6 +22,9 @@ public sealed interface ChatCommand {
     /** A message for the room. */
     public data class Say(override val fingerprint: String, val text: String) : ChatCommand
 
+    /** A private message for the user called [nick], in their room of two. */
+    public data class SayTo(override val fingerprint: String, val nick: String, val text: String) : ChatCommand
+
     /** A wish to be called [wanted]. */
     public data class ChangeNick(override val fingerprint: String, val wanted: String) : ChatCommand
 
@@ -33,5 +36,5 @@ public sealed interface ChatCommand {
     ) : ChatCommand
 
     /** The end of the join named [joinId]; a later join of the same person isn't affected. */
-    public data class Leave(override val fingerprint: String, val joinId: String) : ChatCommand
+    public data class LeaveChat(override val fingerprint: String, val joinId: String) : ChatCommand
 }

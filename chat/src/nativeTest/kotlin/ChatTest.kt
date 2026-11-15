@@ -21,11 +21,13 @@ class ChatTest {
 
     private fun say(user: User, text: String) = chat.apply(ChatCommand.Say(user.fingerprint, text))
 
+    private fun sayTo(user: User, nick: String, text: String) = chat.apply(ChatCommand.SayTo(user.fingerprint, nick, text))
+
     private fun changeNick(user: User, wanted: String) = chat.apply(ChatCommand.ChangeNick(user.fingerprint, wanted))
 
     private fun changeColor(user: User, name: String) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, name, NickColor.PINK))
 
-    private fun leave(user: User, joinId: String = user.joinId) = chat.apply(ChatCommand.Leave(user.fingerprint, joinId))
+    private fun leave(user: User, joinId: String = user.joinId) = chat.apply(ChatCommand.LeaveChat(user.fingerprint, joinId))
 
     private fun joined(username: String) = join(username).also { it.takeEvents() }
 
@@ -199,7 +201,7 @@ class ChatTest {
             ChatCommand.Say("SHA256:ghost", "hi"),
             ChatCommand.ChangeNick("SHA256:ghost", "bob"),
             ChatCommand.ChangeColor("SHA256:ghost", "red", NickColor.RED),
-            ChatCommand.Leave("SHA256:ghost", "join#1"),
+            ChatCommand.LeaveChat("SHA256:ghost", "join#1"),
         )) chat.apply(command)
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -214,7 +216,7 @@ class ChatTest {
             ChatCommand.Say("SHA256:alice", "hi"),
             ChatCommand.ChangeNick("SHA256:bob", "carol"),
             ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
-            ChatCommand.Leave("SHA256:bob", "b#1"),
+            ChatCommand.LeaveChat("SHA256:bob", "b#1"),
         )
         for (chat in chats) commands.forEach(chat::apply)
         assertEquals(events[0], events[1])
@@ -253,5 +255,96 @@ class ChatTest {
         say(alice, "before")
         changeNick(alice, "carol")
         assertEquals(ChatEvent.Said(before, "before"), bob.takeEvents().first())
+    }
+
+    @Test
+    fun `a private message brings its recipient a notice without the text and nobody else anything`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        val carol = joined("carol")
+        listOf(alice, bob).forEach { it.takeEvents() }
+        sayTo(alice, "bob", "szia")
+        assertEquals(listOf<ChatEvent>(ChatEvent.PrivateNotice(alice.profile, alice.fingerprint)), bob.takeEvents())
+        assertTrue(alice.takeEvents().isEmpty(), "the sender got something")
+        assertTrue(carol.takeEvents().isEmpty(), "someone else got something")
+    }
+
+    @Test
+    fun `every private message brings its own notice`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        bob.takeEvents()
+        sayTo(alice, "bob", "one")
+        sayTo(alice, "bob", "two")
+        assertEquals(2, bob.takeEvents().count { it is ChatEvent.PrivateNotice })
+    }
+
+    @Test
+    fun `the recipient is found by nick in any letter case`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        bob.takeEvents()
+        sayTo(alice, "BOB", "szia")
+        assertIs<ChatEvent.PrivateNotice>(bob.takeEvents().single())
+    }
+
+    @Test
+    fun `a private message to someone not logged in tells only the sender`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        listOf(alice, bob).forEach { it.takeEvents() }
+        sayTo(alice, "carol", "szia")
+        assertEquals(listOf<ChatEvent>(ChatEvent.NotHere("carol")), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a private message to yourself is refused`() {
+        val alice = joined("alice")
+        sayTo(alice, "Alice", "szia")
+        assertEquals(listOf<ChatEvent>(ChatEvent.NotToYourself), alice.takeEvents())
+        assertNull(chat.privateRoomOrNull(RoomId.between(alice.fingerprint, alice.fingerprint)))
+    }
+
+    @Test
+    fun `the first private message opens the room of the two`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "szia")
+        val room = assertNotNull(chat.privateRoomOrNull(RoomId.between(bob.fingerprint, alice.fingerprint)))
+        assertEquals(setOf(alice, bob), room.users)
+    }
+
+    @Test
+    fun `a user who leaves the chat leaves their private rooms quietly`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "szia")
+        bob.takeEvents()
+        leave(alice)
+        assertEquals(1, bob.takeEvents().count { it is ChatEvent.Left }, "the departure is not told once, by #main")
+        assertEquals(setOf(bob), chat.privateRoomOrNull(RoomId.between(alice.fingerprint, bob.fingerprint))?.users)
+    }
+
+    @Test
+    fun `the private room is gone when both have left the chat`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "szia")
+        leave(alice)
+        leave(bob)
+        assertNull(chat.privateRoomOrNull(RoomId.between(alice.fingerprint, bob.fingerprint)))
+    }
+
+    @Test
+    fun `a user back in the chat is in the private room again with the next message`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "szia")
+        leave(alice)
+        val again = joined("alice")
+        sayTo(bob, "alice", "hello")
+        assertEquals(setOf(again, bob), chat.privateRoomOrNull(RoomId.between(alice.fingerprint, bob.fingerprint))?.users)
+        assertIs<ChatEvent.PrivateNotice>(again.takeEvents().single())
     }
 }

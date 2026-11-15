@@ -26,6 +26,9 @@ class ChatViewTest {
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
         assertEquals(StyledText(Span("* unknown color — try: red, blue")), ChatView.show(ChatEvent.UnknownColor(listOf("red", "blue"))))
         assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet("red")))
+        assertEquals(StyledText(Span("* @"), name, Span(" wrote to you")), ChatView.show(ChatEvent.PrivateNotice(alice, fingerprint)))
+        assertEquals(StyledText(Span("* bob is not here")), ChatView.show(ChatEvent.NotHere("bob")))
+        assertEquals(StyledText(Span("* you can't write to yourself")), ChatView.show(ChatEvent.NotToYourself))
     }
 
     @Test

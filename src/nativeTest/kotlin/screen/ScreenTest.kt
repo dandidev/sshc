@@ -45,6 +45,9 @@ class ScreenTest {
     fun `with rlwrap off several messages come in order above the typed line`() = chat(ClientKind.PLAIN) { severalMessages() }
 
     @Test
+    fun `with rlwrap off a private notice comes above the typed line without the text`() = chat(ClientKind.PLAIN) { privateNoticeWhileTyping() }
+
+    @Test
     fun `with rlwrap off a long message is wrapped between words by the server`() = chat(ClientKind.PLAIN) {
         alice.say(LONG_MESSAGE)
         bobSees(
@@ -140,6 +143,9 @@ class ScreenTest {
     fun `with rlwrap on several messages come in order above the typed line`() = chat(ClientKind.RLWRAP) { severalMessages() }
 
     @Test
+    fun `with rlwrap on a private notice comes above the typed line without the text`() = chat(ClientKind.RLWRAP) { privateNoticeWhileTyping() }
+
+    @Test
     fun `with rlwrap on a long message is wrapped by the terminal`() = chat(ClientKind.RLWRAP) {
         alice.say(LONG_MESSAGE)
         val shown = "alice: $LONG_MESSAGE"
@@ -202,6 +208,12 @@ class ScreenTest {
         bobTypes("szia")
         alice.say("hello")
         bobSees("alice: hello", "bob: szia")
+    }
+
+    private fun Chat.privateNoticeWhileTyping() {
+        bobTypes("szia")
+        alice.say("@bob titok")
+        bobSees("* @alice wrote to you", "bob: szia")
     }
 
     private fun Chat.cursorAfterMessageWhileTyping() {

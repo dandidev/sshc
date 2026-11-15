@@ -55,7 +55,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - **Replies are events:** a replicated command's reply arrives after the majority, so it goes above the typed line; the prompt never waits. Only local commands (`/help`, `/width`, `/rlwrap`, usage, unknown command) reply at the cursor.
 - **A new login on another node** (30) is a replicated `Join`; the node with the old visit closes it ("logged in from elsewhere").
 - **Drops** are replicated events, so every node knows; the message limit itself stays local.
-- **A node is lost:** the leader appends a `Leave` for each user on it, so the others see "alice left" (29).
+- **A node is lost:** the leader appends a `LeaveChat` for each user on it, so the others see "alice left" (29).
 - **A node is cut off:** until the leader declares it lost, its users get "not sent: the server is unavailable"; once it counts as lost, it drops its users ("server unavailable, please reconnect"), so they log in to a working node and the two views never clash.
 
 ## 10. Classes
@@ -69,7 +69,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 
 **Input and commands**
 - `UserCommand` (enum, program, new): what a user types; one entry per command, with its word, arguments, help, whether it needs an argument and counts as a message, and its own `run`. An enum, as Kotlin/Native can't list a sealed type's variants and `/help` needs the complete list. Local.
-- `ChatCommand` (sealed data classes, `chat`, new): one change of the chat's state (`Join`, `Say`, `ChangeNick`, `Go`, `Leave`...); what goes to the log. Replicated.
+- `ChatCommand` (sealed data classes, `chat`, new): one change of the chat's state (`Join`, `Say`, `ChangeNick`, `Go`, `LeaveChat`, `LeaveRoom`...); what goes to the log. Replicated.
 - `CommandLog` (interface, program, new): `propose` and `apply`; a local version now, Raft later.
 
 **The chat's state (replicated)**
@@ -90,7 +90,7 @@ Each step is one pull request that passes `fullCheck`:
 2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
 3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
 4. **The chat as a state machine** (done): `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
-5. **Rooms:** `RoomId`, private rooms, `/msg`, `/go`, `/leave`, `/delete`, `/rooms`.
+5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); then `/go` with the history, `/leave` (`LeaveRoom`), `/delete`, `/rooms`, the limit on conversations.
 
 ## Open for later
 - **The current room on the user:** revisit if more behaviour attaches to it.

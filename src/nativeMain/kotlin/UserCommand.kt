@@ -7,6 +7,9 @@ import io.github.dandidev.sshc.terminal.Terminal
 
 private const val COMMAND_PREFIX = "/"
 private const val LITERAL_SLASH_PREFIX = "//"
+
+/** What starts a line written to one person only, as in `@bob szia`. */
+internal const val PRIVATE_PREFIX = "@"
 private const val ARGUMENT_SEPARATOR = ' '
 private const val RLWRAP_ON = "on"
 private const val RLWRAP_OFF = "off"
@@ -39,6 +42,14 @@ internal enum class UserCommand(
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true, countsAsMessage = true) {
         override fun run(argument: String, context: CommandContext) =
             context.propose(ChatCommand.ChangeColor(context.user.fingerprint, argument, context.pickColor()))
+    },
+    MSG("/msg", "<nick> <text>", "write to one person only (or @nick <text>)", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) {
+            val nick = argument.substringBefore(ARGUMENT_SEPARATOR)
+            val text = argument.substringAfter(ARGUMENT_SEPARATOR, "").trim()
+            if (text.isEmpty()) return context.write(usage())
+            context.propose(ChatCommand.SayTo(context.user.fingerprint, nick, text))
+        }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()
@@ -84,12 +95,16 @@ internal sealed interface TypedLine {
     data class Unknown(val word: String) : TypedLine
 }
 
-/** Returns what [line] is; "//" sends a literal leading slash. */
+/** Returns what [line] is; "//" sends a literal leading slash, and "@nick text" is the same as `/msg nick text`. */
 internal fun parseLine(line: String): TypedLine {
+    if (line.startsWith(PRIVATE_PREFIX)) return commandOf(UserCommand.MSG, line.removePrefix(PRIVATE_PREFIX).trim())
     if (!line.startsWith(COMMAND_PREFIX)) return TypedLine.Message(line)
     if (line.startsWith(LITERAL_SLASH_PREFIX)) return TypedLine.Message(line.removePrefix(COMMAND_PREFIX))
     val word = line.substringBefore(ARGUMENT_SEPARATOR)
     val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
     val command = UserCommand.entries.firstOrNull { it.word == word } ?: return TypedLine.Unknown(word)
-    return if (command.needsArgument && argument.isEmpty()) TypedLine.Misused(command) else TypedLine.Command(command, argument)
+    return commandOf(command, argument)
 }
+
+private fun commandOf(command: UserCommand, argument: String): TypedLine =
+    if (command.needsArgument && argument.isEmpty()) TypedLine.Misused(command) else TypedLine.Command(command, argument)

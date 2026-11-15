@@ -129,7 +129,7 @@ class VisitEndTest {
         val visit = connect()
         client.hasEnded = true
         repeat(3) { visit.refresh() }
-        assertEquals(listOf(ChatCommand.Leave("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.Leave>())
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.LeaveChat>())
     }
 
     @Test

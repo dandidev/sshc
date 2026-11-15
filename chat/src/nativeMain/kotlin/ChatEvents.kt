@@ -29,4 +29,13 @@ public sealed interface ChatEvent {
     public data class NickTaken(val nick: String) : ChatEvent
     public data class UnknownColor(val known: List<String>) : ChatEvent
     public data class ColorSet(val name: String) : ChatEvent
+
+    /** A private message came from [user]; its text shows only in the room of the two. */
+    public data class PrivateNotice(val user: Profile, val fingerprint: String) : ChatEvent
+
+    /** Nobody called [nick] is logged in. */
+    public data class NotHere(val nick: String) : ChatEvent
+
+    /** A private message to its own sender, which no room holds. */
+    public data object NotToYourself : ChatEvent
 }
