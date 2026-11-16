@@ -31,6 +31,15 @@ public sealed interface ChatCommand {
     /** A wish to be in the private room with the user called [nick]. */
     public data class GoToPrivate(override val fingerprint: String, val nick: String) : ChatCommand
 
+    /** A wish to leave the private room with the user called [nick], which stays for the other. */
+    public data class LeaveRoom(override val fingerprint: String, val nick: String) : ChatCommand
+
+    /** A wish to delete the private room with the user called [nick], for both. */
+    public data class DeleteRoom(override val fingerprint: String, val nick: String) : ChatCommand
+
+    /** A wish to see the rooms the user belongs to. */
+    public data class ListRooms(override val fingerprint: String) : ChatCommand
+
     /** A wish to be called [wanted]. */
     public data class ChangeNick(override val fingerprint: String, val wanted: String) : ChatCommand
 

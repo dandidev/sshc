@@ -39,6 +39,24 @@ public sealed interface ChatEvent {
     /** There is no private room with the user called [nick]. */
     public data class NoConversation(val nick: String) : ChatEvent
 
+    /** [user] left the private room they shared with the person this is shown to. */
+    public data class ConversationLeft(val user: Profile) : ChatEvent
+
+    /** The person this is shown to left the private room they shared with [other]. */
+    public data class YouLeftConversation(val other: Profile) : ChatEvent
+
+    /** [user] deleted the private room they shared with the person this is shown to. */
+    public data class ConversationDeleted(val user: Profile) : ChatEvent
+
+    /** The person this is shown to deleted the private room they shared with [other]. */
+    public data class YouDeletedConversation(val other: Profile) : ChatEvent
+
+    /** The rooms the person this is shown to belongs to: `#main`, current if [isMainCurrent], and their [conversations]. */
+    public data class Rooms(val isMainCurrent: Boolean, val conversations: List<Conversation>) : ChatEvent
+
+    /** The person this is shown to belongs to as many private rooms as they may, so a new one is refused. */
+    public data object TooManyConversations : ChatEvent
+
     /** Nobody called [nick] is logged in. */
     public data class NotHere(val nick: String) : ChatEvent
 

@@ -9,8 +9,9 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | File | Part of the contract |
 |---|---|
 | `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
-| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `SayTo`, `GoToMain`, `GoToPrivate`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `SayTo`, `GoToMain`, `GoToPrivate`, `LeaveRoom`, `DeleteRoom`, `ListRooms`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
 | `RoomId.kt` | `RoomId`: a room's name, `Main` or `Private` by the two keys, the same in either order (`RoomId.between`). |
+| `Conversation.kt` | `Conversation`: one private room as `/rooms` lists it (`ChatEvent.Rooms`). |
 | `CurrentRoom.kt` | `CurrentRoom`: the room a user is in, `Main` or `Private` with the other person's profile; `User.currentRoom`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
@@ -29,6 +30,9 @@ chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" comm
 chat.apply(ChatCommand.SayTo(fingerprint, "bob", text)) // bob gets the line or a notice, or the sender "not here"
 chat.apply(ChatCommand.GoToPrivate(fingerprint, "bob")) // the user's lines and events are those of that room now
 chat.apply(ChatCommand.GoToMain(fingerprint))
+chat.apply(ChatCommand.LeaveRoom(fingerprint, "bob"))   // the other is told; the room stays for them
+chat.apply(ChatCommand.DeleteRoom(fingerprint, "bob"))  // the room is gone for both
+chat.apply(ChatCommand.ListRooms(fingerprint))          // the user gets a ChatEvent.Rooms
 chat.apply(ChatCommand.ChangeColor(fingerprint, name, randomColor))
 
 show(user.takeEvents())                            // after onEvents

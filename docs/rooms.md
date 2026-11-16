@@ -44,7 +44,7 @@ A line from the user's current room looks as it does now. From other rooms only 
 
 ## Limits
 
-A room, `#main` too, keeps only a bounded number of its last messages. A user can open only a bounded number of private rooms. The message limit covers `/msg` and `@` messages too, so a notice per message can't flood anyone more than messages can.
+A room, `#main` too, keeps only a bounded number of its last messages. A user can belong to only a bounded number of private rooms (10): opening a new one, or going back to one left, is refused beyond that, and a room someone else opens isn't. The message limit covers `/msg` and `@` messages too, so a notice per message can't flood anyone more than messages can.
 
 ## Later, not now
 
@@ -54,4 +54,4 @@ Saving conversations, so they outlive both people leaving; and making deletion c
 
 1. **One user** (done): the pieces that stood for a person became one user, with nick and color for the whole chat. No behaviour changed.
 2. **The user in the chat** (done): the new login wins, and the message limit counts per key.
-3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Built so far: `@` and `/msg` open the room of two and bring a notice; `/go @bob` and `/go #main` move between rooms, with the room's last 20 messages (`ROOM_HISTORY_MESSAGES`); `/leave`, `/delete`, `/rooms` and the limit on conversations are left.
+3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Done: `@` and `/msg` open the room of two and bring a notice; `/go @bob` and `/go #main` move between rooms, with the room's last 20 messages (`ROOM_HISTORY_MESSAGES`); `/leave`, `/delete`, `/rooms` and the limit of 10 private rooms per user (`MAX_PRIVATE_ROOMS_PER_USER`).

@@ -38,6 +38,11 @@ internal class Room(val id: RoomId) {
         members += user
     }
 
+    /** Removes [user] without telling anyone; does nothing if [user] isn't a member. */
+    fun removeQuietly(user: User) {
+        members -= user
+    }
+
     /** Passes [text] from [user] to everyone else, and remembers it. */
     fun say(user: User, text: String) {
         val said = ChatEvent.Said(user.profile, text)

@@ -219,4 +219,38 @@ class ChatFunctionalTest {
         val carolSaw = carol.await("joined")
         assertFalse("ketten" in carolSaw, carolSaw)
     }
+
+    @Test
+    fun `leaving a private room tells the other and a message from the other opens it again`() = twoUsers { _, alice, bob ->
+        alice.send("@bob first\r")
+        bob.await("wrote to you")
+        alice.send("/leave @bob\r")
+        alice.await("you left the conversation with")
+        bob.await("left the conversation")
+        bob.send("@alice back\r")
+        alice.await("wrote to you")
+    }
+
+    @Test
+    fun `deleting a private room tells the other and the room is gone`() = twoUsers { _, alice, bob ->
+        alice.send("@bob secret\r")
+        bob.await("wrote to you")
+        alice.send("/delete @bob\r")
+        alice.await("you deleted the conversation with")
+        bob.await("deleted the conversation")
+        bob.send("/go @alice\r")
+        bob.await("no conversation with alice")
+    }
+
+    @Test
+    fun `rooms lists the main room and the private rooms of the user`() = twoUsers { _, alice, bob ->
+        alice.send("@bob hi\r")
+        bob.await("wrote to you")
+        alice.send("/rooms\r")
+        alice.await("rooms: #main (here)")
+        alice.await("bob")
+        bob.send("/rooms\r")
+        bob.await("rooms: #main (here)")
+        bob.await("alice")
+    }
 }

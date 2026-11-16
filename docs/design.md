@@ -91,7 +91,7 @@ Each step is one pull request that passes `fullCheck`:
 2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
 3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
 4. **The chat as a state machine** (done): `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
-5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); then `/leave` (`LeaveRoom`), `/delete`, `/rooms`, the limit on conversations.
+5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); `/leave` (`LeaveRoom`), `/delete`, `/rooms` and the limit on private rooms (done).
 
 ## Open for later
 - **The current room on the user:** revisit if more behaviour attaches to it.
