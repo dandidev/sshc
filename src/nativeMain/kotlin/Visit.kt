@@ -18,7 +18,7 @@ private const val EXIT_STATUS_OK = 0
 internal class Visit(
     private val client: SshClient,
     val user: User,
-    private val joinId: String,
+    val joinId: String,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     private val floodKey: String,
@@ -58,6 +58,12 @@ internal class Visit(
 
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
+    /**
+     * Whether the connection was lost, as opposed to ended by a quit or a drop, so that the person may come back
+     * before they leave the chat.
+     */
+    val isLost: Boolean get() = phase is Phase.Ending && dropReason == null && !isQuitRequested
+
     /** Whether [close] has freed the client; nothing else may be called after it. */
     val isClosed: Boolean get() = phase == Phase.Closed
 
@@ -95,10 +101,13 @@ internal class Visit(
         }
     }
 
-    /** Brings the state up to date once per round, as a lost client gives no other sign. */
+    /**
+     * Brings the state up to date once per round, as a lost client gives no other sign. The person leaves the chat
+     * once the visit is over, unless the connection was lost: then it is for whoever holds the visit to decide when.
+     */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
-        if ((shouldClose || isQuitRequested) && !hasLeft) leave()
+        if ((shouldClose || isQuitRequested) && !isLost && !hasLeft) leave()
     }
 
     /** Sends what it can of the output, then frees the client. */

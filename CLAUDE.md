@@ -24,7 +24,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - Unit tests: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
-- Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).
+- Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections] [grace-seconds]` (2222, `./hostkey`, 256, 30).
 - Load run: `./scripts/load.sh`, see `docs/load-run.md`.
 - A check fails: stop and report what failed and why; don't work around it.
 

@@ -37,7 +37,7 @@ What a user does and sees, rooms included, one story a line. The design starts f
 
 ## Leaving
 28. Alice types `/quit` or presses Ctrl-D: she leaves every room, and the others get "alice left".
-29. Alice's connection is lost: `#main` shows "alice left", and each private conversation of hers closes: its other person gets "alice left the chat, so the conversation is closed" and, if they were in it, is back in `#main`.
+29. Alice's connection is lost and she doesn't come back within 30 seconds: `#main` shows "alice left", and each private conversation of hers closes: its other person gets "alice left the chat, so the conversation is closed" and, if they were in it, is back in `#main`.
 30. Alice logs in from another machine with the same key: the old connection gets "logged in from elsewhere"; her rooms and conversations stay, nobody sees her leave, and she starts in the room she was in.
 
 ## Protections

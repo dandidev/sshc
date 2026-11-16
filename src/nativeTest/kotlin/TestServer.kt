@@ -33,7 +33,7 @@ val RAMP_UP = 2.seconds
  * user name logs in with a key of its own, as each person has their own: the server takes the same key
  * for the same person, and a new login with it closes the old one.
  */
-class TestServer(maxConnections: Int? = null) {
+class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKeys = mutableMapOf<String, ssh_key>()
@@ -50,7 +50,7 @@ class TestServer(maxConnections: Int? = null) {
     init {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
-        process = TestProcess(listOfNotNull(SERVER_BINARY, port.toString(), hostKeyPath, maxConnections?.toString()))
+        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString(), lostGraceSeconds.toString()))
         process.awaitOutput("Listening on")
     }
 
@@ -211,9 +211,12 @@ class TestServer(maxConnections: Int? = null) {
     }
 }
 
-/** Runs [test] against a fresh server, limited to [maxConnections] if given, and always cleans up. */
-fun withServer(maxConnections: Int? = null, test: (TestServer) -> Unit) {
-    val server = TestServer(maxConnections)
+/**
+ * Runs [test] against a fresh server, limited to [maxConnections] if given, whose lost connections leave the chat
+ * after [lostGraceSeconds] (at once by default, so that a test needs no waiting), and always cleans up.
+ */
+fun withServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0, test: (TestServer) -> Unit) {
+    val server = TestServer(maxConnections, lostGraceSeconds)
     try {
         test(server)
     } finally {

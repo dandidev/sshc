@@ -7,23 +7,32 @@ import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.terminal.Terminal
+import kotlin.time.Duration
 
 private const val EXIT_STATUS_REFUSED = 1
 
 /**
  * The visits in progress, and the one home of how a visit begins and ends. One key has one visit: a new login
- * closes the old one. It proposes the joins to [commandLog] and reads the users from [chat]; whatever is random,
- * the newcomer's color, it decides with [pickColor]. Reactor thread only.
+ * closes the old one. A person whose connection was lost, not quit or dropped, stays in the chat for [lostGrace],
+ * so that a new login within it carries on as before; otherwise they leave when it is over. It proposes the joins
+ * and leaves to [commandLog] and reads the users from [chat]; whatever is random, the newcomer's color, it decides
+ * with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
     private val chat: Chat,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     private val logQueue: LogQueue,
+    private val clock: () -> Duration,
+    private val lostGrace: Duration,
     private val floodCounting: FloodCounting = FloodCounting.PER_KEY,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
+    // A leave that waits for the grace to be over. A new join makes it harmless: the chat ignores a leave of an old join.
+    private class Departure(val fingerprint: String, val joinId: String, val due: Duration)
+
     private val visits = mutableMapOf<User, Visit>()
+    private val departures = ArrayDeque<Departure>() // in the order they fall due, as the grace is the same for all
     private var visitsOpened = 0L
 
     val all: Collection<Visit> get() = visits.values
@@ -49,13 +58,24 @@ internal class VisitRegistry(
     /** Returns the visit of [user], or null once they have none. */
     fun visitOrNull(user: User): Visit? = visits[user]
 
-    /** Closes [visit] if it's over, logging the drop reason if there is one. */
+    /** Closes [visit] if it's over, logging the drop reason if there is one; a lost connection starts the grace. */
     fun closeIfOver(visit: Visit) {
         visit.refresh()
         if (!visit.shouldClose) return
         visit.dropReason?.let { logQueue.enqueueDrop(visit.clientIp, it) }
+        if (visit.isLost) departures += Departure(visit.user.fingerprint, visit.joinId, clock() + lostGrace) // before close
         visit.close()
         visits.remove(visit.user)
+        proposeDueLeaves() // at once if there is no grace
+    }
+
+    /** Proposes the leave of everyone whose lost connection has had no new login for the grace period. */
+    fun proposeDueLeaves() {
+        val now = clock()
+        while (departures.isNotEmpty() && departures.first().due <= now) {
+            val departure = departures.removeFirst()
+            commandLog.propose(ChatCommand.LeaveChat(departure.fingerprint, departure.joinId))
+        }
     }
 
     private fun refuseName(client: SshClient) {

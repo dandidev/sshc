@@ -12,15 +12,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
     private val logQueue = LogQueue(output = { logLines += it })
     private val proposed = mutableListOf<ChatCommand>()
+    private val chat = Chat(onEvents = {})
+    private var now = Duration.ZERO
+    private val grace = 30.seconds
 
-    private fun registry(guard: FloodGuard, logQueue: LogQueue, counting: FloodCounting = FloodCounting.PER_KEY): VisitRegistry {
-        val chat = Chat(onEvents = {})
+    private fun registry(
+        guard: FloodGuard,
+        logQueue: LogQueue,
+        counting: FloodCounting = FloodCounting.PER_KEY,
+        chat: Chat = Chat(onEvents = {}),
+    ): VisitRegistry {
         val local = LocalCommandLog(chat)
         val recording = object : CommandLog {
             override fun propose(command: ChatCommand) {
@@ -28,10 +37,10 @@ class VisitRegistryTest {
                 local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, counting, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, counting, pickColor = { NickColor.CYAN })
     }
 
-    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue)
+    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
 
     private fun logged(): List<String> {
         logQueue.close()
@@ -66,6 +75,90 @@ class VisitRegistryTest {
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
         assertTrue(logged().single().endsWith(";Drop;NOT_READING;203.0.113.7"))
+    }
+
+    private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()
+
+    private fun lostVisit(name: String): Visit {
+        val client = FakeSshClient(name)
+        val visit = visits.open(client)!!
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        return visit
+    }
+
+    @Test
+    fun `a lost connection closes the visit but leaves the person in the chat for the grace`() {
+        val visit = lostVisit("alice")
+        assertNull(visits.visitOrNull(visit.user))
+        assertNotNull(chat.userOrNull("SHA256:alice"), "the person left at once")
+        assertTrue(leavesProposed().isEmpty())
+        now += grace - 1.milliseconds
+        visits.proposeDueLeaves()
+        assertTrue(leavesProposed().isEmpty(), "proposed before the grace was over")
+    }
+
+    @Test
+    fun `when the grace is over the leave is proposed once with the visit's own join id`() {
+        val visit = lostVisit("alice")
+        now += grace
+        visits.proposeDueLeaves()
+        visits.proposeDueLeaves()
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", visit.joinId)), leavesProposed())
+        assertNull(chat.userOrNull("SHA256:alice"))
+    }
+
+    @Test
+    fun `a login with the same key within the grace keeps the person and the late leave does no harm`() {
+        val lost = lostVisit("alice")
+        now += 10.seconds
+        val back = visits.open(FakeSshClient("alice"))!!
+        assertSame(lost.user, back.user)
+        now += grace
+        visits.proposeDueLeaves()
+        assertEquals(1, leavesProposed().size, "the old leave is still proposed")
+        assertSame(back.user, chat.userOrNull("SHA256:alice"), "the person who is back was let go")
+    }
+
+    @Test
+    fun `leaves fall due in the order the connections were lost`() {
+        lostVisit("alice")
+        now += 10.seconds
+        lostVisit("bob")
+        now += grace - 5.seconds
+        visits.proposeDueLeaves()
+        assertEquals(listOf("SHA256:alice"), leavesProposed().map { it.fingerprint })
+        now += 5.seconds
+        visits.proposeDueLeaves()
+        assertEquals(listOf("SHA256:alice", "SHA256:bob"), leavesProposed().map { it.fingerprint })
+    }
+
+    @Test
+    fun `a quit leaves the chat at once`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.clientSends("/quit\r")
+        visit.processInput()
+        visit.sendOutput()
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        assertNull(chat.userOrNull("SHA256:alice"))
+        now += grace
+        visits.proposeDueLeaves()
+        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
+    }
+
+    @Test
+    fun `a drop leaves the chat at once`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.overflow = ClientOverflow.OUTPUT
+        visit.sendOutput()
+        visits.closeIfOver(visit)
+        assertNull(chat.userOrNull("SHA256:alice"))
+        now += grace
+        visits.proposeDueLeaves()
+        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
     }
 
     @Test
