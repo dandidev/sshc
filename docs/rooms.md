@@ -30,7 +30,7 @@ There is one room everyone enters, `#main`, and lines go there until the user mo
 
 The room is identified by the two keys, so a change of nick doesn't break it.
 
-A private room lives while both of its people are in the chat. When one of them leaves the chat, the room closes, the ones they had left included: the other person is told ("alice left the chat, so the conversation is closed"), and is back in `#main` if they were in it. Going to `#main` with `/go #main` doesn't close anything, and neither does `/leave @bob`, which only takes the user out of the room for the other. A new login with the same key, which takes over a connection the server hasn't noticed is dead, keeps its rooms; once the server has noticed, they are gone, and a message opens a new, empty one.
+A private room lives while both of its people are in the chat. When one of them leaves the chat, the room closes, the ones they had left included: the other person is told ("alice left the chat, so the conversation is closed"), and is back in `#main` if they were in it. Going to `#main` with `/go #main` doesn't close anything, and neither does `/leave @bob`, which only takes the user out of the room for the other. A new login with the same key keeps the rooms: it takes over a connection the server hasn't noticed is dead, or one that was lost less than 30 seconds ago (`grace-seconds`). After that, or after a quit or a drop, they are gone, and a message opens a new, empty one.
 
 ## Commands
 

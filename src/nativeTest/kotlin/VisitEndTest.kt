@@ -114,19 +114,50 @@ class VisitEndTest {
     }
 
     @Test
-    fun `a client that has ended closes the visit and the person leaves`() {
+    fun `a client that has ended closes the visit and the person stays for now`() {
         val visit = connect()
         bob.takeEvents()
         client.hasEnded = true
         visit.refresh()
         assertTrue(visit.shouldClose)
         assertNull(visit.dropReason)
+        assertTrue(visit.isLost)
+        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "the others heard of a leave")
+        assertTrue(proposed.none { it is ChatCommand.LeaveChat })
+    }
+
+    @Test
+    fun `a visit still going is not lost`() {
+        val visit = connect()
+        visit.refresh()
+        assertFalse(visit.isLost)
+    }
+
+    @Test
+    fun `a quit leaves at once and is not a lost connection`() {
+        val visit = quitting()
+        bob.takeEvents()
+        client.hasEnded = true
+        visit.refresh()
+        assertFalse(visit.isLost)
         assertTrue(bob.takeEvents().any { it is ChatEvent.Left })
     }
 
     @Test
-    fun `the leave is proposed once with the visit's own join id however many rounds follow`() {
+    fun `a drop leaves at once and is not a lost connection`() {
         val visit = connect()
+        client.overflow = ClientOverflow.INPUT
+        visit.processInput()
+        bob.takeEvents()
+        client.hasEnded = true
+        visit.refresh()
+        assertFalse(visit.isLost)
+        assertTrue(bob.takeEvents().any { it is ChatEvent.Left })
+    }
+
+    @Test
+    fun `the leave of a quit is proposed once with the visit's own join id however many rounds follow`() {
+        val visit = quitting()
         client.hasEnded = true
         repeat(3) { visit.refresh() }
         assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.LeaveChat>())

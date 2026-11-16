@@ -18,13 +18,14 @@ internal class EventLoop(
     private val server: SshServer,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
+    lostGrace: Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val visitsWithInput = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace)
     private var lastHousekeeping = clock()
 
     /** Runs the loop until shutdown is requested. */
@@ -50,6 +51,8 @@ internal class EventLoop(
     private fun letIn(client: SshClient) {
         val visit = visits.open(client) ?: return
         client.listen(onInput = { visitsWithInput += visit }) // after the welcome, which comes first
+        // What piled up while the person had no visit gave no signal when it came after the first event.
+        usersWithEvents += visit.user
     }
 
     // Only those signalled before this started, as in serveEvents.
@@ -86,5 +89,6 @@ internal class EventLoop(
             visit.sendOutput()
             visits.closeIfOver(visit)
         }
+        visits.proposeDueLeaves()
     }
 }
