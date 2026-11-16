@@ -60,24 +60,25 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 
 ## 10. Classes
 **Output**
-- `ChatEvent` (sealed, `chat`, exists): what happened in the chat, replies to replicated commands included ("name is taken").
-- `Notice` (sealed, program, new): the local messages: help, usage, unknown command, message limit, drops, shutdown, "not sent".
-- `ChatView` (object, program, exists): turns a `ChatEvent` or a `Notice` into a colored line.
-- `Prompt` (data class, program, new): nick, color and current room; the room shows only in a private room, as `@bob alice: `.
-- `Placement` (sealed, `terminal`, new): `Reply` at the cursor, only for local notices; `Event(prompt)` above the typed line, for every `ChatEvent`, with the prompt that rlwrap mode and the first output need; `Last` for the closing notices, on a line of their own with nothing after them.
+- `ChatEvent` (sealed, `chat`): what happened in the chat, replies to replicated commands included ("name is taken").
+- `Notice` (sealed, program): the local messages: help, usage, unknown command, message limit, drops, shutdown, "not sent".
+- `ChatView` (object, program): turns a `ChatEvent` or a `Notice` into a colored line.
+- `Prompt` (data class, program): nick, color and current room; the room shows only in a private room, as `@bob alice: `.
+- `Placement` (sealed, `terminal`): `Reply` at the cursor, only for local notices; `Event(prompt)` above the typed line, for every `ChatEvent`, with the prompt that rlwrap mode and the first output need; `Last` for the closing notices, on a line of their own with nothing after them.
 - `Terminal.write(lines, placement)`: the one place that writes.
 
 **Input and commands**
-- `UserCommand` (enum, program, new): what a user types; one entry per command, with its word, arguments, help, whether it needs an argument and counts as a message, and its own `run`. An enum, as Kotlin/Native can't list a sealed type's variants and `/help` needs the complete list. Local.
-- `ChatCommand` (sealed data classes, `chat`, new): one change of the chat's state (`Join`, `Say`, `ChangeNick`, `Go`, `LeaveChat`, `LeaveRoom`...); what goes to the log. Replicated.
-- `CommandLog` (interface, program, new): `propose` and `apply`; a local version now, Raft later.
+- `UserCommand` (enum, program): what a user types; one entry per command, with its word, arguments, help, whether it needs an argument and counts as a message, and its own `run`. An enum, as Kotlin/Native can't list a sealed type's variants and `/help` needs the complete list. Local.
+- `ChatCommand` (sealed data classes, `chat`): one change of the chat's state (`Join`, `Say`, `SayTo`, `GoToMain`, `GoToPrivate`, `LeaveRoom`, `DeleteRoom`, `ListRooms`, `ChangeNick`, `ChangeColor`, `LeaveChat`); what goes to the log. Replicated.
+- `CommandLog` (interface, program): `propose` and `apply`; a local version now, Raft later.
 
 **The chat's state (replicated)**
-- `Chat` (class, `chat`, exists): the state machine; `apply(ChatCommand)` updates the state and returns events with their recipients.
-- `User` (class, `chat`, exists): nick, color, current room, rooms, and the node they are on.
-- `Room` (class, `chat`, exists): members, bounded history, and who gets an event. One class for `#main` and private rooms; what differs is decided in `Chat` by a `when (roomId)`, so a later split finds every place.
-- `RoomId` (sealed, `chat`, new): `Main`, or `Private(a, b)` with the two fingerprints.
-- `CurrentRoom` (sealed, `chat`, new): where a user is, `Main` or `Private(room, other)`; `other` is the profile of the other person, as they appear now, for the prompt.
+- `Chat` (class, `chat`): the state machine; `apply(ChatCommand)` updates the state and returns events with their recipients.
+- `User` (class, `chat`): nick, color, current room, rooms, and the node they are on.
+- `Room` (class, `chat`): members, bounded history, and who gets an event. One class for `#main` and private rooms; what differs is decided in `Chat` by a `when (roomId)`, so a later split finds every place.
+- `RoomId` (sealed, `chat`): `Main`, or `Private(a, b)` with the two fingerprints.
+- `CurrentRoom` (sealed, `chat`): where a user is, `Main` or `Private(room, other)`; `other` is the profile of the other person, as they appear now, for the prompt.
+- `Conversation` (data class, `chat`): one private room as `/rooms` lists it: the other person as they appear now, and whether the user is in it.
 
 **The local side**
 - `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
@@ -91,10 +92,9 @@ Each step is one pull request that passes `fullCheck`:
 2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
 3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
 4. **The chat as a state machine** (done): `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
-5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); `/leave` (`LeaveRoom`), `/delete`, `/rooms` and the limit on private rooms (done).
+5. **Rooms** (done), in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); `/leave` (`LeaveRoom`), `/delete`, `/rooms` and the limit on private rooms (done).
 
 ## Open for later
-- **The current room on the user:** revisit if more behaviour attaches to it.
 - **Waking without the 500 ms check:** find out what libssh offers (a callback when the window opens, a signal for a dead socket).
 - **The deeper `ssh`:** a narrower contract for the loop.
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
