@@ -64,6 +64,7 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
+| `MAX_PRIVATE_ROOMS_PER_USER` (`Chat.kt`) | 10 | Most private rooms a user may belong to. A user at the limit can't open a new room or go back to one they left, and gets `too many conversations`; a room someone else opens with them isn't refused. | Opening and entering: `Chat.sendPrivately`, `Chat.goToPrivate` | Enforced: none. Recommended (estimate): 5 – 50; the rooms in all can reach this times the number of users |
 | `ROOM_HISTORY_MESSAGES` (`Room.kt`) | 20 | The last messages each room keeps, to show to whoever goes there with `/go`. The oldest is dropped for a new one. | Saying and going: `Room.say`, `Room.remember`, `Chat.showRoom` | Enforced: none. Recommended (estimate): 10 – 200; every room holds this many, and a user can open only a bounded number of private rooms (not built yet) |
 | `MESSAGE_BURST` (`FloodGuard.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `Visit.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 3 – 20 |
 | `MESSAGES_PER_SECOND` (`FloodGuard.kt`) | 1.0 | How fast a user regains messages. | Handling input: `Visit.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 0.5 – 5 |

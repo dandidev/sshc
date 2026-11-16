@@ -70,7 +70,7 @@ class UserCommandTest {
 
     @Test
     fun `only the commands that reach the chat count as messages`() {
-        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG, UserCommand.GO), UserCommand.entries.filter { it.countsAsMessage }.toSet())
+        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG, UserCommand.GO, UserCommand.LEAVE, UserCommand.DELETE), UserCommand.entries.filter { it.countsAsMessage }.toSet())
     }
 
     @Test
@@ -158,6 +158,39 @@ class UserCommandTest {
             ChatCommand.GoToPrivate("SHA256:alice", "Őry Béla"),
         )
         assertEquals(expected, proposed)
+    }
+
+    @Test
+    fun `leave and delete take a private room and rooms takes nothing`() {
+        assertEquals(TypedLine.Command(UserCommand.LEAVE, "@bob"), parseLine("/leave  @bob "))
+        assertEquals(TypedLine.Command(UserCommand.DELETE, "bob"), parseLine("/delete bob"))
+        assertEquals(TypedLine.Misused(UserCommand.LEAVE), parseLine("/leave"))
+        assertEquals(TypedLine.Misused(UserCommand.DELETE), parseLine("/delete  "))
+        assertEquals(TypedLine.Command(UserCommand.ROOMS, ""), parseLine("/rooms"))
+    }
+
+    @Test
+    fun `leave delete and rooms propose their commands`() {
+        type("/leave @bob")
+        type("/leave bob")
+        type("/delete @Őry Béla")
+        type("/rooms")
+        val expected = listOf<ChatCommand>(
+            ChatCommand.LeaveRoom("SHA256:alice", "bob"),
+            ChatCommand.LeaveRoom("SHA256:alice", "bob"),
+            ChatCommand.DeleteRoom("SHA256:alice", "Őry Béla"),
+            ChatCommand.ListRooms("SHA256:alice"),
+        )
+        assertEquals(expected, proposed)
+    }
+
+    @Test
+    fun `leave or delete of the main room or of nobody shows the usage and proposes nothing`() {
+        type("/leave #main")
+        type("/leave @")
+        type("/delete #lobby")
+        assertEquals(listOf(UserCommand.LEAVE.usage(), UserCommand.LEAVE.usage(), UserCommand.DELETE.usage()), notices)
+        assertTrue(proposed.isEmpty())
     }
 
     @Test

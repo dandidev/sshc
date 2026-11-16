@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Conversation
 import io.github.dandidev.sshc.chat.CurrentRoom
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
@@ -31,6 +32,20 @@ class ChatViewTest {
         assertEquals(StyledText(Span("* @"), name, Span(" wrote to you")), ChatView.show(ChatEvent.PrivateNotice(alice, fingerprint)))
         assertEquals(StyledText(Span("* bob is not here")), ChatView.show(ChatEvent.NotHere("bob")))
         assertEquals(StyledText(Span("* no conversation with bob")), ChatView.show(ChatEvent.NoConversation("bob")))
+        assertEquals(StyledText(Span("* too many conversations, leave or delete one first")), ChatView.show(ChatEvent.TooManyConversations))
+        val rooms = ChatEvent.Rooms(
+            isMainCurrent = false,
+            conversations = listOf(Conversation(fingerprint, alice, isCurrent = true), Conversation(fingerprint, null, isCurrent = false)),
+        )
+        assertEquals(
+            StyledText(Span("* rooms: #main"), Span(", @"), name, Span(" (here)"), Span(", @"), Span("atfHV/ye")),
+            ChatView.show(rooms),
+        )
+        assertEquals(StyledText(Span("* rooms: #main (here)")), ChatView.show(ChatEvent.Rooms(isMainCurrent = true, conversations = emptyList())))
+        assertEquals(StyledText(Span("* "), name, Span(" left the conversation")), ChatView.show(ChatEvent.ConversationLeft(alice)))
+        assertEquals(StyledText(Span("* you left the conversation with "), name), ChatView.show(ChatEvent.YouLeftConversation(alice)))
+        assertEquals(StyledText(Span("* "), name, Span(" deleted the conversation")), ChatView.show(ChatEvent.ConversationDeleted(alice)))
+        assertEquals(StyledText(Span("* you deleted the conversation with "), name), ChatView.show(ChatEvent.YouDeletedConversation(alice)))
         assertEquals(StyledText(Span("* you are in "), Span("#main")), ChatView.show(ChatEvent.WentTo(CurrentRoom.Main)))
         val withAlice = CurrentRoom.Private(RoomId.between("SHA256:alice", "SHA256:bob"), alice)
         assertEquals(StyledText(Span("* you are in "), Span("@"), name), ChatView.show(ChatEvent.WentTo(withAlice)))

@@ -69,6 +69,20 @@ Bob saw `* @alice wrote to you` and types `/go @alice`. Carol is in `#main`.
 
 `/go #main` is the way back: Bob joins `#main` again, the others see "bob joined", and he gets its last messages. He stays a member of the private room, so Alice's next message there brings him a notice again. A user's current room stays when they log in again, as it is theirs, not the connection's.
 
+## A person leaves a private room, or deletes it
+
+Alice types `/leave @bob`. Bob is in the room too; Carol is in `#main`.
+
+1. The command list reads it as a message for the limit and proposes `LeaveRoom` with the nick `bob`. The chat finds the room as it does for `/go`, with the same answers if there is none ("bob is not here", "no conversation with bob"); a user who already left has none either.
+2. Alice stops belonging to the room, and gets "you left the conversation". Bob, who still belongs to it, gets "alice left the conversation", wherever he is. If Alice was in the room, she is back in `#main`: the others there see "alice joined", and she gets its last messages.
+3. If nobody belongs to the room any more, it is gone. Otherwise it stays for Bob, and a line from him opens it again with Alice in it, as a first message does, with a notice for her; `/go @bob` takes her back too.
+
+`/delete @bob` goes the same way, except that the room is removed for both at once: whoever was in it is back in `#main`, Bob, if he belonged to it, is told "alice deleted the conversation", and what it held is gone. A later message opens a new, empty room.
+
+`/rooms` is a command like the others, so its answer is an event: Alice gets the list of the rooms she belongs to, `#main` and each private room, with the one she is in marked.
+
+A user may belong to at most 10 private rooms. Opening a new one, or going back to one left, is refused beyond that, and only the user is told; a room someone else opens with them is not refused, as it isn't their doing.
+
 ## A person logs in again
 
 Alice's laptop slept, and she connects again before the server has noticed that her old connection is gone. Or she simply opens a second window. She logs in with the same key, so to the chat she is the same person: there is one user per key.

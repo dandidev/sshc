@@ -16,6 +16,8 @@ internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
 
+private const val HERE_MARK = " (here)"
+
 // What /help shows besides the commands: keys and forms that aren't commands.
 private val HELP_EXTRAS = listOf(
     "Ctrl-R" to "show again what you are typing",
@@ -55,6 +57,12 @@ internal object ChatView {
         // the room's mark, the same the person types to answer
         is ChatEvent.PrivateNotice -> StyledText(Span("* $PRIVATE_PREFIX"), colored(event.user), Span(" wrote to you"))
         is ChatEvent.WentTo -> StyledText(listOf(Span("* you are in ")) + roomSpans(event.room))
+        is ChatEvent.ConversationLeft -> StyledText(Span("* "), colored(event.user), Span(" left the conversation"))
+        is ChatEvent.YouLeftConversation -> StyledText(Span("* you left the conversation with "), colored(event.other))
+        is ChatEvent.ConversationDeleted -> StyledText(Span("* "), colored(event.user), Span(" deleted the conversation"))
+        is ChatEvent.YouDeletedConversation -> StyledText(Span("* you deleted the conversation with "), colored(event.other))
+        is ChatEvent.Rooms -> StyledText(roomListSpans(event))
+        ChatEvent.TooManyConversations -> StyledText(Span("* too many conversations, leave or delete one first"))
         is ChatEvent.NoConversation -> StyledText(Span("* no conversation with ${event.nick}"))
         is ChatEvent.NotHere -> StyledText(Span("* ${event.nick} is not here"))
         ChatEvent.NotToYourself -> StyledText(Span("* you can't write to yourself"))
@@ -72,6 +80,18 @@ internal object ChatView {
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
         Notice.LoggedInElsewhere -> listOf(plain(LOGGED_IN_ELSEWHERE_NOTICE))
     }
+
+    private fun roomListSpans(rooms: ChatEvent.Rooms): List<Span> {
+        val spans = mutableListOf(Span("* rooms: $MAIN_ROOM_NAME${hereMark(rooms.isMainCurrent)}"))
+        for (conversation in rooms.conversations) {
+            spans += Span(", $PRIVATE_PREFIX")
+            spans += conversation.other?.let(::colored) ?: Span(short(conversation.otherFingerprint))
+            if (conversation.isCurrent) spans += Span(HERE_MARK)
+        }
+        return spans
+    }
+
+    private fun hereMark(isHere: Boolean) = if (isHere) HERE_MARK else ""
 
     // The name of a room as people type it: #main, or @ and the other's nick in their color.
     private fun roomSpans(room: CurrentRoom): List<Span> = when (room) {

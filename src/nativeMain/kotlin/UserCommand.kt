@@ -58,13 +58,25 @@ internal enum class UserCommand(
     },
     GO("/go", "$MAIN_ROOM_NAME|@<nick>", "go to $MAIN_ROOM_NAME or to your private room with someone", needsArgument = true, countsAsMessage = true) {
         override fun run(argument: String, context: CommandContext) {
-            val nick = argument.removePrefix(PRIVATE_PREFIX).trim()
-            when {
-                argument.equals(MAIN_ROOM_NAME, ignoreCase = true) -> context.propose(ChatCommand.GoToMain(context.user.fingerprint))
-                argument.startsWith(ROOM_NAME_PREFIX) || nick.isEmpty() -> context.write(usage())
-                else -> context.propose(ChatCommand.GoToPrivate(context.user.fingerprint, nick))
-            }
+            if (argument.equals(MAIN_ROOM_NAME, ignoreCase = true)) return context.propose(ChatCommand.GoToMain(context.user.fingerprint))
+            val nick = privateNickOrNull(argument) ?: return context.write(usage())
+            context.propose(ChatCommand.GoToPrivate(context.user.fingerprint, nick))
         }
+    },
+    LEAVE("/leave", "@<nick>", "leave your private room with someone", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) {
+            val nick = privateNickOrNull(argument) ?: return context.write(usage())
+            context.propose(ChatCommand.LeaveRoom(context.user.fingerprint, nick))
+        }
+    },
+    DELETE("/delete", "@<nick>", "delete your private room with someone, for both", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) {
+            val nick = privateNickOrNull(argument) ?: return context.write(usage())
+            context.propose(ChatCommand.DeleteRoom(context.user.fingerprint, nick))
+        }
+    },
+    ROOMS("/rooms", "", "list your rooms", needsArgument = false, countsAsMessage = false) {
+        override fun run(argument: String, context: CommandContext) = context.propose(ChatCommand.ListRooms(context.user.fingerprint))
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()
@@ -93,6 +105,12 @@ internal enum class UserCommand(
 
     /** Returns the notice that tells how to use the command. */
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())
+}
+
+// The nick a private room is named by in [argument], as in `@bob` or `bob`; null if it names another room, or none.
+private fun privateNickOrNull(argument: String): String? {
+    val nick = argument.removePrefix(PRIVATE_PREFIX).trim()
+    return if (argument.startsWith(ROOM_NAME_PREFIX) || nick.isEmpty()) null else nick
 }
 
 /** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */
