@@ -123,7 +123,7 @@ A person pasting 20 lines sees 8 of them go out and "too many messages, this one
 
 ## Why one loop
 
-There is one loop for the whole chat, however many rooms there will be.
+There is one loop for the whole chat, however many rooms there are.
 
 - **libssh wants one thread.** Every SSH session, and the wait itself, belongs to the loop's thread, so nothing needs a lock. With a loop per room, a person changing rooms would have to move their SSH connection to another thread.
 - **Some events cross rooms**, such as a shutdown notice, and with several loops each of them would need queues between threads.

@@ -1,34 +1,23 @@
 # Progress
 
-State: commit `86329d6`, 2026-11-04, version `0.1.0`.
+State: commit `91b8e1f`, 2026-11-16, version `0.1.0` (no release tag yet).
 
 This file holds the only task list. A task moves out of it into "What's done" when it's finished. A new item goes in only after the user has decided on it.
 
-## Goal of the current task
-Put the tests in order and build them up in layers. Whatever isn't covered gets a test, so that after a bug it's quickly clear which change caused it.
-
 ## Tasks by version
 
-### Structure (now, before the rest of 0.1)
-The redesign in [design.md](design.md): its five steps, in the order of section 11 (output, commands, renames, the chat as a state machine, rooms). The deeper `ssh` and waking without the 500 ms check are in its "Open for later". Besides:
+### 0.1
+In this order, after approval:
 
 1. **Chat decisions out of the SSH adapter:** `ServerEvents` cleans the nick for the `Connect` line. The log part belongs to "User events in the log" in 0.2.
 2. **The name of `SshClient`:** "client" means the program on the other end, not a logged-in connection. The user picks the name.
 
-### Rooms (decided, after the structure tasks above)
-The target and its reasons are in [rooms.md](rooms.md). In this order, each with its own plan:
+3. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF. And "a client that lets too much output pile up is thrown out" failed once in a `fullCheck` on 2026-11-13, while a kernel build loaded the machine, yet passed 10 of 10 runs alone; a hypothesis, not a cause: its 10 s wait for the drop is too short under load.
+4. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
+5. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
+6. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
 
-1. **Private conversations:** done: `@bob`, `/msg`, `/go`, `/leave`, `/delete`, `/rooms` and the limit on private rooms. Redesign step 5 is complete; what is left of the redesign is its "Open for later" in [design.md](design.md).
-
-### 0.1 (after the structure tasks)
-In this order, after approval:
-
-1. **Timing-dependent tests:** the reset storm test catches the old bug in only about 1 of 5 runs. No reliable test protects immediate delivery or the order of EOF. And "a client that lets too much output pile up is thrown out" failed once in a `fullCheck` on 2026-11-13, while a kernel build loaded the machine, yet passed 10 of 10 runs alone; a hypothesis, not a cause: its 10 s wait for the drop is too short under load.
-2. **Layer 2, libssh assumptions:** a test for each one. Among them, it isn't directly proven that `ssh_channel_write` can call back into `onData`.
-3. **Nick spoofing:** `isDisplayable` lets zero-width characters through. So `alice` plus U+200B would count as a different nick that looks the same, and U+200B plus `* text` would get past the removal of the leading `*` and could look like a server notice. Found by reading the code, not reproduced yet.
-4. **Layer 4, repetition and load:** a version is made only after this has passed. A realistic chat run exists (`scripts/load.sh`); still open: which runs count as passing, and a load test with many users.
-
-### 0.2 (next)
+### 0.2
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
   - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`LoginStatus.Failed`) and a refused password login or `exec` leave no line.
@@ -68,12 +57,9 @@ In this order, after approval:
   - **License:** goes together with the `LICENSE` task.
 - **LICENSE**
 
-### 0.3
-- **Several rooms:** today there is one room. More rooms need their own design for scaling, and their own load testing.
-
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
-- **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
+- **Silent client:** the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided. The closing sequence of the redesign takes the dead connection first, with TCP keepalive.
 - **Release binary:** `functionalTest` runs only the debug binary, so nothing tests the release one.
 - **Missing tests:**
   - The internal classes of the module `ssh` (`SshListener`, `ActivityWatcher`, `LibSshServer`, `LibSshSession`, `LibSshChannel`) have no unit tests, only functional ones.
@@ -88,7 +74,6 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Gaps in the log design:**
   - `kex error` and `accept error` lines have no time or IP, and aren't in the `LogEvent` list.
   - Many `Drop;TOO_MANY_CONNECTIONS` lines could push useful lines out of the queue.
-- **Outdated notes in this file:** the state line names an old commit, and "Files involved" misses several files, such as `SshListener`, `LogQueue` and `Sanitize`.
 - **Key exchange on the reactor (hypothesis, needs measuring):** an expensive algorithm, such as 8192-bit DH, could hold up everyone while it runs.
 - **Bad startup arguments (hypotheses):**
   - The result of `ssh_bind_options_set` isn't checked, so a bad port value might fall back to the default port.
@@ -100,6 +85,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **More commands:** for example `/who`.
 
 ## What's done
+- **Touch-ups before the cycle closes** (1 of the closing sequence: touch-ups, a grace period for lost connections, TCP keepalive; then no new tasks): nothing in behaviour changed. `CLAUDE.md` got the vocabulary row `room` and `conversation` (the first in code and docs, the second in what users read and the events behind it) and the rule that a merge message is the pull request's description up to its `## Report` heading, as #35's was cut short. This file's state line names the current commit; the lists of finished structure and room tasks and the wrong "several rooms" item are gone, "Files involved" lists today's files, and the 0.1 list keeps the two structure items it had. `rooms.md` tells what is built, in the past tense; `design.md` lost its "new" and "exists" marks, lists the real commands and `Conversation`, and has step 5 done; `how-it-works.md` lost a "will be". `ChatTest` (989 lines) is split into `ChatTest` (24 tests) and `PrivateRoomsTest` (53), with `ChatTestBase` for the shared chat and commands: the same 77 tests with the same names.
 - **Private lines that show who they are for, and a sender who goes into the room:** a manual try with three real `ssh` clients showed that a private line reached only the other person and never `#main`, but looked exactly like a `#main` line, and that after `@bob szia` the sender stayed in `#main` with a prompt that didn't say where the next lines go. Now a line from a private room starts as the prompt of whoever it is shown to does: `@` and the other person, then the one who said it, so on Alice's screen her lines are `@bob alice: szia` and Bob's `@bob bob: hello`, on Bob's `@alice alice: szia` and `@alice bob: hello`, in the history too; the prompt in a private room is `@bob alice: `; and whoever writes `@bob ...` or `/msg bob ...` goes into the room, leaving `#main` (its members see "alice left"), unless already in it or refused by the limit. `ChatEvent.Said` got `partner` (the other person as the one it is shown to sees them, null in `#main`; the room keeps a line as its sender sees it and `showRoom` and the live delivery point it at the right person); `Chat.enterPrivateRoom` is shared by `/go` and by writing. A first plan named the room `#alice-bob`; the user chose the notation of the prompt instead, so nothing is stored for a name. The notice `* @alice wrote to you`, `/rooms` and the commands are unchanged, so `@` names the other person in a line and a prompt, and the person to go to in the rest. A first version showed a line as its sender's prompt (`@bob | alice:`), which gave Alice's screen two different fronts; the user asked for the same front for every line of one screen. Spec change in the tests, not weakened ones: the `ChatTest` expectations of a private line carry `partner`; the tests that wrote to someone only as a setup use `openRoom` (it writes, then goes back to `#main`), and the ones that asserted on what the sender sees expect the entry; three functional tests and three screen scenarios changed their rows (the notice for Bob now comes with "alice left"). New tests: 6 in `ChatTest`, lines in `ChatViewTest`, 1 functional test (10 runs of it and of the changed ones, all passed); each seen failing for its own reason.
 - **A private room closes when one of its people leaves the chat:** the `/leave`, `/delete` and `/rooms` commands found a room only by the other person's nick, which exists only while they are in the chat, so a room whose other person had quit stayed unreachable, and a user at the limit of 10 rooms with such partners could neither clear them nor open a new one. A first plan remembered the last nick in each room and marked the room `(away)`; it was dropped for a simpler rule, the user's choice: when a person leaves the chat (`/quit`, a drop, a lost connection), their private rooms close, those they had left too; whoever still belongs to a room is told (`ChatEvent.ConversationClosed`, "alice left the chat, so the conversation is closed") and, if they were in it, is back in `#main` with its last messages. `/go #main` and `/leave @bob` close nothing, and a new login that takes over a connection keeps its rooms. The price: private conversations are lost when the server notices a lost connection. `Chat.leave` no longer announces the departure in private rooms; `Conversation` lost its fingerprint and its nullable `other`, and `say` its "the other is not here" branch. Spec change in the tests, not weakened ones: seven tests of `ChatTest` described a room that survives the other's quit (a message to someone away, a room listed by key, a room entered again after returning) and now describe a closed one. New tests: `RoomIdTest` (1), 3 in `ChatTest` and the rewritten ones, 1 functional test (10 runs, all passed); each seen failing for its own reason. No screen test: the notice is a plain event line, placed as all the others are.
 - **`/leave`, `/delete`, `/rooms` and the limit on private rooms** (redesign step 5, third part): `/leave @bob` takes the user out of the private room (the other, if they belong to it, gets `* alice left the conversation`; the user gets `* you left the conversation with bob`; if they were in it they are back in `#main` with its last messages); the room is gone once nobody belongs to it, and a line from the other opens it again with the user in it. `/delete @bob` removes it for both, whoever was in it is back in `#main`, and the other, if they belonged to it, is told. `/rooms` answers `* rooms: #main (here), @bob, @carol`, a room whose other person is not in the chat by the start of their key. A user may belong to 10 private rooms (`MAX_PRIVATE_ROOMS_PER_USER`): opening one, or going back to one left, is refused beyond that with `too many conversations`, a room someone else opens isn't. New: `Conversation`, the commands `LeaveRoom`, `DeleteRoom`, `ListRooms` and the events `ConversationLeft`, `ConversationDeleted`, `YouLeftConversation`, `YouDeletedConversation`, `Rooms`, `TooManyConversations`; `Chat` got `openRoomWith`, which `/go` uses too, and `sendBackToMain`. A room can be found by nick only while the other person is in the chat; before then `/go`, `/leave` and `/delete` answer "bob is not here" (open for later in the report). New tests: 20 in `ChatTest`, 3 in `UserCommandTest`, lines for the 6 new events in `ChatViewTest`, 3 functional tests (10 runs, all passed) and a screen test in both modes; each seen failing for its own reason.
@@ -195,9 +181,9 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 | A new login with the same key wins: the old session is told "logged in from elsewhere" and closed without an exit status, its user stays, and no `Drop` is logged | a fast reconnect has to work while the server hasn't noticed the old connection is dead, and the person broke no rule. Whether a session exists is the program's knowledge, so `JoinResult` didn't change. Open for later: a log line for the change, an exit status of its own, and terminal settings that move with the user |
 
 ## Files involved
-- **Module `chat` (`chat/src/nativeMain/kotlin`):** contract `Chat`, `User`, `ChatEvents.kt`, `Command.kt`, `NickPolicy`; internal (`internal/`) `Room`; `chat/README.md`; its unit tests in `chat/src/nativeTest/kotlin`
-- **Module `terminal` (`terminal/src/nativeMain/kotlin`):** contract `Terminal`, `StyledText.kt`, `DisplayText`; internal (`internal/`) `LineReader`, `Utf8Decoder`, `EscapeFilter`, `ScreenText.kt`; `terminal/README.md`; its unit tests in `terminal/src/nativeTest/kotlin`
-- **Root project (`src/nativeMain/kotlin`):** `Main`, `EventLoop`, `Sessions`, `ClientSession`, `ChatView`, `FloodGuard`, `ServerEvents`, `RateLimit`, `DropReason`, `LogQueue`; their unit tests and the `ssh` fakes in `src/nativeTest/kotlin`
+- **Module `chat` (`chat/src/nativeMain/kotlin`):** contract `Chat`, `ChatCommand.kt`, `ChatEvents.kt`, `User`, `RoomId`, `CurrentRoom`, `Conversation`, `NickPolicy`; internal (`internal/`) `Room`; `chat/README.md`; its unit tests in `chat/src/nativeTest/kotlin`
+- **Module `terminal` (`terminal/src/nativeMain/kotlin`):** contract `Terminal`, `Placement`, `StyledText.kt`, `DisplayText`; internal (`internal/`) `LineReader`, `Utf8Decoder`, `EscapeFilter`, `ScreenText.kt`; `terminal/README.md`; its unit tests in `terminal/src/nativeTest/kotlin`
+- **Root project (`src/nativeMain/kotlin`):** `Main`, `EventLoop`, `Visit`, `VisitRegistry`, `UserCommand`, `ChatView`, `Notice`, `Prompt`, `CommandLog`, `FloodGuard`, `ServerEvents`, `RateLimit`, `DropReason`, `LogQueue`; their unit tests and the `ssh` fakes in `src/nativeTest/kotlin`
 - **Root project, native (`src/nativeMain/kotlin/native`):** `ShutdownSignal`
 - **Module `ssh` (`ssh/src/nativeMain/kotlin`):** contract `SshServer`, `SshServerEvents`, `SshClient`; internal (`internal/`) `Logins`, `Login`, `SshSession`, `LoggedInClient`, `Inbox`, `OutputQueue`, `SshChannel`, `LibSshServer`, `SshListener`, `ActivityWatcher`, `LibSshSession`, `LibSshChannel`; `ssh/README.md`; its unit tests and fakes in `ssh/src/nativeTest/kotlin/internal`
 - **Tests of the binary (`src/nativeTest/kotlin`):** `TestServer`, `TestClient`, `TestProcess`, `ProtectionFunctionalTest`, `LifecycleFunctionalTest`, `ChatFunctionalTest`, `screen/`

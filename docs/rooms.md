@@ -1,6 +1,6 @@
-# Rooms and private conversations: the target
+# Rooms and private conversations
 
-This is where sshc is going, as agreed: one user per person, rooms that own their rules, and private conversations as rooms of two. The user stories it serves are in [stories.md](stories.md). None of it is built yet beyond what [how-it-works.md](how-it-works.md) tells; each task that builds a part moves it there, and into [commands.md](commands.md), in the same pull request.
+What sshc's rooms are, and why: one user per person, rooms that own their rules, and private conversations as rooms of two. All of it is built. The user stories it serves are in [stories.md](stories.md), how it runs is in [how-it-works.md](how-it-works.md), and what a user types is in [commands.md](commands.md).
 
 ## One user
 
@@ -38,11 +38,11 @@ A private room lives while both of its people are in the chat. When one of them 
 - `/leave @bob` ends the conversation for Alice: she is no longer in it, and gets no notices from it. Bob is told that Alice left it. If she was in it, she is back in `#main`. If Bob writes to her again, the same room opens again, with Alice in it, and she gets a notice as for a first message. When both have left, the room is gone.
 - `/delete @bob` removes the room for both at once, and Bob is told that Alice deleted it.
 - `/rooms` lists the rooms the user is in.
-- `/quit` leaves the whole chat, as now.
+- `/quit` leaves the whole chat.
 
 ## What a line looks like
 
-A line from `#main` looks as it does now. A line from a private room starts as the prompt of whoever it is shown to does: `@` and the other person, then the one who said it. On Alice's screen both lines are `@bob alice: szia` and `@bob bob: hello`, on Bob's `@alice alice: szia` and `@alice bob: hello`, so the front of the lines is the same on one screen, whoever speaks. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `@bob alice: `; in `#main`, where everyone starts, it is `alice: `.
+A line from `#main` looks as it always did: `bob: hi`. A line from a private room starts as the prompt of whoever it is shown to does: `@` and the other person, then the one who said it. On Alice's screen both lines are `@bob alice: szia` and `@bob bob: hello`, on Bob's `@alice alice: szia` and `@alice bob: hello`, so the front of the lines is the same on one screen, whoever speaks. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `@bob alice: `; in `#main`, where everyone starts, it is `alice: `.
 
 ## Limits
 
@@ -52,8 +52,8 @@ A room, `#main` too, keeps only a bounded number of its last messages. A user ca
 
 Saving conversations, so they outlive both people leaving; and making deletion configurable.
 
-## Order of work
+## How it was built
 
-1. **One user** (done): the pieces that stood for a person became one user, with nick and color for the whole chat. No behaviour changed.
-2. **The user in the chat** (done): the new login wins, and the message limit counts per key.
-3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Done: `@` and `/msg` open the room of two and bring a notice; `/go @bob` and `/go #main` move between rooms, with the room's last 20 messages (`ROOM_HISTORY_MESSAGES`); `/leave`, `/delete`, `/rooms` and the limit of 10 private rooms per user (`MAX_PRIVATE_ROOMS_PER_USER`).
+1. **One user:** the pieces that stood for a person became one user, with nick and color for the whole chat.
+2. **The user in the chat:** the new login wins, and the message limit counts per key.
+3. **Private conversations:** `@` and `/msg` open the room of two and bring a notice; `/go @bob` and `/go #main` move between rooms, with the room's last 20 messages (`ROOM_HISTORY_MESSAGES`); `/leave`, `/delete` and `/rooms`; the limit of 10 private rooms per user (`MAX_PRIVATE_ROOMS_PER_USER`); a private room closes when one of its people leaves the chat; and the lines of a private room start with the other person.

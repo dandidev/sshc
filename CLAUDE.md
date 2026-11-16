@@ -66,6 +66,7 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `visit` | one user's time on one connection, in the program | `session` |
 | `login` / `auth` | the whole login / its authentication step | each other |
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
+| `room` / `conversation` | a place lines go to, `#main` or a private room (code, docs) / a private room as users read of it, in texts and the events behind them (`ConversationLeft`) | one for the other |
 | `drop` / `refuse` | throw a client out / deny one request | each other, `kick` |
 | `close` | free native resources | `release` |
 | `inputEnd` | the client's EOF | `endOfInput` |
@@ -124,7 +125,7 @@ Every item holds, and the pull request repeats it, ticked:
 - **One task, one branch** off the latest `main`: `feature/`, `fix/`, `test/`, `docs/`, `refactor/` or `chore/` plus a kebab-case topic.
 - **Commits:** small, each passing `quickCheck` before the next step starts; a short imperative message; code, tests and docs of a step together. Commit only when I ask or an approved plan says so.
 - **Pull request:** when done, rebase on `main`, push (no need to ask) and `gh pr create`. Title: an imperative sentence. Description: the merge commit message first (title and 2–4 lines on what and why, at 72 columns), then the report, the Definition of done and how it was tested.
-- **Merge:** after my review, when I say so, `gh pr merge <n> --merge --body-file <file> --match-head-commit <sha>`. Then check: `MERGED`, the merge commit on `origin/main`, the branch's last commit in it. Only then delete the branch (local and `origin`) and update `main`; otherwise delete nothing and tell me.
+- **Merge:** after my review, when I say so, `gh pr merge <n> --merge --body-file <file> --match-head-commit <sha>`, the file being the pull request's description up to its `## Report` heading (`sed '/^## Report/,$d'`), so that the merge message is whole. Then check: `MERGED`, the merge commit on `origin/main`, the branch's last commit in it. Only then delete the branch (local and `origin`) and update `main`; otherwise delete nothing and tell me.
 - `--force-with-lease` only on a task branch after a rebase.
 - **Versions:** a `vX.Y.Z` tag on `main` after layer 4, pushed after asking.
 - No CI and no branch protection: the git hooks run the checks, and these rules are kept by hand.
