@@ -100,6 +100,8 @@ If Alice quit first and comes back within the moment her old connection takes to
 | Thrown out | only after 100 refused in a row (`FLOODING`) | at once (`INPUT_OVERFLOW`) | at once (`NOT_READING`) |
 | Whose rule | the program's `FloodGuard`, one rule for everyone, counted for each key (or each visit, as a parameter) | the store is `ssh`'s; the visit ends for it, and the program logs it | the store is `ssh`'s; the visit ends for it, and the program logs it |
 
+The "not reading" limit counts only what waits in the server. The client's own window comes first: output goes into it up to the size the client chose (2 MiB for the libssh test client), and a client that never reads is thrown out only after about that much and the 256 KiB more. The window can't be counted too: clients tell the server what they took in only now and then, and a libssh client that reads everything still shows 1.1 MiB as untaken ([progress.md](progress.md)).
+
 A person pasting 20 lines sees 8 of them go out and "too many messages, this one was not sent" for the rest, and stays in. A script that sends 10 MB at once is thrown out for too much input.
 
 ## Why one loop

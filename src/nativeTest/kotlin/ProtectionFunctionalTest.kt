@@ -27,6 +27,11 @@ private val HELP_REPLY_BYTES = HELP_TEXT.encodeToByteArray().size
 // that. Counted from the bytes, so that a longer /help doesn't turn the first into the second.
 private val HELP_REQUESTS_OVER_WINDOW = (CLIENT_WINDOW_BYTES + MAX_UNSENT_BYTES / 2) / HELP_REPLY_BYTES
 private val HELP_REQUESTS_FAR_OVER_WINDOW = (CLIENT_WINDOW_BYTES + 8 * MAX_UNSENT_BYTES) / HELP_REPLY_BYTES
+
+// A client that reads each round before asking for the next is sent more than twice the window and the
+// queue in all: it keeps taking the output in, so the server never has to keep much for it.
+private val HELP_REQUESTS_PER_ROUND = (MAX_UNSENT_BYTES / 2) / HELP_REPLY_BYTES
+private const val HELP_ROUNDS_WHILE_READING = 40
 private const val HELP_LAST_LINE = "send text starting with a slash"
 private val LARGE_OUTPUT_TIMEOUT = 30.seconds
 
@@ -89,6 +94,16 @@ class ProtectionFunctionalTest {
         client.send("/help\r".repeat(HELP_REQUESTS_OVER_WINDOW) + "all handled\r")
         bob.await("all handled", LARGE_OUTPUT_TIMEOUT)
         client.awaitCount(HELP_LAST_LINE, HELP_REQUESTS_OVER_WINDOW, LARGE_OUTPUT_TIMEOUT)
+    }
+
+    @Test
+    fun `a client that keeps reading stays however much is sent to it`() = withServer { server ->
+        val client = server.connect("reader", source = "127.0.6.203")
+        client.await("Welcome")
+        repeat(HELP_ROUNDS_WHILE_READING) {
+            client.send("/help\r".repeat(HELP_REQUESTS_PER_ROUND))
+            client.awaitCount(HELP_LAST_LINE, HELP_REQUESTS_PER_ROUND, LARGE_OUTPUT_TIMEOUT)
+        }
     }
 
     @Test
