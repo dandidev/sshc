@@ -225,24 +225,26 @@ class ScreenTest {
     private fun Chat.privateNoticeWhileTyping() {
         bobTypes("szia")
         alice.say("@bob titok")
-        bobSees("* @alice wrote to you", "bob: szia")
+        bobSees("* @alice wrote to you", "* $aliceTag left", "bob: szia")
     }
 
     private fun Chat.goToPrivateRoomAndBack() {
         alice.say("@bob titok")
-        bobSees("* @alice wrote to you", "bob:")
+        val before = arrayOf("* @alice wrote to you", "* $aliceTag left")
+        bobSees(*before, "bob:")
         bob.say("/go @alice")
-        bobSees("* @alice wrote to you", "bob: /go @alice", "* you are in @alice", "alice: titok", "bob @alice:")
+        val inRoom = arrayOf("bob: /go @alice", "* you are in @alice", "@bob | alice: titok")
+        bobSees(*before, *inRoom, "@alice | bob:")
         bob.say("/go #main")
-        bobSees("* @alice wrote to you", "bob: /go @alice", "* you are in @alice", "alice: titok", "bob @alice: /go #main", "* you are in #main", "bob:")
+        bobSees(*before, *inRoom, "@alice | bob: /go #main", "* you are in #main", "bob:")
     }
 
     private fun Chat.leftConversationNoticeWhileTyping() {
         alice.say("@bob titok")
-        bobSees("* @alice wrote to you", "bob:")
+        bobSees("* @alice wrote to you", "* $aliceTag left", "bob:")
         bobTypes("szia")
         alice.say("/leave @bob")
-        bobSees("* @alice wrote to you", "* alice left the conversation", "bob: szia")
+        bobSees("* @alice wrote to you", "* $aliceTag left", "* alice left the conversation", "* $aliceTag joined", "bob: szia")
     }
 
     private fun Chat.cursorAfterMessageWhileTyping() {
@@ -369,7 +371,7 @@ class ScreenTest {
     // ---- the chat around each test
 
     /** bob runs [kind], alice a plain ssh -T; [header] is what bob's screen shows above the conversation. */
-    private class Chat(val bob: ScreenUser, val alice: ScreenUser, val header: List<String>) {
+    private class Chat(val bob: ScreenUser, val alice: ScreenUser, val header: List<String>, val aliceTag: String) {
         /** Waits until bob's screen is [header] and then [rows]. */
         fun bobSees(vararg rows: String) = bob.awaitScreen(Screen(header + rows))
 
@@ -392,12 +394,13 @@ class ScreenTest {
         try {
             val bob = ScreenUser(tmux, server, "bob", kind)
             val alice = ScreenUser(tmux, server, "alice", ClientKind.PLAIN)
-            val joined = "* alice (${shortFingerprintOf(server, "alice")}) joined"
+            val aliceTag = "alice (${shortFingerprintOf(server, "alice")})"
+            val joined = "* $aliceTag joined"
             val header = when (kind) {
                 ClientKind.PLAIN -> listOf(WELCOME_BOB, joined)
                 ClientKind.RLWRAP -> listOf(WELCOME_BOB, "bob: /rlwrap on", "* rlwrap on", joined)
             }
-            val chat = Chat(bob, alice, header)
+            val chat = Chat(bob, alice, header, aliceTag)
             chat.bobSees("bob:")
             chat.test()
         } finally {

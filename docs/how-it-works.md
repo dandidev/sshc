@@ -55,8 +55,9 @@ Alice types `@bob szia`. Bob and Carol are in `#main` too.
 
 1. Alice's line reaches her visit as any line does. The program's command list reads `@bob szia` as `/msg bob szia`, and it counts against her message limit like a message.
 2. The visit proposes a `SayTo` command with the nick `bob` and the text. The chat looks for a user called `bob`, in any case. If there is none, only Alice gets "bob is not here"; if it is herself, only she gets "you can't write to yourself".
-3. Bob is there. The chat finds the private room of the two, named by their keys, or opens it with both in it, without a line to anyone. Alice stays in `#main`.
-4. The chat keeps the message in the room's history. If Bob is in that room now, his user gets a "said" event, and he sees `alice: titok` as in `#main`. If he is elsewhere, his user gets a "private notice" event with Alice's profile and no text. From here it goes as any event: `* @alice wrote to you` above the line Bob may be typing. Carol gets nothing.
+3. Bob is there. The chat finds the private room of the two, named by their keys, or opens it with both in it, without a line to anyone.
+4. The chat keeps the message in the room's history. If Bob is in that room now, his user gets a "said" event that holds both profiles, and he sees `@bob | alice: titok`: the line starts as Alice's prompt does. If he is elsewhere, his user gets a "private notice" event with Alice's profile and no text. From here it goes as any event: `* @alice wrote to you` above the line Bob may be typing.
+5. Then Alice goes into the room, as `/go @bob` would take her, unless she is in it already or the limit on rooms refused the line: she leaves `#main`, so Bob, if he is there, and Carol see "alice left", and her terminal shows `* you are in @bob`, the room's last lines, the one she just sent among them, and the prompt `@bob | alice: `. Carol gets nothing of the line itself.
 
 ## A person goes to a private room
 
@@ -65,7 +66,7 @@ Bob saw `* @alice wrote to you` and types `/go @alice`. Carol is in `#main`.
 1. The command list reads `/go @alice`, which counts against his message limit, as what it does reaches others. The visit proposes `GoToPrivate` with the nick `alice`.
 2. The chat looks for a user called `alice`. If nobody is, Bob alone gets "alice is not here"; if there is no room of the two yet, "no conversation with alice". Otherwise Bob is in the room again if he had left it.
 3. Bob leaves `#main`: Carol and the others in it see "bob left". His current room, held by his user, becomes the private room, together with Alice's profile for his prompt.
-4. His user gets "went to @alice", then the room's last 20 messages as "said" events. His terminal shows `* you are in @alice` and `alice: titok` above the line he types, and the prompt is `bob @alice: `, the room being part of it. His lines go to that room from now on, and from `#main` he gets nothing.
+4. His user gets "went to @alice", then the room's last 20 messages as "said" events. His terminal shows `* you are in @alice` and `@bob | alice: titok` above the line he types, and the prompt is `@alice | bob: `, the room being part of it. His lines go to that room from now on, and from `#main` he gets nothing.
 
 `/go #main` is the way back: Bob joins `#main` again, the others see "bob joined", and he gets its last messages. He stays a member of the private room, so Alice's next message there brings him a notice again. A user's current room stays when they log in again, as it is theirs, not the connection's.
 

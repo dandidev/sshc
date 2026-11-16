@@ -27,7 +27,7 @@ chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welco
 val user = chat.userOrNull(fingerprint)
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
-chat.apply(ChatCommand.SayTo(fingerprint, "bob", text)) // bob gets the line or a notice, or the sender "not here"
+chat.apply(ChatCommand.SayTo(fingerprint, "bob", text)) // bob gets the line or a notice, the sender goes into the room, or hears "not here"
 chat.apply(ChatCommand.GoToPrivate(fingerprint, "bob")) // the user's lines and events are those of that room now
 chat.apply(ChatCommand.GoToMain(fingerprint))
 chat.apply(ChatCommand.LeaveRoom(fingerprint, "bob"))   // the other is told; the room stays for them

@@ -24,7 +24,8 @@ public sealed interface ChatEvent {
     public data class Welcome(val user: Profile) : ChatEvent
     public data class Joined(val user: Profile, val fingerprint: String) : ChatEvent
     public data class Left(val user: Profile, val fingerprint: String) : ChatEvent
-    public data class Said(val user: Profile, val text: String) : ChatEvent
+    /** [user] said [text]; [to] is the person a private line was written to, or null in `#main`. */
+    public data class Said(val user: Profile, val text: String, val to: Profile? = null) : ChatEvent
     public data class Renamed(val oldNick: String, val fingerprint: String, val user: Profile) : ChatEvent
     public data class NickTaken(val nick: String) : ChatEvent
     public data class UnknownColor(val known: List<String>) : ChatEvent

@@ -13,9 +13,9 @@ What a user does and sees, rooms included, one story a line. The design starts f
 8. Alice sends a line that is too long: the server cuts it at 1024 characters.
 
 ## Private conversations
-9. Alice types `@bob szia`: their room opens, Bob gets a notice ("alice wrote to you"), and Alice stays in `#main`.
-10. Bob gets a notice for every private message, wherever he is, without its text; only in that room itself does he see the text.
-11. Bob types `/go @alice`: he leaves `#main` (its members see "bob left"), his prompt shows `@alice`, he gets the conversation's last messages, and his lines go there from now on.
+9. Alice types `@bob szia`: their room opens, Bob gets a notice ("alice wrote to you"), and Alice goes into the room: she leaves `#main` (its members see "alice left"), her prompt is `@bob | alice: `, and her next lines go to Bob.
+10. Bob gets a notice for every private message, wherever he is, without its text; only in that room itself does he see the text, as a line that starts like its sender's prompt: `@bob | alice: szia`.
+11. Bob types `/go @alice`: he leaves `#main` (its members see "bob left"), his prompt is `@alice | bob: `, he gets the conversation's last messages, and his lines go there from now on.
 12. Bob types `/go #main`: he joins `#main` again (its members see "bob joined"), his prompt goes back, he gets its last messages, and he stays a member of `@alice`.
 13. While Alice is in a private room, she isn't a member of `#main`, so she gets nothing from it.
 14. Alice types `@carol szia`, and Carol isn't logged in: only Alice gets "carol is not here".

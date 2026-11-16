@@ -23,6 +23,13 @@ class ChatTest {
 
     private fun say(user: User, text: String) = chat.apply(ChatCommand.Say(user.fingerprint, text))
 
+    // A private room opened by [user] writing to [nick], with the user back in the main room, as before the writer
+    // went into the room; for tests of what else a room does.
+    private fun openRoom(user: User, nick: String, text: String = "x") {
+        sayTo(user, nick, text)
+        goToMain(user)
+    }
+
     private fun sayTo(user: User, nick: String, text: String) = chat.apply(ChatCommand.SayTo(user.fingerprint, nick, text))
 
     private fun goToMain(user: User) = chat.apply(ChatCommand.GoToMain(user.fingerprint))
@@ -290,11 +297,86 @@ class ChatTest {
         val alice = joined("alice")
         val bob = joined("bob")
         val carol = joined("carol")
-        listOf(alice, bob).forEach { it.takeEvents() }
+        listOf(alice, bob, carol).forEach { it.takeEvents() }
         sayTo(alice, "bob", "szia")
+        val heard = bob.takeEvents()
+        assertEquals(listOf(ChatEvent.PrivateNotice(alice.profile, alice.fingerprint)), heard.filterIsInstance<ChatEvent.PrivateNotice>())
+        assertTrue(heard.none { it is ChatEvent.Said }, "the recipient got the text")
+        assertTrue(carol.takeEvents().none { it is ChatEvent.Said || it is ChatEvent.PrivateNotice }, "someone else heard of it")
+    }
+
+    @Test
+    fun `a private line says who it was written to and the history keeps it`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "psst")
+        goToPrivate(bob, "alice")
+        val said = bob.takeEvents().filterIsInstance<ChatEvent.Said>().single()
+        assertEquals(ChatEvent.Said(alice.profile, "psst", to = bob.profile), said)
+        assertEquals(listOf(said), chat.privateRoomOrNull(roomWith(alice, bob))?.history)
+    }
+
+    @Test
+    fun `writing to someone brings the sender into the room with the line shown`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        val carol = joined("carol")
+        listOf(alice, bob, carol).forEach { it.takeEvents() }
+        sayTo(alice, "bob", "szia")
+        assertEquals(CurrentRoom.Private(roomWith(alice, bob), bob.profile), alice.currentRoom)
+        assertEquals(
+            listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "szia", to = bob.profile)),
+            alice.takeEvents(),
+        )
+        assertEquals(listOf<ChatEvent>(ChatEvent.Left(alice.profile, alice.fingerprint)), carol.takeEvents())
+        assertEquals(
+            listOf<ChatEvent>(ChatEvent.PrivateNotice(alice.profile, alice.fingerprint), ChatEvent.Left(alice.profile, alice.fingerprint)),
+            bob.takeEvents(),
+        )
+    }
+
+    @Test
+    fun `after writing to someone the next lines go to the room and not to the main room`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        val carol = joined("carol")
+        sayTo(alice, "bob", "szia")
+        listOf(alice, bob, carol).forEach { it.takeEvents() }
+        say(alice, "again")
         assertEquals(listOf<ChatEvent>(ChatEvent.PrivateNotice(alice.profile, alice.fingerprint)), bob.takeEvents())
-        assertTrue(alice.takeEvents().isEmpty(), "the sender got something")
-        assertTrue(carol.takeEvents().isEmpty(), "someone else got something")
+        assertTrue(carol.takeEvents().isEmpty(), "the main room heard it")
+    }
+
+    @Test
+    fun `writing again to the person whose room the sender is in changes nothing more for the sender`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        sayTo(alice, "bob", "one")
+        alice.takeEvents()
+        sayTo(alice, "bob", "two")
+        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf("one", "two"), chat.privateRoomOrNull(roomWith(alice, bob))?.history?.map { it.text })
+    }
+
+    @Test
+    fun `writing to someone from another private room moves the sender there and keeps the first room`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        val carol = joined("carol")
+        sayTo(alice, "carol", "first")
+        sayTo(alice, "bob", "second")
+        assertEquals(CurrentRoom.Private(roomWith(alice, bob), bob.profile), alice.currentRoom)
+        assertTrue(alice in assertNotNull(chat.privateRoomOrNull(roomWith(alice, carol))).users, "she left the first room")
+    }
+
+    @Test
+    fun `a write refused by the limit does not move the sender`() {
+        val (alice, _) = aliceWithAllHerRooms()
+        goToMain(alice)
+        alice.takeEvents()
+        sayTo(alice, "u$MAX_PRIVATE_ROOMS_PER_USER", "one more")
+        assertEquals(listOf<ChatEvent>(ChatEvent.TooManyConversations), alice.takeEvents())
+        assertEquals(CurrentRoom.Main, alice.currentRoom)
     }
 
     @Test
@@ -313,7 +395,7 @@ class ChatTest {
         val bob = joined("bob")
         bob.takeEvents()
         sayTo(alice, "BOB", "szia")
-        assertIs<ChatEvent.PrivateNotice>(bob.takeEvents().single())
+        assertIs<ChatEvent.PrivateNotice>(bob.takeEvents().filterIsInstance<ChatEvent.PrivateNotice>().single())
     }
 
     @Test
@@ -347,7 +429,7 @@ class ChatTest {
     fun `a user who leaves the chat closes their private rooms and the other is told`() {
         val alice = joined("alice")
         val bob = joined("bob")
-        sayTo(alice, "bob", "szia")
+        openRoom(alice, "bob", "szia")
         bob.takeEvents()
         leave(alice)
         assertEquals(
@@ -378,7 +460,7 @@ class ChatTest {
         val room = assertNotNull(chat.privateRoomOrNull(RoomId.between(alice.fingerprint, bob.fingerprint)))
         assertEquals(setOf(again, bob), room.users)
         assertEquals(listOf("hello"), room.history.map { it.text }, "the old room's history came back")
-        assertIs<ChatEvent.PrivateNotice>(again.takeEvents().single())
+        assertIs<ChatEvent.PrivateNotice>(again.takeEvents().filterIsInstance<ChatEvent.PrivateNotice>().single())
     }
 
     @Test
@@ -386,11 +468,11 @@ class ChatTest {
         val alice = joined("alice")
         val bob = joined("bob")
         val carol = joined("carol")
-        sayTo(alice, "bob", "szia")
+        openRoom(alice, "bob", "szia")
         listOf(alice, bob, carol).forEach { it.takeEvents() }
         goToPrivate(bob, "alice")
         assertEquals(CurrentRoom.Private(roomWith(alice, bob), alice.profile), bob.currentRoom)
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(bob.currentRoom), ChatEvent.Said(alice.profile, "szia")), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(bob.currentRoom), ChatEvent.Said(alice.profile, "szia", to = bob.profile)), bob.takeEvents())
         val left = listOf<ChatEvent>(ChatEvent.Left(bob.profile, bob.fingerprint))
         assertEquals(left, alice.takeEvents())
         assertEquals(left, carol.takeEvents())
@@ -417,7 +499,7 @@ class ChatTest {
         val alice = joined("alice")
         val bob = joined("bob")
         val carol = joined("carol")
-        sayTo(alice, "bob", "szia")
+        openRoom(alice, "bob", "szia")
         goToPrivate(bob, "alice")
         listOf(alice, bob, carol).forEach { it.takeEvents() }
         say(carol, "hi main")
@@ -434,7 +516,7 @@ class ChatTest {
         goToPrivate(bob, "alice")
         listOf(alice, bob).forEach { it.takeEvents() }
         say(alice, "two")
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "two")), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "two", to = bob.profile)), bob.takeEvents())
         assertTrue(alice.takeEvents().isEmpty())
         assertEquals(listOf("one", "two"), chat.privateRoomOrNull(roomWith(alice, bob))?.history?.map { it.text })
     }
@@ -591,7 +673,7 @@ class ChatTest {
     fun `leaving a private room tells the user and the other and keeps the room for the other`() {
         val alice = joined("alice")
         val bob = joined("bob")
-        sayTo(alice, "bob", "x")
+        openRoom(alice, "bob", "x")
         listOf(alice, bob).forEach { it.takeEvents() }
         leaveRoom(alice, "bob")
         assertEquals(listOf<ChatEvent>(ChatEvent.YouLeftConversation(bob.profile)), alice.takeEvents())
@@ -639,7 +721,7 @@ class ChatTest {
         assertEquals(setOf(bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users, "she is still a member")
         alice.takeEvents()
         goToPrivate(alice, "bob")
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "x")), alice.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "x", to = bob.profile)), alice.takeEvents())
         assertEquals(setOf(alice, bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users)
     }
 
@@ -652,7 +734,7 @@ class ChatTest {
         assertEquals(setOf(bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users, "she is still a member")
         listOf(alice, bob).forEach { it.takeEvents() }
         sayTo(bob, "alice", "are you there")
-        assertEquals(listOf<ChatEvent>(ChatEvent.PrivateNotice(bob.profile, bob.fingerprint)), alice.takeEvents())
+        assertEquals(listOf(ChatEvent.PrivateNotice(bob.profile, bob.fingerprint)), alice.takeEvents().filterIsInstance<ChatEvent.PrivateNotice>())
         assertEquals(setOf(alice, bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users)
     }
 
@@ -676,7 +758,7 @@ class ChatTest {
     fun `deleting a private room removes it for both and tells the other`() {
         val alice = joined("alice")
         val bob = joined("bob")
-        sayTo(alice, "bob", "x")
+        openRoom(alice, "bob", "x")
         listOf(alice, bob).forEach { it.takeEvents() }
         deleteRoom(alice, "bob")
         assertEquals(listOf<ChatEvent>(ChatEvent.YouDeletedConversation(bob.profile)), alice.takeEvents())
@@ -713,7 +795,7 @@ class ChatTest {
     fun `a user can delete a room the other has left and nobody is told`() {
         val alice = joined("alice")
         val bob = joined("bob")
-        sayTo(alice, "bob", "x")
+        openRoom(alice, "bob", "x")
         leaveRoom(bob, "alice")
         listOf(alice, bob).forEach { it.takeEvents() }
         deleteRoom(alice, "bob")
@@ -734,7 +816,7 @@ class ChatTest {
         sayTo(bob, "alice", "new")
         alice.takeEvents()
         goToPrivate(alice, "bob")
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(bob.profile, "new")), alice.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(bob.profile, "new", to = alice.profile)), alice.takeEvents())
     }
 
     @Test
@@ -806,7 +888,7 @@ class ChatTest {
     private fun aliceWithAllHerRooms(): Pair<User, List<User>> {
         val alice = joined("alice")
         val others = List(MAX_PRIVATE_ROOMS_PER_USER + 1) { joined("u$it") }
-        for (other in others.take(MAX_PRIVATE_ROOMS_PER_USER)) sayTo(alice, other.profile.nick, "hi")
+        for (other in others.take(MAX_PRIVATE_ROOMS_PER_USER)) openRoom(alice, other.profile.nick, "hi")
         (others + alice).forEach { it.takeEvents() }
         return alice to others
     }
@@ -827,15 +909,15 @@ class ChatTest {
         leaveRoom(alice, "u0")
         alice.takeEvents()
         sayTo(alice, "u$MAX_PRIVATE_ROOMS_PER_USER", "now there is room")
-        assertTrue(alice.takeEvents().isEmpty())
-        assertIs<ChatEvent.PrivateNotice>(others.last().takeEvents().single())
+        assertTrue(alice.takeEvents().none { it is ChatEvent.TooManyConversations })
+        assertIs<ChatEvent.PrivateNotice>(others.last().takeEvents().filterIsInstance<ChatEvent.PrivateNotice>().single())
     }
 
     @Test
     fun `going to a room the user had left needs a free place`() {
         val (alice, _) = aliceWithAllHerRooms()
         leaveRoom(alice, "u0")
-        sayTo(alice, "u$MAX_PRIVATE_ROOMS_PER_USER", "takes the free place")
+        openRoom(alice, "u$MAX_PRIVATE_ROOMS_PER_USER", "takes the free place")
         alice.takeEvents()
         goToPrivate(alice, "u0")
         assertEquals(listOf<ChatEvent>(ChatEvent.TooManyConversations), alice.takeEvents())
@@ -858,13 +940,13 @@ class ChatTest {
     fun `going to the main room does not close the private room`() {
         val alice = joined("alice")
         val bob = joined("bob")
-        sayTo(alice, "bob", "x")
+        openRoom(alice, "bob", "x")
         goToPrivate(alice, "bob")
         goToMain(alice)
         assertEquals(setOf(alice, bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users)
         bob.takeEvents()
-        sayTo(bob, "alice", "still here")
-        assertIs<ChatEvent.PrivateNotice>(alice.takeEvents().last())
+        openRoom(bob, "alice", "still here")
+        assertTrue(alice.takeEvents().any { it is ChatEvent.PrivateNotice })
     }
 
     @Test
@@ -873,7 +955,7 @@ class ChatTest {
         leave(others.first())
         alice.takeEvents()
         sayTo(alice, "u$MAX_PRIVATE_ROOMS_PER_USER", "now there is room")
-        assertTrue(alice.takeEvents().isEmpty(), "still refused")
+        assertTrue(alice.takeEvents().none { it is ChatEvent.TooManyConversations }, "still refused")
     }
 
     @Test
@@ -892,8 +974,8 @@ class ChatTest {
     fun `a room someone else opens is not refused by the limit and a room the user belongs to never is`() {
         val (alice, others) = aliceWithAllHerRooms()
         sayTo(others.last(), "alice", "hello")
-        assertIs<ChatEvent.PrivateNotice>(alice.takeEvents().single())
+        assertIs<ChatEvent.PrivateNotice>(alice.takeEvents().filterIsInstance<ChatEvent.PrivateNotice>().single())
         sayTo(alice, "u0", "again")
-        assertTrue(alice.takeEvents().isEmpty())
+        assertTrue(alice.takeEvents().none { it is ChatEvent.TooManyConversations })
     }
 }

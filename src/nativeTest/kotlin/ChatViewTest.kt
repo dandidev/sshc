@@ -25,6 +25,11 @@ class ChatViewTest {
         assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) joined")), ChatView.show(ChatEvent.Joined(alice, fingerprint)))
         assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) left")), ChatView.show(ChatEvent.Left(alice, fingerprint)))
         assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
+        val bob = Profile("bob", NickColor.RED)
+        assertEquals(
+            StyledText(Span("@"), Span("bob", TextColor.RED), Span(" | "), name, Span(": psst")),
+            ChatView.show(ChatEvent.Said(alice, "psst", to = bob)),
+        )
         assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.Renamed("old", fingerprint, alice)))
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
         assertEquals(StyledText(Span("* unknown color — try: red, blue")), ChatView.show(ChatEvent.UnknownColor(listOf("red", "blue"))))
@@ -83,9 +88,9 @@ class ChatViewTest {
     }
 
     @Test
-    fun `in a private room the prompt shows the other after the nick`() {
+    fun `in a private room the prompt shows the other before the nick`() {
         val room = CurrentRoom.Private(RoomId.between("SHA256:alice", "SHA256:bob"), Profile("bob", NickColor.RED))
-        assertEquals(StyledText(name, Span(" @"), Span("bob", TextColor.RED), Span(": ")), ChatView.show(Prompt(alice, room)))
+        assertEquals(StyledText(Span("@"), Span("bob", TextColor.RED), Span(" | "), name, Span(": ")), ChatView.show(Prompt(alice, room)))
     }
 
     @Test

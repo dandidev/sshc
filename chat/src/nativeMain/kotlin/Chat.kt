@@ -75,23 +75,30 @@ public class Chat(private val onEvents: (User) -> Unit) {
         when {
             recipient == null -> sender.post(ChatEvent.NotHere(nick))
             recipient === sender -> sender.post(ChatEvent.NotToYourself)
-            else -> sendPrivately(sender, recipient, text)
+            else -> {
+                val open = sendPrivately(sender, recipient, text) ?: return
+                if (sender.currentRoom.id != open.id) enterPrivateRoom(sender, recipient, open.id, open.room)
+            }
         }
     }
 
     // The room of the two opens with the first line, and takes back whoever had left it. Whoever is in it gets the
-    // line itself, whoever is elsewhere a notice. A sender who would join one room too many is refused; the
-    // recipient is not, as it isn't their doing.
-    private fun sendPrivately(sender: User, recipient: User, text: String) {
+    // line itself, whoever is elsewhere a notice. A sender who would join one room too many is refused, and told;
+    // the recipient is not, as it isn't their doing. Returns the room, or null if the line was refused.
+    private fun sendPrivately(sender: User, recipient: User, text: String): OpenRoom? {
         val id = RoomId.between(sender.fingerprint, recipient.fingerprint)
         val existing = privateRooms[id]
-        if ((existing == null || sender !in existing.users) && hasMostRooms(sender)) return sender.post(ChatEvent.TooManyConversations)
+        if ((existing == null || sender !in existing.users) && hasMostRooms(sender)) {
+            sender.post(ChatEvent.TooManyConversations)
+            return null
+        }
         val room = existing ?: Room(id).also { privateRooms[id] = it }
         room.addQuietly(sender)
         room.addQuietly(recipient)
-        val said = ChatEvent.Said(sender.profile, text)
+        val said = ChatEvent.Said(sender.profile, text, to = recipient.profile)
         room.remember(said)
         recipient.post(if (recipient.currentRoom.id == id) said else ChatEvent.PrivateNotice(sender.profile, sender.fingerprint))
+        return OpenRoom(recipient, id, room)
     }
 
     private fun goToMain(user: User) {
@@ -104,6 +111,11 @@ public class Chat(private val onEvents: (User) -> Unit) {
         val (other, id, room) = openRoomWith(user, nick) ?: return
         if (user.currentRoom.id == id) return
         if (user !in room.users && hasMostRooms(user)) return user.post(ChatEvent.TooManyConversations)
+        enterPrivateRoom(user, other, id, room)
+    }
+
+    // The user belongs to the room, is out of #main, and is shown the room's last lines.
+    private fun enterPrivateRoom(user: User, other: User, id: RoomId.Private, room: Room) {
         room.addQuietly(user)
         mainRoom.remove(user)
         user.currentRoom = CurrentRoom.Private(id, other.profile)
