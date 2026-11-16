@@ -261,3 +261,19 @@ sequenceDiagram
 ```
 
 The `EventLoop` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onInput`, add its session to `visitsWithInput`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the sessions with input, then the users with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
+
+## What libssh tells of a lost connection
+
+Measured with a throwaway probe (libssh 0.12.2; the patch is not kept): the log of `ssh_event_dopoll` (return code, time), an `ssh_event_add_fd` callback on each chatting client's own socket, the channel's EOF, close and `write_wontblock` callbacks, and the moment `hasEnded` turned true; against the real server binary, with a user chatting beside Alice. Times are to within 40 ms, the step of the test client's own waiting.
+
+| What Alice's side does | What the program gets | When |
+|---|---|---|
+| Ctrl-D (channel EOF) | `onEof`, and the socket callback with `POLLIN` | at once, `ssh_event_dopoll` returns 0 |
+| `shutdown` of the socket (FIN) | `ssh_event_dopoll` returns -1 once; no `onEof`, no `onClose`; no `POLLHUP` or `POLLRDHUP` to the socket callback | at once |
+| reset (RST, `SO_LINGER` 0 and close) | the same as for FIN | at once |
+
+- **The signal is the poll's return code,** not a callback: libssh's own poll of the session reads the end of the connection, fails the session and closes the socket, all inside `ssh_event_dopoll`, so a callback on the same fd sees only `POLLNVAL` (0x20) afterwards. A return of -1 doesn't say which session failed; `ssh_is_connected` of each tells.
+- **Today it is noticed late:** the loop ignores the return code, so `hasEnded` turned true 328 ms (FIN) and 327 ms (RST) later, when the 500 ms housekeeping came round; it can be up to 500 ms.
+- **A second callback on a session's fd works** (it got `POLLIN` for data), but libssh closes the socket without removing it, and the leftover registration then reports `POLLNVAL` on every poll, about 5800 times in 0.3 s, until it is removed. Anything added for a session has to be removed with it.
+- **`write_wontblock` does fire when a full window opens again:** it came with the size that fits (1 048 657 and 1 970 544 bytes in the window test, after the client read), and at the start of each channel with the whole window (2 097 152). It was not compared with the 500 ms retry.
+- **Not measured:** a real OpenSSH client killed with `kill -9` (the kernel sends the same FIN or RST, so the first two rows are assumed to hold); a socket the kernel failed by keepalive or `TCP_USER_TIMEOUT` (needs a cut network; assumed to come through the same -1, not shown); what the return codes other than 0 and -1 mean (1 was returned during the `POLLNVAL` storm only).

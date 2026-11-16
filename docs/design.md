@@ -95,7 +95,7 @@ Each step is one pull request that passes `fullCheck`:
 5. **Rooms** (done), in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); `/leave` (`LeaveRoom`), `/delete`, `/rooms` and the limit on private rooms (done).
 
 ## Open for later
-- **Waking without the 500 ms check:** find out what libssh offers (a callback when the window opens, a signal for a dead socket).
+- **Waking without the 500 ms check:** measured in `architecture.md` ("What libssh tells of a lost connection"): `ssh_event_dopoll` returns -1 at once when a connection ends, and `write_wontblock` fires when the window opens; the loop ignores both. What to build on it is not decided.
 - **The deeper `ssh`:** a narrower contract for the loop.
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.
