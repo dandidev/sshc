@@ -25,6 +25,12 @@ public sealed interface ChatCommand {
     /** A private message for the user called [nick], in their room of two. */
     public data class SayTo(override val fingerprint: String, val nick: String, val text: String) : ChatCommand
 
+    /** A wish to be in `#main`. */
+    public data class GoToMain(override val fingerprint: String) : ChatCommand
+
+    /** A wish to be in the private room with the user called [nick]. */
+    public data class GoToPrivate(override val fingerprint: String, val nick: String) : ChatCommand
+
     /** A wish to be called [wanted]. */
     public data class ChangeNick(override val fingerprint: String, val wanted: String) : ChatCommand
 

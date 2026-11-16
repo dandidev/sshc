@@ -14,13 +14,14 @@ private const val RESETS_PER_SOURCE = 10
 private const val REFUSED_PASSWORD = "never-valid-password"
 
 // A /help reply is outside the message limit and much longer than the request, so one client can
-// fill its own SSH window by not reading. A libssh client takes in about this much before it stops:
-// 11000 replies of 212 bytes when it was measured.
-private const val CLIENT_WINDOW_BYTES = 2_332_000
+// fill its own SSH window by not reading. A libssh client takes in exactly its initial window, 2 MiB
+// (64 packets of 32 KiB): with replies of 557 bytes the server threw the client out at 4236 requests,
+// where 4236 * 557 = 2 MiB + MAX_UNSENT_BYTES, to within one reply.
+private const val CLIENT_WINDOW_BYTES = 2 * 1024 * 1024
 
-// The new prompt after each reply; its color code varies, so this is an estimate.
-private const val PROMPT_AFTER_REPLY_BYTES = 24
-private val HELP_REPLY_BYTES = HELP_TEXT.encodeToByteArray().size + PROMPT_AFTER_REPLY_BYTES
+// The prompt that follows the replies comes once for each packet of requests, not for each reply, so the
+// replies alone make up the output.
+private val HELP_REPLY_BYTES = HELP_TEXT.encodeToByteArray().size
 
 // More replies than the window holds: by half of what the server keeps for a client, or by far more than
 // that. Counted from the bytes, so that a longer /help doesn't turn the first into the second.

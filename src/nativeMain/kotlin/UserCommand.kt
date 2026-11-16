@@ -8,6 +8,11 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val COMMAND_PREFIX = "/"
 private const val LITERAL_SLASH_PREFIX = "//"
 
+private const val ROOM_NAME_PREFIX = "#"
+
+/** The name of the room everyone starts in, as a person types it after `/go`. */
+internal const val MAIN_ROOM_NAME = "${ROOM_NAME_PREFIX}main"
+
 /** What starts a line written to one person only, as in `@bob szia`. */
 internal const val PRIVATE_PREFIX = "@"
 private const val ARGUMENT_SEPARATOR = ' '
@@ -49,6 +54,16 @@ internal enum class UserCommand(
             val text = argument.substringAfter(ARGUMENT_SEPARATOR, "").trim()
             if (text.isEmpty()) return context.write(usage())
             context.propose(ChatCommand.SayTo(context.user.fingerprint, nick, text))
+        }
+    },
+    GO("/go", "$MAIN_ROOM_NAME|@<nick>", "go to $MAIN_ROOM_NAME or to your private room with someone", needsArgument = true, countsAsMessage = true) {
+        override fun run(argument: String, context: CommandContext) {
+            val nick = argument.removePrefix(PRIVATE_PREFIX).trim()
+            when {
+                argument.equals(MAIN_ROOM_NAME, ignoreCase = true) -> context.propose(ChatCommand.GoToMain(context.user.fingerprint))
+                argument.startsWith(ROOM_NAME_PREFIX) || nick.isEmpty() -> context.write(usage())
+                else -> context.propose(ChatCommand.GoToPrivate(context.user.fingerprint, nick))
+            }
         }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {

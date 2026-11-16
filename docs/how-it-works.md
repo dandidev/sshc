@@ -19,7 +19,7 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 
 ## Who decides what
 
-- **The room** decides who gets an event: a message goes to everyone in it but its sender; a join to everyone else; a departure or a change of nick to everyone.
+- **The room** decides who gets an event: only its members who are in it now, as their current room. A message goes to everyone in it but its sender; a join to everyone else; a departure or a change of nick to everyone. It also keeps its last 20 messages.
 - **The chat** decides about names and colors for the whole chat, who a private message is for and whether they are logged in, and gives a user the events meant only for them: "this nick is taken", "unknown color", "color set", "bob is not here".
 - **The terminal** decides how text looks on one screen, and what a line is.
 - **ssh** decides everything about the login and the connection: its rules, its limits, the order libssh reports things in, and the steps of a quit.
@@ -56,9 +56,18 @@ Alice types `@bob szia`. Bob and Carol are in `#main` too.
 1. Alice's line reaches her visit as any line does. The program's command list reads `@bob szia` as `/msg bob szia`, and it counts against her message limit like a message.
 2. The visit proposes a `SayTo` command with the nick `bob` and the text. The chat looks for a user called `bob`, in any case. If there is none, only Alice gets "bob is not here"; if it is herself, only she gets "you can't write to yourself".
 3. Bob is there. The chat finds the private room of the two, named by their keys, or opens it with both in it, without a line to anyone. Alice stays in `#main`.
-4. The room's rule says the message is for everyone in it but Alice: Bob's user gets a "private notice" event with Alice's profile, and no text. From here it goes as any event: `* @alice wrote to you` above the line Bob may be typing. Carol gets nothing.
+4. The chat keeps the message in the room's history. If Bob is in that room now, his user gets a "said" event, and he sees `alice: titok` as in `#main`. If he is elsewhere, his user gets a "private notice" event with Alice's profile and no text. From here it goes as any event: `* @alice wrote to you` above the line Bob may be typing. Carol gets nothing.
 
-The text isn't shown yet: it belongs to the room's history, which comes with `/go`.
+## A person goes to a private room
+
+Bob saw `* @alice wrote to you` and types `/go @alice`. Carol is in `#main`.
+
+1. The command list reads `/go @alice`, which counts against his message limit, as what it does reaches others. The visit proposes `GoToPrivate` with the nick `alice`.
+2. The chat looks for a user called `alice`. If nobody is, Bob alone gets "alice is not here"; if there is no room of the two yet, "no conversation with alice". Otherwise Bob is in the room again if he had left it.
+3. Bob leaves `#main`: Carol and the others in it see "bob left". His current room, held by his user, becomes the private room, together with Alice's profile for his prompt.
+4. His user gets "went to @alice", then the room's last 20 messages as "said" events. His terminal shows `* you are in @alice` and `alice: titok` above the line he types, and the prompt is `bob @alice: `, the room being part of it. His lines go to that room from now on, and from `#main` he gets nothing.
+
+`/go #main` is the way back: Bob joins `#main` again, the others see "bob joined", and he gets its last messages. He stays a member of the private room, so Alice's next message there brings him a notice again. A user's current room stays when they log in again, as it is theirs, not the connection's.
 
 ## A person logs in again
 
@@ -73,7 +82,7 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## A person leaves
 
-**Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat: `#main` tells everyone "alice left", and she leaves her private rooms without a line in them. A private room both have left is gone. Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
+**Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat: every room she belongs to tells those who are in it "alice left", `#main` and the private rooms alike. A private room both have left is gone. Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
 
 **Alice's connection is lost**, because her laptop slept or the network went away. Nothing signals this, so every 500 ms the loop's housekeeping asks each visit whether its connection has ended. When Alice's has, her user leaves, the room tells everyone "alice left", and the program closes her visit.
 

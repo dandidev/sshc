@@ -64,6 +64,7 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
+| `ROOM_HISTORY_MESSAGES` (`Room.kt`) | 20 | The last messages each room keeps, to show to whoever goes there with `/go`. The oldest is dropped for a new one. | Saying and going: `Room.say`, `Room.remember`, `Chat.showRoom` | Enforced: none. Recommended (estimate): 10 – 200; every room holds this many, and a user can open only a bounded number of private rooms (not built yet) |
 | `MESSAGE_BURST` (`FloodGuard.kt`) | 8 | Messages and `/nick` or `/color` commands a user can send at once. When they run out, the user gets `too many messages`. | Handling input: `Visit.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 3 – 20 |
 | `MESSAGES_PER_SECOND` (`FloodGuard.kt`) | 1.0 | How fast a user regains messages. | Handling input: `Visit.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 0.5 – 5 |
 | `MAX_REFUSED_IN_A_ROW` (`FloodGuard.kt`) | 100 | Refused messages in a row before the user is dropped with `FLOODING`. | Handling input: `Visit.withinMessageLimit` → `FloodGuard.check` | Enforced: none. Recommended (estimate): 20 – 500 |
