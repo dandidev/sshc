@@ -27,8 +27,8 @@ class ChatViewTest {
         assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
         val bob = Profile("bob", NickColor.RED)
         assertEquals(
-            StyledText(Span("@"), Span("bob", TextColor.RED), Span(" | "), name, Span(": psst")),
-            ChatView.show(ChatEvent.Said(alice, "psst", to = bob)),
+            StyledText(Span("@"), Span("bob", TextColor.RED), Span(" "), name, Span(": psst")),
+            ChatView.show(ChatEvent.Said(alice, "psst", partner = bob)),
         )
         assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.Renamed("old", fingerprint, alice)))
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
@@ -90,7 +90,7 @@ class ChatViewTest {
     @Test
     fun `in a private room the prompt shows the other before the nick`() {
         val room = CurrentRoom.Private(RoomId.between("SHA256:alice", "SHA256:bob"), Profile("bob", NickColor.RED))
-        assertEquals(StyledText(Span("@"), Span("bob", TextColor.RED), Span(" | "), name, Span(": ")), ChatView.show(Prompt(alice, room)))
+        assertEquals(StyledText(Span("@"), Span("bob", TextColor.RED), Span(" "), name, Span(": ")), ChatView.show(Prompt(alice, room)))
     }
 
     @Test

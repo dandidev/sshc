@@ -95,9 +95,10 @@ public class Chat(private val onEvents: (User) -> Unit) {
         val room = existing ?: Room(id).also { privateRooms[id] = it }
         room.addQuietly(sender)
         room.addQuietly(recipient)
-        val said = ChatEvent.Said(sender.profile, text, to = recipient.profile)
+        val said = ChatEvent.Said(sender.profile, text, partner = recipient.profile)
         room.remember(said)
-        recipient.post(if (recipient.currentRoom.id == id) said else ChatEvent.PrivateNotice(sender.profile, sender.fingerprint))
+        // The room keeps the line as its sender sees it; the recipient sees the sender as the other person.
+        recipient.post(if (recipient.currentRoom.id == id) said.copy(partner = sender.profile) else ChatEvent.PrivateNotice(sender.profile, sender.fingerprint))
         return OpenRoom(recipient, id, room)
     }
 
@@ -191,7 +192,9 @@ public class Chat(private val onEvents: (User) -> Unit) {
 
     private fun showRoom(user: User, room: Room) {
         user.post(ChatEvent.WentTo(user.currentRoom))
-        for (said in room.history) user.post(said)
+        // Every line of a private room is shown with the same other person in front, whoever said it.
+        val partner = (user.currentRoom as? CurrentRoom.Private)?.other
+        for (said in room.history) user.post(if (partner != null) said.copy(partner = partner) else said)
     }
 
     private fun changeNick(user: User, wanted: String) {

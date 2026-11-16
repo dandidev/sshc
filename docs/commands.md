@@ -112,7 +112,7 @@ Tells the server whether you joined with `rlwrap`, so that messages arriving whi
 **`/width` in this mode:** with rlwrap on, the terminal wraps long messages itself, so the width doesn't matter. It is kept, and counts again once rlwrap is off.
 
 ### `/msg <nick> <text>`
-Writes to one person only, in your private room of two, which the first message opens; `@bob szia` does the same. You go into the room: you leave `#main` (its members see `* alice (abcd1234) left`), you get `* you are in @bob`, the room's last lines, and the prompt `@bob | alice: `, and your next lines go to Bob until you `/go` elsewhere. If Bob is in the room, he sees your line as a message that starts like your prompt, `@bob | alice: szia`; wherever else he is, he gets `* @alice wrote to you`, without the text, which he reads when he goes to the room with `/go`. Nobody else hears of it. The room is named by your two keys, so a new nick doesn't break it.
+Writes to one person only, in your private room of two, which the first message opens; `@bob szia` does the same. You go into the room: you leave `#main` (its members see `* alice (abcd1234) left`), you get `* you are in @bob`, the room's last lines, and the prompt `@bob alice: `, and your next lines go to Bob until you `/go` elsewhere. If Bob is in the room, he sees your line as a message that starts like his prompt, with you in front: `@alice alice: szia`; wherever else he is, he gets `* @alice wrote to you`, without the text, which he reads when he goes to the room with `/go`. Nobody else hears of it. The room is named by your two keys, so a new nick doesn't break it.
 
 | Case | Answer |
 |---|---|
@@ -125,7 +125,7 @@ When you leave the chat, your private rooms close: the other person in each gets
 ### `/go #main|@<nick>`
 Moves you to `#main`, or to your private room with the person called `nick` (`/go bob` works too).
 
-- **To a private room:** you leave `#main`, whose members see `* alice (abcd1234) left`. You get `* you are in @bob` and the room's last 20 messages, and your prompt shows the room: `@bob | alice: `. Every line from the room, the history too, starts as its sender's prompt does: `@alice | bob: hello` is Bob's line to Alice. Your lines go there from now on. You stay a member of the room when you leave it.
+- **To a private room:** you leave `#main`, whose members see `* alice (abcd1234) left`. You get `* you are in @bob` and the room's last 20 messages, and your prompt shows the room: `@bob alice: `. Every line from the room, the history too, starts with the other person, so on your screen all of them start with `@bob`: `@bob alice: szia` is yours, `@bob bob: hello` is Bob's. Your lines go there from now on. You stay a member of the room when you leave it.
 - **Back to `#main`:** its members see `* alice (abcd1234) joined`. You get `* you are in #main` and its last 20 messages, and the prompt is `alice: ` again.
 - **In a private room** you get nothing from `#main`, but a notice for a private message from anyone else.
 - **Counts as a message** for the [message limit](#the-message-limit), as others see what it does.

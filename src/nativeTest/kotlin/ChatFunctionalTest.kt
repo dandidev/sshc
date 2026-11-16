@@ -194,7 +194,7 @@ class ChatFunctionalTest {
         bob.await("wrote to you")
         bob.send("/go @alice\r")
         val seen = bob.await("titok")
-        assertTrue("you are in" in seen && "\u001b[0m | " in seen, seen)
+        assertTrue("you are in" in seen && "@alice bob: " in plain(seen), seen)
         bob.send("/go #main\r")
         assertTrue("you are in #main" in bob.await("you are in #main"))
     }
@@ -223,15 +223,15 @@ class ChatFunctionalTest {
     private fun plain(text: String) = text.replace(Regex("\u001b\\[[0-9;]*m"), "")
 
     @Test
-    fun `a private line looks the same on both screens and starts as its sender's prompt does`() = twoUsers { _, alice, bob ->
+    fun `a private line starts with the other person on each screen as the prompt does`() = twoUsers { _, alice, bob ->
         alice.send("@bob szia\r")
         bob.await("wrote to you")
         bob.send("/go @alice\r")
         val bobSaw = plain(bob.await("szia"))
-        assertTrue("@bob | alice: szia" in bobSaw, bobSaw)
+        assertTrue("@alice alice: szia" in bobSaw, bobSaw)
         bob.send("hello\r")
         val aliceSaw = plain(alice.await("hello"))
-        assertTrue("@alice | bob: hello" in aliceSaw, aliceSaw)
+        assertTrue("@bob bob: hello" in aliceSaw, aliceSaw)
     }
 
     @Test

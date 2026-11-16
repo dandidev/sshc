@@ -306,14 +306,22 @@ class ChatTest {
     }
 
     @Test
-    fun `a private line says who it was written to and the history keeps it`() {
+    fun `a private line carries the other person as each viewer sees them and the history does too`() {
         val alice = joined("alice")
         val bob = joined("bob")
         sayTo(alice, "bob", "psst")
         goToPrivate(bob, "alice")
-        val said = bob.takeEvents().filterIsInstance<ChatEvent.Said>().single()
-        assertEquals(ChatEvent.Said(alice.profile, "psst", to = bob.profile), said)
-        assertEquals(listOf(said), chat.privateRoomOrNull(roomWith(alice, bob))?.history)
+        assertEquals(
+            ChatEvent.Said(alice.profile, "psst", partner = alice.profile),
+            bob.takeEvents().filterIsInstance<ChatEvent.Said>().single(),
+        )
+        goToMain(alice)
+        alice.takeEvents()
+        goToPrivate(alice, "bob")
+        assertEquals(
+            ChatEvent.Said(alice.profile, "psst", partner = bob.profile),
+            alice.takeEvents().filterIsInstance<ChatEvent.Said>().single(),
+        )
     }
 
     @Test
@@ -325,7 +333,7 @@ class ChatTest {
         sayTo(alice, "bob", "szia")
         assertEquals(CurrentRoom.Private(roomWith(alice, bob), bob.profile), alice.currentRoom)
         assertEquals(
-            listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "szia", to = bob.profile)),
+            listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "szia", partner = bob.profile)),
             alice.takeEvents(),
         )
         assertEquals(listOf<ChatEvent>(ChatEvent.Left(alice.profile, alice.fingerprint)), carol.takeEvents())
@@ -472,7 +480,7 @@ class ChatTest {
         listOf(alice, bob, carol).forEach { it.takeEvents() }
         goToPrivate(bob, "alice")
         assertEquals(CurrentRoom.Private(roomWith(alice, bob), alice.profile), bob.currentRoom)
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(bob.currentRoom), ChatEvent.Said(alice.profile, "szia", to = bob.profile)), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(bob.currentRoom), ChatEvent.Said(alice.profile, "szia", partner = alice.profile)), bob.takeEvents())
         val left = listOf<ChatEvent>(ChatEvent.Left(bob.profile, bob.fingerprint))
         assertEquals(left, alice.takeEvents())
         assertEquals(left, carol.takeEvents())
@@ -516,7 +524,7 @@ class ChatTest {
         goToPrivate(bob, "alice")
         listOf(alice, bob).forEach { it.takeEvents() }
         say(alice, "two")
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "two", to = bob.profile)), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "two", partner = alice.profile)), bob.takeEvents())
         assertTrue(alice.takeEvents().isEmpty())
         assertEquals(listOf("one", "two"), chat.privateRoomOrNull(roomWith(alice, bob))?.history?.map { it.text })
     }
@@ -721,7 +729,7 @@ class ChatTest {
         assertEquals(setOf(bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users, "she is still a member")
         alice.takeEvents()
         goToPrivate(alice, "bob")
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "x", to = bob.profile)), alice.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(alice.profile, "x", partner = bob.profile)), alice.takeEvents())
         assertEquals(setOf(alice, bob), chat.privateRoomOrNull(roomWith(alice, bob))?.users)
     }
 
@@ -816,7 +824,7 @@ class ChatTest {
         sayTo(bob, "alice", "new")
         alice.takeEvents()
         goToPrivate(alice, "bob")
-        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(bob.profile, "new", to = alice.profile)), alice.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.WentTo(alice.currentRoom), ChatEvent.Said(bob.profile, "new", partner = bob.profile)), alice.takeEvents())
     }
 
     @Test

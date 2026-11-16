@@ -233,10 +233,10 @@ class ScreenTest {
         val before = arrayOf("* @alice wrote to you", "* $aliceTag left")
         bobSees(*before, "bob:")
         bob.say("/go @alice")
-        val inRoom = arrayOf("bob: /go @alice", "* you are in @alice", "@bob | alice: titok")
-        bobSees(*before, *inRoom, "@alice | bob:")
+        val inRoom = arrayOf("bob: /go @alice", "* you are in @alice", "@alice alice: titok")
+        bobSees(*before, *inRoom, "@alice bob:")
         bob.say("/go #main")
-        bobSees(*before, *inRoom, "@alice | bob: /go #main", "* you are in #main", "bob:")
+        bobSees(*before, *inRoom, "@alice bob: /go #main", "* you are in #main", "bob:")
     }
 
     private fun Chat.leftConversationNoticeWhileTyping() {

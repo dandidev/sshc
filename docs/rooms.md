@@ -42,7 +42,7 @@ A private room lives while both of its people are in the chat. When one of them 
 
 ## What a line looks like
 
-A line from `#main` looks as it does now. A line from a private room starts as its sender's prompt does, `@bob | alice: szia`: the one it is written to, then the one who wrote it, so both see exactly what the sender typed. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `@bob | alice: `; in `#main`, where everyone starts, it is `alice: `.
+A line from `#main` looks as it does now. A line from a private room starts as the prompt of whoever it is shown to does: `@` and the other person, then the one who said it. On Alice's screen both lines are `@bob alice: szia` and `@bob bob: hello`, on Bob's `@alice alice: szia` and `@alice bob: hello`, so the front of the lines is the same on one screen, whoever speaks. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `@bob alice: `; in `#main`, where everyone starts, it is `alice: `.
 
 ## Limits
 
