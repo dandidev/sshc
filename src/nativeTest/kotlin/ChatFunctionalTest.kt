@@ -253,4 +253,15 @@ class ChatFunctionalTest {
         bob.await("rooms: #main (here)")
         bob.await("alice")
     }
+
+    @Test
+    fun `when the other quits the private room closes and the user in it is back in the main room`() = twoUsers { _, alice, bob ->
+        alice.send("@bob hi\r")
+        bob.await("wrote to you")
+        alice.send("/go @bob\r")
+        alice.await("you are in")
+        bob.send("/quit\r")
+        alice.await("so the conversation is closed")
+        alice.await("you are in #main")
+    }
 }

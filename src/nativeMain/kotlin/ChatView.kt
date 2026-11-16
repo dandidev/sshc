@@ -63,6 +63,7 @@ internal object ChatView {
         is ChatEvent.YouDeletedConversation -> StyledText(Span("* you deleted the conversation with "), colored(event.other))
         is ChatEvent.Rooms -> StyledText(roomListSpans(event))
         ChatEvent.TooManyConversations -> StyledText(Span("* too many conversations, leave or delete one first"))
+        is ChatEvent.ConversationClosed -> StyledText(Span("* "), colored(event.user), Span(" left the chat, so the conversation is closed"))
         is ChatEvent.NoConversation -> StyledText(Span("* no conversation with ${event.nick}"))
         is ChatEvent.NotHere -> StyledText(Span("* ${event.nick} is not here"))
         ChatEvent.NotToYourself -> StyledText(Span("* you can't write to yourself"))
@@ -85,7 +86,7 @@ internal object ChatView {
         val spans = mutableListOf(Span("* rooms: $MAIN_ROOM_NAME${hereMark(rooms.isMainCurrent)}"))
         for (conversation in rooms.conversations) {
             spans += Span(", $PRIVATE_PREFIX")
-            spans += conversation.other?.let(::colored) ?: Span(short(conversation.otherFingerprint))
+            spans += colored(conversation.other)
             if (conversation.isCurrent) spans += Span(HERE_MARK)
         }
         return spans

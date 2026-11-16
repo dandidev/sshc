@@ -120,7 +120,7 @@ Writes to one person only, in your private room of two, which the first message 
 | Your own nick | `* you can't write to yourself` |
 | No nick or no text | `* usage: /msg <nick> <text>` |
 
-When you leave the chat, you leave your private rooms too: those in a room with you see `* alice (abcd1234) left`, as in `#main`. A room is gone when both have left; a new message opens it again.
+When you leave the chat, your private rooms close: the other person in each gets `* alice left the chat, so the conversation is closed`, and is back in `#main` if they were in it. A new message opens a new, empty room.
 
 ### `/go #main|@<nick>`
 Moves you to `#main`, or to your private room with the person called `nick` (`/go bob` works too).
@@ -156,7 +156,7 @@ If the other writes to you again, the room opens again with you in it, and you g
 Deletes your private room with the person called `nick` for both of you, with its messages. You get `* you deleted the conversation with bob`, and the other, if they belong to it, `* alice deleted the conversation`. Whoever was in the room is back in `#main`, as with `/leave`. You can delete a room you have left; a later message from either of you opens a new, empty one. The answers to a wrong nick are those of `/leave`, and it **counts as a message** too.
 
 ### `/rooms`
-Lists the rooms you belong to: `* rooms: #main (here), @bob, @carol`. The room you are in is marked `(here)`. A room whose other person is not in the chat is listed by the start of their key, such as `@abcd1234`, as it can't be reached by a nick then. Only you see it, and it doesn't count as a message.
+Lists the rooms you belong to: `* rooms: #main (here), @bob, @carol`. The room you are in is marked `(here)`. Only you see it, and it doesn't count as a message.
 
 ### `/quit`
 Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty line (end of input) does the same, and Ctrl-C ends `ssh` itself.

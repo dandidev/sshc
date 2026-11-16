@@ -57,6 +57,9 @@ public sealed interface ChatEvent {
     /** The person this is shown to belongs to as many private rooms as they may, so a new one is refused. */
     public data object TooManyConversations : ChatEvent
 
+    /** [user] left the chat, so the private room they shared with the person this is shown to is closed. */
+    public data class ConversationClosed(val user: Profile) : ChatEvent
+
     /** Nobody called [nick] is logged in. */
     public data class NotHere(val nick: String) : ChatEvent
 

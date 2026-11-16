@@ -11,7 +11,7 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
 | `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `SayTo`, `GoToMain`, `GoToPrivate`, `LeaveRoom`, `DeleteRoom`, `ListRooms`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
 | `RoomId.kt` | `RoomId`: a room's name, `Main` or `Private` by the two keys, the same in either order (`RoomId.between`). |
-| `Conversation.kt` | `Conversation`: one private room as `/rooms` lists it (`ChatEvent.Rooms`). |
+| `Conversation.kt` | `Conversation`: one private room as `/rooms` lists it (`ChatEvent.Rooms`). A private room closes when one of its two people leaves the chat (`ChatEvent.ConversationClosed`). |
 | `CurrentRoom.kt` | `CurrentRoom`: the room a user is in, `Main` or `Private` with the other person's profile; `User.currentRoom`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |

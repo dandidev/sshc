@@ -6,7 +6,7 @@ This is where sshc is going, as agreed: one user per person, rooms that own thei
 
 A person is one user, and the program holds exactly one instance of them, identified by the fingerprint of their key. Their nick, color and everything else are the same wherever they are, and every room refers to that same user, never to a copy.
 
-Logging in again with the same key doesn't make a second user: the new login wins, keeping their nick, rooms and conversations, starting in the room they were in, and nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. It is built: [how-it-works.md](how-it-works.md) tells it under "A person logs in again". When a user's connection is lost, they leave every room.
+Logging in again with the same key doesn't make a second user: the new login wins, keeping their nick, rooms and conversations, starting in the room they were in, and nobody else sees them leave or join. This is what a fast reconnect needs, as the server can't tell at once that the old connection is dead. It is built: [how-it-works.md](how-it-works.md) tells it under "A person logs in again". When a user leaves the chat, whether by `/quit`, a lost connection or a drop, they leave `#main`, and every private room of theirs closes (see "Private conversations"); so every private room has its two people in the chat, and can always be reached by their nicks.
 
 ## Who does what
 
@@ -29,6 +29,8 @@ There is one room everyone enters, `#main`, and lines go there until the user mo
 `@bob hi` or `/msg bob hi` opens a room for Alice and Bob, if they don't have one yet, and sends `hi` in it. Alice stays where she is. Bob gets a notice for every such message, wherever he is, saying only that a message came and from whom; the text is shown only in that room itself. Bob answers the same way. If Bob isn't logged in, Alice is told "bob is not here".
 
 The room is identified by the two keys, so a change of nick doesn't break it.
+
+A private room lives while both of its people are in the chat. When one of them leaves the chat, the room closes, the ones they had left included: the other person is told ("alice left the chat, so the conversation is closed"), and is back in `#main` if they were in it. Going to `#main` with `/go #main` doesn't close anything, and neither does `/leave @bob`, which only takes the user out of the room for the other. A new login with the same key, which takes over a connection the server hasn't noticed is dead, keeps its rooms; once the server has noticed, they are gone, and a message opens a new, empty one.
 
 ## Commands
 
