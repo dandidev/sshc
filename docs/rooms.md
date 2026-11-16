@@ -26,7 +26,7 @@ There is one room everyone enters, `#main`, and lines go there until the user mo
 
 ## Private conversations
 
-`@bob hi` or `/msg bob hi` opens a room for Alice and Bob, if they don't have one yet, and sends `hi` in it. Alice stays where she is. Bob gets a notice for every such message, wherever he is, saying only that a message came and from whom; the text is shown only in that room itself. Bob answers the same way. If Bob isn't logged in, Alice is told "bob is not here".
+`@bob hi` or `/msg bob hi` opens a room for Alice and Bob, if they don't have one yet, and sends `hi` in it. Alice goes into the room: she leaves `#main`, and her next lines go to Bob until she moves elsewhere. Bob gets a notice for every such message, wherever he is, saying only that a message came and from whom; the text is shown only in that room itself. Bob answers the same way. If Bob isn't logged in, Alice is told "bob is not here".
 
 The room is identified by the two keys, so a change of nick doesn't break it.
 
@@ -42,7 +42,7 @@ A private room lives while both of its people are in the chat. When one of them 
 
 ## What a line looks like
 
-A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `alice @bob: `; in `#main`, where everyone starts, it is `alice: `.
+A line from `#main` looks as it does now. A line from a private room starts as the prompt of whoever it is shown to does: `@` and the other person, then the one who said it. On Alice's screen both lines are `@bob alice: szia` and `@bob bob: hello`, on Bob's `@alice alice: szia` and `@alice bob: hello`, so the front of the lines is the same on one screen, whoever speaks. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `@bob alice: `; in `#main`, where everyone starts, it is `alice: `.
 
 ## Limits
 

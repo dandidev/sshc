@@ -37,10 +37,10 @@ internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
 
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
-    /** Returns the prompt: the nick in its color, and after it `@` and the other's nick in a private room. */
+    /** Returns the prompt: the nick in its color, and in a private room `@` and the other's nick before it, as on every line. */
     fun show(prompt: Prompt): StyledText = when (val room = prompt.room) {
         CurrentRoom.Main -> StyledText(colored(prompt.user), Span(": "))
-        is CurrentRoom.Private -> StyledText(colored(prompt.user), Span(" $PRIVATE_PREFIX"), colored(room.other), Span(": "))
+        is CurrentRoom.Private -> StyledText(Span(PRIVATE_PREFIX), colored(room.other), Span(" "), colored(prompt.user), Span(": "))
     }
 
     /** Returns the line a person sees for [event]. */
@@ -48,7 +48,9 @@ internal object ChatView {
         is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.user), Span("! Type /help for commands."))
         is ChatEvent.Joined -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) joined"))
         is ChatEvent.Left -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) left"))
-        is ChatEvent.Said -> StyledText(colored(event.user), Span(": ${event.text}"))
+        // A private line starts as the prompt of whoever it is shown to does: the other person, then who said it.
+        is ChatEvent.Said -> event.partner?.let { StyledText(Span(PRIVATE_PREFIX), colored(it), Span(" "), colored(event.user), Span(": ${event.text}")) }
+            ?: StyledText(colored(event.user), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
         is ChatEvent.Renamed -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.user))
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))

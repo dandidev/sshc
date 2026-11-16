@@ -174,7 +174,7 @@ class ChatFunctionalTest {
         alice.await("joined")
         alice.send("@bob titok\r")
         assertFalse("titok" in bob.await("wrote to you"))
-        alice.send("marker\r")
+        alice.send("/go #main\rmarker\r")
         val carolSaw = carol.await("marker")
         assertFalse("titok" in carolSaw || "wrote to you" in carolSaw, carolSaw)
     }
@@ -190,13 +190,12 @@ class ChatFunctionalTest {
     @Test
     fun `going to a private room shows its messages and the prompt and going back returns to the main room`() = twoUsers { _, alice, bob ->
         alice.send("@bob titok\r")
+        alice.await("you are in")
         bob.await("wrote to you")
         bob.send("/go @alice\r")
-        alice.await("left")
         val seen = bob.await("titok")
-        assertTrue("you are in" in seen && "\u001b[0m @" in seen, seen)
+        assertTrue("you are in" in seen && "@alice bob: " in plain(seen), seen)
         bob.send("/go #main\r")
-        alice.await("joined")
         assertTrue("you are in #main" in bob.await("you are in #main"))
     }
 
@@ -218,6 +217,21 @@ class ChatFunctionalTest {
         bob.send("/go #main\r")
         val carolSaw = carol.await("joined")
         assertFalse("ketten" in carolSaw, carolSaw)
+    }
+
+    // The text without its colors.
+    private fun plain(text: String) = text.replace(Regex("\u001b\\[[0-9;]*m"), "")
+
+    @Test
+    fun `a private line starts with the other person on each screen as the prompt does`() = twoUsers { _, alice, bob ->
+        alice.send("@bob szia\r")
+        bob.await("wrote to you")
+        bob.send("/go @alice\r")
+        val bobSaw = plain(bob.await("szia"))
+        assertTrue("@alice alice: szia" in bobSaw, bobSaw)
+        bob.send("hello\r")
+        val aliceSaw = plain(alice.await("hello"))
+        assertTrue("@bob bob: hello" in aliceSaw, aliceSaw)
     }
 
     @Test
@@ -247,8 +261,8 @@ class ChatFunctionalTest {
         alice.send("@bob hi\r")
         bob.await("wrote to you")
         alice.send("/rooms\r")
-        alice.await("rooms: #main (here)")
-        alice.await("bob")
+        val aliceSaw = alice.await("(here)")
+        assertTrue("rooms: #main, @" in aliceSaw && "#main (here)" !in aliceSaw, aliceSaw)
         bob.send("/rooms\r")
         bob.await("rooms: #main (here)")
         bob.await("alice")
