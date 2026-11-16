@@ -13,7 +13,7 @@ The parts the [user stories](stories.md) need, and who owns what, agreed before 
 - **Room:** who gets an event: only its members, never anyone else (2).
 - **Program:** when a visit ends and why, the message limit and the drops (31–33).
 - **Terminal:** what a line is and how the screen looks (8, 25–27).
-- **Membership:** `/go` to a private room leaves `#main` ("alice left"), `/go #main` joins it again ("alice joined"); private rooms keep their members until `/leave`, `/delete` or quitting. So a user gets nothing from `#main` while in a private room (13), and a notice for every private message wherever they are (10). What isn't for a user never reaches their object, and never their client.
+- **Membership:** `/go` to a private room leaves `#main` ("alice left"), `/go #main` joins it again ("alice joined"); private rooms keep their members until `/leave`, `/delete`, or until one of the two leaves the chat, which closes the room. So a user gets nothing from `#main` while in a private room (13), and a notice for every private message wherever they are (10). What isn't for a user never reaches their object, and never their client.
 
 ## 3. Output
 Two kinds: a **reply** to the user's own line goes where the cursor is, before the new prompt (3, 5, 22–27); an **event** from elsewhere goes above the typed line (1, 2, 4, 9, 15, 17, 28–31). Three steps, each knowing one thing:

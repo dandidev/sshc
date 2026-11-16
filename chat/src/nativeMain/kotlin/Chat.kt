@@ -63,8 +63,9 @@ public class Chat(private val onEvents: (User) -> Unit) {
         when (val current = user.currentRoom) {
             CurrentRoom.Main -> mainRoom.say(user, text)
             is CurrentRoom.Private -> {
-                val other = users[current.room.otherThan(user.fingerprint)]
-                if (other == null) user.post(ChatEvent.NotHere(current.other.nick)) else sendPrivately(user, other, text)
+                // The other is in the chat, as a room closes when one of its two people leaves it.
+                val other = users[current.room.otherThan(user.fingerprint)] ?: return
+                sendPrivately(user, other, text)
             }
         }
     }
@@ -140,8 +141,8 @@ public class Chat(private val onEvents: (User) -> Unit) {
         val conversations = mutableListOf<Conversation>()
         for ((id, room) in privateRooms) {
             if (user !in room.users) continue
-            val otherFingerprint = id.otherThan(user.fingerprint)
-            conversations += Conversation(otherFingerprint, users[otherFingerprint]?.profile, user.currentRoom.id == id)
+            val other = users[id.otherThan(user.fingerprint)] ?: continue // see closeRoomsOf
+            conversations += Conversation(other.profile, user.currentRoom.id == id)
         }
         user.post(ChatEvent.Rooms(user.currentRoom == CurrentRoom.Main, conversations))
     }
@@ -210,8 +211,21 @@ public class Chat(private val onEvents: (User) -> Unit) {
 
     private fun leave(user: User) {
         users.remove(user.fingerprint)
-        for (room in allRooms) room.remove(user)
-        privateRooms.values.removeAll { it.users.isEmpty() }
+        mainRoom.remove(user)
+        closeRoomsOf(user)
+    }
+
+    // Every private room of the person closes, the ones they had left too, so that no room is left with someone who
+    // can't be reached by a nick: whoever still belongs to it is told, and is back in #main if they were in it.
+    private fun closeRoomsOf(user: User) {
+        for ((id, room) in privateRooms.filterKeys { it.includes(user.fingerprint) }) {
+            privateRooms.remove(id)
+            for (member in room.users) {
+                if (member === user) continue
+                member.post(ChatEvent.ConversationClosed(user.profile))
+                if (member.currentRoom.id == id) sendBackToMain(member)
+            }
+        }
     }
 
     // The prompt of whoever is in a private room with [user] shows the nick and color the user has now.

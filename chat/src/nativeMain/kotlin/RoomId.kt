@@ -8,6 +8,9 @@ public sealed interface RoomId {
     /** The private room of the people with the keys [first] and [second], in sorted order. */
     @ConsistentCopyVisibility
     public data class Private internal constructor(val first: String, val second: String) : RoomId {
+        /** Returns whether the person with the key [fingerprint] is one of the two. */
+        internal fun includes(fingerprint: String): Boolean = fingerprint == first || fingerprint == second
+
         /** Returns the key of the one of the two who doesn't have [fingerprint]. */
         internal fun otherThan(fingerprint: String): String = if (fingerprint == first) second else first
     }

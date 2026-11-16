@@ -79,6 +79,8 @@ Alice types `/leave @bob`. Bob is in the room too; Carol is in `#main`.
 
 `/delete @bob` goes the same way, except that the room is removed for both at once: whoever was in it is back in `#main`, Bob, if he belonged to it, is told "alice deleted the conversation", and what it held is gone. A later message opens a new, empty room.
 
+When a person leaves the chat, by a quit, a lost connection or a drop, `#main` tells everyone "alice left", and each private room of hers closes, the ones she had left too: whoever still belongs to the room is told "alice left the chat, so the conversation is closed", and, if they were in it, is back in `#main` with its last messages. So every private room has its two people in the chat, and can be reached by their nicks. A new login that takes over a connection the server hasn't noticed is dead keeps the rooms, as the user never left.
+
 `/rooms` is a command like the others, so its answer is an event: Alice gets the list of the rooms she belongs to, `#main` and each private room, with the one she is in marked.
 
 A user may belong to at most 10 private rooms. Opening a new one, or going back to one left, is refused beyond that, and only the user is told; a room someone else opens with them is not refused, as it isn't their doing.
