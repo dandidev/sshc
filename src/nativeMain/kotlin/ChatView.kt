@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.CurrentRoom
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -34,8 +35,11 @@ internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
 
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
-    /** Returns the prompt: the nick in its color. */
-    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.user), Span(": "))
+    /** Returns the prompt: the nick in its color, and after it `@` and the other's nick in a private room. */
+    fun show(prompt: Prompt): StyledText = when (val room = prompt.room) {
+        CurrentRoom.Main -> StyledText(colored(prompt.user), Span(": "))
+        is CurrentRoom.Private -> StyledText(colored(prompt.user), Span(" $PRIVATE_PREFIX"), colored(room.other), Span(": "))
+    }
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
@@ -50,6 +54,8 @@ internal object ChatView {
         is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
         // the room's mark, the same the person types to answer
         is ChatEvent.PrivateNotice -> StyledText(Span("* $PRIVATE_PREFIX"), colored(event.user), Span(" wrote to you"))
+        is ChatEvent.WentTo -> StyledText(listOf(Span("* you are in ")) + roomSpans(event.room))
+        is ChatEvent.NoConversation -> StyledText(Span("* no conversation with ${event.nick}"))
         is ChatEvent.NotHere -> StyledText(Span("* ${event.nick} is not here"))
         ChatEvent.NotToYourself -> StyledText(Span("* you can't write to yourself"))
     }
@@ -65,6 +71,12 @@ internal object ChatView {
         Notice.NameRefused -> listOf(plain(INVALID_NAME_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
         Notice.LoggedInElsewhere -> listOf(plain(LOGGED_IN_ELSEWHERE_NOTICE))
+    }
+
+    // The name of a room as people type it: #main, or @ and the other's nick in their color.
+    private fun roomSpans(room: CurrentRoom): List<Span> = when (room) {
+        CurrentRoom.Main -> listOf(Span(MAIN_ROOM_NAME))
+        is CurrentRoom.Private -> listOf(Span(PRIVATE_PREFIX), colored(room.other))
     }
 
     private fun plain(text: String): StyledText = StyledText(Span(text))

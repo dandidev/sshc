@@ -31,6 +31,8 @@ Then type `/rlwrap on` once you are in: see [`/rlwrap`](#rlwrap-onoff). `rlwrap`
 | `//text` | A message that starts with a slash: `//etc/passwd` sends `/etc/passwd`. |
 | `@nick text` | A private message to one person, the same as [`/msg nick text`](#msg-nick-text). |
 
+**Where your lines go:** to `#main`, until you [`/go`](#go-main-nick) to a private room; then to that room, until you go back.
+
 - **What a line keeps:** spaces at the start and the end are removed. An empty line sends nothing. Control characters and terminal codes are removed.
 - **Long lines:** a line is cut at 1024 characters, without notice.
 
@@ -108,7 +110,7 @@ Tells the server whether you joined with `rlwrap`, so that messages arriving whi
 **`/width` in this mode:** with rlwrap on, the terminal wraps long messages itself, so the width doesn't matter. It is kept, and counts again once rlwrap is off.
 
 ### `/msg <nick> <text>`
-Writes to one person only, in your private room of two, which the first message opens; `@bob szia` does the same. You stay where you are. Bob gets `* @alice wrote to you`, wherever he is, for every such message, but not its text: the text belongs to the room of the two, which a later version lets you go to. Nobody else hears of it. The room is named by your two keys, so a new nick doesn't break it.
+Writes to one person only, in your private room of two, which the first message opens; `@bob szia` does the same. You stay where you are. If Bob is in the room, he sees it as a message, `alice: szia`; wherever else he is, he gets `* @alice wrote to you`, without the text, which he reads when he goes to the room with `/go`. Nobody else hears of it. The room is named by your two keys, so a new nick doesn't break it.
 
 | Case | Answer |
 |---|---|
@@ -116,7 +118,23 @@ Writes to one person only, in your private room of two, which the first message 
 | Your own nick | `* you can't write to yourself` |
 | No nick or no text | `* usage: /msg <nick> <text>` |
 
-When you leave the chat, you leave your private rooms too, without a line in them: the others see you leave `#main`. A room is gone when both have left; a new message opens it again.
+When you leave the chat, you leave your private rooms too: those in a room with you see `* alice (abcd1234) left`, as in `#main`. A room is gone when both have left; a new message opens it again.
+
+### `/go #main|@<nick>`
+Moves you to `#main`, or to your private room with the person called `nick` (`/go bob` works too).
+
+- **To a private room:** you leave `#main`, whose members see `* alice (abcd1234) left`. You get `* you are in @bob` and the room's last 20 messages, and your prompt shows the room: `alice @bob: `. Your lines go there from now on. You stay a member of the room when you leave it.
+- **Back to `#main`:** its members see `* alice (abcd1234) joined`. You get `* you are in #main` and its last 20 messages, and the prompt is `alice: ` again.
+- **In a private room** you get nothing from `#main`, but a notice for a private message from anyone else.
+- **Counts as a message** for the [message limit](#the-message-limit), as others see what it does.
+
+| Case | Answer |
+|---|---|
+| No conversation with that person yet | `* no conversation with bob` |
+| Nobody called `bob` is logged in | `* bob is not here` |
+| Your own nick | `* you can't write to yourself` |
+| Another room name such as `#lobby`, or no name | `* usage: /go #main|@<nick>` |
+| The room you are in | Nothing |
 
 ### `/quit`
 Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty line (end of input) does the same, and Ctrl-C ends `ssh` itself.
@@ -134,7 +152,7 @@ Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty
 
 ## The message limit
 
-**What counts:** messages, private ones too, `/nick` and `/color`, because they reach the others. `/help`, `/width`, `/rlwrap` and `/quit` concern only you, so they don't count.
+**What counts:** messages, private ones too, `/go`, `/nick` and `/color`, because they reach the others. `/help`, `/width`, `/rlwrap` and `/quit` concern only you, so they don't count.
 
 **How much:** up to 8 at once, then one more each second. The limit belongs to your key, so logging in again doesn't reset it.
 

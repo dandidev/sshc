@@ -1,8 +1,10 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.CurrentRoom
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.chat.RoomId
 import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
@@ -28,6 +30,10 @@ class ChatViewTest {
         assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet("red")))
         assertEquals(StyledText(Span("* @"), name, Span(" wrote to you")), ChatView.show(ChatEvent.PrivateNotice(alice, fingerprint)))
         assertEquals(StyledText(Span("* bob is not here")), ChatView.show(ChatEvent.NotHere("bob")))
+        assertEquals(StyledText(Span("* no conversation with bob")), ChatView.show(ChatEvent.NoConversation("bob")))
+        assertEquals(StyledText(Span("* you are in "), Span("#main")), ChatView.show(ChatEvent.WentTo(CurrentRoom.Main)))
+        val withAlice = CurrentRoom.Private(RoomId.between("SHA256:alice", "SHA256:bob"), alice)
+        assertEquals(StyledText(Span("* you are in "), Span("@"), name), ChatView.show(ChatEvent.WentTo(withAlice)))
         assertEquals(StyledText(Span("* you can't write to yourself")), ChatView.show(ChatEvent.NotToYourself))
     }
 
@@ -56,13 +62,19 @@ class ChatViewTest {
     }
 
     @Test
-    fun `the prompt is the colored nick and a colon`() {
-        assertEquals(StyledText(name, Span(": ")), ChatView.show(Prompt(alice)))
+    fun `the prompt is the colored nick and a colon in the main room`() {
+        assertEquals(StyledText(name, Span(": ")), ChatView.show(Prompt(alice, CurrentRoom.Main)))
+    }
+
+    @Test
+    fun `in a private room the prompt shows the other after the nick`() {
+        val room = CurrentRoom.Private(RoomId.between("SHA256:alice", "SHA256:bob"), Profile("bob", NickColor.RED))
+        assertEquals(StyledText(name, Span(" @"), Span("bob", TextColor.RED), Span(": ")), ChatView.show(Prompt(alice, room)))
     }
 
     @Test
     fun `every nick color has a color of its own on the terminal`() {
-        val colors = NickColor.entries.map { ChatView.show(Prompt(Profile("x", it))).spans.first().color }
+        val colors = NickColor.entries.map { ChatView.show(Prompt(Profile("x", it), CurrentRoom.Main)).spans.first().color }
         assertEquals(colors.size, colors.toSet().size)
     }
 }

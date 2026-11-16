@@ -186,4 +186,37 @@ class ChatFunctionalTest {
         alice.send("marker\r")
         assertFalse("not here" in bob.await("marker"))
     }
+
+    @Test
+    fun `going to a private room shows its messages and the prompt and going back returns to the main room`() = twoUsers { _, alice, bob ->
+        alice.send("@bob titok\r")
+        bob.await("wrote to you")
+        bob.send("/go @alice\r")
+        alice.await("left")
+        val seen = bob.await("titok")
+        assertTrue("you are in" in seen && "\u001b[0m @" in seen, seen)
+        bob.send("/go #main\r")
+        alice.await("joined")
+        assertTrue("you are in #main" in bob.await("you are in #main"))
+    }
+
+    @Test
+    fun `a line in a private room reaches only the other who sees it as a message`() = twoUsers { server, alice, bob ->
+        val carol = server.connect("carol", source = "127.0.0.3")
+        carol.await("Welcome")
+        bob.await("joined")
+        alice.await("joined")
+        alice.send("@bob szia\r")
+        bob.await("wrote to you")
+        bob.send("/go @alice\r")
+        alice.send("/go @bob\r")
+        alice.await("you are in")
+        bob.await("you are in")
+        alice.send("ketten\r")
+        val bobSaw = bob.await("ketten")
+        assertFalse("wrote to you" in bobSaw, bobSaw)
+        bob.send("/go #main\r")
+        val carolSaw = carol.await("joined")
+        assertFalse("ketten" in carolSaw, carolSaw)
+    }
 }

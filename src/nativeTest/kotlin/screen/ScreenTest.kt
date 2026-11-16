@@ -48,6 +48,9 @@ class ScreenTest {
     fun `with rlwrap off a private notice comes above the typed line without the text`() = chat(ClientKind.PLAIN) { privateNoticeWhileTyping() }
 
     @Test
+    fun `with rlwrap off going to a private room shows its messages and the room in the prompt and going back restores it`() = chat(ClientKind.PLAIN) { goToPrivateRoomAndBack() }
+
+    @Test
     fun `with rlwrap off a long message is wrapped between words by the server`() = chat(ClientKind.PLAIN) {
         alice.say(LONG_MESSAGE)
         bobSees(
@@ -146,6 +149,9 @@ class ScreenTest {
     fun `with rlwrap on a private notice comes above the typed line without the text`() = chat(ClientKind.RLWRAP) { privateNoticeWhileTyping() }
 
     @Test
+    fun `with rlwrap on going to a private room shows its messages and the room in the prompt and going back restores it`() = chat(ClientKind.RLWRAP) { goToPrivateRoomAndBack() }
+
+    @Test
     fun `with rlwrap on a long message is wrapped by the terminal`() = chat(ClientKind.RLWRAP) {
         alice.say(LONG_MESSAGE)
         val shown = "alice: $LONG_MESSAGE"
@@ -214,6 +220,15 @@ class ScreenTest {
         bobTypes("szia")
         alice.say("@bob titok")
         bobSees("* @alice wrote to you", "bob: szia")
+    }
+
+    private fun Chat.goToPrivateRoomAndBack() {
+        alice.say("@bob titok")
+        bobSees("* @alice wrote to you", "bob:")
+        bob.say("/go @alice")
+        bobSees("* @alice wrote to you", "bob: /go @alice", "* you are in @alice", "alice: titok", "bob @alice:")
+        bob.say("/go #main")
+        bobSees("* @alice wrote to you", "bob: /go @alice", "* you are in @alice", "alice: titok", "bob @alice: /go #main", "* you are in #main", "bob:")
     }
 
     private fun Chat.cursorAfterMessageWhileTyping() {

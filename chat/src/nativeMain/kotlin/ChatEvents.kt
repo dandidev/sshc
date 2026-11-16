@@ -33,6 +33,12 @@ public sealed interface ChatEvent {
     /** A private message came from [user]; its text shows only in the room of the two. */
     public data class PrivateNotice(val user: Profile, val fingerprint: String) : ChatEvent
 
+    /** The user is in [room] now; the room's last messages follow. */
+    public data class WentTo(val room: CurrentRoom) : ChatEvent
+
+    /** There is no private room with the user called [nick]. */
+    public data class NoConversation(val nick: String) : ChatEvent
+
     /** Nobody called [nick] is logged in. */
     public data class NotHere(val nick: String) : ChatEvent
 

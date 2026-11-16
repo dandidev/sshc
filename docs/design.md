@@ -63,7 +63,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `ChatEvent` (sealed, `chat`, exists): what happened in the chat, replies to replicated commands included ("name is taken").
 - `Notice` (sealed, program, new): the local messages: help, usage, unknown command, message limit, drops, shutdown, "not sent".
 - `ChatView` (object, program, exists): turns a `ChatEvent` or a `Notice` into a colored line.
-- `Prompt` (data class, program, new): nick, color and current room.
+- `Prompt` (data class, program, new): nick, color and current room; the room shows only in a private room.
 - `Placement` (sealed, `terminal`, new): `Reply` at the cursor, only for local notices; `Event(prompt)` above the typed line, for every `ChatEvent`, with the prompt that rlwrap mode and the first output need; `Last` for the closing notices, on a line of their own with nothing after them.
 - `Terminal.write(lines, placement)`: the one place that writes.
 
@@ -77,6 +77,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `User` (class, `chat`, exists): nick, color, current room, rooms, and the node they are on.
 - `Room` (class, `chat`, exists): members, bounded history, and who gets an event. One class for `#main` and private rooms; what differs is decided in `Chat` by a `when (roomId)`, so a later split finds every place.
 - `RoomId` (sealed, `chat`, new): `Main`, or `Private(a, b)` with the two fingerprints.
+- `CurrentRoom` (sealed, `chat`, new): where a user is, `Main` or `Private(room, other)`; `other` is the profile of the other person, as they appear now, for the prompt.
 
 **The local side**
 - `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
@@ -90,7 +91,7 @@ Each step is one pull request that passes `fullCheck`:
 2. **Commands** (done): `UserCommand`, one object per command; `/help` comes from the list.
 3. **Renames** (done): `ClientSession` → `Visit`, `Sessions` → `VisitRegistry`.
 4. **The chat as a state machine** (done): `ChatCommand`, a local `CommandLog`, the color in the command, replies as events.
-5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); then `/go` with the history, `/leave` (`LeaveRoom`), `/delete`, `/rooms`, the limit on conversations.
+5. **Rooms**, in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); then `/leave` (`LeaveRoom`), `/delete`, `/rooms`, the limit on conversations.
 
 ## Open for later
 - **The current room on the user:** revisit if more behaviour attaches to it.

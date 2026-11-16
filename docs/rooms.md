@@ -40,7 +40,7 @@ The room is identified by the two keys, so a change of nick doesn't break it.
 
 ## What a line looks like
 
-A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt always shows the current room.
+A line from the user's current room looks as it does now. From other rooms only private messages show, as a notice with the room's mark (at Bob `@alice`, the same mark she writes to start a conversation); while the user is in a private room, they aren't a member of `#main`, so it shows nothing. The prompt shows the current room only in a private room, as `alice @bob: `; in `#main`, where everyone starts, it is `alice: `.
 
 ## Limits
 
@@ -54,4 +54,4 @@ Saving conversations, so they outlive both people leaving; and making deletion c
 
 1. **One user** (done): the pieces that stood for a person became one user, with nick and color for the whole chat. No behaviour changed.
 2. **The user in the chat** (done): the new login wins, and the message limit counts per key.
-3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Built so far: `@` and `/msg` open the room of two and bring a notice; the text waits for `/go`.
+3. **Private conversations:** `@` and `/msg`, `/go`, `/leave`, `/delete`, `/rooms`, the room marks and the limits. Built so far: `@` and `/msg` open the room of two and bring a notice; `/go @bob` and `/go #main` move between rooms, with the room's last 20 messages (`ROOM_HISTORY_MESSAGES`); `/leave`, `/delete`, `/rooms` and the limit on conversations are left.

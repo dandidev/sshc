@@ -70,7 +70,7 @@ class UserCommandTest {
 
     @Test
     fun `only the commands that reach the chat count as messages`() {
-        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG), UserCommand.entries.filter { it.countsAsMessage }.toSet())
+        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG, UserCommand.GO), UserCommand.entries.filter { it.countsAsMessage }.toSet())
     }
 
     @Test
@@ -135,6 +135,37 @@ class UserCommandTest {
     fun `a private message is proposed with its nick and text`() {
         type("/msg bob   szia te")
         assertEquals(listOf<ChatCommand>(ChatCommand.SayTo("SHA256:alice", "bob", "szia te")), proposed)
+    }
+
+    @Test
+    fun `go takes the room it names`() {
+        assertEquals(TypedLine.Command(UserCommand.GO, "@bob"), parseLine("/go   @bob "))
+        assertEquals(TypedLine.Misused(UserCommand.GO), parseLine("/go"))
+    }
+
+    @Test
+    fun `go proposes the main room or the private room of a nick`() {
+        type("/go #main")
+        type("/go #MAIN")
+        type("/go @bob")
+        type("/go bob")
+        type("/go @Őry Béla")
+        val expected = listOf<ChatCommand>(
+            ChatCommand.GoToMain("SHA256:alice"),
+            ChatCommand.GoToMain("SHA256:alice"),
+            ChatCommand.GoToPrivate("SHA256:alice", "bob"),
+            ChatCommand.GoToPrivate("SHA256:alice", "bob"),
+            ChatCommand.GoToPrivate("SHA256:alice", "Őry Béla"),
+        )
+        assertEquals(expected, proposed)
+    }
+
+    @Test
+    fun `go to any other room or to nobody shows the usage and proposes nothing`() {
+        type("/go #lobby")
+        type("/go @")
+        assertEquals(List(2) { UserCommand.GO.usage() }, notices)
+        assertTrue(proposed.isEmpty())
     }
 
     @Test
