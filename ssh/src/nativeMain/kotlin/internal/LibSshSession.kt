@@ -78,8 +78,8 @@ internal class LibSshSession(
     private val handle: ssh_session,
     private val watcher: ActivityWatcher,
 ) : SshSession {
-    // Kept from the start: libssh forgets the fd once the socket fails, yet the watcher still holds it.
-    private val fd = ssh_get_fd(handle)
+    /** The client's socket, whose options [SshListener] sets. Kept from the start: libssh forgets it once the socket fails, yet the watcher still holds it. */
+    internal val fd = ssh_get_fd(handle)
     private var isInWatcher = false
     private var channel: LibSshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet

@@ -87,7 +87,7 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 | `HOUSEKEEPING_INTERVAL_MS` (`EventLoop.kt`) | 500 ms | How often the reactor checks what gives no signal: dropped sockets, deadlines and output that had no room. It's also how late these can be noticed. | Event loop: `EventLoop.doHousekeeping` | Enforced: none. Recommended (estimate): 100 – 2000 ms |
 
 ## Noticing a vanished client
-Together these notice a vanished peer in about 90 seconds, whether the link is idle or not: 60 + 3 × 10 s, and the same limit for unacknowledged data. Change them together. If setting one fails, the session still works, but detection is slower.
+Together these notice a vanished peer in about 90 seconds, whether the link is idle or not: 60 + 3 × 10 s, and the same limit for unacknowledged data. Change them together. If setting one fails, the session still works, but detection is slower. `SshListenerTest` reads all five from a real accepted connection, so a change of a value or of the call fails a test; what the kernel then does to a peer that is really gone can't be tried without cutting a network.
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
