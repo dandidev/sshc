@@ -15,11 +15,11 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 ## How to use it
 
 ```kotlin
-val server = openSshServer(port, hostkey, maxConnections, clock, events, wakeAt = schedule::wakeAt) ?: exitProcess(1)
+val server = openSshServer(port, hostkey, maxConnections, clock, events, wakeAt = timing::wakeAt) ?: exitProcess(1)
 server.wakeWhenReadable(shutdownFd)
 
 while (running) {
-    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else schedule.untilNextWake())  // -1: no limit
+    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else timing.timeoutMs())  // -1: no limit
     for (client in server.advanceLogins()) {
         client.listen { clientsWithInput += client }    // only signals
     }

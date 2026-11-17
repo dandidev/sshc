@@ -45,19 +45,19 @@ fun main(args: Array<String>) {
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    val schedule = WakeSchedule()
+    val timing = ScheduledTiming()
     val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
         events = ServerEvents(logQueue),
-        wakeAt = schedule::wakeAt,
+        wakeAt = timing::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
-        server, logQueue, clock, lostGrace = lostGrace, schedule = schedule,
+        server, logQueue, clock, lostGrace = lostGrace, timing = timing,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
