@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.TOO_MANY_MESSAGES
+
 private val TERMINAL_CODE = Regex("\u001b\\[[0-9;]*[A-Za-z]")
 private const val CARRIAGE_RETURN = '\r'
 private const val NOTICE_PREFIX = "* "
@@ -29,6 +31,12 @@ internal fun spokenLineOrNull(line: String): SpokenLine? {
     val text = shown.substring(separator + NICK_SEPARATOR.length)
     return if (text.isEmpty()) null else SpokenLine(shown.substring(0, separator), text, isPrivate)
 }
+
+/**
+ * Whether [line] is the notice that the server refused a message of this bot for its message limit. It comes
+ * behind the bot's prompt, on the same line, so it is looked for in what stands on the screen.
+ */
+internal fun isRefusalNotice(line: String): Boolean = TOO_MANY_MESSAGES in visibleTextOf(line)
 
 /**
  * The nick the server gave the user in its welcome, or null if [line] isn't the welcome. It can differ from

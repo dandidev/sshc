@@ -54,6 +54,9 @@ internal data class RunSummary(
     val latency: LatencySummary,
     val ranFor: Duration,
     val isFinished: Boolean,
+    val missingBreakdown: MissingBreakdown = MissingBreakdown.NONE,
+    val presentAt: Map<Int, Duration> = emptyMap(),
+    val extraSamples: List<ExtraSample> = emptyList(),
 ) {
     /** Whether every bot got in and stayed, and every message reached everyone it should have, once and in order. */
     val isClean: Boolean
@@ -86,10 +89,43 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("lost connections: $lostConnections")
     with(delivery) {
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
+        if (refused > 0) appendLine("refused by the server for its message limit: $refused")
         if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra")
         appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
+    missingLines().forEach(::appendLine)
+    if (extraSamples.isNotEmpty()) {
+        val shown = extraSamples.joinToString("; ") { sample ->
+            val room = if (sample.isPrivate) "private " else ""
+            "bot-${sample.receiver} got bot-${sample.sender}'s $room\"${sample.text}\" at ${clockOf(sample.at.inWholeSeconds.toInt())}"
+        }
+        appendLine("extra, first ${extraSamples.size}: $shown")
+    }
+}
+
+private const val TOP_MISSING = 5
+
+// Who missed what, for a run that lost deliveries: where to look for what they have in common.
+private fun RunSummary.missingLines(): List<String> {
+    if (delivery.missing == 0L) return emptyList()
+    val breakdown = missingBreakdown
+    fun botOf(number: Int) = "bot-$number ${config.roleOf(number).name.lowercase()}"
+    val receivers = breakdown.byReceiver.take(TOP_MISSING).joinToString("; ") { gap ->
+        val shape = if (gap.isOneBlock) "one block" else "scattered"
+        val present = presentAt[gap.receiver]?.let { ", in from ${clockOf(it.inWholeSeconds.toInt())}" }.orEmpty()
+        "${botOf(gap.receiver)} ${gap.missing} [${clockOf(gap.firstSentAt.inWholeSeconds.toInt())}-${clockOf(gap.lastSentAt.inWholeSeconds.toInt())}, $shape$present]"
+    }
+    return listOf(
+        "missing: ${breakdown.lostToAll} messages lost to every receiver, ${breakdown.lostToSome} to some",
+        "by receiver (${breakdown.byReceiver.size} of ${config.users}, top $TOP_MISSING): $receivers",
+        "by sender (top $TOP_MISSING): " + breakdown.bySender.entries.sortedByDescending { it.value }.take(TOP_MISSING)
+            .joinToString("; ") { "${botOf(it.key)} ${it.value}" },
+        "by text (top $TOP_MISSING): " + breakdown.byText.entries.sortedByDescending { it.value }.take(TOP_MISSING)
+            .joinToString("; ") { "\"${it.key}\" ${it.value}" },
+        "by minute (top $TOP_MISSING): " + breakdown.byMinute.entries.sortedByDescending { it.value }.take(TOP_MISSING)
+            .joinToString("; ") { "${it.key}: ${it.value}" },
+    )
 }
 
 /** The data of the report page, as the script `report.html` loads: `window.SSHC_LOAD = {...};`. */
@@ -121,6 +157,21 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "privateSent" to json(delivery.privateSent),
             "privateDelivered" to json(delivery.privateDelivered),
             "privateExtra" to json(delivery.privateExtra),
+            "refused" to json(delivery.refused),
+            "lostToAll" to json(missingBreakdown.lostToAll),
+            "lostToSome" to json(missingBreakdown.lostToSome),
+            "missingByReceiver" to missingBreakdown.byReceiver.joinToString(",", "[", "]") { gap ->
+                listOf(
+                    json(gap.receiver), json(gap.missing), json(gap.firstSentAt.inWholeSeconds), json(gap.lastSentAt.inWholeSeconds),
+                    gap.isOneBlock.toString(), json(presentAt[gap.receiver]?.inWholeSeconds),
+                ).joinToString(",", "[", "]")
+            },
+            "missingBySender" to missingBreakdown.bySender.entries.sortedByDescending { it.value }
+                .joinToString(",", "[", "]") { "[${json(it.key)},${json(it.value)}]" },
+            "missingByText" to missingBreakdown.byText.entries.sortedByDescending { it.value }
+                .joinToString(",", "[", "]") { "[${json(it.key)},${json(it.value)}]" },
+            "missingByMinute" to missingBreakdown.byMinute.entries.sortedBy { it.key }
+                .joinToString(",", "[", "]") { "[${json(it.key)},${json(it.value)}]" },
             "p50Ms" to json(latency.p50?.toDouble(DurationUnit.MILLISECONDS)),
             "p95Ms" to json(latency.p95?.toDouble(DurationUnit.MILLISECONDS)),
             "p99Ms" to json(latency.p99?.toDouble(DurationUnit.MILLISECONDS)),
@@ -151,6 +202,7 @@ internal val REPORT_ROW_COLUMNS = listOf(
 
 private fun json(value: Int) = value.toString()
 private fun json(value: Long) = value.toString()
+private fun json(value: Long?) = value?.toString() ?: "null"
 private fun json(value: Double?) = value?.takeIf { it.isFinite() }?.toString() ?: "null"
 private fun json(value: String?): String = value?.let { text ->
     buildString {

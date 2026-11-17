@@ -21,14 +21,16 @@ internal class ChatScenario(private val config: LoadConfig, private val random: 
 
     /**
      * Who of the [present] bots speaks next: a talker with [TALKER_MESSAGE_SHARE], otherwise an occasional or
-     * private user, and never a reader. A private user speaks only while its partner is present too. Null if
-     * fewer than two are present, or none of them speaks.
+     * private user, and never a reader. A private user speaks only while its partner is present too. Only those
+     * for whom [canSpeak] holds are drawn, such as those who haven't written too lately for the server's limit.
+     * Null if fewer than two are present, or none of them speaks.
      */
-    fun nextSpeakerOrNull(present: List<Int>): Int? {
+    fun nextSpeakerOrNull(present: List<Int>, canSpeak: (Int) -> Boolean = { true }): Int? {
         if (present.size < MIN_PRESENT_TO_TALK) return null
-        val talkers = present.filter { config.roleOf(it) == Role.TALKER }
+        val talkers = present.filter { config.roleOf(it) == Role.TALKER && canSpeak(it) }
         val others = present.filter {
-            config.roleOf(it) == Role.OCCASIONAL || (config.roleOf(it) == Role.PRIVATE && config.partnerOf(it) in present)
+            canSpeak(it) &&
+                (config.roleOf(it) == Role.OCCASIONAL || (config.roleOf(it) == Role.PRIVATE && config.partnerOf(it) in present))
         }
         val group = when {
             talkers.isEmpty() -> others

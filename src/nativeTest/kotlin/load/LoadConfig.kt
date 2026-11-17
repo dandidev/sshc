@@ -17,6 +17,13 @@ private const val READER_SHARE_OF_USERS = 0.25
 /** The share of the messages that the talkers write together; the occasional users write the rest. */
 internal const val TALKER_MESSAGE_SHARE = 0.6
 
+// How much longer than the server's limit needs a bot waits between its messages: at the limit, a clock that is a
+// little off would be refused.
+private const val WRITE_INTERVAL_MARGIN = 1.25
+
+/** The least time between two messages of one bot, so that the server's message limit never refuses one. */
+internal val MIN_WRITE_INTERVAL: Duration = (WRITE_INTERVAL_MARGIN / MESSAGES_PER_SECOND).seconds
+
 /** What a simulated user does in the room. */
 internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
 

@@ -47,6 +47,21 @@ class ReceivedLineTest {
     }
 
     @Test
+    fun `the notice that a message was refused is recognised behind the prompt`() {
+        val notice = "* too many messages, this one was not sent"
+        assertEquals(true, isRefusalNotice("${RED}bot-4$RESET: $notice\r"))
+        assertEquals(true, isRefusalNotice("${CLEAR_LINE}@${RED}bot-3$RESET ${RED}bot-4$RESET: $notice\r"), "in a private room")
+        assertEquals(true, isRefusalNotice(notice))
+    }
+
+    @Test
+    fun `other lines are not the refusal notice`() {
+        assertEquals(false, isRefusalNotice("bot-1: too many messages, this one was not sent\r"), "a message, not a notice")
+        assertEquals(false, isRefusalNotice("* ${RED}bot-2$RESET (abcd1234) joined\r"))
+        assertEquals(false, isRefusalNotice("bot-1: hi\r"))
+    }
+
+    @Test
     fun `the welcome tells the nick the server gave`() {
         assertEquals("bot-3-2", welcomedNickOrNull("${CLEAR_LINE}Welcome, ${RED}bot-3-2$RESET! Type /help for commands.\r"))
         assertNull(welcomedNickOrNull("${CLEAR_LINE}${RED}bot-2$RESET: Welcome, friends! Type /help for commands."))

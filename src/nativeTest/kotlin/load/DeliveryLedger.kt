@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.load
 import kotlin.time.Duration
 
 private const val NOTHING_RECEIVED = -1
+private const val MAX_EXTRA_SAMPLES = 5
 
 /** What the room's messages did, from the receivers' point of view. */
 internal data class DeliveryStats(
@@ -16,9 +17,44 @@ internal data class DeliveryStats(
     val privateSent: Long = 0,
     val privateDelivered: Long = 0,
     val privateExtra: Long = 0,
+    val refused: Long = 0,
 ) {
-    /** Whether every expected message arrived once, and in order. */
-    val isClean: Boolean get() = missing == 0L && duplicates == 0L && reordered == 0L
+    /** Whether every expected message arrived once, and in order, and the server refused none. */
+    val isClean: Boolean get() = missing == 0L && duplicates == 0L && reordered == 0L && refused == 0L
+}
+
+/**
+ * What one receiver missed: how many deliveries, between the sending times of the first and the last of those
+ * messages, and whether it missed every message that was expected at it in between, which looks like a stretch
+ * of time without hearing anything, not like single losses.
+ */
+internal data class ReceiverGap(
+    val receiver: Int,
+    val missing: Long,
+    val firstSentAt: Duration,
+    val lastSentAt: Duration,
+    val isOneBlock: Boolean,
+)
+
+/** A line that nobody expected: who got it, from whom, what, in which room kind, and when. */
+internal data class ExtraSample(val receiver: Int, val sender: Int, val text: String, val isPrivate: Boolean, val at: Duration)
+
+/**
+ * Who missed what at the end of a run, to look for what the missing deliveries have in common: the receivers
+ * (most missing first), the senders, the texts, the minute of the run they were sent in, and how many messages no
+ * expected receiver got, against how many only some did not.
+ */
+internal data class MissingBreakdown(
+    val byReceiver: List<ReceiverGap>,
+    val bySender: Map<Int, Long>,
+    val byText: Map<String, Long>,
+    val byMinute: Map<Int, Long>,
+    val lostToAll: Int,
+    val lostToSome: Int,
+) {
+    companion object {
+        val NONE = MissingBreakdown(emptyList(), emptyMap(), emptyMap(), emptyMap(), 0, 0)
+    }
 }
 
 /**
@@ -31,11 +67,22 @@ internal data class DeliveryStats(
  * of 20 recipients in a default run, and at most the messages of a run times its users.
  */
 internal class DeliveryLedger(users: Int) {
-    private class SentMessage(val sentAt: Duration, val expected: Set<Int>, val outstanding: MutableSet<Int>, val isPrivate: Boolean)
+    private class SentMessage(
+        val sender: Int,
+        val text: String,
+        val sentAt: Duration,
+        val expected: Set<Int>,
+        val outstanding: MutableSet<Int>,
+        val isPrivate: Boolean,
+    ) {
+        /** Whether the server refused it for its message limit, so that nobody was to get it. */
+        var isRefused = false
+    }
 
     private val messages = mutableMapOf<Int, SentMessage>()
     private var outstanding = 0L
     private val newestSequence = mutableMapOf<Pair<Int, String>, Int>()
+    private val newestOfSender = mutableMapOf<Int, Int>()
     private val lastReceived = IntArray(users) { NOTHING_RECEIVED }
     private var sent = 0L
     private var expected = 0L
@@ -46,6 +93,8 @@ internal class DeliveryLedger(users: Int) {
     private var privateSent = 0L
     private var privateDelivered = 0L
     private var privateExtra = 0L
+    private var refused = 0L
+    private val extraSamples = mutableListOf<ExtraSample>()
 
     /**
      * Notes that [sender] said [text] at [sentAt] as the room's message numbered [sequence], which each of
@@ -56,7 +105,8 @@ internal class DeliveryLedger(users: Int) {
         if (isPrivate) privateSent++
         expected += recipients.size
         newestSequence[sender to text] = sequence
-        messages[sequence] = SentMessage(sentAt, recipients, recipients.toMutableSet(), isPrivate)
+        newestOfSender[sender] = sequence
+        messages[sequence] = SentMessage(sender, text, sentAt, recipients, recipients.toMutableSet(), isPrivate)
         outstanding += recipients.size
     }
 
@@ -68,14 +118,16 @@ internal class DeliveryLedger(users: Int) {
     fun recordReceived(receiver: Int, sender: Int, text: String, at: Duration, isPrivate: Boolean = false): Duration? {
         val sequence = newestSequence[sender to text]
         if (sequence == null) {
-            extra++
-            if (isPrivate) privateExtra++
+            noteExtra(receiver, sender, text, isPrivate, at)
             return null
         }
         val message = messages.getValue(sequence)
+        if (message.isRefused) {
+            noteExtra(receiver, sender, text, isPrivate, at) // the server said it wasn't sent
+            return null
+        }
         if (message.isPrivate != isPrivate) {
-            extra++ // a private line shown as a main one, or the other way round, is no delivery
-            privateExtra++
+            noteExtra(receiver, sender, text, isPrivate, at, isPrivateExtra = true) // a private line shown as a main one, or the other way round, is no delivery
             return null
         }
         when {
@@ -88,12 +140,16 @@ internal class DeliveryLedger(users: Int) {
                 return at - message.sentAt
             }
             receiver in message.expected -> duplicates++
-            else -> {
-                extra++ // it joined while the message was on its way, or, if private, it was read by the wrong person
-                if (isPrivate) privateExtra++
-            }
+            else -> noteExtra(receiver, sender, text, isPrivate, at) // it joined while the message was on its way, or, if private, it was read by the wrong person
         }
         return null
+    }
+
+    // A line nobody expected; one of the two kinds of room is private if the line or the message it seems to be is.
+    private fun noteExtra(receiver: Int, sender: Int, text: String, isPrivate: Boolean, at: Duration, isPrivateExtra: Boolean = isPrivate) {
+        extra++
+        if (isPrivateExtra) privateExtra++
+        if (extraSamples.size < MAX_EXTRA_SAMPLES) extraSamples += ExtraSample(receiver, sender, text, isPrivate, at)
     }
 
     /** The counts so far; what is still on its way counts as missing. */
@@ -108,7 +164,47 @@ internal class DeliveryLedger(users: Int) {
         privateSent = privateSent,
         privateDelivered = privateDelivered,
         privateExtra = privateExtra,
+        refused = refused,
     )
+
+    /** Returns who missed what among the messages that have not arrived yet, for a run that has ended. */
+    fun missingBreakdown(): MissingBreakdown {
+        val lost = messages.values.filter { it.outstanding.isNotEmpty() }
+        if (lost.isEmpty()) return MissingBreakdown.NONE
+        val inOrder = messages.values.toList() // in the order they were sent: the sequence numbers only grow
+        val gaps = lost.flatMap { it.outstanding }.toSet().map { receiver ->
+            val missed = inOrder.filter { receiver in it.outstanding }
+            val expectedBetween = inOrder.count { receiver in it.expected && it.sentAt in missed.first().sentAt..missed.last().sentAt }
+            ReceiverGap(receiver, missed.size.toLong(), missed.first().sentAt, missed.last().sentAt, isOneBlock = expectedBetween == missed.size)
+        }.sortedByDescending { it.missing }
+        return MissingBreakdown(
+            byReceiver = gaps,
+            bySender = lost.groupingBy { it.sender }.fold(0L) { total, message -> total + message.outstanding.size },
+            byText = lost.groupingBy { it.text }.fold(0L) { total, message -> total + message.outstanding.size },
+            byMinute = lost.groupingBy { it.sentAt.inWholeMinutes.toInt() }.fold(0L) { total, message -> total + message.outstanding.size },
+            lostToAll = lost.count { it.outstanding.size == it.expected.size },
+            lostToSome = lost.count { it.outstanding.size < it.expected.size },
+        )
+    }
+
+    /**
+     * Notes that the server refused [sender]'s newest message for its message limit, so that nobody is to get it;
+     * returns false if there is none, or it has reached someone already or been refused, since the notice then
+     * is of something else, such as the line that opens a room.
+     */
+    fun recordRefused(sender: Int): Boolean {
+        val message = newestOfSender[sender]?.let(messages::get) ?: return false
+        if (message.isRefused || message.outstanding.size != message.expected.size) return false
+        message.isRefused = true
+        outstanding -= message.outstanding.size
+        expected -= message.expected.size
+        message.outstanding.clear()
+        refused++
+        return true
+    }
+
+    /** Returns the first few lines that nobody expected, to see what they were. */
+    fun extraSamples(): List<ExtraSample> = extraSamples.toList()
 
     /** Whether nothing is on its way, so waiting for more would show nothing. */
     val isSettled: Boolean get() = outstanding == 0L

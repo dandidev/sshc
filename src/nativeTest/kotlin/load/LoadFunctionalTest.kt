@@ -41,6 +41,9 @@ class LoadFunctionalTest {
             assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
             assertEquals(config.users, rows.last().botsPresent)
+            assertEquals(config.users, summary.presentAt.size, "when each bot became present")
+            assertTrue(summary.presentAt.values.all { it <= summary.ranFor })
+            assertEquals(MissingBreakdown.NONE, summary.missingBreakdown)
             val server = assertNotNull(rows.last().server)
             assertNotNull(server.cpuPercent)
             assertTrue(server.residentKib > 0)
@@ -80,6 +83,31 @@ class LoadFunctionalTest {
             assertEquals(0, summary.delivery.privateExtra, summary.toSummaryText()) // no private line reached anyone else
             assertTrue(summary.isClean, summary.toSummaryText())
             assertTrue(rows.last().conversations in 1..withPairs.privates / 2, "${rows.last().conversations} conversations")
+        }
+
+    // A hundred bots joining within six seconds at one message every 50 ms: the tempo is within the server's limit
+    // for a full room (0.8 a second for a talker), but at first few are present, and the first talkers would have to
+    // write several a second, which the server refuses after its burst of eight.
+    private val joiningFast = LoadConfig(
+        users = 100, duration = 14.seconds, joinWindow = 6.seconds, minGap = 50.milliseconds, maxGap = 50.milliseconds,
+    )
+
+    @Test
+    fun `bots joining one after another are never made to write more than the server takes`() =
+        withServer(maxConnections = joiningFast.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = joiningFast,
+                connect = { bot -> server.connect("bot-$bot", joiningFast.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            assertEquals(joiningFast.users, summary.joined, summary.toSummaryText())
+            assertTrue(summary.delivery.sent >= 100, summary.toSummaryText()) // enough was said to mean something
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
         }
 
     @Test
