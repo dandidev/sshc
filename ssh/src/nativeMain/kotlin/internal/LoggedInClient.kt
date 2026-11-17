@@ -32,13 +32,14 @@ private sealed interface Received {
 
 /**
  * The [SshClient] of a finished login, so that the program sees bytes in, output out, a quit and an end, and none
- * of libssh's ways. Its callbacks only store and signal; [onClose] stops the server counting it. Reactor thread
+ * of libssh's ways. Its callbacks only store and signal; [wakeAt] has the program wake when a quit runs out, and [onClose] stops the server counting it. Reactor thread
  * only.
  */
 internal class LoggedInClient(
     private val session: SshSession,
     ready: LoginStatus.Ready,
     private val clock: () -> Duration,
+    private val wakeAt: (Duration) -> Unit,
     private val onClose: () -> Unit,
     maxInputBytes: Int = MAX_INPUT_BYTES,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
@@ -57,9 +58,6 @@ internal class LoggedInClient(
 
     override var overflow: ClientOverflow? = null
         private set
-
-    /** The time an unanswered quit runs out, or null if the client isn't quitting or has ended. */
-    val deadline: Duration? get() = if (hasEnded) null else quitDeadline
 
     override val hasEnded: Boolean
         get() {
@@ -116,7 +114,9 @@ internal class LoggedInClient(
         channel.sendExitStatus(exitStatus)
         channel.sendEof()
         channel.sendClose()
-        quitDeadline = clock() + QUIT_GRACE
+        val deadline = clock() + QUIT_GRACE
+        quitDeadline = deadline
+        wakeAt(deadline)
     }
 
     override fun close(exitStatus: Int?) {

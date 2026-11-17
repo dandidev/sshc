@@ -6,7 +6,6 @@ import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -20,7 +19,8 @@ class ConnectionsTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val events = FakeServerEvents()
-    private val connections = Connections({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now })
+    private val wakes = mutableListOf<Duration>()
+    private val connections = Connections({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now }, { wakes += it })
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
     // more than the round it's accepted in.
@@ -49,43 +49,28 @@ class ConnectionsTest {
         alice.listen { aliceSignals++ }
         bob.listen { bobSignals++ }
         aliceSession.isConnected = false
-        connections.signalEndedClients()
+        connections.advance()
         assertEquals(1, aliceSignals)
         assertEquals(0, bobSignals)
     }
 
     @Test
-    fun `with no connection nothing runs out`() {
-        assertNull(connections.nextDeadline)
-    }
-
-    @Test
-    fun `a login in progress runs out at its time limit`() {
+    fun `a login in progress asks for a wake when its time limit runs out`() {
         now += 5.seconds
         waiting += probing(ALICE_IP)
         connections.advance()
-        assertEquals(now + LOGIN_TIMEOUT, connections.nextDeadline)
+        assertEquals(listOf(now + LOGIN_TIMEOUT), wakes)
     }
 
     @Test
-    fun `the earliest of the logins' limits and the quits' graces is next`() {
-        val alice = logIn(loggingIn("alice", ALICE_IP))
-        now += 10.seconds
+    fun `a client dropped for the limit asks for no wake`() {
+        logIn(loggingIn("alice", ALICE_IP))
         waiting += probing(BOB_IP)
         connections.advance()
-        assertEquals(now + LOGIN_TIMEOUT, connections.nextDeadline, "only a login")
-        now += 1.seconds
-        alice.quit(0)
-        assertEquals(now + QUIT_GRACE, connections.nextDeadline, "a quit is sooner")
-    }
-
-    @Test
-    fun `a quit that has ended no longer runs out`() {
-        val aliceSession = loggingIn("alice", ALICE_IP)
-        val alice = logIn(aliceSession)
-        alice.quit(0)
-        aliceSession.isConnected = false
-        assertNull(connections.nextDeadline)
+        wakes.clear()
+        waiting += probing(BOB_IP)
+        connections.advance()
+        assertEquals(emptyList(), wakes)
     }
 
     // A client that has only just started.

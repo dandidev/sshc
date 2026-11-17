@@ -23,6 +23,7 @@ class VisitRegistryTest {
     private val chat = Chat(onEvents = {})
     private var now = Duration.ZERO
     private val grace = 30.seconds
+    private val wakes = mutableListOf<Duration>()
 
     private fun registry(
         guard: FloodGuard,
@@ -37,7 +38,7 @@ class VisitRegistryTest {
                 local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, counting, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, counting, pickColor = { NickColor.CYAN })
     }
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
@@ -121,24 +122,16 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `nobody is due while no connection is lost`() {
-        visits.open(FakeSshClient("alice"))
-        assertNull(visits.nextDepartureDue)
+    fun `a lost connection asks for a wake when its grace is over`() {
+        now += 7.seconds
+        lostVisit("alice")
+        assertEquals(listOf(now + grace), wakes)
     }
 
     @Test
-    fun `the next departure is due when the first lost connection's grace is over`() {
-        lostVisit("alice")
-        val aliceDue = now + grace
-        now += 10.seconds
-        lostVisit("bob")
-        assertEquals(aliceDue, visits.nextDepartureDue)
-        now = aliceDue
-        visits.proposeDueLeaves()
-        assertEquals(aliceDue + 10.seconds, visits.nextDepartureDue, "bob's is next")
-        now += 10.seconds
-        visits.proposeDueLeaves()
-        assertNull(visits.nextDepartureDue)
+    fun `a visit that is open asks for no wake`() {
+        visits.open(FakeSshClient("alice"))
+        assertEquals(emptyList(), wakes)
     }
 
     @Test

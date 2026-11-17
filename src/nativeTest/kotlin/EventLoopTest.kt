@@ -7,11 +7,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 // What the reactor passes to wait without a limit.
 private const val NO_LIMIT = -1
+
+private const val SLACK_MS = 100
 
 /** The event loop round by round, against a fake server: no libssh, no sockets, no timing. */
 class EventLoopTest {
@@ -20,12 +22,15 @@ class EventLoopTest {
     private val logQueue = LogQueue(output = { logLines += it })
     private var now = Duration.ZERO
     private val grace = 30.seconds
+    private val slack = SLACK_MS.milliseconds
+    private val schedule = WakeSchedule(slack)
 
     private fun run(lostGrace: Duration = Duration.ZERO) {
         val eventLoop = EventLoop(
             server, logQueue,
             clock = { now },
             lostGrace = lostGrace,
+            schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -99,55 +104,56 @@ class EventLoopTest {
     }
 
     @Test
-    fun `with nothing that runs out the reactor waits without a limit`() {
+    fun `with nothing scheduled the reactor waits without a limit`() {
         server.rounds += {}
         run()
         assertEquals(NO_LIMIT, server.timeouts.first())
     }
 
     @Test
-    fun `the reactor waits until the server's next deadline`() {
-        server.nextDeadline = now + 2.seconds
+    fun `the reactor waits until the time asked for plus the slack`() {
+        schedule.wakeAt(now + 2.seconds)
         server.rounds += {}
         run()
-        assertEquals(2000, server.timeouts.first())
+        assertEquals(2000 + SLACK_MS, server.timeouts.first())
     }
 
     @Test
-    fun `a part of a millisecond is waited as a whole one`() {
-        server.nextDeadline = now + 1500.microseconds
-        server.rounds += {}
-        run()
-        assertEquals(2, server.timeouts.first())
-    }
-
-    @Test
-    fun `a deadline that has passed is not waited for`() {
+    fun `a wake that is overdue is not waited for`() {
         now = 10.seconds
-        server.nextDeadline = 5.seconds
+        schedule.wakeAt(5.seconds)
         server.rounds += {}
         run()
         assertEquals(0, server.timeouts.first())
     }
 
     @Test
-    fun `the reactor waits until the first lost connection's grace is over`() {
+    fun `times asked for close together are one wake`() {
+        repeat(10) { schedule.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
+        server.rounds += { now += 2.seconds + slack }
+        server.rounds += {}
+        run()
+        assertEquals(listOf(2000 + SLACK_MS, NO_LIMIT), server.timeouts.take(2))
+    }
+
+    @Test
+    fun `the reactor waits until the first lost connection's grace is over plus the slack`() {
         val alice = FakeSshClient("alice")
         server.rounds += { server.loggedIn += alice }
         server.rounds += { alice.hasEnded = true }
         server.rounds += {}
         run(grace)
-        assertEquals(grace.inWholeMilliseconds.toInt(), server.timeouts[2])
+        assertEquals(grace.inWholeMilliseconds.toInt() + SLACK_MS, server.timeouts[2])
     }
 
     @Test
-    fun `the reactor waits only until the earlier of the server's deadline and a departure`() {
+    fun `the reactor waits only until the earlier of the wakes asked for`() {
         val alice = FakeSshClient("alice")
         server.rounds += { server.loggedIn += alice }
-        server.rounds += { alice.hasEnded = true; server.nextDeadline = now + 2.seconds }
+        server.rounds += { alice.hasEnded = true; schedule.wakeAt(now + 2.seconds) }
         server.rounds += {}
         run(grace)
-        assertEquals(2000, server.timeouts[2])
+        assertEquals(2000 + SLACK_MS, server.timeouts[2])
     }
 
     @Test

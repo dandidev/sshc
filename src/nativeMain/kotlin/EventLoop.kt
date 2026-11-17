@@ -7,25 +7,25 @@ import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
 private const val POLL_WITHOUT_WAITING = 0
-private const val NANOS_PER_MILLI = 1_000_000L
 
 /**
  * The event loop of the one thread that owns all libssh and chat state, so that nothing needs locks. It only
- * decides when: it sleeps until a client signals or the next deadline, and serves input before events, so what a
- * person caused reaches the others in the same round.
+ * decides when: it sleeps until a client signals or the next wake in the [schedule], and serves input before
+ * events, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
     private val server: SshServer,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
     lostGrace: Duration,
+    private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val visitsWithActivity = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace, schedule::wakeAt)
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -33,8 +33,10 @@ internal class EventLoop(
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
-            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilNextDeadline())
+            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
             if (tryConsumeShutdownRequest()) break
+            // Read before anyone looks at a deadline, so that what is forgotten here is due for whoever looks.
+            schedule.dropPassed(clock())
 
             server.advanceLogins().forEach(::letIn)
             hasMoreWork = server.hasMoreLoginWork
@@ -76,13 +78,5 @@ internal class EventLoop(
                 visits.closeIfOver(visit) // sending can end it, as when the client isn't reading
             }
         }
-    }
-
-    // Rounded up, so that waking a little early doesn't turn into rounds of waiting for nothing.
-    private fun untilNextDeadline(): Int {
-        val deadline = listOfNotNull(server.nextDeadline, visits.nextDepartureDue).minOrNull()
-            ?: return WAIT_WITHOUT_LIMIT
-        val nanos = (deadline - clock()).inWholeNanoseconds
-        return ((nanos + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
     }
 }

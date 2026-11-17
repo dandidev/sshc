@@ -19,9 +19,11 @@ class LoggedInClientTest {
     private val channel = session.channel!!
     private var isCountedAsClosed = false
     private var signals = 0
+    private val wakes = mutableListOf<Duration>()
 
     private fun newClient() = LoggedInClient(
         session, LoginStatus.Ready(channel, "alice", "SHA256:alice"), { now },
+        wakeAt = { wakes += it },
         onClose = { isCountedAsClosed = true },
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxUnsentBytes = TEST_MAX_UNSENT_BYTES,
     )
@@ -204,6 +206,14 @@ class LoggedInClientTest {
         assertFalse(client.hasEnded, "within the grace period")
         now += QUIT_GRACE
         assertTrue(client.hasEnded, "after the grace period")
+    }
+
+    @Test
+    fun `a quit asks for a wake when its grace runs out`() {
+        val client = handedOver()
+        now += 5.seconds
+        client.quit(0)
+        assertEquals(listOf(now + QUIT_GRACE), wakes)
     }
 
     @Test

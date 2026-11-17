@@ -14,9 +14,9 @@ private const val EXIT_STATUS_REFUSED = 1
 /**
  * The visits in progress, and the one home of how a visit begins and ends. One key has one visit: a new login
  * closes the old one. A person whose connection was lost, not quit or dropped, stays in the chat for [lostGrace],
- * so that a new login within it carries on as before; otherwise they leave when it is over. It proposes the joins
- * and leaves to [commandLog] and reads the users from [chat]; whatever is random, the newcomer's color, it decides
- * with [pickColor]. Reactor thread only.
+ * so that a new login within it carries on as before; otherwise they leave when it is over, and [wakeAt] is told
+ * when. It proposes the joins and leaves to [commandLog] and reads the users from [chat]; whatever is random, the
+ * newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
     private val chat: Chat,
@@ -25,6 +25,7 @@ internal class VisitRegistry(
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
     private val lostGrace: Duration,
+    private val wakeAt: (Duration) -> Unit,
     private val floodCounting: FloodCounting = FloodCounting.PER_KEY,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
@@ -63,14 +64,15 @@ internal class VisitRegistry(
         visit.refresh()
         if (!visit.shouldClose) return
         visit.dropReason?.let { logQueue.enqueueDrop(visit.clientIp, it) }
-        if (visit.isLost) departures += Departure(visit.user.fingerprint, visit.joinId, clock() + lostGrace) // before close
+        if (visit.isLost) { // before close
+            val due = clock() + lostGrace
+            departures += Departure(visit.user.fingerprint, visit.joinId, due)
+            wakeAt(due)
+        }
         visit.close()
         visits.remove(visit.user)
         proposeDueLeaves() // at once if there is no grace
     }
-
-    /** The time the first lost connection's grace is over, or null if nobody is waiting to leave. */
-    val nextDepartureDue: Duration? get() = departures.firstOrNull()?.due
 
     /** Proposes the leave of everyone whose lost connection has had no new login for the grace period. */
     fun proposeDueLeaves() {

@@ -16,6 +16,7 @@ internal class Connections(
     private val maxConnections: Int,
     private val events: SshServerEvents,
     private val clock: () -> Duration,
+    private val wakeAt: (Duration) -> Unit,
 ) {
     private val pending = mutableListOf<Login>()
     private val handedOver = mutableListOf<LoggedInClient>()
@@ -24,8 +25,12 @@ internal class Connections(
     var hasMoreWork = false
         private set
 
-    /** Accepts a client within the limit, advances every login, and returns the finished ones. */
+    /**
+     * Signals the clients that have ended, accepts a client within the limit, advances every login, and returns
+     * the finished ones.
+     */
     fun advance(): List<SshClient> {
+        signalEndedClients()
         admitNewClient()
         val finished = mutableListOf<SshClient>()
         val logins = pending.iterator()
@@ -44,18 +49,6 @@ internal class Connections(
         }
         hasMoreWork = pending.any { it.hasMoreWork }
         return finished
-    }
-
-    /**
-     * The earliest time something here runs out without a signal: a login's time limit or a quit's grace; null if
-     * nothing will.
-     */
-    val nextDeadline: Duration?
-        get() = (pending.map(Login::deadline) + handedOver.mapNotNull(LoggedInClient::deadline)).minOrNull()
-
-    /** Signals each handed-over client whose connection has ended, so that the program looks at it. */
-    fun signalEndedClients() {
-        handedOver.forEach(LoggedInClient::signalIfEnded)
     }
 
     /** Closes the logins in progress; handed-over clients are the program's to close. */
@@ -77,11 +70,18 @@ internal class Connections(
             return
         }
         pending += login
+        wakeAt(login.deadline)
+    }
+
+    // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,
+    // so that it happens after the loop has read the time it forgets the wakes by.
+    private fun signalEndedClients() {
+        handedOver.forEach(LoggedInClient::signalIfEnded)
     }
 
     private fun handOver(login: Login, ready: LoginStatus.Ready): SshClient {
         lateinit var client: LoggedInClient
-        client = LoggedInClient(login.session, ready, clock, onClose = { handedOver.remove(client) })
+        client = LoggedInClient(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
         client.start()
         handedOver += client
         return client

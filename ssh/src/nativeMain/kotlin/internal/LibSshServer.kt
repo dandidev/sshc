@@ -15,10 +15,11 @@ internal class LibSshServer(
     maxConnections: Int,
     clock: () -> Duration,
     events: SshServerEvents,
+    wakeAt: (Duration) -> Unit,
 ) : SshServer {
     private val watcher = ActivityWatcher()
     private val listener = SshListener(port, hostkey, watcher, events::onError)
-    private val connections = Connections(listener::acceptOrNull, maxConnections, events, clock)
+    private val connections = Connections(listener::acceptOrNull, maxConnections, events, clock, wakeAt)
     private val watchedFds = mutableListOf<Int>()
 
     /** Starts listening; returns false if the server can't run. */
@@ -28,13 +29,7 @@ internal class LibSshServer(
         return true
     }
 
-    // A session libssh failed while polling gives no callback, so the clients are asked after each poll.
-    override fun waitForActivity(timeoutMs: Int) {
-        watcher.waitForActivity(timeoutMs)
-        connections.signalEndedClients()
-    }
-
-    override val nextDeadline: Duration? get() = connections.nextDeadline
+    override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
 
     override fun advanceLogins(): List<SshClient> = connections.advance()
 
