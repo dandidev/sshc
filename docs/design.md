@@ -35,7 +35,7 @@ All commands are in one list, in the program; each command is one object with it
 - **Visit:** lasts one connection, joins the user to the connection and its terminal, and decides when and why it ends. A new login ends the old visit and starts a new one for the same user (30). Command handling and writing move out of it.
 
 ## 6. The loop
-One thread that only decides when: wait, serve input, propose the leaves that fall due, serve events. It wakes on a signal from a client (input, an end, room in its window, a lost connection, a quit that ran out of time) or at the next deadline (a login's time limit, a quit's grace, a lost connection's grace), and with none of these it waits without a limit; no periodic check. `SshServer` gives `nextDeadline`, and `VisitRegistry` `nextDepartureDue`. See `architecture.md`, "Loop round".
+One thread that only decides when: wait, serve input, propose the leaves that fall due, serve events. It wakes on a signal from a client (input, an end, room in its window, a lost connection, a quit that ran out of time) or at the next time in the `WakeSchedule`, which holds the times nothing signals (a login's limit, a quit's grace, a lost connection's grace) and wakes it a slack after the earliest, so that times close together are one wake; with nothing scheduled it waits without a limit, and there is no periodic check. See `architecture.md`, "Loop round".
 
 ## 7. Limits
 - Message limit and flooding: the program (31).

@@ -8,18 +8,18 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 
 | File | Part of the contract |
 |---|---|
-| `SshServer.kt` | `SshServer`, started by `openSshServer`: the one place to wait, and the logins, which `advanceLogins` runs and whose finished clients it returns. |
+| `SshServer.kt` | `SshServer`, started by `openSshServer`: the one place to wait, and the logins, which `advanceLogins` runs and whose finished clients it returns; it also signals the clients that have ended. |
 | `SshServerEvents.kt` | `SshServerEvents`: what the server tells the program (`onAuthenticated`, `onLoginDropped`, `onError`). `LoginDropReason`: why a login was dropped. |
 | `SshClient.kt` | `SshClient`: a client that has logged in. `ClientInput`: what it sent. `ClientOverflow`: which of its stores ran full. `MAX_UNSENT_BYTES`, for tests that measure against it. |
 
 ## How to use it
 
 ```kotlin
-val server = openSshServer(port, hostkey, maxConnections, clock, events) ?: exitProcess(1)
+val server = openSshServer(port, hostkey, maxConnections, clock, events, wakeAt = schedule::wakeAt) ?: exitProcess(1)
 server.wakeWhenReadable(shutdownFd)
 
 while (running) {
-    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else untilDeadline(server.nextDeadline))  // -1: no limit
+    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else schedule.untilNextWake())  // -1: no limit
     for (client in server.advanceLogins()) {
         client.listen { clientsWithInput += client }    // only signals
     }
@@ -42,7 +42,8 @@ Who calls what, and when:
 | `clientIp`, `username`, `fingerprint` | once, when the client is handed over | to decide whether it may enter, and as whom |
 | `listen(onActivity)` | once, right after | to be told when the client needs a look: input, an end, room in its window for output that waited, a lost connection, a quit that ran out of time; at once if something came before |
 | `takeInput()` | after `onActivity` signalled | to get the bytes in order, and the end of input after them |
-| `waitForActivity(timeoutMs)`, `nextDeadline` | each round | `nextDeadline` is when a login's time limit or a quit's grace runs out, which nothing signals; wait no longer than that, or without a limit (-1) if it is null |
+| `waitForActivity(timeoutMs)` | each round | the one place to wait: 0 not at all, -1 without a limit |
+| `wakeAt` (a parameter of `openSshServer`) | by the server, whenever a login's time limit or a quit's grace will run out, which nothing signals | so that the program's schedule wakes the loop by then, and the next `advanceLogins` acts on it |
 | `enqueue(bytes)` | whenever there's output, also while handling input | it only queues |
 | `send()` | after handling, and when `onActivity` signals that the window has room again | it sends what the window takes, and can run libssh's poll |
 | `overflow` | after `takeInput` and after `send` | a full store means the client should go |
