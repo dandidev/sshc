@@ -75,6 +75,7 @@ internal class LoadRunner(
     private val minuteLatency = List(SECONDS_IN_A_MINUTE) { LatencyHistogram() }
     private val minuteSent = IntArray(SECONDS_IN_A_MINUTE)
 
+    private val presentAt = mutableMapOf<Int, Duration>()
     private var failedLogins = 0
     private var firstLoginFailure: String? = null
     private var sequence = 0
@@ -118,6 +119,9 @@ internal class LoadRunner(
             latency = latency.summarize(),
             ranFor = ranFor,
             isFinished = isFinished,
+            missingBreakdown = ledger.missingBreakdown(),
+            presentAt = presentAt.toMap(),
+            extraSamples = ledger.extraSamples(),
         )
     }
 
@@ -218,6 +222,7 @@ internal class LoadRunner(
                 minuteLatency[second % SECONDS_IN_A_MINUTE].record(it)
             }
         }
+        if (client.isPresent) presentAt.getOrPut(client.number) { clock() } // the first time it is seen as present
     }
 
     private fun emitRow() {

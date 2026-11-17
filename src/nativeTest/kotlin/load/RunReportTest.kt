@@ -72,6 +72,59 @@ class RunReportTest {
         assertTrue("\"privateSent\":7" in script && "\"privateDelivered\":6" in script && "\"privateExtra\":2" in script, script)
     }
 
+    private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)
+    private val breakdown = MissingBreakdown(
+        byReceiver = listOf(gap, gap.copy(receiver = 3, missing = 40, isOneBlock = false)),
+        bySender = mapOf(1 to 90L, 2 to 12L),
+        byText = mapOf("Ég a napmelegtől" to 30L),
+        byMinute = mapOf(7 to 45L, 8 to 3L),
+        lostToAll = 35,
+        lostToSome = 98,
+    )
+    private val withMissing = summary.copy(
+        config = LoadConfig(users = 50, privateShare = 0.2),
+        delivery = cleanDelivery.copy(missing = 352),
+        missingBreakdown = breakdown,
+        presentAt = mapOf(30 to 41.seconds),
+    )
+
+    @Test
+    fun `what is missing is told by receiver sender text and minute`() {
+        val text = withMissing.toSummaryText()
+        assertTrue("missing: 35 messages lost to every receiver, 98 to some" in text, text)
+        assertTrue("by receiver (2 of 50, top 5): bot-30 reader 312 [03:12-19:50, one block, in from 00:41]" in text, text)
+        assertTrue("bot-3 talker 40 [03:12-19:50, scattered" in text, text)
+        assertTrue("by sender (top 5): bot-1 talker 90; bot-2 talker 12" in text, text)
+        assertTrue("by text (top 5): \"Ég a napmelegtől\" 30" in text, text)
+        assertTrue("by minute (top 5): 7: 45; 8: 3" in text, text)
+    }
+
+    @Test
+    fun `the lines nobody expected are shown by a few samples`() {
+        val text = withMissing.copy(
+            extraSamples = listOf(
+                ExtraSample(receiver = 30, sender = 1, text = "Ég a napmelegtől", isPrivate = false, at = 41.seconds),
+                ExtraSample(receiver = 41, sender = 40, text = "hello", isPrivate = true, at = 70.seconds),
+            ),
+        ).toSummaryText()
+        assertTrue("extra, first 2: bot-30 got bot-1's \"Ég a napmelegtől\" at 00:41; bot-41 got bot-40's private \"hello\" at 01:10" in text, text)
+    }
+
+    @Test
+    fun `a run that lost nothing says nothing of who missed`() {
+        assertTrue("by receiver" !in summary.toSummaryText())
+    }
+
+    @Test
+    fun `the report data has what is missing by receiver sender text and minute`() {
+        val script = toReportScript(withMissing, listOf(row))
+        assertTrue("\"lostToAll\":35" in script && "\"lostToSome\":98" in script, script)
+        assertTrue("\"missingByReceiver\":[[30,312,192,1190,true,41],[3,40,192,1190,false,null]]" in script, script)
+        assertTrue("\"missingBySender\":[[1,90],[2,12]]" in script, script)
+        assertTrue("\"missingByText\":[[\"Ég a napmelegtől\",30]]" in script, script)
+        assertTrue("\"missingByMinute\":[[7,45],[8,3]]" in script, script)
+    }
+
     @Test
     fun `a run without private users says nothing of them`() {
         assertTrue("private" !in summary.toSummaryText())

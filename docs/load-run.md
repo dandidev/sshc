@@ -49,6 +49,8 @@ What happens during the run:
 
 **Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. `extra` is a message a bot got without being expected to, for example one sent just as it joined: this alone doesn't make a run unclean.
 
+**When deliveries are missing**, the summary says who missed what, to look for what they have in common: how many messages were lost to every receiver and how many to some only; by receiver (with its role, the time the missed messages were sent, `one block` if it missed every message in that stretch and `scattered` if not, and the time it was first seen present); by sender; by text; by minute of the run; and the first five lines nobody expected (`extra`), as they came. The report data has them as arrays: `missingByReceiver`, `missingBySender`, `missingByText`, `missingByMinute`.
+
 **report.html** shows the same figures for the whole run, in charts: bots in the room, messages per minute, latency, server CPU, server memory and generator CPU. Point at a chart to see the values at that second. Its data is in `data.js` next to it, and the server's output in `server.log`.
 
 What to look for:

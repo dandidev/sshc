@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private const val ALICE = 0
 private const val BOB = 1
@@ -38,6 +39,62 @@ class DeliveryLedgerTest {
         assertFalse(ledger.isSettled)
         assertEquals(1, ledger.stats().missing)
         assertFalse(ledger.stats().isClean)
+    }
+
+    @Test
+    fun `with nothing missing there is nothing to break down`() {
+        send(0)
+        receive(BOB, 0)
+        receive(CAROL, 0)
+        assertEquals(MissingBreakdown.NONE, ledger.missingBreakdown())
+    }
+
+    @Test
+    fun `the missing deliveries are counted by receiver sender and text`() {
+        ledger.recordSent(0, ALICE, "a", 0.milliseconds, setOf(BOB, CAROL))
+        ledger.recordReceived(BOB, ALICE, "a", 3.milliseconds)
+        ledger.recordSent(1, BOB, "b", 1000.milliseconds, setOf(ALICE, CAROL))
+        val breakdown = ledger.missingBreakdown()
+        assertEquals(listOf(CAROL to 2L, ALICE to 1L), breakdown.byReceiver.map { it.receiver to it.missing })
+        assertEquals(mapOf(ALICE to 1L, BOB to 2L), breakdown.bySender)
+        assertEquals(mapOf("a" to 1L, "b" to 2L), breakdown.byText)
+    }
+
+    @Test
+    fun `a message nobody got is lost to all and one only some got is lost to some`() {
+        ledger.recordSent(0, ALICE, "a", 0.milliseconds, setOf(BOB, CAROL))
+        ledger.recordSent(1, ALICE, "b", 1000.milliseconds, setOf(BOB, CAROL))
+        ledger.recordReceived(BOB, ALICE, "b", 1003.milliseconds)
+        val breakdown = ledger.missingBreakdown()
+        assertEquals(1, breakdown.lostToAll)
+        assertEquals(1, breakdown.lostToSome)
+    }
+
+    @Test
+    fun `missing deliveries are counted by the minute of the run they were sent in`() {
+        ledger.recordSent(0, ALICE, "a", 30.seconds, setOf(BOB))
+        ledger.recordSent(1, ALICE, "b", 90.seconds, setOf(BOB, CAROL))
+        assertEquals(mapOf(0 to 1L, 1 to 2L), ledger.missingBreakdown().byMinute)
+    }
+
+    @Test
+    fun `a receiver that missed every message in a stretch is one block and one that missed some is not`() {
+        repeat(5) { ledger.recordSent(it, ALICE, "line $it", (it * 1000).milliseconds, setOf(BOB, CAROL)) }
+        listOf(0, 4).forEach { ledger.recordReceived(BOB, ALICE, "line $it", (it * 1000 + 3).milliseconds) }
+        listOf(0, 2, 4).forEach { ledger.recordReceived(CAROL, ALICE, "line $it", (it * 1000 + 3).milliseconds) }
+        val gaps = ledger.missingBreakdown().byReceiver.associateBy { it.receiver }
+        assertEquals(ReceiverGap(BOB, 3, 1000.milliseconds, 3000.milliseconds, isOneBlock = true), gaps.getValue(BOB))
+        assertEquals(ReceiverGap(CAROL, 2, 1000.milliseconds, 3000.milliseconds, isOneBlock = false), gaps.getValue(CAROL))
+    }
+
+    @Test
+    fun `the first few lines nobody expected are kept as samples`() {
+        repeat(7) { ledger.recordReceived(BOB, ALICE, "unknown $it", (it * 1000).milliseconds, isPrivate = it == 1) }
+        val samples = ledger.extraSamples()
+        assertEquals(5, samples.size)
+        assertEquals(ExtraSample(BOB, ALICE, "unknown 0", isPrivate = false, at = 0.milliseconds), samples.first())
+        assertEquals(listOf("unknown 0", "unknown 1", "unknown 2", "unknown 3", "unknown 4"), samples.map { it.text })
+        assertTrue(samples[1].isPrivate)
     }
 
     @Test
