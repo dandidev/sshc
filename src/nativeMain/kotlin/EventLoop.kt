@@ -7,7 +7,6 @@ import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
 private const val POLL_WITHOUT_WAITING = 0
-private const val WAIT_WITHOUT_LIMIT = -1
 private const val NANOS_PER_MILLI = 1_000_000L
 
 /**
