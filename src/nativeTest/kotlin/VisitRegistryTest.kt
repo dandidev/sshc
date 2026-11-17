@@ -121,6 +121,27 @@ class VisitRegistryTest {
     }
 
     @Test
+    fun `nobody is due while no connection is lost`() {
+        visits.open(FakeSshClient("alice"))
+        assertNull(visits.nextDepartureDue)
+    }
+
+    @Test
+    fun `the next departure is due when the first lost connection's grace is over`() {
+        lostVisit("alice")
+        val aliceDue = now + grace
+        now += 10.seconds
+        lostVisit("bob")
+        assertEquals(aliceDue, visits.nextDepartureDue)
+        now = aliceDue
+        visits.proposeDueLeaves()
+        assertEquals(aliceDue + 10.seconds, visits.nextDepartureDue, "bob's is next")
+        now += 10.seconds
+        visits.proposeDueLeaves()
+        assertNull(visits.nextDepartureDue)
+    }
+
+    @Test
     fun `leaves fall due in the order the connections were lost`() {
         lostVisit("alice")
         now += 10.seconds

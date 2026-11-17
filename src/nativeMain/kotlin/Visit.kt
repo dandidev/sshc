@@ -102,8 +102,9 @@ internal class Visit(
     }
 
     /**
-     * Brings the state up to date once per round, as a lost client gives no other sign. The person leaves the chat
-     * once the visit is over, unless the connection was lost: then it is for whoever holds the visit to decide when.
+     * Brings the state up to date after the visit was signalled or something was sent to it. The person leaves the
+     * chat once the visit is over, unless the connection was lost: then it is for whoever holds the visit to
+     * decide when.
      */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()

@@ -14,7 +14,12 @@ internal class FakeSshClient(
 ) : SshClient {
     override val fingerprint = "SHA256:$username"
     override var overflow: ClientOverflow? = null
+    // Like the real client, it signals when its connection ends, as libssh gives the program no other sign.
     override var hasEnded = false
+        set(value) {
+            field = value
+            if (value) onActivity()
+        }
 
     /** The exit status of the quit the client was told, if it was. */
     var quitStatus: Int? = null

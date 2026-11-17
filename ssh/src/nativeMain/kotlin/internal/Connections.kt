@@ -6,9 +6,10 @@ import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**
- * The logins in progress, so that the program sees only logged-in clients. It counts every connection until
- * closed, for [maxConnections], and accepts one a round: more waiting keep the socket readable. Reactor thread
- * only.
+ * The connections: the logins in progress, so that the program sees only logged-in clients, and the clients
+ * handed over, which it keeps so that it can tell the program when one has ended or runs out of time. It counts
+ * every connection until closed, for [maxConnections], and accepts one a round: more waiting keep the socket
+ * readable. Reactor thread only.
  */
 internal class Connections(
     private val acceptOrNull: () -> SshSession?,

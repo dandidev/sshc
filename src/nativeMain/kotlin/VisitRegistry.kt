@@ -69,6 +69,9 @@ internal class VisitRegistry(
         proposeDueLeaves() // at once if there is no grace
     }
 
+    /** The time the first lost connection's grace is over, or null if nobody is waiting to leave. */
+    val nextDepartureDue: Duration? get() = departures.firstOrNull()?.due
+
     /** Proposes the leave of everyone whose lost connection has had no new login for the grace period. */
     fun proposeDueLeaves() {
         val now = clock()
