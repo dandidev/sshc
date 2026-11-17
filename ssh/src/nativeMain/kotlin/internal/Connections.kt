@@ -45,6 +45,13 @@ internal class Connections(
         return finished
     }
 
+    /**
+     * The earliest time something here runs out without a signal: a login's time limit or a quit's grace; null if
+     * nothing will.
+     */
+    val nextDeadline: Duration?
+        get() = (pending.map(Login::deadline) + handedOver.mapNotNull(LoggedInClient::deadline)).minOrNull()
+
     /** Signals each handed-over client whose connection has ended, so that the program looks at it. */
     fun signalEndedClients() {
         handedOver.forEach(LoggedInClient::signalIfEnded)

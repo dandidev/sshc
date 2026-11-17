@@ -34,6 +34,8 @@ internal class LibSshServer(
         connections.signalEndedClients()
     }
 
+    override val nextDeadline: Duration? get() = connections.nextDeadline
+
     override fun advanceLogins(): List<SshClient> = connections.advance()
 
     override val hasMoreLoginWork: Boolean get() = connections.hasMoreWork

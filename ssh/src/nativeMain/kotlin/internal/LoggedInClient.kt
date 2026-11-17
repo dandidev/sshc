@@ -58,6 +58,9 @@ internal class LoggedInClient(
     override var overflow: ClientOverflow? = null
         private set
 
+    /** The time an unanswered quit runs out, or null if the client isn't quitting or has ended. */
+    val deadline: Duration? get() = if (hasEnded) null else quitDeadline
+
     override val hasEnded: Boolean
         get() {
             if (!session.isConnected || isQuitOver()) isEnded = true

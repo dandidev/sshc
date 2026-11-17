@@ -2,6 +2,7 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.ssh.SshServer
+import kotlin.time.Duration
 
 /**
  * An SSH server without libssh: a test lines up the clients that finish their login and what happens in
@@ -18,6 +19,9 @@ internal class FakeSshServer : SshServer {
     val timeouts = mutableListOf<Int>()
 
     override var hasMoreLoginWork = false
+
+    /** The time something in the fake server runs out, or null. */
+    override var nextDeadline: Duration? = null
 
     private var isShutdownRequested = false
 

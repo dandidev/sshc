@@ -50,7 +50,8 @@ internal class Login(
 
     val clientIp: String get() = session.clientIp
 
-    private val deadline = clock() + LOGIN_TIMEOUT
+    /** The time the login runs out if it isn't done. */
+    val deadline: Duration = clock() + LOGIN_TIMEOUT
     private var phase: Phase = Phase.KeyExchange
 
     /** True if the last [advance] stopped at its message budget, with more possibly queued. */

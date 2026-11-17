@@ -8,8 +8,18 @@ import kotlin.time.Duration
  * stay behind it.
  */
 public interface SshServer {
-    /** Waits for activity for at most [timeoutMs], 0 not at all; chatting clients' callbacks run meanwhile. */
+    /**
+     * Waits for activity for at most [timeoutMs], 0 not at all, -1 without a limit; chatting clients' callbacks run
+     * meanwhile. A client whose connection ended, which libssh reports only as a failed poll, is signalled through
+     * its [SshClient.listen] callback before this returns.
+     */
     public fun waitForActivity(timeoutMs: Int)
+
+    /**
+     * The earliest time something in the server runs out without any signal, a login's time limit or a quit's
+     * grace, or null if nothing will; [waitForActivity] should not wait past it.
+     */
+    public val nextDeadline: Duration?
 
     /** Advances the logins and returns the clients whose login is done, each the program's from then on. */
     public fun advanceLogins(): List<SshClient>
