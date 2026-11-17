@@ -18,13 +18,13 @@ class RunReportTest {
     private val row = StatusRow(
         second = 192, botsPresent = 20, bots = 20, messages = 58, messagesPerMinute = 21,
         latency = LatencySummary(21, 2050.microseconds, 4.1.milliseconds, null),
-        server = ProcessSample(0.44, 0.3, 25395), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
+        server = ProcessSample(0.44, 0.3, 25395, openFiles = 25, threads = 4, voluntarySwitchesPerSecond = 312.4, involuntarySwitchesPerSecond = 1.5), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
     )
 
     @Test
     fun `a live line has a value under each heading`() {
         val line = row.toStatusLine()
-        assertEquals("03:12  20/20    58    21       5      2.1     4.1     0.4    0.3       24.8     0.6", line)
+        assertEquals("03:12  20/20    58    21       5      2.1     4.1     0.4    0.3       24.8     25     4        312     0.6", line)
         assertEquals(STATUS_HEADER.split(Regex(" {2,}")).size, line.split(Regex(" +")).size)
     }
 
@@ -57,8 +57,9 @@ class RunReportTest {
         assertTrue("\"firstLoginFailure\":\"bad \\\"key\\\"\\u000a\\\\\"" in script, script)
         val values = script.substringAfter("\"rows\":[[").substringBefore("]")
         assertEquals(REPORT_ROW_COLUMNS.size, values.split(",").size)
-        assertTrue(values.endsWith("0.6,5"), values) // the generator's CPU, then the open private rooms
-        assertEquals("conversations", REPORT_ROW_COLUMNS.last())
+        // the generator's CPU, the open private rooms, then the server's files, threads, wakeups and preemptions
+        assertTrue(values.endsWith("0.6,5,25,4,312.4,1.5"), values)
+        assertEquals("serverPreemptions", REPORT_ROW_COLUMNS.last())
     }
 
     @Test

@@ -64,7 +64,7 @@ internal data class RunSummary(
 }
 
 internal const val STATUS_HEADER =
-    "time   bots     msgs  msg/min  rooms  p50 ms  p95 ms  CPU %  thread %  RSS MiB  generator CPU %"
+    "time   bots     msgs  msg/min  rooms  p50 ms  p95 ms  CPU %  thread %  RSS MiB  files  threads  wake/s  generator CPU %"
 
 /** This second as a line under [STATUS_HEADER]. */
 internal fun StatusRow.toStatusLine(): String = listOf(
@@ -78,6 +78,9 @@ internal fun StatusRow.toStatusLine(): String = listOf(
     tenthsOf(server?.cpuPercent) to 7,
     tenthsOf(server?.busiestThreadCpuPercent) to 10,
     tenthsOf(server?.residentKib?.let { it / KIB_PER_MIB }) to 9,
+    wholeOf(server?.openFiles?.toDouble()) to 7,
+    wholeOf(server?.threads?.toDouble()) to 9,
+    wholeOf(server?.voluntarySwitchesPerSecond) to 8,
     tenthsOf(generator?.cpuPercent) to 0,
 ).joinToString("") { (text, width) -> text.padEnd(width) }.trimEnd()
 
@@ -192,6 +195,8 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             json(row.server?.cpuPercent), json(row.server?.busiestThreadCpuPercent),
             json(row.server?.residentKib?.let { it / KIB_PER_MIB }), json(row.generator?.cpuPercent),
             json(row.conversations),
+            json(row.server?.openFiles), json(row.server?.threads),
+            json(row.server?.voluntarySwitchesPerSecond), json(row.server?.involuntarySwitchesPerSecond),
         ).joinToString(",", "[", "]")
     })
     append("]};\n")
@@ -201,11 +206,13 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
 internal val REPORT_ROW_COLUMNS = listOf(
     "second", "botsPresent", "messages", "messagesPerMinute", "p50Ms", "p95Ms",
     "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu", "conversations",
+    "serverOpenFiles", "serverThreads", "serverWakeups", "serverPreemptions",
 )
 
 private fun json(value: Int) = value.toString()
 private fun json(value: Long) = value.toString()
 private fun json(value: Long?) = value?.toString() ?: "null"
+private fun json(value: Int?) = value?.toString() ?: "null"
 private fun json(value: Double?) = value?.takeIf { it.isFinite() }?.toString() ?: "null"
 private fun json(value: String?): String = value?.let { text ->
     buildString {
@@ -224,6 +231,8 @@ private fun clockOf(seconds: Int) =
     "${(seconds / SECONDS_PER_MINUTE).toString().padStart(2, '0')}:${(seconds % SECONDS_PER_MINUTE).toString().padStart(2, '0')}"
 
 private fun millisOf(value: Duration?) = tenthsOf(value?.toDouble(DurationUnit.MILLISECONDS))
+
+private fun wholeOf(value: Double?): String = value?.roundToLong()?.toString() ?: NO_VALUE
 
 private fun tenthsOf(value: Double?): String = value?.let {
     val tenths = (it * TENTHS).roundToLong()

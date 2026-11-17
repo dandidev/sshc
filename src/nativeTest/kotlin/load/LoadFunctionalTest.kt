@@ -47,6 +47,9 @@ class LoadFunctionalTest {
             val server = assertNotNull(rows.last().server)
             assertNotNull(server.cpuPercent)
             assertTrue(server.residentKib > 0)
+            assertTrue(server.openFiles >= config.users, "open files ${server.openFiles}") // a socket for each bot
+            assertTrue(server.threads >= 2, "threads ${server.threads}")
+            assertNotNull(server.voluntarySwitchesPerSecond)
             person.await(POEM_LINES[0]) // the person sees the conversation, from its first line
             person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
         }
