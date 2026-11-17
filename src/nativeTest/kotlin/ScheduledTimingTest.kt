@@ -2,6 +2,7 @@ package io.github.dandidev.sshc
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -19,6 +20,12 @@ class ScheduledTimingTest {
     fun `a time asked for is waited for plus the slack`() {
         timing.wakeAt(10.seconds)
         assertEquals(10_250, timing.timeoutMs(Duration.ZERO))
+    }
+
+    @Test
+    fun `no check of every visit is ever due`() {
+        assertFalse(timing.isCheckDue(Duration.ZERO))
+        assertFalse(timing.isCheckDue(1000.seconds))
     }
 
     @Test

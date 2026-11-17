@@ -12,4 +12,8 @@ internal class ScheduledTiming(private val schedule: WakeSchedule = WakeSchedule
     override fun timeoutMs(now: Duration): Int = schedule.untilNextWake(now)
 
     override fun afterPoll(now: Duration) = schedule.dropPassed(now)
+
+    override fun isCheckDue(now: Duration) = false
+
+    override fun afterCheck(now: Duration) {}
 }
