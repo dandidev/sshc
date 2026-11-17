@@ -54,6 +54,14 @@ What to look for:
 - Latency should stay in milliseconds. A rise together with CPU means the server is busy; a rise without it, that the machine is.
 - A single CPU spike can come from another program on the machine. It only means something if it comes back.
 
+## Comparing the two timings
+
+The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps until a client signals or the next time in a schedule) and `ReactorMode.POLLING` (it also has every visit checked every 500 ms). Which one the server uses is the constant `REACTOR_MODE` in `Main.kt`; it is changed there and the server rebuilt, not given as an argument. `load.sh` builds the server each time, so to compare:
+
+1. Run `./scripts/load.sh` with the constant at `SCHEDULED` and note the report's address.
+2. Change the constant to `POLLING` and run it again; change it back after.
+3. Compare the two reports, and repeat the pair at least once more, in turn: one run is not enough, as the same code has differed by as much as the two timings did (see [progress.md](progress.md)). Run them on the same machine, with nothing else heavy going on.
+
 ## Saved results
 
 A copy of the report of each run worth keeping is in [load-results](load-results). Open its `report.html` in a browser; it needs the `data.js` beside it.
