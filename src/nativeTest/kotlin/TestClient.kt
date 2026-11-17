@@ -8,10 +8,14 @@ import platform.posix.EAGAIN
 import platform.posix.EINTR
 import platform.posix.POLLIN
 import platform.posix.SHUT_RDWR
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_LINGER
 import platform.posix.errno
+import platform.posix.linger
 import platform.posix.poll
 import platform.posix.pollfd
 import platform.posix.read
+import platform.posix.setsockopt
 import platform.posix.shutdown
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -42,6 +46,7 @@ class TestClient(
     private val session = ssh_new() ?: error("ssh_new failed")
     private lateinit var channel: ssh_channel
     private val received = StringBuilder()
+    private var isClosed = false
 
     init {
         memScoped {
@@ -183,7 +188,22 @@ class TestClient(
      */
     fun awaitServerHangUp(timeout: Duration = DEFAULT_TIMEOUT) = awaitHangUp(ssh_get_fd(session), timeout)
 
+    /** Ends the connection with a reset instead of a normal close, as a crashed or reset peer does. */
+    fun reset() {
+        memScoped {
+            val noLinger = alloc<linger> {
+                l_onoff = 1
+                l_linger = 0
+            }
+            setsockopt(ssh_get_fd(session), SOL_SOCKET, SO_LINGER, noLinger.ptr, sizeOf<linger>().convert())
+        }
+        close()
+    }
+
+    /** Frees the session, which closes the socket; calling it again does nothing. */
     fun close() {
+        if (isClosed) return
+        isClosed = true
         ssh_free(session)
     }
 

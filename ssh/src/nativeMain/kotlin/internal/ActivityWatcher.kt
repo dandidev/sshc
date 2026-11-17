@@ -42,7 +42,7 @@ internal class ActivityWatcher {
         ssh_event_remove_session(event, session)
     }
 
-    /** Waits until something is readable, for at most [timeoutMs] milliseconds; 0 doesn't wait. */
+    /** Waits until something is readable, for at most [timeoutMs] milliseconds; 0 doesn't wait, -1 waits as long as it takes. */
     fun waitForActivity(timeoutMs: Int) {
         ssh_event_dopoll(event, timeoutMs)
     }

@@ -32,23 +32,25 @@ private sealed interface Received {
 
 /**
  * The [SshClient] of a finished login, so that the program sees bytes in, output out, a quit and an end, and none
- * of libssh's ways. Its callbacks only store and signal; [onClose] stops the server counting it. Reactor thread
+ * of libssh's ways. Its callbacks only store and signal; [wakeAt] has the program wake when a quit runs out, and [onClose] stops the server counting it. Reactor thread
  * only.
  */
 internal class LoggedInClient(
     private val session: SshSession,
     ready: LoginStatus.Ready,
     private val clock: () -> Duration,
+    private val wakeAt: (Duration) -> Unit,
     private val onClose: () -> Unit,
     maxInputBytes: Int = MAX_INPUT_BYTES,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
 ) : SshClient, SshChannelEvents {
     private val channel = ready.channel
-    private var onInput: () -> Unit = {}
-    private val input = Inbox<Received>({ onInput() }, maxWeight = maxInputBytes, weight = Received::weight)
+    private var onActivity: () -> Unit = {}
+    private val input = Inbox<Received>({ onActivity() }, maxWeight = maxInputBytes, weight = Received::weight)
     private val output = OutputQueue()
     private var quitDeadline: Duration? = null
     private var isEnded = false
+    private var isEndSignalled = false
 
     override val clientIp: String get() = session.clientIp
     override val username: String = ready.username
@@ -77,9 +79,19 @@ internal class LoggedInClient(
         session.joinWatcher()
     }
 
-    override fun listen(onInput: () -> Unit) {
-        this.onInput = onInput
-        if (!input.isEmpty || isEnded) onInput()
+    /**
+     * Signals once, when the connection has ended without anything else telling the program: a socket libssh
+     * failed while polling gives no callback, and a quit that went unanswered only runs out of time.
+     */
+    fun signalIfEnded() {
+        if (isEndSignalled || !hasEnded) return
+        isEndSignalled = true
+        onActivity()
+    }
+
+    override fun listen(onActivity: () -> Unit) {
+        this.onActivity = onActivity
+        if (!input.isEmpty || isEnded) onActivity()
     }
 
     override fun takeInput(): ClientInput {
@@ -102,7 +114,9 @@ internal class LoggedInClient(
         channel.sendExitStatus(exitStatus)
         channel.sendEof()
         channel.sendClose()
-        quitDeadline = clock() + QUIT_GRACE
+        val deadline = clock() + QUIT_GRACE
+        quitDeadline = deadline
+        wakeAt(deadline)
     }
 
     override fun close(exitStatus: Int?) {
@@ -115,7 +129,7 @@ internal class LoggedInClient(
     override fun store(bytes: ByteArray) {
         if (input.tryPut(Received.Bytes(bytes))) return
         overflow = ClientOverflow.INPUT
-        onInput()
+        onActivity()
     }
 
     override fun handleInputEnd() {
@@ -125,7 +139,12 @@ internal class LoggedInClient(
     // While quitting, the client closes the connection itself.
     override fun handleChannelEnd() {
         if (quitDeadline == null) isEnded = true
-        onInput()
+        onActivity()
+    }
+
+    // libssh also reports it at the start of every channel, with nothing waiting, so only waiting output counts.
+    override fun handleWindowOpen() {
+        if (output.unsentBytes > 0) onActivity()
     }
 
     // What doesn't fit the client's window waits for a later send.

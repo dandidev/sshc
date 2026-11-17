@@ -6,15 +6,17 @@ import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**
- * The logins in progress, so that the program sees only logged-in clients. It counts every connection until
- * closed, for [maxConnections], and accepts one a round: more waiting keep the socket readable. Reactor thread
- * only.
+ * The connections: the logins in progress, so that the program sees only logged-in clients, and the clients
+ * handed over, which it keeps so that it can tell the program when one has ended or runs out of time. It counts
+ * every connection until closed, for [maxConnections], and accepts one a round: more waiting keep the socket
+ * readable. Reactor thread only.
  */
-internal class Logins(
+internal class Connections(
     private val acceptOrNull: () -> SshSession?,
     private val maxConnections: Int,
     private val events: SshServerEvents,
     private val clock: () -> Duration,
+    private val wakeAt: (Duration) -> Unit,
 ) {
     private val pending = mutableListOf<Login>()
     private val handedOver = mutableListOf<LoggedInClient>()
@@ -23,8 +25,12 @@ internal class Logins(
     var hasMoreWork = false
         private set
 
-    /** Accepts a client within the limit, advances every login, and returns the finished ones. */
+    /**
+     * Signals the clients that have ended, accepts a client within the limit, advances every login, and returns
+     * the finished ones.
+     */
     fun advance(): List<SshClient> {
+        signalEndedClients()
         admitNewClient()
         val finished = mutableListOf<SshClient>()
         val logins = pending.iterator()
@@ -64,11 +70,18 @@ internal class Logins(
             return
         }
         pending += login
+        wakeAt(login.deadline)
+    }
+
+    // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,
+    // so that it happens after the loop has read the time it forgets the wakes by.
+    private fun signalEndedClients() {
+        handedOver.forEach(LoggedInClient::signalIfEnded)
     }
 
     private fun handOver(login: Login, ready: LoginStatus.Ready): SshClient {
         lateinit var client: LoggedInClient
-        client = LoggedInClient(login.session, ready, clock, onClose = { handedOver.remove(client) })
+        client = LoggedInClient(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
         client.start()
         handedOver += client
         return client

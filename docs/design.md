@@ -35,7 +35,7 @@ All commands are in one list, in the program; each command is one object with it
 - **Visit:** lasts one connection, joins the user to the connection and its terminal, and decides when and why it ends. A new login ends the old visit and starts a new one for the same user (30). Command handling and writing move out of it.
 
 ## 6. The loop
-Unchanged: one thread that only decides when: wait, serve input, serve events, and every 500 ms check what gives no signal. The `ssh` module stays as it is.
+One thread that only decides when: wait, serve input, propose the leaves that fall due, serve events. It wakes on a signal from a client (input, an end, room in its window, a lost connection, a quit that ran out of time) or at the next time in the `WakeSchedule`, which holds the times nothing signals (a login's limit, a quit's grace, a lost connection's grace) and wakes it a slack after the earliest, so that times close together are one wake; with nothing scheduled it waits without a limit, and there is no periodic check. See `architecture.md`, "Loop round".
 
 ## 7. Limits
 - Message limit and flooding: the program (31).
@@ -95,7 +95,6 @@ Each step is one pull request that passes `fullCheck`:
 5. **Rooms** (done), in several pull requests: `RoomId`, private rooms, `/msg` and `@` with the notice (done); `/go` with the history (done); `/leave` (`LeaveRoom`), `/delete`, `/rooms` and the limit on private rooms (done).
 
 ## Open for later
-- **Waking without the 500 ms check:** find out what libssh offers (a callback when the window opens, a signal for a dead socket).
 - **The deeper `ssh`:** a narrower contract for the loop.
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.

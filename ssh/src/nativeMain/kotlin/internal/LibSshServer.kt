@@ -6,7 +6,7 @@ import io.github.dandidev.sshc.ssh.SshServerEvents
 import kotlin.time.Duration
 
 /**
- * The libssh [SshServer], joining the [SshListener], the shared [ActivityWatcher] and the [Logins]. It frees them
+ * The libssh [SshServer], joining the [SshListener], the shared [ActivityWatcher] and the [Connections]. It frees them
  * in order: the logins, the watched fds, the event, then the bind.
  */
 internal class LibSshServer(
@@ -15,10 +15,11 @@ internal class LibSshServer(
     maxConnections: Int,
     clock: () -> Duration,
     events: SshServerEvents,
+    wakeAt: (Duration) -> Unit,
 ) : SshServer {
     private val watcher = ActivityWatcher()
     private val listener = SshListener(port, hostkey, watcher, events::onError)
-    private val logins = Logins(listener::acceptOrNull, maxConnections, events, clock)
+    private val connections = Connections(listener::acceptOrNull, maxConnections, events, clock, wakeAt)
     private val watchedFds = mutableListOf<Int>()
 
     /** Starts listening; returns false if the server can't run. */
@@ -30,14 +31,14 @@ internal class LibSshServer(
 
     override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
 
-    override fun advanceLogins(): List<SshClient> = logins.advance()
+    override fun advanceLogins(): List<SshClient> = connections.advance()
 
-    override val hasMoreLoginWork: Boolean get() = logins.hasMoreWork
+    override val hasMoreLoginWork: Boolean get() = connections.hasMoreWork
 
     override fun wakeWhenReadable(fd: Int) = watchFd(fd)
 
     override fun close() {
-        logins.close()
+        connections.close()
         watchedFds.forEach(watcher::unwatch)
         watcher.close()
         listener.close()

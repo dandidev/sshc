@@ -23,6 +23,7 @@ class VisitRegistryTest {
     private val chat = Chat(onEvents = {})
     private var now = Duration.ZERO
     private val grace = 30.seconds
+    private val wakes = mutableListOf<Duration>()
 
     private fun registry(
         guard: FloodGuard,
@@ -37,7 +38,7 @@ class VisitRegistryTest {
                 local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, counting, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, counting, pickColor = { NickColor.CYAN })
     }
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
@@ -118,6 +119,19 @@ class VisitRegistryTest {
         visits.proposeDueLeaves()
         assertEquals(1, leavesProposed().size, "the old leave is still proposed")
         assertSame(back.user, chat.userOrNull("SHA256:alice"), "the person who is back was let go")
+    }
+
+    @Test
+    fun `a lost connection asks for a wake when its grace is over`() {
+        now += 7.seconds
+        lostVisit("alice")
+        assertEquals(listOf(now + grace), wakes)
+    }
+
+    @Test
+    fun `a visit that is open asks for no wake`() {
+        visits.open(FakeSshClient("alice"))
+        assertEquals(emptyList(), wakes)
     }
 
     @Test

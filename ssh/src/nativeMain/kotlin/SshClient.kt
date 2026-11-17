@@ -18,10 +18,10 @@ public interface SshClient {
     public val fingerprint: String
 
     /**
-     * Runs [onInput] whenever there's something new for [takeInput], at once if something came before. It runs
+     * Runs [onActivity] whenever there's something new for [takeInput], at once if something came before. It runs
      * inside libssh's poll, so it must only signal. Call it once.
      */
-    public fun listen(onInput: () -> Unit)
+    public fun listen(onActivity: () -> Unit)
 
     /** Takes everything the client sent since the last call, and whether its input ended after it. */
     public fun takeInput(): ClientInput
