@@ -20,18 +20,21 @@ internal class ChatScenario(private val config: LoadConfig, private val random: 
     fun nextGap(): Duration = config.minGap + (config.maxGap - config.minGap) * random.nextDouble()
 
     /**
-     * Who of the [present] bots speaks next: a talker with [TALKER_MESSAGE_SHARE], otherwise an occasional
-     * user, and never a reader. Null if fewer than two are present, or none of them speaks.
+     * Who of the [present] bots speaks next: a talker with [TALKER_MESSAGE_SHARE], otherwise an occasional or
+     * private user, and never a reader. A private user speaks only while its partner is present too. Null if
+     * fewer than two are present, or none of them speaks.
      */
     fun nextSpeakerOrNull(present: List<Int>): Int? {
         if (present.size < MIN_PRESENT_TO_TALK) return null
         val talkers = present.filter { config.roleOf(it) == Role.TALKER }
-        val occasionals = present.filter { config.roleOf(it) == Role.OCCASIONAL }
+        val others = present.filter {
+            config.roleOf(it) == Role.OCCASIONAL || (config.roleOf(it) == Role.PRIVATE && config.partnerOf(it) in present)
+        }
         val group = when {
-            talkers.isEmpty() -> occasionals
-            occasionals.isEmpty() -> talkers
+            talkers.isEmpty() -> others
+            others.isEmpty() -> talkers
             random.nextDouble() < TALKER_MESSAGE_SHARE -> talkers
-            else -> occasionals
+            else -> others
         }
         return group.randomOrNull(random)
     }

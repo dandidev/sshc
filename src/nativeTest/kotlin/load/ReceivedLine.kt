@@ -3,12 +3,17 @@ package io.github.dandidev.sshc.load
 private val TERMINAL_CODE = Regex("\u001b\\[[0-9;]*[A-Za-z]")
 private const val CARRIAGE_RETURN = '\r'
 private const val NOTICE_PREFIX = "* "
+private const val PRIVATE_MARK = '@'
+private const val MARK_END = ' '
 private const val NICK_SEPARATOR = ": "
 private const val WELCOME_PREFIX = "Welcome, "
 private const val WELCOME_SUFFIX = "! Type /help for commands."
 
-/** A chat message as a user's terminal shows it: who said it, and what. */
-internal data class SpokenLine(val nick: String, val text: String)
+/**
+ * A chat message as a user's terminal shows it: who said it, and what, and whether it came from a private room,
+ * where each line starts with the mark of the room: `@` and the other person.
+ */
+internal data class SpokenLine(val nick: String, val text: String, val isPrivate: Boolean = false)
 
 /**
  * The message in a [line] the server sent, without the colors and the cursor moves around it, or null if
@@ -17,10 +22,12 @@ internal data class SpokenLine(val nick: String, val text: String)
 internal fun spokenLineOrNull(line: String): SpokenLine? {
     val visible = visibleTextOf(line)
     if (visible.startsWith(NOTICE_PREFIX)) return null
-    val separator = visible.indexOf(NICK_SEPARATOR)
+    val isPrivate = visible.startsWith(PRIVATE_MARK)
+    val shown = if (isPrivate) visible.substringAfter(MARK_END, missingDelimiterValue = "") else visible
+    val separator = shown.indexOf(NICK_SEPARATOR)
     if (separator <= 0) return null
-    val text = visible.substring(separator + NICK_SEPARATOR.length)
-    return if (text.isEmpty()) null else SpokenLine(visible.substring(0, separator), text)
+    val text = shown.substring(separator + NICK_SEPARATOR.length)
+    return if (text.isEmpty()) null else SpokenLine(shown.substring(0, separator), text, isPrivate)
 }
 
 /**

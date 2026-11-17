@@ -18,13 +18,13 @@ class RunReportTest {
     private val row = StatusRow(
         second = 192, botsPresent = 20, bots = 20, messages = 58, messagesPerMinute = 21,
         latency = LatencySummary(21, 2050.microseconds, 4.1.milliseconds, null),
-        server = ProcessSample(0.44, 0.3, 25395), generator = ProcessSample(0.6, 0.5, 30000),
+        server = ProcessSample(0.44, 0.3, 25395), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
     )
 
     @Test
     fun `a live line has a value under each heading`() {
         val line = row.toStatusLine()
-        assertEquals("03:12  20/20    58    21       2.1     4.1     0.4    0.3       24.8     0.6", line)
+        assertEquals("03:12  20/20    58    21       5      2.1     4.1     0.4    0.3       24.8     0.6", line)
         assertEquals(STATUS_HEADER.split(Regex(" {2,}")).size, line.split(Regex(" +")).size)
     }
 
@@ -56,6 +56,24 @@ class RunReportTest {
         assertTrue("\"firstLoginFailure\":\"bad \\\"key\\\"\\u000a\\\\\"" in script, script)
         val values = script.substringAfter("\"rows\":[[").substringBefore("]")
         assertEquals(REPORT_ROW_COLUMNS.size, values.split(",").size)
-        assertTrue(values.endsWith("0.6"), values)
+        assertTrue(values.endsWith("0.6,5"), values) // the generator's CPU, then the open private rooms
+        assertEquals("conversations", REPORT_ROW_COLUMNS.last())
+    }
+
+    @Test
+    fun `private messages are counted in the summary and the report data`() {
+        val withPairs = summary.copy(
+            config = LoadConfig(users = 50, privateShare = 0.2),
+            delivery = cleanDelivery.copy(privateSent = 7, privateDelivered = 6, privateExtra = 2),
+        )
+        assertTrue("private: sent 7, delivered 6, extra 2" in withPairs.toSummaryText(), withPairs.toSummaryText())
+        val script = toReportScript(withPairs, listOf(row))
+        assertTrue("\"privates\":10" in script, script)
+        assertTrue("\"privateSent\":7" in script && "\"privateDelivered\":6" in script && "\"privateExtra\":2" in script, script)
+    }
+
+    @Test
+    fun `a run without private users says nothing of them`() {
+        assertTrue("private" !in summary.toSummaryText())
     }
 }

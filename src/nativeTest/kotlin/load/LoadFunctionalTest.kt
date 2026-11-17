@@ -48,6 +48,40 @@ class LoadFunctionalTest {
             person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
         }
 
+    // Fifty bots, ten of them in five pairs that talk only to each other. Fast, within the server's limit of one
+    // message a second per user: with fifty users no one writes more than about 0.6 a second.
+    private val withPairs = LoadConfig(
+        users = 50, privateShare = 0.2, duration = 14.seconds, joinWindow = 2.seconds,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds,
+    )
+
+    @Test
+    fun `bots in pairs talk privately and every message reaches its partner and the others get the room`() =
+        withServer(maxConnections = withPairs.maxConnections) { server ->
+            val person = server.connect("person")
+            person.await("Welcome")
+            val rows = mutableListOf<StatusRow>()
+
+            val summary = LoadRunner(
+                config = withPairs,
+                connect = { bot -> server.connect("bot-$bot", withPairs.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = { rows += it },
+            ).run()
+
+            assertEquals(withPairs.users, summary.joined, summary.toSummaryText())
+            // Enough was said, in the room and privately, for a clean result to mean something.
+            assertTrue(summary.delivery.sent - summary.delivery.privateSent >= 20, summary.toSummaryText())
+            assertTrue(summary.delivery.privateSent >= 3, summary.toSummaryText())
+            assertEquals(summary.delivery.privateSent, summary.delivery.privateDelivered, summary.toSummaryText())
+            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            assertEquals(0, summary.delivery.privateExtra, summary.toSummaryText()) // no private line reached anyone else
+            assertTrue(summary.isClean, summary.toSummaryText())
+            assertTrue(rows.last().conversations in 1..withPairs.privates / 2, "${rows.last().conversations} conversations")
+        }
+
     @Test
     fun `a stop request ends the run early and every bot still leaves`() =
         withServer(maxConnections = config.maxConnections) { server ->

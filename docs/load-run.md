@@ -27,6 +27,7 @@ The parameters and their limits are in [parameters.md](parameters.md#load-run), 
 What happens during the run:
 - Bots join at random moments in the first 2 minutes, from 127.0.0.2 on, and stay until the end.
 - Once two bots are in, a message goes out every 1–5 s at random: the next line of Toldi, first canto, from a randomly chosen bot. 15% of the bots write 60% of the messages, 25% only read, the rest write now and then.
+- With `--private-share 0.2`, a fifth of the bots never write in the room, only privately to one partner each, in pairs. At a pair's first turn both say `hello` to each other, which opens their room and takes them out of `#main`, as the server does; they get no more room messages, and every later message of theirs is expected at the partner only, as text. They write as often as the occasional bots, so the total rate is as before. The `rooms` column counts the open pairs.
 - At the end the bots stop talking, wait 5 s for messages still on their way, and quit. Then the server stops: you see `* server shutting down`.
 
 ## Reading the result
@@ -37,7 +38,8 @@ What happens during the run:
 |---|---|
 | `time` | Since the start |
 | `bots` | Bots in the room |
-| `msgs` | Messages sent so far |
+| `msgs` | Messages sent so far, private ones included |
+| `rooms` | Private rooms opened so far (0 without `--private-share`) |
 | `msg/min` | Messages in the last minute |
 | `p50 ms`, `p95 ms` | Delivery latency in the last minute: from sending to arriving at a bot |
 | `CPU %` | The server process; 100% is one core. The resolution is 1%, so at low load the values jump between 0 and 2 |
@@ -53,6 +55,14 @@ What to look for:
 - Memory should stay flat once all the bots are in. Growing steadily for the whole run would point to a leak.
 - Latency should stay in milliseconds. A rise together with CPU means the server is busy; a rise without it, that the machine is.
 - A single CPU spike can come from another program on the machine. It only means something if it comes back.
+
+## Comparing the two timings
+
+The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps until a client signals or the next time in a schedule) and `ReactorMode.POLLING` (it also has every visit checked every 500 ms). Which one the server uses is the constant `REACTOR_MODE` in `Main.kt`; it is changed there and the server rebuilt, not given as an argument. `load.sh` builds the server each time, so to compare:
+
+1. Run `./scripts/load.sh` with the constant at `SCHEDULED` and note the report's address.
+2. Change the constant to `POLLING` and run it again; change it back after.
+3. Compare the two reports, and repeat the pair at least once more, in turn: one run is not enough, as the same code has differed by as much as the two timings did (see [progress.md](progress.md)). Run them on the same machine, with nothing else heavy going on.
 
 ## Saved results
 

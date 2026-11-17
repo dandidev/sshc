@@ -36,12 +36,12 @@ private const val ROWS_BETWEEN_HEADERS = 20
 private const val REPORT_DATA_FILE = "data.js"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
-    "users", "duration", "join-window", "min-gap", "max-gap", "seed",
+    "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share",
     "port", "host-key", "report-dir", "server-pid",
 )
 private const val USAGE =
     "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
-        "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]\n" +
+        "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0]\n" +
         "       load max-connections [the same options]\n"
 
 /**
@@ -78,7 +78,8 @@ fun main(args: Array<String>) {
     signal(SIGPIPE, SIG_IGN) // a connection the server closed must end that bot only
     ShutdownSignal.install()
 
-    println("load: ${config.users} bots (${config.talkers} talkers, ${config.occasionals} occasional, ${config.readers} readers), " +
+    val privates = if (config.privates > 0) ", ${config.privates} talking privately in pairs" else ""
+    println("load: ${config.users} bots (${config.talkers} talkers, ${config.occasionals} occasional, ${config.readers} readers$privates), " +
         "${config.duration}, joining in the first ${config.joinWindow}, a message every ${config.minGap}-${config.maxGap}")
     val ticksPerSecond = sysconf(_SC_CLK_TCK)
     val rows = mutableListOf<StatusRow>()
@@ -116,6 +117,8 @@ private fun Map<String, String>.toConfig(): LoadConfig {
         minGap = durationOf("min-gap") ?: defaults.minGap,
         maxGap = durationOf("max-gap") ?: defaults.maxGap,
         seed = this["seed"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("--seed must be a number") } ?: defaults.seed,
+        privateShare = this["private-share"]?.let { it.toDoubleOrNull() ?: throw IllegalArgumentException("--private-share must be a number such as 0.2") }
+            ?: defaults.privateShare,
     )
 }
 
