@@ -162,4 +162,29 @@ class LoadFunctionalTest {
             assertEquals(0, summary.delivery.duplicates, summary.toSummaryText()) // the history on coming back is not counted again
             assertTrue(summary.isClean, summary.toSummaryText())
         }
+
+    // Nearly everyone is in a pair. At the end the bots quit; when one of a pair has quit, the room is closed and the
+    // other is sent back to `#main` with its last messages, which must not be counted as anything it was to get.
+    private val mostlyPairs = LoadConfig(
+        users = 50, privateShare = 0.9, duration = 10.seconds, joinWindow = 2.seconds,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds,
+    )
+
+    @Test
+    fun `pairs quitting at the end leave the run clean`() =
+        withServer(maxConnections = mostlyPairs.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = mostlyPairs,
+                connect = { bot -> server.connect("bot-$bot", mostlyPairs.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            assertEquals(mostlyPairs.users, summary.joined, summary.toSummaryText())
+            assertTrue(summary.delivery.privateSent >= 10, summary.toSummaryText()) // enough was said in the pairs
+            assertEquals(0, summary.delivery.duplicates, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
+        }
 }

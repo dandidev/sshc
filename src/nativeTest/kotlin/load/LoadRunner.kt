@@ -242,7 +242,7 @@ internal class LoadRunner(
 
     private fun isInPrivateRoom(bot: Int) = config.partnerOf(bot)?.let { minOf(bot, it) in openedPairs } == true
 
-    private fun receiveFromReadable() {
+    private fun receiveFromReadable(handle: (LoadClient) -> Unit = ::receiveFrom) {
         val waiting = clients.filter { it.isConnected }
         val readable = memScoped {
             val fds = allocArray<pollfd>(waiting.size)
@@ -253,8 +253,12 @@ internal class LoadRunner(
             poll(fds, waiting.size.toULong(), POLL_WAIT_MS)
             waiting.filterIndexed { i, _ -> fds[i].revents.toInt() != 0 }
         }
-        readable.forEach(::receiveFrom)
+        readable.forEach(handle)
     }
+
+    // What arrives while the bots quit is no longer the chat's: when one of a pair has quit its room is closed, and the
+    // other is sent back to the room with its last messages, which the ledger would count again.
+    private fun discardLines(client: LoadClient) = client.receiveAvailable {}
 
     private fun receiveFrom(client: LoadClient) {
         client.receiveAvailable { line ->
@@ -305,7 +309,7 @@ internal class LoadRunner(
     private fun quitAll() {
         clients.filter { it.isConnected }.forEach { it.quit() }
         val deadline = clock() + QUIT_WAIT
-        while (clients.any { it.isConnected } && clock() < deadline) receiveFromReadable()
+        while (clients.any { it.isConnected } && clock() < deadline) receiveFromReadable(::discardLines)
     }
 
     private fun clock(): Duration = startedAt.elapsedNow()
