@@ -24,8 +24,9 @@ class EventLoopTest {
     private val grace = 30.seconds
     private val slack = SLACK_MS.milliseconds
     private val timing = ScheduledTiming(WakeSchedule(slack))
+    private val polling = PollingTiming(start = Duration.ZERO)
 
-    private fun run(lostGrace: Duration = Duration.ZERO) {
+    private fun run(lostGrace: Duration = Duration.ZERO, timing: LoopTiming = this.timing) {
         val eventLoop = EventLoop(
             server, logQueue,
             clock = { now },
@@ -154,6 +155,45 @@ class EventLoopTest {
         server.rounds += {}
         run(grace)
         assertEquals(2000 + SLACK_MS, server.timeouts[2])
+    }
+
+    @Test
+    fun `the polling reactor waits for the rest of the check interval`() {
+        server.rounds += {}
+        run(timing = polling)
+        assertEquals(CHECK_INTERVAL.inWholeMilliseconds.toInt(), server.timeouts.first())
+    }
+
+    @Test
+    fun `the polling reactor doesn't wait while the server has more login work`() {
+        server.rounds += { server.hasMoreLoginWork = true }
+        server.rounds += { server.hasMoreLoginWork = false }
+        server.rounds += {}
+        run(timing = polling)
+        val interval = CHECK_INTERVAL.inWholeMilliseconds.toInt()
+        assertEquals(listOf(interval, 0, interval), server.timeouts.take(3))
+    }
+
+    @Test
+    fun `the polling reactor finds a connection that ended without a sign at the next check`() {
+        val alice = FakeSshClient("alice")
+        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
+        server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += CHECK_INTERVAL }
+        server.rounds += {}
+        server.rounds += { assertTrue("left" in bob.takeSentText(), "the check didn't find alice") }
+        run(timing = polling)
+    }
+
+    @Test
+    fun `the scheduled reactor does not look for a connection that ended without a sign`() {
+        val alice = FakeSshClient("alice")
+        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
+        server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += CHECK_INTERVAL }
+        server.rounds += {}
+        server.rounds += { assertFalse("left" in bob.takeSentText(), "found alice with no check or signal") }
+        run()
     }
 
     @Test

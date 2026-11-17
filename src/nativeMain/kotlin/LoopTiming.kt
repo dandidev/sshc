@@ -15,4 +15,10 @@ internal interface LoopTiming {
 
     /** Tells the timing that the poll returned at [now], read before anyone looks at a deadline. */
     fun afterPoll(now: Duration)
+
+    /** Returns whether every visit is to be checked at [now], for what nothing signals; see [afterCheck]. */
+    fun isCheckDue(now: Duration): Boolean
+
+    /** Tells the timing that every visit was just checked, at [now]. */
+    fun afterCheck(now: Duration)
 }

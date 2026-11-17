@@ -43,6 +43,11 @@ internal class EventLoop(
             serveInputs()                  // before events, so the others see a departure at once
             visits.proposeDueLeaves()      // before events too, so that the others see this one at once
             serveEvents()
+            val now = clock()
+            if (timing.isCheckDue(now)) {
+                timing.afterCheck(now)
+                checkAllVisits()
+            }
         }
 
         visits.shutDownAll()
@@ -77,6 +82,14 @@ internal class EventLoop(
                 visit.sendOutput()
                 visits.closeIfOver(visit) // sending can end it, as when the client isn't reading
             }
+        }
+    }
+
+    // For what nobody signalled: output that had no room, a connection that ended, a quit that ran out.
+    private fun checkAllVisits() {
+        for (visit in visits.all.toList()) {
+            visit.sendOutput()
+            visits.closeIfOver(visit)
         }
     }
 }
