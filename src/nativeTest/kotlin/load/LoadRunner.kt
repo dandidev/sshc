@@ -76,6 +76,9 @@ internal class LoadRunner(
     private val minuteSent = IntArray(SECONDS_IN_A_MINUTE)
 
     private val presentAt = mutableMapOf<Int, Duration>()
+    // When each bot wrote last: the server takes a steady message a second from one user after a burst, and at first
+    // few bots are present, so without this the first ones would be made to write more than that.
+    private val lastWroteAt = mutableMapOf<Int, Duration>()
     private var failedLogins = 0
     private var firstLoginFailure: String? = null
     private var sequence = 0
@@ -161,7 +164,7 @@ internal class LoadRunner(
     private fun speakIfDue() {
         if (clock() < nextMessageAt) return
         val present = clients.filter { it.isPresent }
-        val speaker = scenario.nextSpeakerOrNull(present.map { it.number }) ?: return
+        val speaker = scenario.nextSpeakerOrNull(present.map { it.number }, canSpeak = ::mayWrite) ?: return
         val client = present.first { it.number == speaker }
         val partner = config.partnerOf(speaker)?.let { number -> present.first { it.number == number } }
         if (partner == null) speakInRoom(client, present) else speakPrivately(client, partner)
@@ -176,6 +179,7 @@ internal class LoadRunner(
         val text = nextLine()
         ledger.recordSent(sequence++, client.number, text, clock(), recipients)
         client.say(text)
+        noteWrote(client.number)
         minuteSent[second % SECONDS_IN_A_MINUTE]++
     }
 
@@ -185,13 +189,22 @@ internal class LoadRunner(
         if (pair !in openedPairs) {
             client.sayPrivately(partner.nick!!, OPENING_LINE)
             partner.sayPrivately(client.nick!!, OPENING_LINE)
+            noteWrote(client.number)
+            noteWrote(partner.number)
             openedPairs += pair
             return
         }
         val text = nextLine()
         ledger.recordSent(sequence++, client.number, text, clock(), setOf(partner.number), isPrivate = true)
         client.sayPrivately(partner.nick!!, text)
+        noteWrote(client.number)
         minuteSent[second % SECONDS_IN_A_MINUTE]++
+    }
+
+    private fun mayWrite(bot: Int) = lastWroteAt[bot]?.let { clock() - it >= MIN_WRITE_INTERVAL } ?: true
+
+    private fun noteWrote(bot: Int) {
+        lastWroteAt[bot] = clock()
     }
 
     private fun nextLine() = POEM_LINES[sequence % POEM_LINES.size]
@@ -214,6 +227,10 @@ internal class LoadRunner(
 
     private fun receiveFrom(client: LoadClient) {
         client.receiveAvailable { line ->
+            if (isRefusalNotice(line)) {
+                ledger.recordRefused(client.number)
+                return@receiveAvailable
+            }
             val spoken = spokenLineOrNull(line) ?: return@receiveAvailable
             if (spoken.text == OPENING_LINE) return@receiveAvailable // the opening lines, or the room's history of them
             val sender = clients.firstOrNull { it.nick == spoken.nick }?.number ?: return@receiveAvailable // a person

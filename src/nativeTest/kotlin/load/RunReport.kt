@@ -89,6 +89,7 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("lost connections: $lostConnections")
     with(delivery) {
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
+        if (refused > 0) appendLine("refused by the server for its message limit: $refused")
         if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra")
         appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
     }
@@ -156,6 +157,7 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "privateSent" to json(delivery.privateSent),
             "privateDelivered" to json(delivery.privateDelivered),
             "privateExtra" to json(delivery.privateExtra),
+            "refused" to json(delivery.refused),
             "lostToAll" to json(missingBreakdown.lostToAll),
             "lostToSome" to json(missingBreakdown.lostToSome),
             "missingByReceiver" to missingBreakdown.byReceiver.joinToString(",", "[", "]") { gap ->

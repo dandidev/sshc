@@ -28,6 +28,7 @@ What happens during the run:
 - Bots join at random moments in the first 2 minutes, from 127.0.0.2 on, and stay until the end.
 - Once two bots are in, a message goes out every 1–5 s at random: the next line of Toldi, first canto, from a randomly chosen bot. 15% of the bots write 60% of the messages, 25% only read, the rest write now and then.
 - With `--private-share 0.2`, a fifth of the bots never write in the room, only privately to one partner each, in pairs. At a pair's first turn both say `hello` to each other, which opens their room and takes them out of `#main`, as the server does; they get no more room messages, and every later message of theirs is expected at the partner only, as text. They write as often as the occasional bots, so the total rate is as before. The `rooms` column counts the open pairs.
+- No bot writes oftener than the server takes: a bot waits at least 1.25 s between its messages (`MIN_WRITE_INTERVAL`, a quarter more than the server's limit of one a second), and who may write is drawn from those who have waited. At first few bots are present, so the room is quieter during the joins than the pauses say, and that is as it should be. If the server still refuses a message for its limit, the summary says `refused by the server for its message limit: N` and the run is not clean.
 - At the end the bots stop talking, wait 5 s for messages still on their way, and quit. Then the server stops: you see `* server shutting down`.
 
 ## Reading the result

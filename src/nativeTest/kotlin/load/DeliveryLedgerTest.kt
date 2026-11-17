@@ -98,6 +98,37 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `a message the server refused is no longer expected and is counted as refused`() {
+        send(0)
+        assertTrue(ledger.recordRefused(ALICE))
+        val stats = ledger.stats()
+        assertEquals(listOf(1L, 0L, 0L, 0L, 1L), listOf(stats.sent, stats.expected, stats.delivered, stats.missing, stats.refused))
+        assertTrue(ledger.isSettled)
+        assertFalse(stats.isClean, "a run in which the server refused a message is not clean")
+    }
+
+    @Test
+    fun `the refusal is of the sender's newest message and only if nobody has got it`() {
+        send(0)
+        send(1)
+        receive(BOB, 0)
+        assertTrue(ledger.recordRefused(ALICE))
+        assertEquals(3.milliseconds, receive(CAROL, 0), "the older message is still expected")
+        assertNull(receive(BOB, 1), "the refused one arriving anyway is no delivery")
+        assertFalse(ledger.recordRefused(ALICE), "the newest is refused already, and the older one has been delivered")
+        assertEquals(1, ledger.stats().refused)
+    }
+
+    @Test
+    fun `a refusal when the sender has sent nothing or the newest has arrived is not matched`() {
+        assertFalse(ledger.recordRefused(BOB))
+        send(0)
+        receive(BOB, 0)
+        assertFalse(ledger.recordRefused(ALICE), "the notice must be of something else, such as an opening line")
+        assertEquals(0, ledger.stats().refused)
+    }
+
+    @Test
     fun `a private message is expected only at its partner and counted as private`() {
         ledger.recordSent(0, ALICE, "hush", 0.milliseconds, setOf(BOB), isPrivate = true)
         assertEquals(3.milliseconds, ledger.recordReceived(BOB, ALICE, "hush", 3.milliseconds, isPrivate = true))

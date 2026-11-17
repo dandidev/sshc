@@ -90,6 +90,26 @@ class ChatScenarioTest {
     }
 
     @Test
+    fun `someone who may not write now is not picked and the others still are`() {
+        val scenario = scenario()
+        val speakers = List(PICKS) { scenario.nextSpeakerOrNull(everyone) { it != 1 && it != 5 }!! }
+        assertTrue(1 !in speakers && 5 !in speakers)
+        assertTrue(0 in speakers && 2 in speakers)
+    }
+
+    @Test
+    fun `when nobody of the group drawn may write the other group does`() {
+        val scenario = scenario()
+        val speakers = List(PICKS) { scenario.nextSpeakerOrNull(everyone) { config.roleOf(it) == Role.TALKER }!! }
+        assertTrue(speakers.all { config.roleOf(it) == Role.TALKER })
+    }
+
+    @Test
+    fun `nobody speaks when nobody may`() {
+        assertNull(scenario().nextSpeakerOrNull(everyone) { false })
+    }
+
+    @Test
     fun `the same seed makes the same choices`() {
         val first = scenario(7)
         val second = scenario(7)

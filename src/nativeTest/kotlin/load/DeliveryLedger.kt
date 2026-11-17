@@ -17,9 +17,10 @@ internal data class DeliveryStats(
     val privateSent: Long = 0,
     val privateDelivered: Long = 0,
     val privateExtra: Long = 0,
+    val refused: Long = 0,
 ) {
-    /** Whether every expected message arrived once, and in order. */
-    val isClean: Boolean get() = missing == 0L && duplicates == 0L && reordered == 0L
+    /** Whether every expected message arrived once, and in order, and the server refused none. */
+    val isClean: Boolean get() = missing == 0L && duplicates == 0L && reordered == 0L && refused == 0L
 }
 
 /**
@@ -73,11 +74,15 @@ internal class DeliveryLedger(users: Int) {
         val expected: Set<Int>,
         val outstanding: MutableSet<Int>,
         val isPrivate: Boolean,
-    )
+    ) {
+        /** Whether the server refused it for its message limit, so that nobody was to get it. */
+        var isRefused = false
+    }
 
     private val messages = mutableMapOf<Int, SentMessage>()
     private var outstanding = 0L
     private val newestSequence = mutableMapOf<Pair<Int, String>, Int>()
+    private val newestOfSender = mutableMapOf<Int, Int>()
     private val lastReceived = IntArray(users) { NOTHING_RECEIVED }
     private var sent = 0L
     private var expected = 0L
@@ -88,6 +93,7 @@ internal class DeliveryLedger(users: Int) {
     private var privateSent = 0L
     private var privateDelivered = 0L
     private var privateExtra = 0L
+    private var refused = 0L
     private val extraSamples = mutableListOf<ExtraSample>()
 
     /**
@@ -99,6 +105,7 @@ internal class DeliveryLedger(users: Int) {
         if (isPrivate) privateSent++
         expected += recipients.size
         newestSequence[sender to text] = sequence
+        newestOfSender[sender] = sequence
         messages[sequence] = SentMessage(sender, text, sentAt, recipients, recipients.toMutableSet(), isPrivate)
         outstanding += recipients.size
     }
@@ -115,6 +122,10 @@ internal class DeliveryLedger(users: Int) {
             return null
         }
         val message = messages.getValue(sequence)
+        if (message.isRefused) {
+            noteExtra(receiver, sender, text, isPrivate, at) // the server said it wasn't sent
+            return null
+        }
         if (message.isPrivate != isPrivate) {
             noteExtra(receiver, sender, text, isPrivate, at, isPrivateExtra = true) // a private line shown as a main one, or the other way round, is no delivery
             return null
@@ -153,6 +164,7 @@ internal class DeliveryLedger(users: Int) {
         privateSent = privateSent,
         privateDelivered = privateDelivered,
         privateExtra = privateExtra,
+        refused = refused,
     )
 
     /** Returns who missed what among the messages that have not arrived yet, for a run that has ended. */
@@ -173,6 +185,22 @@ internal class DeliveryLedger(users: Int) {
             lostToAll = lost.count { it.outstanding.size == it.expected.size },
             lostToSome = lost.count { it.outstanding.size < it.expected.size },
         )
+    }
+
+    /**
+     * Notes that the server refused [sender]'s newest message for its message limit, so that nobody is to get it;
+     * returns false if there is none, or it has reached someone already or been refused, since the notice then
+     * is of something else, such as the line that opens a room.
+     */
+    fun recordRefused(sender: Int): Boolean {
+        val message = newestOfSender[sender]?.let(messages::get) ?: return false
+        if (message.isRefused || message.outstanding.size != message.expected.size) return false
+        message.isRefused = true
+        outstanding -= message.outstanding.size
+        expected -= message.expected.size
+        message.outstanding.clear()
+        refused++
+        return true
     }
 
     /** Returns the first few lines that nobody expected, to see what they were. */

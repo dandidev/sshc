@@ -41,6 +41,7 @@ class RunReportTest {
             summary.copy(delivery = cleanDelivery.copy(missing = 1)),
             summary.copy(delivery = cleanDelivery.copy(duplicates = 1)),
             summary.copy(delivery = cleanDelivery.copy(reordered = 1)),
+            summary.copy(delivery = cleanDelivery.copy(refused = 1)),
         ).forEach { assertFalse(it.isClean, it.toString()) }
     }
 
@@ -108,6 +109,14 @@ class RunReportTest {
             ),
         ).toSummaryText()
         assertTrue("extra, first 2: bot-30 got bot-1's \"Ég a napmelegtől\" at 00:41; bot-41 got bot-40's private \"hello\" at 01:10" in text, text)
+    }
+
+    @Test
+    fun `the messages the server refused are told apart from the missing ones`() {
+        val refused = summary.copy(delivery = cleanDelivery.copy(refused = 4))
+        assertTrue("refused by the server for its message limit: 4" in refused.toSummaryText(), refused.toSummaryText())
+        assertTrue("\"refused\":4" in toReportScript(refused, listOf(row)))
+        assertTrue("refused by the server" !in summary.toSummaryText())
     }
 
     @Test

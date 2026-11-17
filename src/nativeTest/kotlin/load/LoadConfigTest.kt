@@ -59,6 +59,11 @@ class LoadConfigTest {
     }
 
     @Test
+    fun `a bot waits between its messages a quarter longer than the server's limit needs`() {
+        assertEquals(1250.milliseconds, MIN_WRITE_INTERVAL)
+    }
+
+    @Test
     fun `the bots leave 127_0_0_1 free and no address gets more than its share of bots`() {
         val config = LoadConfig(users = LoadConfig.MAX_USERS)
         val botsPerSource = (0 until config.users).groupingBy(config::sourceOf).eachCount()
