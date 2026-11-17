@@ -39,4 +39,7 @@ internal interface SshChannelEvents {
 
     /** Reports that the client ended the channel. */
     fun handleChannelEnd()
+
+    /** Reports that the client's window has room again, so output that waited can go. */
+    fun handleWindowOpen()
 }

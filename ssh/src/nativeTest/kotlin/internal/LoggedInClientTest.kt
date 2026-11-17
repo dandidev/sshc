@@ -116,6 +116,24 @@ class LoggedInClientTest {
     }
 
     @Test
+    fun `a window that opens while output waits is signalled`() {
+        val client = handedOver()
+        channel.windowBytes = 3
+        client.enqueue("abcdef".encodeToByteArray())
+        client.send()
+        assertEquals(0, signals)
+        channel.events.handleWindowOpen()
+        assertEquals(1, signals)
+    }
+
+    @Test
+    fun `a window that opens with no output waiting is not signalled`() {
+        handedOver()
+        channel.events.handleWindowOpen()
+        assertEquals(0, signals)
+    }
+
+    @Test
     fun `unsent output over the limit is an output overflow`() {
         val client = handedOver()
         channel.windowBytes = 0

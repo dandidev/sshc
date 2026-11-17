@@ -128,6 +128,11 @@ internal class LoggedInClient(
         onActivity()
     }
 
+    // libssh also reports it at the start of every channel, with nothing waiting, so only waiting output counts.
+    override fun handleWindowOpen() {
+        if (output.unsentBytes > 0) onActivity()
+    }
+
     // What doesn't fit the client's window waits for a later send.
     private fun sendWhatFits() {
         if (!output.trySendTo(channel)) isEnded = true

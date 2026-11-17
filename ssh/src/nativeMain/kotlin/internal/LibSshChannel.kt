@@ -50,6 +50,7 @@ internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
         callbacks.channel_data_function = onData
         callbacks.channel_eof_function = onEof
         callbacks.channel_close_function = onClose
+        callbacks.channel_write_wontblock_function = onWindowOpen
         ssh_set_channel_callbacks(handle, callbacks.ptr)
         this.events = ref
         this.callbacks = callbacks
@@ -105,4 +106,11 @@ private val onEof = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata
 // Channel closed (covers abrupt disconnects EOF may miss).
 private val onClose = staticCFunction { _: ssh_session?, _: ssh_channel?, userdata: COpaquePointer? ->
     eventsOf(userdata).handleChannelEnd()
+}
+
+// The client's window has room again; it also comes at the start of each channel, with the whole window.
+private val onWindowOpen = staticCFunction {
+        _: ssh_session?, _: ssh_channel?, _: UInt, userdata: COpaquePointer? ->
+    eventsOf(userdata).handleWindowOpen()
+    0
 }
