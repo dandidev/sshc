@@ -10,7 +10,7 @@ private const val POLL_WITHOUT_WAITING = 0
 
 /**
  * The event loop of the one thread that owns all libssh and chat state, so that nothing needs locks. It only
- * decides when: it sleeps until a client signals or the next wake in the [schedule], and serves input before
+ * decides when: it sleeps until a client signals or the [timing] says to wake, and serves input before
  * events, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
@@ -18,14 +18,14 @@ internal class EventLoop(
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
     lostGrace: Duration,
-    private val schedule: WakeSchedule,
+    private val timing: LoopTiming,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val visitsWithActivity = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace, schedule::wakeAt)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace, timing::wakeAt)
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -33,10 +33,10 @@ internal class EventLoop(
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
-            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
+            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else timing.timeoutMs(clock()))
             if (tryConsumeShutdownRequest()) break
             // Read before anyone looks at a deadline, so that what is forgotten here is due for whoever looks.
-            schedule.dropPassed(clock())
+            timing.afterPoll(clock())
 
             server.advanceLogins().forEach(::letIn)
             hasMoreWork = server.hasMoreLoginWork

@@ -40,12 +40,14 @@ flowchart LR
     end
     Main --> EventLoop
     Main -->|openSshServer, wakeAt| SshServer
-    Main --> WakeSchedule
+    Main --> ScheduledTiming
     EventLoop --> VisitRegistry
     EventLoop --> SshServer
-    EventLoop --> WakeSchedule
-    VisitRegistry -->|wakeAt| WakeSchedule
-    Connections -.->|wakeAt| WakeSchedule
+    EventLoop --> LoopTiming
+    ScheduledTiming -.->|implements| LoopTiming
+    ScheduledTiming --> WakeSchedule
+    VisitRegistry -->|wakeAt| LoopTiming
+    Connections -.->|wakeAt| LoopTiming
     VisitRegistry --> Chat
     VisitRegistry --> Visit
     Visit --> SshClient
@@ -228,7 +230,7 @@ sequenceDiagram
     P->>L: ssh_event_add_fd(event, fd, POLLIN, onReadable), once for each
 
     loop every round, until shutdown
-        Note over R: timeout is 0 if work is waiting (a login with more work, a connection with input or events), otherwise WakeSchedule.untilNextWake(): the time until the earliest wake plus the slack, or no limit if none is scheduled
+        Note over R: timeout is 0 if work is waiting (a login with more work, a connection with input or events), otherwise LoopTiming.timeoutMs(): with the ScheduledTiming, the time until the earliest wake plus the slack, or no limit if none is scheduled
         R->>P: waitForActivity(timeout), through SshServer
         P->>L: ssh_event_dopoll(event, timeout)
         Note over P,L: returns when a watched fd is readable or the timeout ends. Watched: the shutdown pipe, the listener, the socket of each login, and each chatting session as a whole
@@ -249,7 +251,7 @@ sequenceDiagram
             Note over R: leaves the loop, and VisitRegistry.shutDownAll() tells every person and closes every visit; Main's server.close() then closes the logins in progress
         end
 
-        R->>R: WakeSchedule.dropPassed(clock()): forgets the wakes that have come, read before anyone looks at a deadline
+        R->>R: LoopTiming.afterPoll(clock()): the ScheduledTiming forgets the wakes that have come, read before anyone looks at a deadline
         Note over N,L: a session libssh failed while polling gives no callback: the poll returned -1 and closed its socket
         R->>N: advanceLogins(), through SshServer: first signals each handed-over client whose connection has ended or whose quit has run out (signalIfEnded, which calls onActivity once), then accepts one waiting client if the program allows, and calls advance() on every login
         Note over R,N: a poll of the listener without waiting tells whether a client is waiting; what happens to a new session is in Connection sequence
@@ -263,7 +265,7 @@ sequenceDiagram
     end
 ```
 
-The `EventLoop` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting, otherwise `WakeSchedule.untilNextWake()`: the time until the earliest scheduled wake plus the slack (`WAKE_SLACK`, 250 ms), rounded up to a whole millisecond, or -1, no limit, if nothing is scheduled. There is no periodic check: whatever the loop must act on either signals or has a time in the `WakeSchedule`. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onActivity`, add its session to `visitsWithActivity`; `onWindowOpen` does the same when output was waiting for room. A connection libssh failed while polling gives no callback, so at the start of `advanceLogins` the `Connections` ask every handed-over client whether its connection has ended or its quit has run out (`signalIfEnded`), and each that has signals once. **The schedule.** The `WakeSchedule` holds only times, which nothing else signals: a login's 60 s limit and a quit's 2 s grace (told by the `ssh` module through the `wakeAt` that `Main` gives `openSshServer`), and a lost connection's grace (told by `VisitRegistry`). It wakes the loop a slack after the earliest, never before it, and a time within the slack of one already kept is not kept, so ten times 3 ms apart are one wake and the list stays short whatever the clients do. It holds no actions: at each wake the owners look at their own deadlines (`Login.advance`, `LoggedInClient.signalIfEnded`, `VisitRegistry.proposeDueLeaves`), so a wake for nothing does no harm. The loop reads the clock once after the poll and has the schedule forget the wakes that have come (`dropPassed`) before any owner looks at a deadline, so that every owner, reading the clock later, sees what was forgotten as due; asking the clients is therefore in `advanceLogins`, not in the poll. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the sessions with activity, the leaves that have fallen due, then the users with events. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
+The `EventLoop` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting, otherwise `WakeSchedule.untilNextWake()`: the time until the earliest scheduled wake plus the slack (`WAKE_SLACK`, 250 ms), rounded up to a whole millisecond, or -1, no limit, if nothing is scheduled. There is no periodic check: whatever the loop must act on either signals or has a time in the `WakeSchedule`. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onActivity`, add its session to `visitsWithActivity`; `onWindowOpen` does the same when output was waiting for room. A connection libssh failed while polling gives no callback, so at the start of `advanceLogins` the `Connections` ask every handed-over client whether its connection has ended or its quit has run out (`signalIfEnded`), and each that has signals once. **The timing.** The loop reaches all of this through `LoopTiming` (`wakeAt`, `timeoutMs`, `afterPoll`), so that how it is timed can be chosen without touching the loop; `ScheduledTiming`, described here, is its only implementation so far. Its `WakeSchedule` holds only times, which nothing else signals: a login's 60 s limit and a quit's 2 s grace (told by the `ssh` module through the `wakeAt` that `Main` gives `openSshServer`), and a lost connection's grace (told by `VisitRegistry`). It wakes the loop a slack after the earliest, never before it, and a time within the slack of one already kept is not kept, so ten times 3 ms apart are one wake and the list stays short whatever the clients do. It holds no actions: at each wake the owners look at their own deadlines (`Login.advance`, `LoggedInClient.signalIfEnded`, `VisitRegistry.proposeDueLeaves`), so a wake for nothing does no harm. The loop reads the clock once after the poll and has the schedule forget the wakes that have come (`dropPassed`) before any owner looks at a deadline, so that every owner, reading the clock later, sees what was forgotten as due; asking the clients is therefore in `advanceLogins`, not in the poll. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the sessions with activity, the leaves that have fallen due, then the users with events. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
 
 ## What libssh tells of a lost connection
 

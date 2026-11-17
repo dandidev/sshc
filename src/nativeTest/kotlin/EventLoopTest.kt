@@ -23,14 +23,14 @@ class EventLoopTest {
     private var now = Duration.ZERO
     private val grace = 30.seconds
     private val slack = SLACK_MS.milliseconds
-    private val schedule = WakeSchedule(slack)
+    private val timing = ScheduledTiming(WakeSchedule(slack))
 
     private fun run(lostGrace: Duration = Duration.ZERO) {
         val eventLoop = EventLoop(
             server, logQueue,
             clock = { now },
             lostGrace = lostGrace,
-            schedule = schedule,
+            timing = timing,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -112,7 +112,7 @@ class EventLoopTest {
 
     @Test
     fun `the reactor waits until the time asked for plus the slack`() {
-        schedule.wakeAt(now + 2.seconds)
+        timing.wakeAt(now + 2.seconds)
         server.rounds += {}
         run()
         assertEquals(2000 + SLACK_MS, server.timeouts.first())
@@ -121,7 +121,7 @@ class EventLoopTest {
     @Test
     fun `a wake that is overdue is not waited for`() {
         now = 10.seconds
-        schedule.wakeAt(5.seconds)
+        timing.wakeAt(5.seconds)
         server.rounds += {}
         run()
         assertEquals(0, server.timeouts.first())
@@ -129,7 +129,7 @@ class EventLoopTest {
 
     @Test
     fun `times asked for close together are one wake`() {
-        repeat(10) { schedule.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
+        repeat(10) { timing.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
         server.rounds += { now += 2.seconds + slack }
         server.rounds += {}
         run()
@@ -150,7 +150,7 @@ class EventLoopTest {
     fun `the reactor waits only until the earlier of the wakes asked for`() {
         val alice = FakeSshClient("alice")
         server.rounds += { server.loggedIn += alice }
-        server.rounds += { alice.hasEnded = true; schedule.wakeAt(now + 2.seconds) }
+        server.rounds += { alice.hasEnded = true; timing.wakeAt(now + 2.seconds) }
         server.rounds += {}
         run(grace)
         assertEquals(2000 + SLACK_MS, server.timeouts[2])
