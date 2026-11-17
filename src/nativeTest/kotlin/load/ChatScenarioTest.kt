@@ -55,6 +55,40 @@ class ChatScenarioTest {
         assertNull(scenario().nextSpeakerOrNull(listOf(18, 19)))
     }
 
+    // Fifty users, ten of them talking only privately, in the pairs the config makes.
+    private val withPairs = LoadConfig(users = 50, privateShare = 0.2)
+    private val everyoneWithPairs = (0 until withPairs.users).toList()
+    private val privates = everyoneWithPairs.filter { withPairs.roleOf(it) == Role.PRIVATE }
+
+    @Test
+    fun `private users write as often as the occasional ones and readers still never write`() {
+        val scenario = ChatScenario(withPairs, Random(1))
+        val speakers = List(PICKS) { scenario.nextSpeakerOrNull(everyoneWithPairs)!! }
+        val privateShare = speakers.count { withPairs.roleOf(it) == Role.PRIVATE }.toDouble() / PICKS
+        val expected = (1 - TALKER_MESSAGE_SHARE) * withPairs.privates / (withPairs.privates + withPairs.occasionals)
+        assertTrue(abs(privateShare - expected) < TOLERANCE, "private users wrote $privateShare, expected about $expected")
+        assertTrue(speakers.none { withPairs.roleOf(it) == Role.READER })
+        assertEquals(privates.toSet(), speakers.filter { withPairs.roleOf(it) == Role.PRIVATE }.toSet(), "each private user gets a turn")
+    }
+
+    @Test
+    fun `a private user does not speak while its partner is absent`() {
+        val scenario = ChatScenario(withPairs, Random(1))
+        val lonely = privates.first()
+        val present = everyoneWithPairs - withPairs.partnerOf(lonely)!!
+        val speakers = List(PICKS) { scenario.nextSpeakerOrNull(present)!! }
+        assertTrue(lonely !in speakers, "spoke to nobody")
+        assertTrue(speakers.any { withPairs.roleOf(it) == Role.PRIVATE }, "the other private users still speak")
+    }
+
+    @Test
+    fun `private users who are not each other's partners do not speak to each other`() {
+        val scenario = ChatScenario(withPairs, Random(1))
+        val notPartners = listOf(privates[0], privates[2])
+        assertNull(scenario.nextSpeakerOrNull(notPartners))
+        assertEquals(setOf(privates[0], privates[1]), List(PICKS) { scenario.nextSpeakerOrNull(listOf(privates[0], privates[1])) }.toSet())
+    }
+
     @Test
     fun `the same seed makes the same choices`() {
         val first = scenario(7)

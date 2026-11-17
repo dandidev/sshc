@@ -90,4 +90,43 @@ class ClientBehaviourFunctionalTest {
 
         alice.await("first after the welcome")
     }
+
+    // The load run's private pairs expect exactly this of the server: a message to someone who is not in the room is
+    // only a notice to them; when they write back they go in, and the room's earlier lines, their own new one
+    // included, are shown to them as its history; after that each line arrives live as text; and nobody in a
+    // private room gets `#main`. Found by looking: the pairs' opening lines are ignored for the history's sake.
+    @Test
+    fun `a private message is text only once the partner is in the room and the room leaves main`() =
+        withServer { server ->
+            val alice = server.connect("alice")
+            alice.await("Welcome")
+            val bob = server.connect("bob")
+            bob.await("Welcome")
+            val dave = server.connect("dave")
+            dave.await("Welcome")
+
+            alice.send("@bob first\r")
+            val notice = visible(bob.await("wrote to you"))
+            assertTrue("first" !in notice, "the text reached Bob who is not in the room: $notice")
+
+            bob.send("@alice reply\r")
+            val entering = visible(bob.await("reply"))
+            assertTrue("@alice alice: first" in entering, "no history when Bob went in: $entering")
+            assertTrue("@bob bob: reply" in visible(alice.await("reply")))
+
+            alice.send("@bob second\r")
+            val afterEntering = StringBuilder(visible(bob.await("second")))
+            dave.send("said in main\r") // Alice and Bob are in their room, and aren't members of #main
+            dave.send("another\r")
+            alice.send("@bob third\r")
+            afterEntering.append(visible(bob.await("third")))
+
+            assertTrue("@alice alice: second" in afterEntering, "$afterEntering")
+            assertTrue("@alice alice: third" in afterEntering, "$afterEntering")
+            assertTrue("said in main" !in afterEntering && "another" !in afterEntering, "main reached a room: $afterEntering")
+        }
 }
+
+private val TERMINAL_CODES = Regex("\u001b\\[[0-9;]*[A-Za-z]")
+
+private fun visible(text: String) = text.replace(TERMINAL_CODES, "")

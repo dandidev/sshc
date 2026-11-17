@@ -37,6 +37,12 @@ internal class LoadClient(val number: Int, private val connection: TestClient) {
     /** Sends [text] as a line typed in the chat. */
     fun say(text: String) = connection.send(text + ENTER)
 
+    /**
+     * Sends [text] as a private message to the user with the nick [partnerNick]: it opens their room if there is
+     * none, and takes this bot into it, out of the room.
+     */
+    fun sayPrivately(partnerNick: String, text: String) = say("@$partnerNick $text")
+
     /** Asks to leave, as a user typing `/quit`. */
     fun quit() = say(QUIT)
 

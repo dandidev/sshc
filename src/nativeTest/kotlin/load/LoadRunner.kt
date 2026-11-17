@@ -33,6 +33,10 @@ private val QUIT_WAIT = 3.seconds // the server closes a quitting connection aft
 private val JOIN_WAIT_STEP = 100.milliseconds
 private val ROW_STEP = 1.seconds
 
+// What each of a pair says to open their room, the same for both: the server shows the room's lines to someone who
+// goes in, so these are known and not counted.
+private const val OPENING_LINE = "hello"
+
 /** What came of one login, on its way from the connecting thread to the chat thread. */
 private sealed interface LoginOutcome {
     data class Joined(val bot: Int, val connection: TestClient) : LoginOutcome
@@ -74,6 +78,8 @@ internal class LoadRunner(
     private var failedLogins = 0
     private var firstLoginFailure: String? = null
     private var sequence = 0
+    // The pairs whose room is open, each by its lower bot number: from then on both are in it, and out of the room.
+    private val openedPairs = mutableSetOf<Int>()
     private var nextMessageAt = Duration.ZERO
     private var second = 0
 
@@ -153,14 +159,40 @@ internal class LoadRunner(
         val present = clients.filter { it.isPresent }
         val speaker = scenario.nextSpeakerOrNull(present.map { it.number }) ?: return
         val client = present.first { it.number == speaker }
-        val text = POEM_LINES[sequence % POEM_LINES.size]
-        val recipients = present.mapTo(mutableSetOf()) { it.number } - speaker
-        ledger.recordSent(sequence++, speaker, text, clock(), recipients)
-        client.say(text)
-        minuteSent[second % SECONDS_IN_A_MINUTE]++
+        val partner = config.partnerOf(speaker)?.let { number -> present.first { it.number == number } }
+        if (partner == null) speakInRoom(client, present) else speakPrivately(client, partner)
         nextMessageAt = clock() + scenario.nextGap()
         receiveFrom(client) // writing runs libssh's poll, which may have taken in output without a socket event
+        partner?.let(::receiveFrom)
     }
+
+    // Whoever is in a private room is not in the room, and doesn't get what is said in it.
+    private fun speakInRoom(client: LoadClient, present: List<LoadClient>) {
+        val recipients = present.filterNot { isInPrivateRoom(it.number) }.mapTo(mutableSetOf()) { it.number } - client.number
+        val text = nextLine()
+        ledger.recordSent(sequence++, client.number, text, clock(), recipients)
+        client.say(text)
+        minuteSent[second % SECONDS_IN_A_MINUTE]++
+    }
+
+    // The first turn of a pair opens their room; after that each message is expected at the partner, as text.
+    private fun speakPrivately(client: LoadClient, partner: LoadClient) {
+        val pair = minOf(client.number, partner.number)
+        if (pair !in openedPairs) {
+            client.sayPrivately(partner.nick!!, OPENING_LINE)
+            partner.sayPrivately(client.nick!!, OPENING_LINE)
+            openedPairs += pair
+            return
+        }
+        val text = nextLine()
+        ledger.recordSent(sequence++, client.number, text, clock(), setOf(partner.number), isPrivate = true)
+        client.sayPrivately(partner.nick!!, text)
+        minuteSent[second % SECONDS_IN_A_MINUTE]++
+    }
+
+    private fun nextLine() = POEM_LINES[sequence % POEM_LINES.size]
+
+    private fun isInPrivateRoom(bot: Int) = config.partnerOf(bot)?.let { minOf(bot, it) in openedPairs } == true
 
     private fun receiveFromReadable() {
         val waiting = clients.filter { it.isConnected }
@@ -179,8 +211,9 @@ internal class LoadRunner(
     private fun receiveFrom(client: LoadClient) {
         client.receiveAvailable { line ->
             val spoken = spokenLineOrNull(line) ?: return@receiveAvailable
+            if (spoken.text == OPENING_LINE) return@receiveAvailable // the opening lines, or the room's history of them
             val sender = clients.firstOrNull { it.nick == spoken.nick }?.number ?: return@receiveAvailable // a person
-            ledger.recordReceived(client.number, sender, spoken.text, clock())?.let {
+            ledger.recordReceived(client.number, sender, spoken.text, clock(), spoken.isPrivate)?.let {
                 latency.record(it)
                 minuteLatency[second % SECONDS_IN_A_MINUTE].record(it)
             }
@@ -200,6 +233,7 @@ internal class LoadRunner(
                 latency = lastMinute.summarize(),
                 server = serverSampler?.sampleOrNull(now),
                 generator = generatorSampler?.sampleOrNull(now),
+                conversations = openedPairs.size,
             ),
         )
         minuteSent[second % SECONDS_IN_A_MINUTE] = 0

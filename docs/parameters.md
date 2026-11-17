@@ -29,7 +29,7 @@ A bad `max-connections` or `grace-seconds` value, or too many arguments, print t
 | `filter` (`build.gradle.kts`) | Default: `*FunctionalTest*` | Which tests run, as a `--ktest_filter` pattern. It can also match unit tests, so include the class name. | Repeating tests: `repeatFunctionalTest` | Enforced: a pattern that matches no test counts as a failed run |
 
 ## Load run
-`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1]`
+`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0]`
 
 Each run starts a fresh server with `max-connections` set to the bots and 5 spare connections, for the people who join from 127.0.0.1. The server's other limits stay as they are.
 
@@ -40,6 +40,7 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 | `--join-window` (`LoadConfig.kt`) | Default: 2 min | Each bot joins at a random moment within this time from the start. | `ChatScenario.joinTimes` | Enforced: not negative, and shorter than the duration |
 | `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `ChatScenario.nextGap` | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |
 | `--seed` (`LoadConfig.kt`) | Default: 1 | What the random joins, pauses and speakers derive from, so that a run can be repeated. | `ChatScenario` | Enforced: an integer |
+| `--private-share` (`LoadConfig.kt`) | Default: 0 | The share of the bots that talk only privately, in pairs, never in the room; rounded down to an even number. Each pair opens its room at the pair's first turn, and from then on both are out of `#main`, as the server has it, so they get no room messages. They write as often as the occasional users, from the same stream of messages, so the total rate is the same; each of their messages goes to the partner only. With 0, a run is as before. | `LoadConfig.privates`, `partnerOf`, `ChatScenario.nextSpeakerOrNull`, `LoadRunner.speakPrivately` | Enforced: between 0 and 1, and the busiest user still within the server's message limit. Recommended: 0 – 0.3 |
 | `SSHC_LOAD_PORT` (`scripts/load.sh`) | Default: 22222 | Port of the server in the run. | `scripts/load.sh` | Enforced: not checked; if binding fails, the script stops |
 | `SPARE_CONNECTIONS` (`LoadConfig.kt`) | 5 | Connections left for people besides the bots. | `LoadConfig.maxConnections` | Enforced: none |
 | `DRAIN` (`LoadRunner.kt`) | 5 s | Time at the end for messages still on their way. One that arrives later counts as missing. | `LoadRunner.run` | Enforced: none. Recommended (estimate): above the highest latency measured |
