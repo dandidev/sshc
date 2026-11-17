@@ -14,11 +14,11 @@ private const val BOB_IP = "203.0.113.8"
 private const val MAX_CONNECTIONS = 2
 
 /** The logins in progress, round by round, against fake sessions: what the program sees of them. */
-class LoginsTest {
+class ConnectionsTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val events = FakeServerEvents()
-    private val logins = Logins({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now })
+    private val logins = Connections({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now })
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
     // more than the round it's accepted in.

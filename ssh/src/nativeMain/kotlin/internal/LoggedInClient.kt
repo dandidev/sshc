@@ -44,8 +44,8 @@ internal class LoggedInClient(
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
 ) : SshClient, SshChannelEvents {
     private val channel = ready.channel
-    private var onInput: () -> Unit = {}
-    private val input = Inbox<Received>({ onInput() }, maxWeight = maxInputBytes, weight = Received::weight)
+    private var onActivity: () -> Unit = {}
+    private val input = Inbox<Received>({ onActivity() }, maxWeight = maxInputBytes, weight = Received::weight)
     private val output = OutputQueue()
     private var quitDeadline: Duration? = null
     private var isEnded = false
@@ -77,9 +77,9 @@ internal class LoggedInClient(
         session.joinWatcher()
     }
 
-    override fun listen(onInput: () -> Unit) {
-        this.onInput = onInput
-        if (!input.isEmpty || isEnded) onInput()
+    override fun listen(onActivity: () -> Unit) {
+        this.onActivity = onActivity
+        if (!input.isEmpty || isEnded) onActivity()
     }
 
     override fun takeInput(): ClientInput {
@@ -115,7 +115,7 @@ internal class LoggedInClient(
     override fun store(bytes: ByteArray) {
         if (input.tryPut(Received.Bytes(bytes))) return
         overflow = ClientOverflow.INPUT
-        onInput()
+        onActivity()
     }
 
     override fun handleInputEnd() {
@@ -125,7 +125,7 @@ internal class LoggedInClient(
     // While quitting, the client closes the connection itself.
     override fun handleChannelEnd() {
         if (quitDeadline == null) isEnded = true
-        onInput()
+        onActivity()
     }
 
     // What doesn't fit the client's window waits for a later send.

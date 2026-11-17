@@ -40,8 +40,8 @@ Who calls what, and when:
 | Member | Called by the program | Why |
 |---|---|---|
 | `clientIp`, `username`, `fingerprint` | once, when the client is handed over | to decide whether it may enter, and as whom |
-| `listen(onInput)` | once, right after | to be told when the client has something new; at once if something came before |
-| `takeInput()` | after `onInput` signalled | to get the bytes in order, and the end of input after them |
+| `listen(onActivity)` | once, right after | to be told when the client has something new; at once if something came before |
+| `takeInput()` | after `onActivity` signalled | to get the bytes in order, and the end of input after them |
 | `enqueue(bytes)` | whenever there's output, also while handling input | it only queues |
 | `send()` | after handling, and now and then for output that had no room | it sends what the window takes, and can run libssh's poll |
 | `overflow` | after `takeInput` and after `send` | a full store means the client should go |
@@ -49,8 +49,8 @@ Who calls what, and when:
 | `quit(exitStatus)` | when the user is done | the end the client expects, which it finishes itself |
 | `close(exitStatus)` | once per client, at the very end | frees it, and the server stops counting it |
 
-- **One thread.** Every call comes from the same thread, the program's reactor, and so do the calls to `SshServerEvents` and to `onInput`. `server.close` may come from another thread once that one has stopped.
-- **Callbacks only signal.** `onInput` runs inside libssh's poll, which `waitForActivity` and `send` can run: it must only note that the client has input.
+- **One thread.** Every call comes from the same thread, the program's reactor, and so do the calls to `SshServerEvents` and to `onActivity`. `server.close` may come from another thread once that one has stopped.
+- **Callbacks only signal.** `onActivity` runs inside libssh's poll, which `waitForActivity` and `send` can run: it must only note that the client has input.
 - **The program owns what it gets.** Every client `advanceLogins` returns must be closed by the program; `server.close` closes only the logins still in progress.
 - **The program decides only what is its own.** It gives the server its connection limit; what to do about an `overflow` or an end is the program's too. The events only tell, for the log.
 
@@ -58,7 +58,7 @@ Who calls what, and when:
 
 In the package `io.github.dandidev.sshc.ssh.internal`, which nothing outside the module can reach:
 
-- every step of a login: the key exchange, public keys only, a 60 s deadline, at most 20 auth requests, at most 16 SSH messages a round, the session channel and the shell, and no pty (`Logins`, `Login`, `SshSession` with `SshRequest` and `KeyExchangeStatus`);
+- every step of a login: the key exchange, public keys only, a 60 s deadline, at most 20 auth requests, at most 16 SSH messages a round, the session channel and the shell, and no pty (`Connections`, `Login`, `SshSession` with `SshRequest` and `KeyExchangeStatus`);
 - discarding every later SSH request without a reply, so that no client can grow the server's memory;
 - a logged-in client's connection (`LoggedInClient`): picking up what was sent before the hand-over, then joining the shared wait; the input, at most 64 KiB, with its end after the bytes even when libssh reports it first (`Inbox`); the output the client's window has no room for yet, at most `MAX_UNSENT_BYTES` (`OutputQueue`); and a quit: the exit status, EOF and a close request, then 2 s for the client to close;
 - the libssh handles and the order they're freed in: `LibSshServer` with `SshListener` (the `ssh_bind`, with the socket made non-blocking) and `ActivityWatcher` (the `ssh_event`), `LibSshSession` (the `ssh_session` and its messages), `LibSshChannel` (the `ssh_channel` and its callbacks, behind `SshChannel`).

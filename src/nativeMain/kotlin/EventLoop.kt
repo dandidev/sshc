@@ -21,7 +21,7 @@ internal class EventLoop(
     lostGrace: Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val visitsWithInput = ArrayDeque<Visit>()
+    private val visitsWithActivity = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
@@ -33,7 +33,7 @@ internal class EventLoop(
         var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = hasMoreWork || visitsWithInput.isNotEmpty() || usersWithEvents.isNotEmpty()
+            val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
             server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else untilHousekeeping())
             if (tryConsumeShutdownRequest()) break
 
@@ -50,15 +50,15 @@ internal class EventLoop(
 
     private fun letIn(client: SshClient) {
         val visit = visits.open(client) ?: return
-        client.listen(onInput = { visitsWithInput += visit }) // after the welcome, which comes first
+        client.listen(onActivity = { visitsWithActivity += visit }) // after the welcome, which comes first
         // What piled up while the person had no visit gave no signal when it came after the first event.
         usersWithEvents += visit.user
     }
 
     // Only those signalled before this started, as in serveEvents.
     private fun serveInputs() {
-        repeat(visitsWithInput.size) {
-            val visit = visitsWithInput.removeFirst()
+        repeat(visitsWithActivity.size) {
+            val visit = visitsWithActivity.removeFirst()
             if (!visit.isClosed) {
                 visit.processInput()
                 visit.sendOutput()

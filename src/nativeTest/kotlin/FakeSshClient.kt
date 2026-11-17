@@ -30,7 +30,7 @@ internal class FakeSshClient(
     var isListenedTo = false
         private set
 
-    private var onInput: () -> Unit = {}
+    private var onActivity: () -> Unit = {}
     private val received = mutableListOf<ByteArray>()
     private var hasInputEnded = false
     private var unsent = ""
@@ -39,22 +39,22 @@ internal class FakeSshClient(
     /** The client sends [text]. */
     fun clientSends(text: String) {
         received += text.encodeToByteArray()
-        onInput()
+        onActivity()
     }
 
     /** The client says it won't send anything more. */
     fun clientEndsInput() {
         hasInputEnded = true
-        onInput()
+        onActivity()
     }
 
     /** What was sent since the last call. */
     fun takeSentText(): String = sent.also { sent = "" }
 
-    override fun listen(onInput: () -> Unit) {
-        this.onInput = onInput
+    override fun listen(onActivity: () -> Unit) {
+        this.onActivity = onActivity
         isListenedTo = true
-        if (received.isNotEmpty() || hasInputEnded) onInput()
+        if (received.isNotEmpty() || hasInputEnded) onActivity()
     }
 
     override fun takeInput(): ClientInput =

@@ -10,7 +10,7 @@ import kotlin.time.Duration
  * closed, for [maxConnections], and accepts one a round: more waiting keep the socket readable. Reactor thread
  * only.
  */
-internal class Logins(
+internal class Connections(
     private val acceptOrNull: () -> SshSession?,
     private val maxConnections: Int,
     private val events: SshServerEvents,
