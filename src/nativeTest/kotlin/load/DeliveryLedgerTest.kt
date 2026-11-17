@@ -244,4 +244,59 @@ class DeliveryLedgerTest {
         assertTrue(ledger.isSettled)
         assertEquals(0, ledger.stats().expected)
     }
+
+    @Test
+    fun `a note counts as delivered when its notice arrives`() {
+        ledger.recordNoteSent(ALICE, BOB)
+        assertFalse(ledger.isSettled)
+        assertFalse(ledger.stats().isClean)
+
+        assertTrue(ledger.recordNoteReceived(BOB, ALICE))
+
+        assertTrue(ledger.isSettled)
+        assertEquals(listOf(1L, 1L), ledger.stats().let { listOf(it.notesSent, it.notesDelivered) })
+        assertTrue(ledger.stats().isClean)
+    }
+
+    @Test
+    fun `a notice nobody expected is not a delivery`() {
+        assertFalse(ledger.recordNoteReceived(BOB, ALICE))
+        ledger.recordNoteSent(ALICE, BOB)
+        assertFalse(ledger.recordNoteReceived(CAROL, ALICE), "another receiver")
+        assertEquals(0, ledger.stats().notesDelivered)
+    }
+
+    @Test
+    fun `two notes need two notices`() {
+        ledger.recordNoteSent(ALICE, BOB)
+        ledger.recordNoteSent(ALICE, BOB)
+        ledger.recordNoteReceived(BOB, ALICE)
+        assertFalse(ledger.isSettled)
+        ledger.recordNoteReceived(BOB, ALICE)
+        assertTrue(ledger.isSettled)
+    }
+
+    @Test
+    fun `the history shown on coming back is neither a duplicate nor an extra`() {
+        send(0)
+        receive(BOB, 0)
+        send(1, recipients = setOf(CAROL)) // sent while Bob was away
+
+        ledger.recordBackInMain(BOB)
+        assertNull(receive(BOB, 0), "a message he had got")
+        assertNull(receive(BOB, 1), "a message he missed while away")
+
+        val stats = ledger.stats()
+        assertEquals(listOf(0L, 0L), listOf(stats.duplicates, stats.extra))
+    }
+
+    @Test
+    fun `a message sent after coming back is counted as usual`() {
+        send(0)
+        ledger.recordBackInMain(BOB)
+        send(1)
+
+        assertEquals(3.milliseconds, receive(BOB, 1))
+        assertEquals(1, ledger.stats().delivered)
+    }
 }

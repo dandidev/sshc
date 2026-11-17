@@ -18,9 +18,15 @@ internal data class DeliveryStats(
     val privateDelivered: Long = 0,
     val privateExtra: Long = 0,
     val refused: Long = 0,
+    val notesSent: Long = 0,
+    val notesDelivered: Long = 0,
 ) {
-    /** Whether every expected message arrived once, and in order, and the server refused none. */
-    val isClean: Boolean get() = missing == 0L && duplicates == 0L && reordered == 0L && refused == 0L
+    /**
+     * Whether every expected message and every note's notice arrived once, and the messages in order, and the
+     * server refused none.
+     */
+    val isClean: Boolean
+        get() = missing == 0L && duplicates == 0L && reordered == 0L && refused == 0L && notesDelivered == notesSent
 }
 
 /**
@@ -95,6 +101,13 @@ internal class DeliveryLedger(users: Int) {
     private var privateExtra = 0L
     private var refused = 0L
     private val extraSamples = mutableListOf<ExtraSample>()
+    private var newestSent = -1
+    // For each receiver, the messages before this sequence number are not new to it when they are shown again as the
+    // history of a room it came back to.
+    private val historyBefore = IntArray(users) { NOTHING_RECEIVED }
+    private val notesOnTheWay = mutableMapOf<Pair<Int, Int>, Int>()
+    private var notesSent = 0L
+    private var notesDelivered = 0L
 
     /**
      * Notes that [sender] said [text] at [sentAt] as the room's message numbered [sequence], which each of
@@ -102,6 +115,7 @@ internal class DeliveryLedger(users: Int) {
      */
     fun recordSent(sequence: Int, sender: Int, text: String, sentAt: Duration, recipients: Set<Int>, isPrivate: Boolean = false) {
         sent++
+        newestSent = maxOf(newestSent, sequence)
         if (isPrivate) privateSent++
         expected += recipients.size
         newestSequence[sender to text] = sequence
@@ -117,6 +131,7 @@ internal class DeliveryLedger(users: Int) {
      */
     fun recordReceived(receiver: Int, sender: Int, text: String, at: Duration, isPrivate: Boolean = false): Duration? {
         val sequence = newestSequence[sender to text]
+        if (sequence != null && !isPrivate && sequence < historyBefore[receiver]) return null // shown again as history
         if (sequence == null) {
             noteExtra(receiver, sender, text, isPrivate, at)
             return null
@@ -152,6 +167,29 @@ internal class DeliveryLedger(users: Int) {
         if (extraSamples.size < MAX_EXTRA_SAMPLES) extraSamples += ExtraSample(receiver, sender, text, isPrivate, at)
     }
 
+    /**
+     * Notes that [receiver] is back in the room, which shows it the room's last messages again: of the messages
+     * sent so far, none counts as new to it any more, whether it got them before or missed them while away.
+     */
+    fun recordBackInMain(receiver: Int) {
+        historyBefore[receiver] = newestSent + 1
+    }
+
+    /** Notes that [sender] wrote privately to [target] without going on to talk, so that [target] is to get a notice. */
+    fun recordNoteSent(sender: Int, target: Int) {
+        notesSent++
+        notesOnTheWay[sender to target] = (notesOnTheWay[sender to target] ?: 0) + 1
+    }
+
+    /** Notes that [receiver] got the notice of a private message from [writer]; returns false if none was expected. */
+    fun recordNoteReceived(receiver: Int, writer: Int): Boolean {
+        val key = writer to receiver
+        val onTheWay = notesOnTheWay[key] ?: return false
+        if (onTheWay == 1) notesOnTheWay -= key else notesOnTheWay[key] = onTheWay - 1
+        notesDelivered++
+        return true
+    }
+
     /** The counts so far; what is still on its way counts as missing. */
     fun stats() = DeliveryStats(
         sent = sent,
@@ -165,6 +203,8 @@ internal class DeliveryLedger(users: Int) {
         privateDelivered = privateDelivered,
         privateExtra = privateExtra,
         refused = refused,
+        notesSent = notesSent,
+        notesDelivered = notesDelivered,
     )
 
     /** Returns who missed what among the messages that have not arrived yet, for a run that has ended. */
@@ -207,5 +247,5 @@ internal class DeliveryLedger(users: Int) {
     fun extraSamples(): List<ExtraSample> = extraSamples.toList()
 
     /** Whether nothing is on its way, so waiting for more would show nothing. */
-    val isSettled: Boolean get() = outstanding == 0L
+    val isSettled: Boolean get() = outstanding == 0L && notesOnTheWay.isEmpty()
 }
