@@ -37,6 +37,9 @@ private val ROW_STEP = 1.seconds
 // goes in, so these are known and not counted.
 private const val OPENING_LINE = "hello"
 
+// What a note says: the sender is shown it as the room's history when it goes in, so it is known and not counted.
+private const val NOTE_LINE = "note"
+
 /** What came of one login, on its way from the connecting thread to the chat thread. */
 private sealed interface LoginOutcome {
     data class Joined(val bot: Int, val connection: TestClient) : LoginOutcome
@@ -84,6 +87,11 @@ internal class LoadRunner(
     private var sequence = 0
     // The pairs whose room is open, each by its lower bot number: from then on both are in it, and out of the room.
     private val openedPairs = mutableSetOf<Int>()
+    // The bots that wrote a note and have not yet seen that they are back in the room: nothing said there is expected
+    // at them, and they say nothing.
+    private val away = mutableSetOf<Int>()
+    // Whom each bot has written notes to, within the number of rooms the server allows.
+    private val noteTargets = mutableMapOf<Int, MutableSet<Int>>()
     private var nextMessageAt = Duration.ZERO
     private var second = 0
 
@@ -163,14 +171,37 @@ internal class LoadRunner(
 
     private fun speakIfDue() {
         if (clock() < nextMessageAt) return
-        val present = clients.filter { it.isPresent }
+        val present = clients.filter { it.isPresent && it.number !in away }
         val speaker = scenario.nextSpeakerOrNull(present.map { it.number }, canSpeak = ::mayWrite) ?: return
         val client = present.first { it.number == speaker }
         val partner = config.partnerOf(speaker)?.let { number -> present.first { it.number == number } }
-        if (partner == null) speakInRoom(client, present) else speakPrivately(client, partner)
+        val noteTarget = noteTargetOrNull(client, present)
+        when {
+            noteTarget != null -> writeNote(client, noteTarget)
+            partner == null -> speakInRoom(client, present)
+            else -> speakPrivately(client, partner)
+        }
         nextMessageAt = clock() + scenario.nextGap()
         receiveFrom(client) // writing runs libssh's poll, which may have taken in output without a socket event
         partner?.let(::receiveFrom)
+    }
+
+    private fun noteTargetOrNull(client: LoadClient, present: List<LoadClient>): LoadClient? {
+        if (config.roleOf(client.number) != Role.OCCASIONAL || !scenario.isNextNote()) return null
+        val target = scenario.noteTargetOrNull(present.map { it.number }, noteTargets[client.number].orEmpty()) ?: return null
+        return present.first { it.number == target }
+    }
+
+    // A note takes the sender into the target's room, so it asks to go back at once; until the server says it is back,
+    // the room's messages are not expected at it.
+    private fun writeNote(client: LoadClient, target: LoadClient) {
+        client.sayPrivately(target.nick!!, NOTE_LINE)
+        client.goToMain()
+        ledger.recordNoteSent(client.number, target.number)
+        noteTargets.getOrPut(client.number) { mutableSetOf() } += target.number
+        away += client.number
+        noteWrote(client.number)
+        minuteSent[second % SECONDS_IN_A_MINUTE]++
     }
 
     // Whoever is in a private room is not in the room, and doesn't get what is said in it.
@@ -231,8 +262,16 @@ internal class LoadRunner(
                 ledger.recordRefused(client.number)
                 return@receiveAvailable
             }
+            if (isBackInMainNotice(line)) {
+                if (away.remove(client.number)) ledger.recordBackInMain(client.number)
+                return@receiveAvailable
+            }
+            noteWriterOrNull(line)?.let { nick ->
+                clients.firstOrNull { it.nick == nick }?.let { ledger.recordNoteReceived(client.number, it.number) }
+                return@receiveAvailable
+            }
             val spoken = spokenLineOrNull(line) ?: return@receiveAvailable
-            if (spoken.text == OPENING_LINE) return@receiveAvailable // the opening lines, or the room's history of them
+            if (spoken.text == OPENING_LINE || spoken.text == NOTE_LINE) return@receiveAvailable // the opening lines, or the room's history of them
             val sender = clients.firstOrNull { it.nick == spoken.nick }?.number ?: return@receiveAvailable // a person
             ledger.recordReceived(client.number, sender, spoken.text, clock(), spoken.isPrivate)?.let {
                 latency.record(it)

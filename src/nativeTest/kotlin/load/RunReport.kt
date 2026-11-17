@@ -91,6 +91,7 @@ internal fun RunSummary.toSummaryText(): String = buildString {
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
         if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra")
+        if (config.notes > 0) appendLine("notes: sent $notesSent, notices delivered $notesDelivered")
         appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
@@ -158,6 +159,8 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "privateDelivered" to json(delivery.privateDelivered),
             "privateExtra" to json(delivery.privateExtra),
             "refused" to json(delivery.refused),
+            "notesSent" to json(delivery.notesSent),
+            "notesDelivered" to json(delivery.notesDelivered),
             "lostToAll" to json(missingBreakdown.lostToAll),
             "lostToSome" to json(missingBreakdown.lostToSome),
             "missingByReceiver" to missingBreakdown.byReceiver.joinToString(",", "[", "]") { gap ->

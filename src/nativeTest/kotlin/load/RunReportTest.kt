@@ -73,6 +73,18 @@ class RunReportTest {
         assertTrue("\"privateSent\":7" in script && "\"privateDelivered\":6" in script && "\"privateExtra\":2" in script, script)
     }
 
+    @Test
+    fun `notes are counted in the summary and the report data`() {
+        val withNotes = summary.copy(
+            config = LoadConfig(users = 50, privateShare = 0.2, notes = 0.3),
+            delivery = cleanDelivery.copy(notesSent = 9, notesDelivered = 8),
+        )
+        assertTrue("notes: sent 9, notices delivered 8" in withNotes.toSummaryText(), withNotes.toSummaryText())
+        assertFalse(withNotes.isClean, "a notice that never came is a problem")
+        val script = toReportScript(withNotes, listOf(row))
+        assertTrue("\"notesSent\":9" in script && "\"notesDelivered\":8" in script, script)
+    }
+
     private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)
     private val breakdown = MissingBreakdown(
         byReceiver = listOf(gap, gap.copy(receiver = 3, missing = 40, isOneBlock = false)),
