@@ -49,6 +49,7 @@ internal class LoggedInClient(
     private val output = OutputQueue()
     private var quitDeadline: Duration? = null
     private var isEnded = false
+    private var isEndSignalled = false
 
     override val clientIp: String get() = session.clientIp
     override val username: String = ready.username
@@ -75,6 +76,16 @@ internal class LoggedInClient(
         }
         if (channel.hasInputEnded) handleInputEnd()
         session.joinWatcher()
+    }
+
+    /**
+     * Signals once, when the connection has ended without anything else telling the program: a socket libssh
+     * failed while polling gives no callback, and a quit that went unanswered only runs out of time.
+     */
+    fun signalIfEnded() {
+        if (isEndSignalled || !hasEnded) return
+        isEndSignalled = true
+        onActivity()
     }
 
     override fun listen(onActivity: () -> Unit) {

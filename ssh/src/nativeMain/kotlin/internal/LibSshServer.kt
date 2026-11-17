@@ -28,7 +28,11 @@ internal class LibSshServer(
         return true
     }
 
-    override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
+    // A session libssh failed while polling gives no callback, so the clients are asked after each poll.
+    override fun waitForActivity(timeoutMs: Int) {
+        watcher.waitForActivity(timeoutMs)
+        connections.signalEndedClients()
+    }
 
     override fun advanceLogins(): List<SshClient> = connections.advance()
 

@@ -45,6 +45,11 @@ internal class Connections(
         return finished
     }
 
+    /** Signals each handed-over client whose connection has ended, so that the program looks at it. */
+    fun signalEndedClients() {
+        handedOver.forEach(LoggedInClient::signalIfEnded)
+    }
+
     /** Closes the logins in progress; handed-over clients are the program's to close. */
     fun close() {
         pending.forEach(Login::close)

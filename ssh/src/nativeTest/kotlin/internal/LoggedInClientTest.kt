@@ -163,6 +163,29 @@ class LoggedInClientTest {
     }
 
     @Test
+    fun `a lost socket is signalled once`() {
+        val client = handedOver()
+        client.signalIfEnded()
+        assertEquals(0, signals, "still connected")
+        session.isConnected = false
+        client.signalIfEnded()
+        client.signalIfEnded()
+        assertEquals(1, signals)
+    }
+
+    @Test
+    fun `a quit that was not answered is signalled when its time is over`() {
+        val client = handedOver()
+        client.quit(0)
+        now += 1.seconds
+        client.signalIfEnded()
+        assertEquals(0, signals, "within the grace period")
+        now += QUIT_GRACE
+        client.signalIfEnded()
+        assertEquals(1, signals)
+    }
+
+    @Test
     fun `the end of the channel ends the client and is signalled`() {
         val client = handedOver()
         channel.events.handleChannelEnd()
