@@ -19,7 +19,7 @@ val server = openSshServer(port, hostkey, maxConnections, clock, events) ?: exit
 server.wakeWhenReadable(shutdownFd)
 
 while (running) {
-    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else timeoutMs)
+    server.waitForActivity(if (hasWork || server.hasMoreLoginWork) 0 else untilDeadline(server.nextDeadline))  // -1: no limit
     for (client in server.advanceLogins()) {
         client.listen { clientsWithInput += client }    // only signals
     }
@@ -40,17 +40,18 @@ Who calls what, and when:
 | Member | Called by the program | Why |
 |---|---|---|
 | `clientIp`, `username`, `fingerprint` | once, when the client is handed over | to decide whether it may enter, and as whom |
-| `listen(onActivity)` | once, right after | to be told when the client has something new; at once if something came before |
+| `listen(onActivity)` | once, right after | to be told when the client needs a look: input, an end, room in its window for output that waited, a lost connection, a quit that ran out of time; at once if something came before |
 | `takeInput()` | after `onActivity` signalled | to get the bytes in order, and the end of input after them |
+| `waitForActivity(timeoutMs)`, `nextDeadline` | each round | `nextDeadline` is when a login's time limit or a quit's grace runs out, which nothing signals; wait no longer than that, or without a limit (-1) if it is null |
 | `enqueue(bytes)` | whenever there's output, also while handling input | it only queues |
-| `send()` | after handling, and now and then for output that had no room | it sends what the window takes, and can run libssh's poll |
+| `send()` | after handling, and when `onActivity` signals that the window has room again | it sends what the window takes, and can run libssh's poll |
 | `overflow` | after `takeInput` and after `send` | a full store means the client should go |
-| `hasEnded` | after handling, and now and then | a lost socket gives no other sign |
+| `hasEnded` | after handling, and when `onActivity` signals | `onActivity` also signals a lost connection or a quit that ran out of time, which have no other sign |
 | `quit(exitStatus)` | when the user is done | the end the client expects, which it finishes itself |
 | `close(exitStatus)` | once per client, at the very end | frees it, and the server stops counting it |
 
 - **One thread.** Every call comes from the same thread, the program's reactor, and so do the calls to `SshServerEvents` and to `onActivity`. `server.close` may come from another thread once that one has stopped.
-- **Callbacks only signal.** `onActivity` runs inside libssh's poll, which `waitForActivity` and `send` can run: it must only note that the client has input.
+- **Callbacks only signal.** `onActivity` runs inside libssh's poll, which `waitForActivity` and `send` can run: it must only note that the client needs a look.
 - **The program owns what it gets.** Every client `advanceLogins` returns must be closed by the program; `server.close` closes only the logins still in progress.
 - **The program decides only what is its own.** It gives the server its connection limit; what to do about an `overflow` or an end is the program's too. The events only tell, for the log.
 

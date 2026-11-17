@@ -224,16 +224,19 @@ sequenceDiagram
     P->>L: ssh_event_add_fd(event, fd, POLLIN, onReadable), once for each
 
     loop every round, until shutdown
-        Note over R: timeout is 0 if work is waiting (a login with more work, a connection with input or events), otherwise the time left until housekeeping, at most 500 ms
+        Note over R: timeout is 0 if work is waiting (a login with more work, a connection with input or events), otherwise the time until the next deadline (a login's time limit, a quit's grace, a lost connection's grace), or no limit if there is none
         R->>P: waitForActivity(timeout), through SshServer
         P->>L: ssh_event_dopoll(event, timeout)
         Note over P,L: returns when a watched fd is readable or the timeout ends. Watched: the shutdown pipe, the listener, the socket of each login, and each chatting session as a whole
-        opt a chatting client got data, an EOF or a closed channel
-            L->>CH: onData / onEof / onClose (C callback, inside the poll)
-            CH->>K: store(bytes) / handleInputEnd() / handleChannelEnd()
+        opt a chatting client got data, an EOF, a closed channel or room in its window
+            L->>CH: onData / onEof / onClose / onWindowOpen (C callback, inside the poll)
+            CH->>K: store(bytes) / handleInputEnd() / handleChannelEnd() / handleWindowOpen()
             K->>R: onActivity(), which adds the visit to visitsWithActivity
-            Note over C,R: only stores and signals, nothing is sent from inside the poll
+            Note over C,R: only stores and signals, nothing is sent from inside the poll. A window that opens signals only if output is waiting
         end
+        Note over P,L: a session libssh failed while polling gives no callback: the poll returns -1 and closes its socket
+        P->>K: signalEndedClients(): signalIfEnded() on each handed-over client, which signals once if its connection has ended or its quit has run out
+        K->>R: onActivity()
         Note over P,L: a readable fd that is only watched (the pipe, the listener, a login's socket) runs onReadable, which returns 0
         L-->>P: a status code, which the ActivityWatcher ignores
         P-->>R: returns
@@ -250,17 +253,14 @@ sequenceDiagram
         N-->>R: the clients whose login is done, and hasMoreLoginWork
         Note over R: each client becomes a user with a visit, through VisitRegistry.open(), unless the chat refuses its name
         R->>C: serveInputs(): processInput(), sendOutput(), then VisitRegistry.closeIfOver(), for each visit in visitsWithActivity
+        R->>C: VisitRegistry.proposeDueLeaves(): the leave of each person whose lost connection's grace is over
         Note over R,C: during the round the room posts events to users (a join, a message, a departure), which adds them to usersWithEvents
-        R->>C: serveEvents(): deliverEvents(), sendOutput() for the visit of each user in usersWithEvents
+        R->>C: serveEvents(): deliverEvents(), sendOutput(), then VisitRegistry.closeIfOver(), for the visit of each user in usersWithEvents
         Note over C,L: sendOutput() calls SshClient.send(), whose ssh_channel_write() can run the poll and the callbacks again, so work can be waiting at the next round
-        opt 500 ms have passed since the last housekeeping
-            R->>C: doHousekeeping(): sendOutput(), then VisitRegistry.closeIfOver(), for every visit
-            Note over R,C: catches what gives no signal: a dropped socket, a deadline, output that had no room
-        end
     end
 ```
 
-The `EventLoop` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting and at most 500 ms otherwise. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onActivity`, add its session to `visitsWithActivity`. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the sessions with input, then the users with events, and the housekeeping when it's due. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
+The `EventLoop` sleeps in exactly one place, `SshServer.waitForActivity()`, which the `ActivityWatcher` carries out with libssh's `ssh_event_dopoll()`: it wakes when the shutdown pipe, the listener, a login's socket or a chatting session becomes readable, or when the timeout ends, which is 0 if work is already waiting, otherwise the time until the next deadline (the earlier of `SshServer.nextDeadline` and `VisitRegistry.nextDepartureDue`, rounded up to a whole millisecond), or -1, no limit, if nothing runs out. There is no periodic check: whatever the loop must act on either signals or has a deadline. For a chatting session libssh runs the C callbacks inside the poll, and they only store the bytes in the `LoggedInClient` and, through the program's `onActivity`, add its session to `visitsWithActivity`; `onWindowOpen` does the same when output was waiting for room. A connection libssh failed while polling gives no callback, so after each poll `LibSshServer` asks every handed-over client whether its connection has ended (`signalEndedClients`), and each that has signals once. After the poll the round always runs the same steps in the same order, whatever woke it, and each step finds its own work: the shutdown pipe first, then the logins (a new client and every login in progress, inside the server), the sessions with activity, the leaves that have fallen due, then the users with events. The pipe is the only part of the loop libssh doesn't own: the C signal handler writes a byte into it, and libssh's poll only notices that its read end is readable.
 
 ## What libssh tells of a lost connection
 
@@ -273,7 +273,7 @@ Measured with a throwaway probe (libssh 0.12.2; the patch is not kept): the log 
 | reset (RST, `SO_LINGER` 0 and close) | the same as for FIN | at once |
 
 - **The signal is the poll's return code,** not a callback: libssh's own poll of the session reads the end of the connection, fails the session and closes the socket, all inside `ssh_event_dopoll`, so a callback on the same fd sees only `POLLNVAL` (0x20) afterwards. A return of -1 doesn't say which session failed; `ssh_is_connected` of each tells.
-- **Today it is noticed late:** the loop ignores the return code, so `hasEnded` turned true 328 ms (FIN) and 327 ms (RST) later, when the 500 ms housekeeping came round; it can be up to 500 ms.
+- **How the program uses it:** the loop used to ignore the return code and notice 328 ms (FIN) and 327 ms (RST) later, when its 500 ms housekeeping came round (up to 500 ms). It now doesn't look at the code: after every poll each handed-over client is asked once (`LoggedInClient.signalIfEnded`, one field read each), so the client is served in the round the poll returned, and the housekeeping is gone.
 - **A second callback on a session's fd works** (it got `POLLIN` for data), but libssh closes the socket without removing it, and the leftover registration then reports `POLLNVAL` on every poll, about 5800 times in 0.3 s, until it is removed. Anything added for a session has to be removed with it.
-- **`write_wontblock` does fire when a full window opens again:** it came with the size that fits (1 048 657 and 1 970 544 bytes in the window test, after the client read), and at the start of each channel with the whole window (2 097 152). It was not compared with the 500 ms retry.
+- **`write_wontblock` does fire when a full window opens again:** it came with the size that fits (1 048 657 and 1 970 544 bytes in the window test, after the client read), and at the start of each channel with the whole window (2 097 152). The program now retries output that waited for room on this callback, not on a timer; the functional test `output beyond the window waits and arrives complete` fails without it.
 - **Not measured:** a real OpenSSH client killed with `kill -9` (the kernel sends the same FIN or RST, so the first two rows are assumed to hold); a socket the kernel failed by keepalive or `TCP_USER_TIMEOUT` (needs a cut network; assumed to come through the same -1, not shown); what the return codes other than 0 and -1 mean (1 was returned during the `POLLNVAL` storm only).
