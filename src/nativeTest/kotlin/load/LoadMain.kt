@@ -34,6 +34,7 @@ private const val EXIT_PROBLEMS_FOUND = 1
 private const val EXIT_BAD_USAGE = 2
 private const val ROWS_BETWEEN_HEADERS = 20
 private const val REPORT_DATA_FILE = "data.js"
+private const val FIGURES_FILE = "figures.txt"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
     "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share", "notes",
@@ -102,6 +103,9 @@ fun main(args: Array<String>) {
     val data = fopen("$directory/$REPORT_DATA_FILE", "w") ?: error("can't write the report data in $directory")
     fputs(toReportScript(summary, rows), data)
     fclose(data)
+    val figures = fopen("$directory/$FIGURES_FILE", "w") ?: error("can't write the figures in $directory")
+    fputs(toFiguresText(summary, rows), figures)
+    fclose(figures)
     // The process's end frees the bots' connections, which have all quit by now.
     exitProcess(if (summary.isClean) 0 else EXIT_PROBLEMS_FOUND)
 }
