@@ -1,7 +1,8 @@
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
-import io.github.dandidev.sshc.load.client.Connection
+import io.github.dandidev.sshc.load.client.Keyboard
+import io.github.dandidev.sshc.load.client.Link
 
 // A line ends with a line feed, or, when the server put it above the line being typed, with the restore
 // of the cursor that takes the user back there.
@@ -19,7 +20,7 @@ private const val GO_MAIN = "/go #main"
  *
  * @property number which bot this is in the run.
  */
-internal class LoadClient(val number: Int, private val connection: TestClient) : Connection {
+internal class LoadClient(val number: Int, private val connection: TestClient) : Keyboard, Link {
     private val partialLine = StringBuilder()
 
     /** The nick the server gave this bot in its welcome, or null before the welcome has arrived. */

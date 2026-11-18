@@ -23,9 +23,9 @@ private sealed interface Phase {
 }
 
 /**
- * One client playing its [script]: it goes through the steps as time passes, over the connection the run gives it
- * once the login is done, and tells [onEvent] what it did, so that nothing else has to watch it. It never waits and
- * never closes a connection; the run does. A write waits for the [pacer]. A wait counts from the end of the step
+ * One client playing its [script]: it goes through the steps as time passes, over the keyboard and the link the run gives
+ * it once the login is done, and tells [onEvent] what it did, so that nothing else has to watch it. It never waits and
+ * never closes a link; the run does. A write waits for the [pacer]. A wait counts from the end of the step
  * before, which for a wait is the time it was due, so a late call keeps the script's schedule and the waits that
  * follow pass at once. Chat thread only.
  *
@@ -41,14 +41,16 @@ internal class SimulatedClient(
     private var index = 0
     private var stepEndedAt = Duration.ZERO
     private var phase: Phase = Phase.Ready
-    private var connection: Connection? = null
+    private var keyboard: Keyboard? = null
+    private var link: Link? = null
 
     /** Whether the client has done all its steps or cannot go on. */
     val isDone: Boolean get() = phase == Phase.Finished || phase == Phase.Failed
 
-    /** Tells the client that its login is done and [connection] is its connection, at [now]. */
-    fun loggedIn(connection: Connection, now: Duration) {
-        this.connection = connection
+    /** Tells the client that its login is done and [keyboard] and [link] are its own, at [now]. */
+    fun loggedIn(keyboard: Keyboard, link: Link, now: Duration) {
+        this.keyboard = keyboard
+        this.link = link
         phase = Phase.AwaitingWelcome(now + WELCOME_WAIT)
     }
 
@@ -70,11 +72,16 @@ internal class SimulatedClient(
         }
     }
 
-    // A connection that ended by itself, not by a step of the script.
-    private fun isLost() = connection?.let { !it.isConnected } == true && phase !is Phase.Closing && !isDone
+    // A link that ended by itself, not by a step of the script.
+    private fun isLost() = link?.let { !it.isConnected } == true && phase !is Phase.Closing && !isDone
+
+    private fun forgetLine() {
+        keyboard = null
+        link = null
+    }
 
     private fun lose() {
-        connection = null
+        forgetLine()
         onEvent(ClientEvent.Left(name, LeaveCause.LOST))
         onEvent(ClientEvent.Closed(name))
         fail("the connection was lost")
@@ -101,31 +108,32 @@ internal class SimulatedClient(
             return true
         }
         index++
-        val connection = connection
+        val keyboard = keyboard
+        val link = link
         when (step) {
             is Step.Wait -> phase = Phase.Waiting(stepEndedAt + step.duration)
             Step.Connect -> {
                 phase = Phase.LoggingIn
                 requestLogin()
             }
-            is Step.Say -> write(now) { connection!!.say(step.text); ClientEvent.Said(name, step.text) }
-            is Step.SayPrivately -> write(now) { connection!!.sayPrivately(step.nick, step.text); ClientEvent.SaidPrivately(name, step.nick, step.text) }
-            is Step.GoTo -> write(now) { goTo(connection!!, step); ClientEvent.WentTo(name, step.destination) }
+            is Step.Say -> write(now) { keyboard!!.say(step.text); ClientEvent.Said(name, step.text) }
+            is Step.SayPrivately -> write(now) { keyboard!!.sayPrivately(step.nick, step.text); ClientEvent.SaidPrivately(name, step.nick, step.text) }
+            is Step.GoTo -> write(now) { goTo(keyboard!!, step); ClientEvent.WentTo(name, step.destination) }
             Step.Quit -> {
                 pacer.wrote(now)
-                connection!!.quit()
+                keyboard!!.quit()
                 onEvent(ClientEvent.Left(name, LeaveCause.QUIT))
                 phase = Phase.Closing(now + QUIT_WAIT)
             }
-            Step.Vanish -> end(now, LeaveCause.VANISH) { connection!!.vanish() }
-            Step.Reset -> end(now, LeaveCause.RESET) { connection!!.reset() }
+            Step.Vanish -> end(now, LeaveCause.VANISH) { link!!.vanish() }
+            Step.Reset -> end(now, LeaveCause.RESET) { link!!.reset() }
         }
         return true
     }
 
-    private fun goTo(connection: Connection, step: Step.GoTo) = when (val destination = step.destination) {
-        Destination.Main -> connection.goToMain()
-        is Destination.Private -> connection.goToPrivate(destination.nick)
+    private fun goTo(keyboard: Keyboard, step: Step.GoTo) = when (val destination = step.destination) {
+        Destination.Main -> keyboard.goToMain()
+        is Destination.Private -> keyboard.goToPrivate(destination.nick)
     }
 
     private fun write(now: Duration, send: () -> ClientEvent) {
@@ -135,16 +143,16 @@ internal class SimulatedClient(
         finishStep(now)
     }
 
-    private fun end(now: Duration, cause: LeaveCause, endConnection: () -> Unit) {
-        endConnection()
-        connection = null
+    private fun end(now: Duration, cause: LeaveCause, endLine: () -> Unit) {
+        endLine()
+        forgetLine()
         onEvent(ClientEvent.Left(name, cause))
         onEvent(ClientEvent.Closed(name))
         finishStep(now)
     }
 
     private fun awaitWelcome(current: Phase.AwaitingWelcome, now: Duration): Boolean {
-        if (connection?.nick != null) {
+        if (link?.nick != null) {
             onEvent(ClientEvent.Joined(name))
             finishStep(now)
             return true
@@ -154,8 +162,8 @@ internal class SimulatedClient(
     }
 
     private fun awaitClose(current: Phase.Closing, now: Duration): Boolean {
-        if (connection?.isConnected == false) {
-            connection = null
+        if (link?.isConnected == false) {
+            forgetLine()
             onEvent(ClientEvent.Closed(name))
             finishStep(now)
             return true

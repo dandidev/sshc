@@ -15,15 +15,16 @@ import kotlin.time.Duration.Companion.seconds
 class SimulatedClientTest {
     private val events = mutableListOf<ClientEvent>()
     private var loginRequests = 0
-    private val connection = FakeConnection()
+    private val keyboard = FakeKeyboard()
+    private val link = FakeLink()
 
     private fun simulated(script: ClientScript, interval: Duration = Duration.ZERO) =
         SimulatedClient(script, WritePacer(interval), requestLogin = { loginRequests++ }, onEvent = { events += it })
 
     // The login has finished and the welcome has come.
     private fun SimulatedClient.letIn(at: Duration, nick: String? = "alice") {
-        loggedIn(connection, at)
-        connection.nick = nick
+        loggedIn(keyboard, link, at)
+        link.nick = nick
     }
 
     @Test
@@ -35,14 +36,14 @@ class SimulatedClientTest {
         alice.advance(5.seconds)
         assertEquals(1, loginRequests)
 
-        alice.loggedIn(connection, 5.seconds)
+        alice.loggedIn(keyboard, link, 5.seconds)
         alice.advance(6.seconds)
         assertTrue(events.isEmpty(), "no welcome yet")
-        connection.nick = "alice"
+        link.nick = "alice"
         alice.advance(7.seconds)
 
         assertEquals(listOf(ClientEvent.Joined("alice"), ClientEvent.Said("alice", "hi")), events)
-        assertEquals(listOf("say hi"), connection.sent)
+        assertEquals(listOf("say hi"), keyboard.sent)
         assertTrue(alice.isDone)
     }
 
@@ -52,11 +53,11 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(Duration.ZERO)
-        assertEquals(listOf("say one"), connection.sent)
+        assertEquals(listOf("say one"), keyboard.sent)
         alice.advance(999.milliseconds)
-        assertEquals(listOf("say one"), connection.sent)
+        assertEquals(listOf("say one"), keyboard.sent)
         alice.advance(1.seconds)
-        assertEquals(listOf("say one", "say two"), connection.sent)
+        assertEquals(listOf("say one", "say two"), keyboard.sent)
     }
 
     @Test
@@ -65,11 +66,11 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(10.seconds)
-        assertEquals(listOf("say one"), connection.sent)
+        assertEquals(listOf("say one"), keyboard.sent)
         alice.advance(12.seconds)
-        assertEquals(listOf("say one"), connection.sent, "the wait began when the first line was sent, at 10 s")
+        assertEquals(listOf("say one"), keyboard.sent, "the wait began when the first line was sent, at 10 s")
         alice.advance(13.seconds)
-        assertEquals(listOf("say one", "say two"), connection.sent)
+        assertEquals(listOf("say one", "say two"), keyboard.sent)
     }
 
     @Test
@@ -79,7 +80,7 @@ class SimulatedClientTest {
         alice.letIn(Duration.ZERO)
         alice.advance(Duration.ZERO)
         alice.advance(10.seconds)
-        assertEquals(listOf("say on time"), connection.sent, "both waits were due by 5 s")
+        assertEquals(listOf("say on time"), keyboard.sent, "both waits were due by 5 s")
     }
 
     @Test
@@ -88,7 +89,7 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(Duration.ZERO)
-        assertEquals(listOf("private bob psst", "go main", "go @bob"), connection.sent)
+        assertEquals(listOf("private bob psst", "go main", "go @bob"), keyboard.sent)
         assertEquals(
             listOf(
                 ClientEvent.Joined("alice"),
@@ -106,16 +107,16 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(Duration.ZERO)
-        assertEquals(listOf("quit"), connection.sent)
+        assertEquals(listOf("quit"), keyboard.sent)
         assertEquals(listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.QUIT)), events)
         alice.advance(1.seconds)
         assertEquals(1, loginRequests, "the first connection is still there")
 
-        connection.isConnected = false
+        link.isConnected = false
         alice.advance(2.seconds)
         assertEquals(ClientEvent.Closed("alice"), events.last())
         assertEquals(2, loginRequests)
-        assertEquals(0, connection.closeCalls, "closing is the run's")
+        assertEquals(0, link.closeCalls, "closing is the run's")
     }
 
     @Test
@@ -131,20 +132,22 @@ class SimulatedClientTest {
 
     @Test
     fun `vanishing and resetting end the connection at once and the client goes on`() {
-        listOf("vanish" to LeaveCause.VANISH, "reset" to LeaveCause.RESET).forEach { (sent, cause) ->
+        listOf("vanish" to LeaveCause.VANISH, "reset" to LeaveCause.RESET).forEach { (ended, cause) ->
             events.clear()
             loginRequests = 0
-            val bob = FakeConnection()
+            val bobKeyboard = FakeKeyboard()
+            val bobLink = FakeLink()
             val script = client("bob") { connect(); if (cause == LeaveCause.VANISH) vanish() else reset(); connect() }
-            val alice = simulated(script)
-            alice.advance(Duration.ZERO)
-            alice.loggedIn(bob, Duration.ZERO)
-            bob.nick = "bob"
-            alice.advance(Duration.ZERO)
-            assertEquals(listOf(sent), bob.sent)
+            val bob = simulated(script)
+            bob.advance(Duration.ZERO)
+            bob.loggedIn(bobKeyboard, bobLink, Duration.ZERO)
+            bobLink.nick = "bob"
+            bob.advance(Duration.ZERO)
+            assertEquals(ended, bobLink.endedBy)
+            assertTrue(bobKeyboard.sent.isEmpty())
             assertEquals(listOf(ClientEvent.Joined("bob"), ClientEvent.Left("bob", cause), ClientEvent.Closed("bob")), events)
             assertEquals(2, loginRequests)
-            assertEquals(0, bob.closeCalls)
+            assertEquals(0, bobLink.closeCalls)
         }
     }
 
@@ -162,10 +165,10 @@ class SimulatedClientTest {
     fun `a welcome that never comes ends the client`() {
         val alice = simulated(client("alice") { connect(); say("never") })
         alice.advance(Duration.ZERO)
-        alice.loggedIn(connection, Duration.ZERO)
+        alice.loggedIn(keyboard, link, Duration.ZERO)
         alice.advance(WELCOME_WAIT)
         assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", "no welcome after the login")), events)
-        assertTrue(connection.sent.isEmpty())
+        assertTrue(keyboard.sent.isEmpty())
     }
 
     @Test
@@ -174,14 +177,14 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(1.seconds)
-        connection.isConnected = false
+        link.isConnected = false
         alice.advance(2.seconds)
         assertEquals(
             listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", "the connection was lost")),
             events,
         )
         assertTrue(alice.isDone)
-        assertFalse("say never" in connection.sent)
+        assertFalse("say never" in keyboard.sent)
     }
 
     @Test
