@@ -12,6 +12,10 @@ set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+# Each bot's connection is a file of the generator and of the server, and the soft limit can be as low as 1024 (it is
+# under systemd-inhibit), which a run of a thousand bots passes. The processes started below inherit the raised one.
+ulimit -n "$(ulimit -Hn)" 2>/dev/null || echo "warning: could not raise the limit of open files" >&2
+
 PORT="${SSHC_LOAD_PORT:-22222}"
 SERVER="${SSHC_SERVER_BINARY:-build/bin/native/releaseExecutable/sshc.kexe}"
 GENERATOR=build/bin/native/loadReleaseExecutable/load.kexe
