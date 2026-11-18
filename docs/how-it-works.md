@@ -127,6 +127,6 @@ There is one loop for the whole chat, however many rooms there are.
 
 - **libssh wants one thread.** Every SSH session, and the wait itself, belongs to the loop's thread, so nothing needs a lock. With a loop per room, a person changing rooms would have to move their SSH connection to another thread.
 - **Some events cross rooms**, such as a shutdown notice, and with several loops each of them would need queues between threads.
-- **One thread has been enough so far.** A load run with 60 users, at about 20 messages a minute, kept 95% of the deliveries under 7 ms, with the server's CPU at 0.3% on average. That says the loop isn't the limit at that size; it doesn't show 256 users or heavy traffic. A load test with many users is still an open task, and only it can tell whether one thread holds up there.
+- **One thread has been enough so far.** With 200 users, each writing every 5 seconds on average (the most the message limit lets through), the reactor thread was at 11.5% of one core and 95% of the deliveries took under 20 ms, on loopback. With 1500 users connected the reactor was at about 32%, but the load generator was then the limit, so the loop's limit at that many users is not measured. A real network is not measured either; see [load-run.md](load-run.md#comparing-the-two-timings).
 
 Only something that blocks gets a thread of its own: stdout, which the log thread writes to, so that a slow terminal can't stop the chat.

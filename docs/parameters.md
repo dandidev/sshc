@@ -29,7 +29,7 @@ A bad `max-connections` or `grace-seconds` value, or too many arguments, print t
 | `filter` (`build.gradle.kts`) | Default: `*FunctionalTest*` | Which tests run, as a `--ktest_filter` pattern. It can also match unit tests, so include the class name. | Repeating tests: `repeatFunctionalTest` | Enforced: a pattern that matches no test counts as a failed run |
 
 ## Load run
-`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0]`
+`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0]`
 
 Each run starts a fresh server with `max-connections` set to the bots and 5 spare connections, for the people who join from 127.0.0.1. The server's other limits stay as they are.
 
@@ -41,8 +41,12 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 | `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `ChatScenario.nextGap` | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |
 | `--seed` (`LoadConfig.kt`) | Default: 1 | What the random joins, pauses and speakers derive from, so that a run can be repeated. | `ChatScenario` | Enforced: an integer |
 | `--private-share` (`LoadConfig.kt`) | Default: 0 | The share of the bots that talk only privately, in pairs, never in the room; rounded down to an even number. Each pair opens its room at the pair's first turn, and from then on both are out of `#main`, as the server has it, so they get no room messages. They write as often as the occasional users, from the same stream of messages, so the total rate is the same; each of their messages goes to the partner only. With 0, a run is as before. | `LoadConfig.privates`, `partnerOf`, `ChatScenario.nextSpeakerOrNull`, `LoadRunner.speakPrivately` | Enforced: between 0 and 1, and the busiest user still within the server's message limit. Recommended: 0 – 0.3 |
+| `--notes` (`LoadConfig.kt`) | Default: 0 | The share of an occasional bot's messages that is a note: a private message to one of the private bots, then `/go #main` at once. The one written to gets a notice only, and the run counts the notices. Without it, a run is as before. | `LoadConfig.notes`, `ChatScenario.isNextNote`, `LoadRunner.writeNote` | Enforced: between 0 and 1, and private bots to write to (`--private-share` above 0). Recommended: 0 – 0.5 |
+| `MAX_NOTE_PARTNERS` (`ChatScenario.kt`) | 10 | The most different bots one bot writes notes to: each opens a private room, and the server allows `MAX_PRIVATE_ROOMS_PER_USER` (10) of them to a user. The server's constant is internal to `chat`, so it is repeated here. | `ChatScenario.noteTargetOrNull` | Enforced: none. Must not be above the server's limit |
 | `MIN_WRITE_INTERVAL` (`LoadConfig.kt`, not an option) | 1.25 s | The least time between two messages of one bot: `WRITE_INTERVAL_MARGIN` (1.25) over the server's `MESSAGES_PER_SECOND`. The server takes a burst of 8 and then one a second from one user; during the joins few bots are present, and without this the first talkers would have been made to write more, and been refused. | `LoadRunner.mayWrite`, `ChatScenario.nextSpeakerOrNull` | Enforced: derived from the server's limit. Recommended: not below the limit's interval |
 | `SSHC_LOAD_PORT` (`scripts/load.sh`) | Default: 22222 | Port of the server in the run. | `scripts/load.sh` | Enforced: not checked; if binding fails, the script stops |
+| `SSHC_SERVER_BINARY` (`scripts/load.sh`) | Default: the release build | A server built earlier, to run instead of building one. | `scripts/load.sh`, `scripts/load-matrix.sh` | Enforced: not checked |
+| `SSHC_SERVER_CPUS`, `SSHC_GENERATOR_CPUS` (`scripts/load.sh`) | Default: none; `load-matrix.sh` uses 0 and 1-3 | The CPUs to keep the server and the bots on, as `taskset -c` takes them, so that the bots don't take the server's CPU. | `scripts/load.sh` | Enforced: `taskset` refuses a bad list. Recommended: the server on a CPU whose hyperthreading twin stays free |
 | `SPARE_CONNECTIONS` (`LoadConfig.kt`) | 5 | Connections left for people besides the bots. | `LoadConfig.maxConnections` | Enforced: none |
 | `DRAIN` (`LoadRunner.kt`) | 5 s | Time at the end for messages still on their way. One that arrives later counts as missing. | `LoadRunner.run` | Enforced: none. Recommended (estimate): above the highest latency measured |
 | `QUIT_WAIT` (`LoadRunner.kt`) | 3 s | Time the bots get to leave before the generator gives up on them. | `LoadRunner.quitAll` | Enforced: none. Must be above the server's `QUIT_GRACE` |
@@ -106,3 +110,18 @@ Together these notice a vanished peer in about 90 seconds, whether the link is i
 |---|---|---|---|---|
 | `QUEUE_CAPACITY` (`LogQueue.kt`) | 1024 lines | Most log lines waiting to be written. If stdout stalls and the queue is full, the oldest are dropped. | Logging: `LogQueue.enqueue` | Enforced: none. Recommended (estimate): 256 – 8192 lines |
 | `LOG_FLUSH_TIMEOUT` (`Main.kt`) | 1 s | Time the log gets to finish writing at shutdown, so a stalled stdout can't block the exit. | Shutdown: `main` | Enforced: none. Recommended (estimate): 0.5 – 5 s |
+
+## Load matrix
+`./scripts/load-matrix.sh [--users "10 50 100 200"] [--runs 3] [--duration 5m] [--join-window 1m] [--user-interval 30] [--private-share 0.5] [--notes 0.3]`
+
+Runs `load.sh` for both reactor timings at each number of bots, taking turns, and gives the median of each figure in `build/load/matrix-<time>/table.md` (see [load-run.md](load-run.md#comparing-the-two-timings)).
+
+| Parameter | Value | Meaning | Used in | Range |
+|---|---|---|---|---|
+| `--users` | Default: "10 50 100 200" | The numbers of bots, one round each. | `scripts/load-matrix.sh` | Enforced: each as `load.sh` takes it (2 to 4048). The server gets `users + 5` connections |
+| `--runs` | Default: 3 | Runs of each timing at each number; the table has the median. | `scripts/load-matrix.sh` | Enforced: none. Recommended: 3 or more, as one run varies as much as the timings differ |
+| `--duration`, `--join-window` | Default: 5 min and 1 min | As in the load run, for each run. | `scripts/load.sh` | As there |
+| `--user-interval` | Default: 30 | Seconds between the messages of one bot on average; the room's gaps are a third to five thirds of this divided by the bots. | `scripts/load-matrix.sh` | Enforced: by the generator's check that no talker is made to write above the server's limit, about 5 s at the least. Recommended: 5 to 30 |
+| `--private-share`, `--notes` | Default: 0.5 and 0.3 | As in the load run. | `scripts/load.sh` | As there |
+
+The figures in `figures.txt` that it reads are the means and highest values over the rows after the joins, and the latency of the whole run (`RunFigures.kt`).

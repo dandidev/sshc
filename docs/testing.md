@@ -108,6 +108,6 @@ Tests build on each other, so the layer that fails shows where to look:
 1. **Logic:** `Chat`, `Room`, `Terminal`, `LineReader`, `Visit`, filters. Runs in milliseconds, always.
 2. **libssh behaviour:** what the design relies on, such as "writing can run the poll". Runs always.
 3. **Real binary:** the functional tests, which check the bytes the server sends, and the screen tests (`screen/ScreenTest`), which check what a user sees once a terminal, its line editing or `rlwrap` have handled them. Run before every commit.
-4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version.
+4. **Repetition and load:** layer 3 many times and under heavy traffic. Runs before a version. The load run and the matrix of the two reactor timings (`scripts/load.sh`, `scripts/load-matrix.sh`) are described in [load-run.md](load-run.md).
 
 Layer 2 is mostly missing: it has the load generator's own client assumptions and `SshListenerTest` in the module `ssh`, which reads the five socket options that notice a vanished peer from a real accepted connection with `getsockopt`, and layer 4 has only the load run (`scripts/load.sh`), which no check runs. `quickCheck` runs layer 1; `fullCheck` runs layers 1 and 3.
