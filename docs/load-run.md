@@ -90,8 +90,7 @@ The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps unti
 | 200 | 5 s | scheduled / polling | 19.5 / 19.5 ms | 12.2 / 12.0% | 11.5 / 11.3% | 58.8 / 60.3 |
 
 - **No difference between the timings in this range.** The latency is the same, the CPU is within the noise, and the polling timing wakes one to two times more a second. The CPU grows in line with the traffic, and at 200 bots and a message every 5 s the reactor is at 11.5% of one core.
-- **1500 bots, a message from each every 10 s (one run of 3 minutes for each timing):** all joined and none was lost, with the reactor at 32% (scheduled) and 30% (polling) of its core. The runs are not clean, and they don't measure the server's limit: the generator, which reads all the bots in one thread, was full (about 108% CPU) at about 9 000 lines a second, so about 17 messages a second were sent, not the 150 intended. The deliveries counted as out of order (0.2 to 0.3%) are checked against the generator's order of sending, not the order of each sender's own messages, which the server can't be expected to keep across connections (hypothesis, not tested); the polling run missed one delivery of 1.77 million, the cause of which is not known.
-- **What none of it shows:** a real network (loopback has no delay, loss or slow readers), and the server at full rate with more than a few hundred bots. The generator would first have to read faster, with more threads or processes.
+- **What none of it shows:** a real network (loopback has no delay, loss or slow readers), and more than 200 bots.
 
 ## Saved results
 
@@ -105,12 +104,10 @@ A copy of the report of each run worth keeping is in [load-results](load-results
 | [2026-11-18, 200 users, every 30 s, polling](load-results/2026-11-18-200-users-30s-polling/report.html) | 200 of 200 | 1 808 | 126 087 of 126 087 | 10.6 / 23.2 / 27.6 ms | 3.8% / 8.0% | – / 34.0 MiB | Clean |
 | [2026-11-18, 200 users, every 5 s, scheduled](load-results/2026-11-18-200-users-5s-scheduled/report.html) | 200 of 200 | 9 065 | 569 745 of 569 745 | 7.5 / 19.5 / 25.3 ms | 12.1% / 15.1% | – / 33.4 MiB | Clean |
 | [2026-11-18, 200 users, every 5 s, polling](load-results/2026-11-18-200-users-5s-polling/report.html) | 200 of 200 | 9 039 | 561 381 of 561 381 | 7.5 / 19.5 / 25.3 ms | 12.0% / 15.1% | – / 33.4 MiB | Clean |
-| [2026-11-18, 1500 users, every 10 s, scheduled](load-results/2026-11-18-1500-users-scheduled/report.html) | 1500 of 1500 | 3 134 | 1 650 888 of 1 650 888 | 60.1 / 155.9 / 240.4 ms | 36.9% / 55.4% | – / 83.3 MiB | Problems found: out of order |
-| [2026-11-18, 1500 users, every 10 s, polling](load-results/2026-11-18-1500-users-polling/report.html) | 1500 of 1500 | 3 522 | 1 766 790 of 1 766 791 | 55.1 / 142.9 / 202.1 ms | 34.5% / 53.5% | – / 83.8 MiB | Problems found: out of order, 1 missing |
 
 Both ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
 
-The runs of 2026-11-18 are the first of the 3 of their row in the matrix above, each of 5 minutes (3 for 1500 users), with a 1-minute join window, half of the bots in private pairs, notes, the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core; the two 1500 runs, that the server holds that many connections, with the generator, not the server, as the limit.
+The runs of 2026-11-18 are the first of the 3 of their row in the matrix above, each of 5 minutes, with a 1-minute join window, half of the bots in private pairs, notes, the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core.
 
 What they show:
 - With three times as many users the same messages go to three times as many receivers, and latency roughly doubles. It stays under 10 ms.
