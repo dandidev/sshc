@@ -53,6 +53,9 @@ internal class Visit(
 
     val clientIp: String get() = client.clientIp
 
+    /** libssh's explanation of why the connection ended, or null if it has none. */
+    val endError: String? get() = client.endError
+
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 

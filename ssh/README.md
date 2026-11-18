@@ -47,6 +47,7 @@ Who calls what, and when:
 | `enqueue(bytes)` | whenever there's output, also while handling input | it only queues |
 | `send()` | after handling, and when `onActivity` signals that the window has room again | it sends what the window takes, and can run libssh's poll |
 | `overflow` | after `takeInput` and after `send` | a full store means the client should go |
+| `endError` | when `hasEnded` is true, before `close` | libssh's explanation of the last error, such as `Socket error: disconnected`; null if it has none. The program logs it for a lost connection |
 | `hasEnded` | after handling, and when `onActivity` signals | `onActivity` also signals a lost connection or a quit that ran out of time, which have no other sign |
 | `quit(exitStatus)` | when the user is done | the end the client expects, which it finishes itself |
 | `close(exitStatus)` | once per client, at the very end | frees it, and the server stops counting it |

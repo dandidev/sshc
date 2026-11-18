@@ -59,6 +59,8 @@ internal class LoggedInClient(
     override var overflow: ClientOverflow? = null
         private set
 
+    override val endError: String? get() = session.lastError
+
     override val hasEnded: Boolean
         get() {
             if (!session.isConnected || isQuitOver()) isEnded = true

@@ -88,6 +88,8 @@ internal class LibSshSession(
 
     override val isConnected: Boolean get() = ssh_is_connected(handle) != 0
 
+    override val lastError: String? get() = ssh_get_error(handle)?.toKString()?.takeIf { it.isNotBlank() }
+
     init {
         watcher.watch(fd)
     }
