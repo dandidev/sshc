@@ -41,6 +41,8 @@ internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
  * @property maxGap the longest pause between two messages in the room.
  * @property seed what the random choices derive from, so that a run can be repeated.
  * @property privateShare the share of the users who talk only privately, in pairs, and never in the room.
+ * @property notes the share of an occasional user's messages that is a note instead: a private message to one of
+ * the private users, after which the sender goes back to the room. Needs private users to write to.
  */
 internal data class LoadConfig(
     val users: Int = DEFAULT_USERS,
@@ -50,12 +52,15 @@ internal data class LoadConfig(
     val maxGap: Duration = 5.seconds,
     val seed: Int = 1,
     val privateShare: Double = 0.0,
+    val notes: Double = 0.0,
 ) {
     init {
         require(users in MIN_USERS..MAX_USERS) { "users must be between $MIN_USERS and $MAX_USERS, got $users" }
         require(duration.isPositive()) { "the duration must be positive, got $duration" }
         require(!joinWindow.isNegative() && joinWindow < duration) { "the join window must fit in the duration, got $joinWindow" }
         require(privateShare in 0.0..1.0) { "the share of private users must be between 0 and 1, got $privateShare" }
+        require(notes in 0.0..1.0) { "the share of notes must be between 0 and 1, got $notes" }
+        require(notes == 0.0 || privates > 0) { "notes need private users to write to: raise the share of private users" }
         require(minGap.isPositive() && maxGap >= minGap) { "the gaps must be positive and in order, got $minGap - $maxGap" }
         require(busiestUserMessagesPerSecond <= MESSAGES_PER_SECOND) {
             "a talker would send $busiestUserMessagesPerSecond messages/s, above the server's limit of $MESSAGES_PER_SECOND"

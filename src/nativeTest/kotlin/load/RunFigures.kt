@@ -1,0 +1,34 @@
+package io.github.dandidev.sshc.load
+
+import kotlin.time.DurationUnit
+
+/**
+ * The run's figures for comparing runs, one `name value` line each: means and highest values of the server's load
+ * over the rows from when every bot had joined, the latency of the whole run, and the verdict (`clean` is 1 or 0).
+ *
+ * A figure that was never measured has no line. The names are the ones `scripts/load-matrix.sh` reads.
+ */
+internal fun toFiguresText(summary: RunSummary, rows: List<StatusRow>): String {
+    val joined = rows.filter { it.second >= summary.config.joinWindow.inWholeSeconds }
+    val server = joined.mapNotNull { it.server }
+    fun mean(values: List<Double>) = values.takeIf { it.isNotEmpty() }?.average()
+    val figures = listOf(
+        "clean" to if (summary.isClean) 1.0 else 0.0,
+        "missing" to summary.delivery.missing.toDouble(),
+        "p50Ms" to summary.latency.p50?.toDouble(DurationUnit.MILLISECONDS),
+        "p95Ms" to summary.latency.p95?.toDouble(DurationUnit.MILLISECONDS),
+        "p99Ms" to summary.latency.p99?.toDouble(DurationUnit.MILLISECONDS),
+        "messagesPerMinuteMean" to mean(joined.map { it.messagesPerMinute.toDouble() }),
+        "serverCpuMean" to mean(server.mapNotNull { it.cpuPercent }),
+        "serverCpuMax" to server.mapNotNull { it.cpuPercent }.maxOrNull(),
+        "serverThreadCpuMean" to mean(server.mapNotNull { it.busiestThreadCpuPercent }),
+        "serverThreadCpuMax" to server.mapNotNull { it.busiestThreadCpuPercent }.maxOrNull(),
+        "serverWakeupsMean" to mean(server.mapNotNull { it.voluntarySwitchesPerSecond }),
+        "serverPreemptionsMean" to mean(server.mapNotNull { it.involuntarySwitchesPerSecond }),
+        "serverRssMibMax" to server.maxOfOrNull { it.residentKib / KIB_PER_MIB },
+        "serverOpenFilesMax" to server.maxOfOrNull { it.openFiles.toDouble() },
+        "serverThreadsMax" to server.maxOfOrNull { it.threads.toDouble() },
+        "generatorCpuMean" to mean(joined.mapNotNull { it.generator?.cpuPercent }),
+    )
+    return figures.filter { it.second != null }.joinToString("\n", postfix = "\n") { (name, value) -> "$name $value" }
+}

@@ -61,10 +61,11 @@
     return;
   }
   const s = data.summary;
-  // Each row: second, botsPresent, messages, messagesPerMinute, p50Ms, p95Ms, serverCpu, serverThreadCpu, serverRssMib, generatorCpu
+  // Each row: second, botsPresent, messages, messagesPerMinute, p50Ms, p95Ms, serverCpu, serverThreadCpu, serverRssMib, generatorCpu, conversations, serverOpenFiles, serverThreads, serverWakeups, serverPreemptions
   const rows = data.rows.map(r => ({
     minute: r[0] / 60, bots: r[1], messages: r[2], perMinute: r[3], p50: r[4], p95: r[5],
     cpu: r[6], thread: r[7], rss: r[8], generator: r[9],
+    files: r[11], threads: r[12], wakeups: r[13], preemptions: r[14],
   }));
 
   const clock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
@@ -109,6 +110,8 @@
     {title: 'Latency', note: 'from sending to arriving, over the minute before, in ms', unit: ' ms', series: [['p50', 'p50'], ['p95', 'p95']]},
     {title: 'Server CPU', note: '100 % is one core; the busiest thread is normally the reactor', unit: ' %', series: [['cpu', 'process'], ['thread', 'busiest thread']]},
     {title: 'Server memory', note: 'resident set size, in MiB', unit: ' MiB', series: [['rss', 'RSS']]},
+    {title: 'Server wakeups', note: 'times a server thread went to sleep by itself, and times the kernel took the CPU from one, per second', unit: ' /s', series: [['wakeups', 'wakeups'], ['preemptions', 'preemptions']]},
+    {title: 'Server files and threads', note: 'open files and sockets, about one per connection, and threads', unit: '', series: [['files', 'files'], ['threads', 'threads']]},
     {title: 'Generator CPU', note: 'the bots\' own process, on the same machine', unit: ' %', series: [['generator', 'process']]},
   ];
   const colors = ['var(--series-1)', 'var(--series-2)'];

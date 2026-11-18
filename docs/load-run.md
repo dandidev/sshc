@@ -1,6 +1,6 @@
 # Load run
 
-A realistic chat on this machine: one release server and a room of bots that talk for 20 minutes, while you watch from inside the room. It shows whether every message reaches everyone, how long it takes, and what the server uses in CPU and memory. It is not a stress test: the traffic stays at about 20 messages a minute however many bots there are.
+A realistic chat on this machine: one release server and a room of bots that talk for 20 minutes, while you watch from inside the room. It shows whether every message reaches everyone, how long it takes, and what the server uses in CPU and memory. On its own it is not a stress test: the traffic stays at about 20 messages a minute however many bots there are. [`scripts/load-matrix.sh`](#comparing-the-two-timings) makes the traffic grow with the bots.
 
 The parameters and their limits are in [parameters.md](parameters.md#load-run), the code in `scripts/load.sh` and `src/nativeTest/kotlin/load/`.
 
@@ -28,6 +28,7 @@ What happens during the run:
 - Bots join at random moments in the first 2 minutes, from 127.0.0.2 on, and stay until the end.
 - Once two bots are in, a message goes out every 1–5 s at random: the next line of Toldi, first canto, from a randomly chosen bot. 15% of the bots write 60% of the messages, 25% only read, the rest write now and then.
 - With `--private-share 0.2`, a fifth of the bots never write in the room, only privately to one partner each, in pairs. At a pair's first turn both say `hello` to each other, which opens their room and takes them out of `#main`, as the server does; they get no more room messages, and every later message of theirs is expected at the partner only, as text. They write as often as the occasional bots, so the total rate is as before. The `rooms` column counts the open pairs.
+- With `--notes 0.3` (needs private bots), 30% of the occasional bots' messages are notes instead: a private message to one of the private bots, whom the sender doesn't talk to otherwise. The server takes the sender into that room, so it sends `/go #main` at once and is expected to hear nothing from the room until the server says it is back (`* you are in #main`); the room's last messages that come with it are not counted again. The one written to gets only the notice `* @name wrote to you`, and the run counts the notices (`notes:` in the summary); a notice that never came makes the run unclean. A bot writes to at most 10 different bots, the server's limit of private rooms per user.
 - No bot writes oftener than the server takes: a bot waits at least 1.25 s between its messages (`MIN_WRITE_INTERVAL`, a quarter more than the server's limit of one a second), and who may write is drawn from those who have waited. At first few bots are present, so the room is quieter during the joins than the pauses say, and that is as it should be. If the server still refuses a message for its limit, the summary says `refused by the server for its message limit: N` and the run is not clean.
 - At the end the bots stop talking, wait 5 s for messages still on their way, and quit. Then the server stops: you see `* server shutting down`.
 
@@ -46,13 +47,16 @@ What happens during the run:
 | `CPU %` | The server process; 100% is one core. The resolution is 1%, so at low load the values jump between 0 and 2 |
 | `thread %` | The server's busiest thread, in practice the reactor |
 | `RSS MiB` | The server's resident memory |
+| `files` | The server's open files and sockets: about one per bot, plus a few |
+| `threads` | The server's threads |
+| `wake/s` | How often a server thread went to sleep by itself and was woken, per second, summed over its threads (voluntary context switches): how often the loop wakes |
 | `generator CPU %` | The bots' own process, to see that it doesn't limit the run |
 
 **Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. `extra` is a message a bot got without being expected to, for example one sent just as it joined: this alone doesn't make a run unclean.
 
 **When deliveries are missing**, the summary says who missed what, to look for what they have in common: how many messages were lost to every receiver and how many to some only; by receiver (with its role, the time the missed messages were sent, `one block` if it missed every message in that stretch and `scattered` if not, and the time it was first seen present); by sender; by text; by minute of the run; and the first five lines nobody expected (`extra`), as they came. The report data has them as arrays: `missingByReceiver`, `missingBySender`, `missingByText`, `missingByMinute`.
 
-**report.html** shows the same figures for the whole run, in charts: bots in the room, messages per minute, latency, server CPU, server memory and generator CPU. Point at a chart to see the values at that second. Its data is in `data.js` next to it, and the server's output in `server.log`.
+**report.html** shows the same figures for the whole run, in charts: bots in the room, messages per minute, latency, server CPU, wakeups and preemptions (the times the kernel took the CPU from a server thread), files and threads, server memory and generator CPU. Point at a chart to see the values at that second. Its data is in `data.js` next to it, the server's output in `server.log`, and `figures.txt` has the means and highest values of the figures after the joins, one per line, which the matrix script reads.
 
 What to look for:
 - Memory should stay flat once all the bots are in. Growing steadily for the whole run would point to a leak.
@@ -61,11 +65,32 @@ What to look for:
 
 ## Comparing the two timings
 
-The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps until a client signals or the next time in a schedule) and `ReactorMode.POLLING` (it also has every visit checked every 500 ms). Which one the server uses is the constant `REACTOR_MODE` in `Main.kt`; it is changed there and the server rebuilt, not given as an argument. `load.sh` builds the server each time, so to compare:
+The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps until a client signals or the next time in a schedule) and `ReactorMode.POLLING` (it also has every visit checked every 500 ms). Which one the server uses is the constant `REACTOR_MODE` in `Main.kt`; it is changed there and the server rebuilt, not given as an argument. `scripts/load-matrix.sh` does this for both and runs them at several numbers of bots:
 
-1. Run `./scripts/load.sh` with the constant at `SCHEDULED` and note the report's address.
-2. Change the constant to `POLLING` and run it again; change it back after.
-3. Compare the two reports, and repeat the pair at least once more, in turn: one run is not enough, as the same code has differed by as much as the two timings did (see [progress.md](progress.md)). Run them on the same machine, with nothing else heavy going on.
+```
+./scripts/load-matrix.sh                                    # 10, 50, 100 and 200 bots, 3 runs of 5 minutes for each timing
+./scripts/load-matrix.sh --users "200" --user-interval 5    # more traffic per bot
+```
+
+- It builds the server twice, changing `REACTOR_MODE` in `Main.kt` and putting it back at the end; it refuses to start if `Main.kt` has changes.
+- Half of the bots talk privately in pairs and 30% of the others' messages are notes (`--private-share 0.5 --notes 0.3`); the traffic grows with the bots: each writes on average once in `--user-interval` seconds (default 30). A talker writes 4 times that rate, so about 5 s is the least the server's message limit lets through, and the generator refuses less.
+- The server runs on CPU 0 and the bots on CPUs 1 to 3 (`SSHC_SERVER_CPUS`, `SSHC_GENERATOR_CPUS`, as `taskset -c` takes them), so that the bots don't take the server's CPU and the server's own CPU shows when it is full.
+- The two timings take turns in each round, and the table (`build/load/matrix-<time>/table.md`) gives the median over the runs of each figure of `figures.txt`, with how many runs were clean. One run is not enough: the same code has differed by as much as the two timings did (see [progress.md](progress.md)).
+- Nothing heavy may run on the machine meanwhile, and it must not sleep: under `systemd-inhibit` the open files limit is 1024, so `load.sh` raises it to the hard limit.
+
+**Result of 2026-11-18**, on this machine (4 cores with hyperthreading, 15 GiB), loopback, medians of 3 runs of 5 minutes, all clean:
+
+| Bots | A message from each bot every | Timing | p95 latency | Server CPU | Reactor thread | Wakeups per second |
+|---|---|---|---|---|---|---|
+| 10 | 30 s | scheduled / polling | 2.4 / 2.4 ms | 0.1 / 0.2% | 0.1 / 0.1% | 20.7 / 22.7 |
+| 50 | 30 s | scheduled / polling | 6.9 / 6.9 ms | 0.4 / 0.5% | 0.4 / 0.4% | 22.2 / 24.0 |
+| 100 | 30 s | scheduled / polling | 11.6 / 11.6 ms | 1.1 / 1.2% | 1.0 / 1.1% | 24.0 / 25.7 |
+| 200 | 30 s | scheduled / polling | 21.2 / 23.2 ms | 3.7 / 3.8% | 3.5 / 3.6% | 28.1 / 29.5 |
+| 200 | 10 s | scheduled / polling | 21.2 / 21.2 ms | 7.9 / 7.8% | 7.5 / 7.3% | 42.0 / 43.3 |
+| 200 | 5 s | scheduled / polling | 19.5 / 19.5 ms | 12.2 / 12.0% | 11.5 / 11.3% | 58.8 / 60.3 |
+
+- **No difference between the timings in this range.** The latency is the same, the CPU is within the noise, and the polling timing wakes one to two times more a second. The CPU grows in line with the traffic, and at 200 bots and a message every 5 s the reactor is at 11.5% of one core.
+- **What none of it shows:** a real network (loopback has no delay, loss or slow readers), and more than 200 bots.
 
 ## Saved results
 
@@ -75,8 +100,14 @@ A copy of the report of each run worth keeping is in [load-results](load-results
 |---|---|---|---|---|---|---|---|
 | [2026-11-05, 20 users](load-results/2026-11-05-20-users/report.html) | 20 of 20 | 390 | 7 021 of 7 021 | 1.4 / 2.7 / 3.2 ms | 0.2% / 2% | 16.8 → 16.9 MiB / 17.5 MiB | Clean |
 | [2026-11-05, 60 users](load-results/2026-11-05-60-users/report.html) | 60 of 60 | 394 | 21 934 of 21 934 | 2.9 / 6.9 / 8.2 ms | 0.3% / 34.8% | 18.6 → 18.6 MiB / 22.4 MiB | Clean |
+| [2026-11-18, 200 users, every 30 s, scheduled](load-results/2026-11-18-200-users-30s-scheduled/report.html) | 200 of 200 | 1 799 | 121 818 of 121 818 | 9.7 / 21.2 / 25.3 ms | 3.7% / 9.0% | – / 34.4 MiB | Clean |
+| [2026-11-18, 200 users, every 30 s, polling](load-results/2026-11-18-200-users-30s-polling/report.html) | 200 of 200 | 1 808 | 126 087 of 126 087 | 10.6 / 23.2 / 27.6 ms | 3.8% / 8.0% | – / 34.0 MiB | Clean |
+| [2026-11-18, 200 users, every 5 s, scheduled](load-results/2026-11-18-200-users-5s-scheduled/report.html) | 200 of 200 | 9 065 | 569 745 of 569 745 | 7.5 / 19.5 / 25.3 ms | 12.1% / 15.1% | – / 33.4 MiB | Clean |
+| [2026-11-18, 200 users, every 5 s, polling](load-results/2026-11-18-200-users-5s-polling/report.html) | 200 of 200 | 9 039 | 561 381 of 561 381 | 7.5 / 19.5 / 25.3 ms | 12.0% / 15.1% | – / 33.4 MiB | Clean |
 
 Both ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
+
+The runs of 2026-11-18 are the first of the 3 of their row in the matrix above, each of 5 minutes, with a 1-minute join window, half of the bots in private pairs, notes, the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core.
 
 What they show:
 - With three times as many users the same messages go to three times as many receivers, and latency roughly doubles. It stays under 10 ms.

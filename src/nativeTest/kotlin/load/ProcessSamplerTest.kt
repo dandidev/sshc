@@ -68,7 +68,7 @@ class ProcessSamplerTest {
     @Test
     fun `the first sample has memory but no CPU yet`() {
         process(ticks = 50, residentKib = 2048, threads = mapOf("1" to 50L))
-        assertEquals(ProcessSample(null, null, 2048), ProcessSampler(PID, TICKS_PER_SECOND, root).sampleOrNull(0.seconds))
+        assertEquals(ProcessSample(null, null, 2048, threads = 1), ProcessSampler(PID, TICKS_PER_SECOND, root).sampleOrNull(0.seconds))
     }
 
     @Test
@@ -88,5 +88,29 @@ class ProcessSamplerTest {
     @Test
     fun `a process that has ended gives no sample`() {
         assertNull(ProcessSampler(PID + 1, TICKS_PER_SECOND, root).sampleOrNull(0.seconds))
+    }
+
+    private fun threadSwitches(tid: String, voluntary: Long, involuntary: Long) =
+        write("$root/$PID/task/$tid/status", "Name:\tsshc\nvoluntary_ctxt_switches:\t$voluntary\nnonvoluntary_ctxt_switches:\t$involuntary\n")
+
+    @Test
+    fun `open files and threads are counted and the switches of all threads are added up per second`() {
+        directory("$root/$PID/fd")
+        listOf("0", "1", "2", "3").forEach { write("$root/$PID/fd/$it", "") }
+        val sampler = ProcessSampler(PID, TICKS_PER_SECOND, root)
+        process(ticks = 10, residentKib = 1024, threads = mapOf("1" to 5L, "2" to 5L))
+        threadSwitches("1", voluntary = 100, involuntary = 10)
+        threadSwitches("2", voluntary = 200, involuntary = 20)
+        val first = sampler.sampleOrNull(0.seconds)!!
+        process(ticks = 20, residentKib = 1024, threads = mapOf("1" to 10L, "2" to 10L))
+        threadSwitches("1", voluntary = 160, involuntary = 12)
+        threadSwitches("2", voluntary = 340, involuntary = 28)
+
+        val second = sampler.sampleOrNull(2.seconds)!!
+
+        assertEquals(listOf(4, 2), listOf(first.openFiles, first.threads))
+        assertNull(first.voluntarySwitchesPerSecond, "nothing to compare to yet")
+        assertEquals(100.0, second.voluntarySwitchesPerSecond) // (60 + 140) in 2 s
+        assertEquals(5.0, second.involuntarySwitchesPerSecond) // (2 + 8) in 2 s
     }
 }

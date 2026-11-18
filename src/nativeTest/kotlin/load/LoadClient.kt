@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.TestClient
 private val LINE_END = Regex("\n|\u001b8")
 private const val ENTER = "\r"
 private const val QUIT = "/quit"
+private const val GO_MAIN = "/go #main"
 
 /**
  * One bot's connection: says what it is told to, and hands on each whole line that arrives.
@@ -42,6 +43,9 @@ internal class LoadClient(val number: Int, private val connection: TestClient) {
      * none, and takes this bot into it, out of the room.
      */
     fun sayPrivately(partnerNick: String, text: String) = say("@$partnerNick $text")
+
+    /** Goes back to the room, as a user typing `/go #main`; the server shows the room's last messages again. */
+    fun goToMain() = say(GO_MAIN)
 
     /** Asks to leave, as a user typing `/quit`. */
     fun quit() = say(QUIT)

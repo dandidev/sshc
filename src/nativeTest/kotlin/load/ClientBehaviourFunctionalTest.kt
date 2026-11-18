@@ -125,6 +125,39 @@ class ClientBehaviourFunctionalTest {
             assertTrue("@alice alice: third" in afterEntering, "$afterEntering")
             assertTrue("said in main" !in afterEntering && "another" !in afterEntering, "main reached a room: $afterEntering")
         }
+
+    // The load run's notes: a bot in `#main` writes to a bot who is in a room with another and goes back at once with
+    // `/go #main`. Writing takes the sender into that room; the one in the room gets only the notice; the way back
+    // shows the sender `* you are in #main` and the last messages of `#main`, which the run must not count again.
+    @Test
+    fun `a note from main takes the sender to the room and back with the history and tells the other only by notice`() =
+        withServer { server ->
+            val alice = server.connect("alice")
+            alice.await("Welcome")
+            val bob = server.connect("bob")
+            bob.await("Welcome")
+            val carol = server.connect("carol")
+            carol.await("Welcome")
+            val dave = server.connect("dave")
+            dave.await("Welcome")
+            bob.send("@carol hello\r")
+            carol.await("wrote to you")
+            carol.send("@bob hello\r") // Bob and Carol are in their room now, out of #main
+            bob.await("hello")
+            dave.send("before the note\r")
+            alice.await("before the note")
+
+            alice.send("@bob a note\r")
+            alice.send("/go #main\r")
+            val notice = visible(bob.await("wrote to you"))
+            val back = visible(alice.await("before the note")) // the history comes after the line that says she is back
+            dave.send("after the note\r")
+            val live = visible(alice.await("after the note"))
+
+            assertTrue("a note" !in notice, "the text reached Bob who is in another room: $notice")
+            assertTrue("* you are in #main" in back, "no sign that Alice is back in main: $back")
+            assertTrue("after the note" in live)
+        }
 }
 
 private val TERMINAL_CODES = Regex("\u001b\\[[0-9;]*[A-Za-z]")

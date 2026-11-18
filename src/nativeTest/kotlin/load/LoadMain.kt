@@ -34,14 +34,15 @@ private const val EXIT_PROBLEMS_FOUND = 1
 private const val EXIT_BAD_USAGE = 2
 private const val ROWS_BETWEEN_HEADERS = 20
 private const val REPORT_DATA_FILE = "data.js"
+private const val FIGURES_FILE = "figures.txt"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
-    "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share",
+    "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share", "notes",
     "port", "host-key", "report-dir", "server-pid",
 )
 private const val USAGE =
     "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
-        "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0]\n" +
+        "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0]\n" +
         "       load max-connections [the same options]\n"
 
 /**
@@ -102,6 +103,9 @@ fun main(args: Array<String>) {
     val data = fopen("$directory/$REPORT_DATA_FILE", "w") ?: error("can't write the report data in $directory")
     fputs(toReportScript(summary, rows), data)
     fclose(data)
+    val figures = fopen("$directory/$FIGURES_FILE", "w") ?: error("can't write the figures in $directory")
+    fputs(toFiguresText(summary, rows), figures)
+    fclose(figures)
     // The process's end frees the bots' connections, which have all quit by now.
     exitProcess(if (summary.isClean) 0 else EXIT_PROBLEMS_FOUND)
 }
@@ -119,6 +123,8 @@ private fun Map<String, String>.toConfig(): LoadConfig {
         seed = this["seed"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("--seed must be a number") } ?: defaults.seed,
         privateShare = this["private-share"]?.let { it.toDoubleOrNull() ?: throw IllegalArgumentException("--private-share must be a number such as 0.2") }
             ?: defaults.privateShare,
+        notes = this["notes"]?.let { it.toDoubleOrNull() ?: throw IllegalArgumentException("--notes must be a number such as 0.1") }
+            ?: defaults.notes,
     )
 }
 

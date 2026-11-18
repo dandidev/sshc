@@ -116,4 +116,44 @@ class ChatScenarioTest {
         assertEquals(first.joinTimes(), second.joinTimes())
         assertEquals(List(10) { first.nextSpeakerOrNull(everyone) }, List(10) { second.nextSpeakerOrNull(everyone) })
     }
+
+    // Fifty users, half of them private, and half of an occasional user's messages are notes.
+    private val withNotes = LoadConfig(users = 50, privateShare = 0.5, notes = 0.5)
+    private val everyoneWithNotes = (0 until withNotes.users).toList()
+    private val notePrivates = everyoneWithNotes.filter { withNotes.roleOf(it) == Role.PRIVATE }
+
+    @Test
+    fun `without notes no message is a note and the choices stay as they were`() {
+        val scenario = scenario()
+        assertTrue(List(PICKS) { scenario.isNextNote() }.none { it })
+        val first = scenario(7)
+        val second = scenario(7)
+        List(10) { second.isNextNote() }
+        assertEquals(List(10) { first.nextSpeakerOrNull(everyone) }, List(10) { second.nextSpeakerOrNull(everyone) })
+    }
+
+    @Test
+    fun `about the share of the messages of the occasional users is a note`() {
+        val scenario = ChatScenario(withNotes, Random(1))
+        val share = List(PICKS) { scenario.isNextNote() }.count { it }.toDouble() / PICKS
+        assertTrue(abs(share - withNotes.notes) < TOLERANCE, "notes were $share")
+    }
+
+    @Test
+    fun `a note goes to a private user who is present and to nobody if none is`() {
+        val scenario = ChatScenario(withNotes, Random(1))
+        val present = everyoneWithNotes - notePrivates.drop(3).toSet()
+        val targets = List(PICKS) { scenario.noteTargetOrNull(present, emptySet())!! }
+        assertEquals(notePrivates.take(3).toSet(), targets.toSet())
+        assertNull(scenario.noteTargetOrNull(everyoneWithNotes - notePrivates.toSet(), emptySet()))
+    }
+
+    @Test
+    fun `someone who has written to ten users writes only to those again`() {
+        val scenario = ChatScenario(withNotes, Random(1))
+        val writtenTo = notePrivates.take(10).toSet()
+        assertEquals(writtenTo, List(PICKS) { scenario.noteTargetOrNull(everyoneWithNotes, writtenTo)!! }.toSet())
+        val nine = notePrivates.take(9).toSet()
+        assertTrue(List(PICKS) { scenario.noteTargetOrNull(everyoneWithNotes, nine)!! }.any { it !in nine }, "a tenth room is still allowed")
+    }
 }

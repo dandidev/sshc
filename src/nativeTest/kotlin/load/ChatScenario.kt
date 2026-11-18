@@ -5,6 +5,10 @@ import kotlin.time.Duration
 
 private const val MIN_PRESENT_TO_TALK = 2
 
+// The server lets a user belong to this many private rooms (MAX_PRIVATE_ROOMS_PER_USER in chat, which the program
+// can't see), and each note to someone new opens one.
+private const val MAX_NOTE_PARTNERS = 10
+
 /**
  * Decides what happens in the room and when: when each bot joins, how long the room is quiet, and who
  * speaks next.
@@ -18,6 +22,19 @@ internal class ChatScenario(private val config: LoadConfig, private val random: 
 
     /** The pause before the next message. */
     fun nextGap(): Duration = config.minGap + (config.maxGap - config.minGap) * random.nextDouble()
+
+    /** Whether the next message of an occasional user is a note; never when the run has no notes. */
+    fun isNextNote(): Boolean = config.notes > 0 && random.nextDouble() < config.notes
+
+    /**
+     * Which of the [present] private users a note goes to, or null if none is present. Someone who has written to
+     * [writtenTo] as many users as the server's limit of rooms allows writes only to those again.
+     */
+    fun noteTargetOrNull(present: List<Int>, writtenTo: Set<Int>): Int? {
+        val privates = present.filter { config.roleOf(it) == Role.PRIVATE }
+        val candidates = if (writtenTo.size >= MAX_NOTE_PARTNERS) privates.filter { it in writtenTo } else privates
+        return candidates.randomOrNull(random)
+    }
 
     /**
      * Who of the [present] bots speaks next: a talker with [TALKER_MESSAGE_SHARE], otherwise an occasional or

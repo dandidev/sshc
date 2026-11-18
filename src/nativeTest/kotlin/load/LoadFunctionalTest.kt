@@ -47,6 +47,9 @@ class LoadFunctionalTest {
             val server = assertNotNull(rows.last().server)
             assertNotNull(server.cpuPercent)
             assertTrue(server.residentKib > 0)
+            assertTrue(server.openFiles >= config.users, "open files ${server.openFiles}") // a socket for each bot
+            assertTrue(server.threads >= 2, "threads ${server.threads}")
+            assertNotNull(server.voluntarySwitchesPerSecond)
             person.await(POEM_LINES[0]) // the person sees the conversation, from its first line
             person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
         }
@@ -130,5 +133,58 @@ class LoadFunctionalTest {
             assertTrue(summary.ranFor < 15.seconds, summary.toSummaryText())
             assertTrue(summary.joined > 0, summary.toSummaryText())
             person.awaitCount("left", times = summary.joined, timeout = 5.seconds)
+        }
+
+    // Fifty bots, twenty of them private, and a third of the occasional bots' messages are notes to them: the sender
+    // goes into the other's room and back at once, and is not expected to hear the room while away.
+    private val withNotes = LoadConfig(
+        users = 50, privateShare = 0.4, notes = 0.3, duration = 14.seconds, joinWindow = 2.seconds,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds,
+    )
+
+    @Test
+    fun `notes reach their target as notices and the senders come back and the room's messages still reach everyone`() =
+        withServer(maxConnections = withNotes.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = withNotes,
+                connect = { bot -> server.connect("bot-$bot", withNotes.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            assertEquals(withNotes.users, summary.joined, summary.toSummaryText())
+            assertTrue(summary.delivery.notesSent >= 3, summary.toSummaryText()) // enough notes for a clean result to mean something
+            assertEquals(summary.delivery.notesSent, summary.delivery.notesDelivered, summary.toSummaryText())
+            assertTrue(summary.delivery.sent - summary.delivery.privateSent >= 20, summary.toSummaryText())
+            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            assertEquals(0, summary.delivery.duplicates, summary.toSummaryText()) // the history on coming back is not counted again
+            assertTrue(summary.isClean, summary.toSummaryText())
+        }
+
+    // Nearly everyone is in a pair. At the end the bots quit; when one of a pair has quit, the room is closed and the
+    // other is sent back to `#main` with its last messages, which must not be counted as anything it was to get.
+    private val mostlyPairs = LoadConfig(
+        users = 50, privateShare = 0.9, duration = 10.seconds, joinWindow = 2.seconds,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds,
+    )
+
+    @Test
+    fun `pairs quitting at the end leave the run clean`() =
+        withServer(maxConnections = mostlyPairs.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = mostlyPairs,
+                connect = { bot -> server.connect("bot-$bot", mostlyPairs.sourceOf(bot)) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            assertEquals(mostlyPairs.users, summary.joined, summary.toSummaryText())
+            assertTrue(summary.delivery.privateSent >= 10, summary.toSummaryText()) // enough was said in the pairs
+            assertEquals(0, summary.delivery.duplicates, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
         }
 }

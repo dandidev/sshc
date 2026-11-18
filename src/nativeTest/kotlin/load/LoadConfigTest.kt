@@ -96,4 +96,12 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(duration = 2.minutes, joinWindow = 2.minutes) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(minGap = 5.seconds, maxGap = 1.seconds) }
     }
+
+    @Test
+    fun `notes need a share between 0 and 1 and private users to write to`() {
+        LoadConfig(users = 20, privateShare = 0.4, notes = 0.3)
+        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.4, notes = 1.1) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.4, notes = -0.1) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.0, notes = 0.3) }
+    }
 }

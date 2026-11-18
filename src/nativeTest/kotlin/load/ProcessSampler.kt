@@ -19,6 +19,8 @@ import kotlin.time.DurationUnit
 
 private const val LINE_BYTES = 1024
 private const val RESIDENT_MEMORY_FIELD = "VmRSS:"
+private const val VOLUNTARY_SWITCHES_FIELD = "voluntary_ctxt_switches:"
+private const val INVOLUNTARY_SWITCHES_FIELD = "nonvoluntary_ctxt_switches:"
 private const val STAT_FIELDS_START = 3 // the fields after the name in parentheses start at field 3
 private const val USER_TIME_FIELD = 14
 private const val SYSTEM_TIME_FIELD = 15
@@ -31,8 +33,24 @@ private const val PERCENT = 100.0
  * @property busiestThreadCpuPercent the same for its busiest thread: for the server normally the reactor,
  * which can be full while the process looks idle on a machine with many cores.
  * @property residentKib the memory the process holds, in KiB.
+ * @property openFiles how many files and sockets the process has open: about one per connection, plus a few.
+ * @property threads how many threads the process has.
+ * @property voluntarySwitchesPerSecond how often its threads gave up the CPU by themselves, to wait, per second: for
+ * the reactor this is how often it went to sleep and was woken, so a loop that wakes without need shows here.
+ * @property involuntarySwitchesPerSecond how often the kernel took the CPU from its threads, per second: high when
+ * the process wants more CPU than it has.
  */
-internal data class ProcessSample(val cpuPercent: Double?, val busiestThreadCpuPercent: Double?, val residentKib: Long)
+internal data class ProcessSample(
+    val cpuPercent: Double?,
+    val busiestThreadCpuPercent: Double?,
+    val residentKib: Long,
+    val openFiles: Int = 0,
+    val threads: Int = 0,
+    val voluntarySwitchesPerSecond: Double? = null,
+    val involuntarySwitchesPerSecond: Double? = null,
+)
+
+private data class ThreadFigures(val ticks: Long, val voluntarySwitches: Long, val involuntarySwitches: Long)
 
 /**
  * Measures a running process's CPU and memory from the kernel's `/proc` files.
@@ -46,14 +64,18 @@ internal class ProcessSampler(private val pid: Int, private val ticksPerSecond: 
     private var lastAt: Duration? = null
     private var lastTicks = 0L
     private var lastThreadTicks = emptyMap<String, Long>()
+    private var lastVoluntarySwitches = 0L
+    private var lastInvoluntarySwitches = 0L
 
     /** The process at time [now], compared to the previous call, or null if it has ended. */
     fun sampleOrNull(now: Duration): ProcessSample? {
         val ticks = readTextOrNull("$procRoot/$pid/stat")?.let(::cpuTicksOrNull) ?: return null
         val resident = readTextOrNull("$procRoot/$pid/status")?.let(::residentKibOrNull) ?: return null
-        val threadTicks = threadIds().mapNotNull { tid ->
-            readTextOrNull("$procRoot/$pid/task/$tid/stat")?.let(::cpuTicksOrNull)?.let { tid to it }
-        }.toMap()
+        val threadIds = entriesOf("$procRoot/$pid/task")
+        val figures = threadIds.mapNotNull { tid -> figuresOrNull(tid)?.let { tid to it } }.toMap()
+        val threadTicks = figures.mapValues { it.value.ticks }
+        val voluntarySwitches = figures.values.sumOf { it.voluntarySwitches }
+        val involuntarySwitches = figures.values.sumOf { it.involuntarySwitches }
 
         val elapsed = lastAt?.let { now - it }?.toDouble(DurationUnit.SECONDS)?.takeIf { it > 0 }
         val sample = ProcessSample(
@@ -62,8 +84,14 @@ internal class ProcessSampler(private val pid: Int, private val ticksPerSecond: 
                 threadTicks.maxOfOrNull { (tid, used) -> percentOf(used - (lastThreadTicks[tid] ?: used), seconds) }
             },
             residentKib = resident,
+            openFiles = entriesOf("$procRoot/$pid/fd").size,
+            threads = threadIds.size,
+            voluntarySwitchesPerSecond = elapsed?.let { (voluntarySwitches - lastVoluntarySwitches) / it },
+            involuntarySwitchesPerSecond = elapsed?.let { (involuntarySwitches - lastInvoluntarySwitches) / it },
         )
         lastAt = now
+        lastVoluntarySwitches = voluntarySwitches
+        lastInvoluntarySwitches = involuntarySwitches
         lastTicks = ticks
         lastThreadTicks = threadTicks
         return sample
@@ -71,8 +99,18 @@ internal class ProcessSampler(private val pid: Int, private val ticksPerSecond: 
 
     private fun percentOf(ticks: Long, seconds: Double) = ticks.toDouble() / ticksPerSecond / seconds * PERCENT
 
-    private fun threadIds(): List<String> {
-        val directory = opendir("$procRoot/$pid/task") ?: return emptyList()
+    private fun figuresOrNull(tid: String): ThreadFigures? {
+        val ticks = readTextOrNull("$procRoot/$pid/task/$tid/stat")?.let(::cpuTicksOrNull) ?: return null
+        val status = readTextOrNull("$procRoot/$pid/task/$tid/status").orEmpty()
+        return ThreadFigures(
+            ticks,
+            numberAfter(status, VOLUNTARY_SWITCHES_FIELD),
+            numberAfter(status, INVOLUNTARY_SWITCHES_FIELD),
+        )
+    }
+
+    private fun entriesOf(path: String): List<String> {
+        val directory = opendir(path) ?: return emptyList()
         try {
             return generateSequence { readdir(directory)?.pointed?.d_name?.toKString() }
                 .filter { it != "." && it != ".." }
@@ -90,6 +128,10 @@ private fun cpuTicksOrNull(stat: String): Long? {
     val system = fields.getOrNull(SYSTEM_TIME_FIELD - STAT_FIELDS_START)?.toLongOrNull() ?: return null
     return user + system
 }
+
+private fun numberAfter(status: String, field: String): Long = status.lineSequence()
+    .firstOrNull { it.startsWith(field) }
+    ?.removePrefix(field)?.trim()?.toLongOrNull() ?: 0L
 
 private fun residentKibOrNull(status: String): Long? = status.lineSequence()
     .firstOrNull { it.startsWith(RESIDENT_MEMORY_FIELD) }

@@ -3,21 +3,32 @@
 # second. Join from another terminal with the command it prints. At the end, or on Ctrl-C, the bots leave,
 # the server stops, and build/reports/load/<time>/report.html shows the run in charts.
 #
-# usage: scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0]
+# usage: scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0]
 # The port is SSHC_LOAD_PORT, by default 22222. Exits with the generator's result: 0 if the run was clean.
+# SSHC_SERVER_BINARY: a server built earlier, to run instead of building one. SSHC_SERVER_CPUS and
+# SSHC_GENERATOR_CPUS: the CPUs (as `taskset -c` takes them, such as 0 or 1-3) to keep the server and the bots on,
+# so that the bots don't take the server's CPU.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+# Each bot's connection is a file of the generator and of the server, and the soft limit can be as low as 1024 (it is
+# under systemd-inhibit), which a run of a thousand bots passes. The processes started below inherit the raised one.
+ulimit -n "$(ulimit -Hn)" 2>/dev/null || echo "warning: could not raise the limit of open files" >&2
+
 PORT="${SSHC_LOAD_PORT:-22222}"
-SERVER=build/bin/native/releaseExecutable/sshc.kexe
+SERVER="${SSHC_SERVER_BINARY:-build/bin/native/releaseExecutable/sshc.kexe}"
 GENERATOR=build/bin/native/loadReleaseExecutable/load.kexe
 # Kept between runs, so that the fingerprint a person accepted in OpenSSH stays valid.
 HOST_KEY=build/load/hostkey
 STARTUP_WAIT_TENTHS=100
 
 echo "==> building the release binaries"
-./gradlew --console=plain -q linkReleaseExecutableNative linkLoadReleaseExecutableNative || exit 1
+if [ -n "${SSHC_SERVER_BINARY:-}" ]; then
+  ./gradlew --console=plain -q linkLoadReleaseExecutableNative || exit 1
+else
+  ./gradlew --console=plain -q linkReleaseExecutableNative linkLoadReleaseExecutableNative || exit 1
+fi
 
 max_connections="$("$GENERATOR" max-connections "$@")" || exit 2
 
@@ -35,7 +46,11 @@ cleanup() {
 trap cleanup EXIT
 
 # In a session of its own, so that Ctrl-C reaches only the generator, which then lets the bots leave first.
-setsid "$SERVER" "$PORT" "$HOST_KEY" "$max_connections" >"$report/server.log" 2>&1 &
+server_command=(setsid)
+generator_command=()
+if [ -n "${SSHC_SERVER_CPUS:-}" ]; then server_command+=(taskset -c "$SSHC_SERVER_CPUS"); fi
+if [ -n "${SSHC_GENERATOR_CPUS:-}" ]; then generator_command+=(taskset -c "$SSHC_GENERATOR_CPUS"); fi
+"${server_command[@]}" "$SERVER" "$PORT" "$HOST_KEY" "$max_connections" >"$report/server.log" 2>&1 &
 server_pid=$!
 
 for ((tenths = 0; tenths < STARTUP_WAIT_TENTHS; tenths++)); do
@@ -52,7 +67,7 @@ echo "stop early: Ctrl-C here"
 echo
 
 trap ':' INT # the generator handles Ctrl-C itself; the script carries on with the shutdown after it
-"$GENERATOR" --port "$PORT" --host-key "$HOST_KEY.pub" --report-dir "$report" \
+"${generator_command[@]}" "$GENERATOR" --port "$PORT" --host-key "$HOST_KEY.pub" --report-dir "$report" \
   --server-pid "$server_pid" "$@"
 result=$?
 
