@@ -262,6 +262,9 @@ internal class DeliveryLedger(users: Int) {
         return true
     }
 
+    /** Whether a message is still on its way to [receiver], which has not got it yet. */
+    fun hasOutstandingFor(receiver: Int): Boolean = messages.values.any { receiver in it.outstanding }
+
     /** Returns the first few lines that nobody expected, to see what they were. */
     fun extraSamples(): List<ExtraSample> = extraSamples.toList()
 

@@ -255,6 +255,22 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `a receiver has something outstanding from the sending until the arrival`() {
+        send(0, recipients = setOf(BOB))
+        assertTrue(ledger.hasOutstandingFor(BOB))
+        assertFalse(ledger.hasOutstandingFor(CAROL))
+        receive(BOB, 0)
+        assertFalse(ledger.hasOutstandingFor(BOB))
+    }
+
+    @Test
+    fun `a message the server refused is no longer outstanding`() {
+        send(0, recipients = setOf(BOB))
+        ledger.recordRefused(ALICE)
+        assertFalse(ledger.hasOutstandingFor(BOB))
+    }
+
+    @Test
     fun `someone who joined while it was on its way is not expected and not a fault`() {
         send(0, recipients = setOf(BOB))
         assertNull(receive(CAROL, 0))

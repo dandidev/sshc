@@ -218,6 +218,9 @@ internal class LoadRunner(
     private fun speakPrivately(client: LoadClient, partner: LoadClient) {
         val pair = minOf(client.number, partner.number)
         if (pair !in openedPairs) {
+            // The opening line and a room message from another connection may be taken in either order, and a bot that
+            // has left the room before the message comes would look like a loss: so it opens when nothing is on its way.
+            if (ledger.hasOutstandingFor(client.number) || ledger.hasOutstandingFor(partner.number)) return
             client.sayPrivately(partner.nick!!, OPENING_LINE)
             partner.sayPrivately(client.nick!!, OPENING_LINE)
             noteWrote(client.number)
