@@ -83,13 +83,18 @@ internal class DeliveryLedger(users: Int) {
     ) {
         /** Whether the server refused it for its message limit, so that nobody was to get it. */
         var isRefused = false
+
+        /** The place of this room message in the order of first arrival, or [NOTHING_RECEIVED] until someone got it. */
+        var arrivalRank = NOTHING_RECEIVED
     }
 
     private val messages = mutableMapOf<Int, SentMessage>()
     private var outstanding = 0L
     private val newestSequence = mutableMapOf<Pair<Int, String>, Int>()
     private val newestOfSender = mutableMapOf<Int, Int>()
-    private val lastReceived = IntArray(users) { NOTHING_RECEIVED }
+    private var nextArrivalRank = 0
+    private val lastRankReceived = IntArray(users) { NOTHING_RECEIVED }
+    private val lastSequenceReceived = mutableMapOf<Pair<Int, Int>, Int>() // by receiver and sender
     private var sent = 0L
     private var expected = 0L
     private var delivered = 0L
@@ -151,13 +156,27 @@ internal class DeliveryLedger(users: Int) {
                 outstanding--
                 delivered++
                 if (isPrivate) privateDelivered++
-                if (sequence < lastReceived[receiver]) reordered++ else lastReceived[receiver] = sequence
+                if (isReordered(receiver, message, sequence)) reordered++
                 return at - message.sentAt
             }
             receiver in message.expected -> duplicates++
             else -> noteExtra(receiver, sender, text, isPrivate, at) // it joined while the message was on its way, or, if private, it was read by the wrong person
         }
         return null
+    }
+
+    // The order of the room is the order in which its messages first arrived, as the sending order of two senders
+    // is not up to the server. What is not allowed is that receivers see the room in different orders, or that one
+    // sender's messages, which share a connection, arrive out of order. A private message has no place in the room's order.
+    private fun isReordered(receiver: Int, message: SentMessage, sequence: Int): Boolean {
+        var isOutOfOrder = false
+        if (!message.isPrivate) {
+            if (message.arrivalRank == NOTHING_RECEIVED) message.arrivalRank = nextArrivalRank++
+            if (message.arrivalRank < lastRankReceived[receiver]) isOutOfOrder = true else lastRankReceived[receiver] = message.arrivalRank
+        }
+        val senderKey = receiver to message.sender
+        if (sequence < (lastSequenceReceived[senderKey] ?: NOTHING_RECEIVED)) isOutOfOrder = true else lastSequenceReceived[senderKey] = sequence
+        return isOutOfOrder
     }
 
     // A line nobody expected; one of the two kinds of room is private if the line or the message it seems to be is.

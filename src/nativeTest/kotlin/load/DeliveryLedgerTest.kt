@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val ALICE = 0
 private const val BOB = 1
 private const val CAROL = 2
+private const val DAVE = 3
 
 class DeliveryLedgerTest {
     private val ledger = DeliveryLedger(users = 3)
@@ -202,6 +203,55 @@ class DeliveryLedgerTest {
         receive(BOB, 1)
         receive(BOB, 0)
         assertEquals(1, ledger.stats().reordered)
+    }
+
+    // Two senders and two receivers: the order of the room is the one in which the messages first arrive.
+    private class TwoSenders {
+        val ledger = DeliveryLedger(users = 4)
+        private val receivers = setOf(CAROL, DAVE)
+
+        init {
+            ledger.recordSent(0, ALICE, "from alice", 1000.milliseconds, receivers)
+            ledger.recordSent(1, BOB, "from bob", 1001.milliseconds, receivers)
+        }
+
+        fun receiveAlice(receiver: Int) = ledger.recordReceived(receiver, ALICE, "from alice", 1010.milliseconds)
+
+        fun receiveBob(receiver: Int) = ledger.recordReceived(receiver, BOB, "from bob", 1010.milliseconds)
+    }
+
+    @Test
+    fun `two senders arriving in the opposite order of sending are not reordered when everyone sees the same order`() {
+        val room = TwoSenders()
+        room.receiveBob(CAROL)
+        room.receiveAlice(CAROL)
+        room.receiveBob(DAVE)
+        room.receiveAlice(DAVE)
+        assertEquals(0, room.ledger.stats().reordered)
+    }
+
+    @Test
+    fun `two receivers seeing two senders in different orders are reordered`() {
+        val room = TwoSenders()
+        room.receiveAlice(CAROL)
+        room.receiveBob(CAROL)
+        room.receiveBob(DAVE)
+        room.receiveAlice(DAVE)
+        assertEquals(1, room.ledger.stats().reordered)
+    }
+
+    @Test
+    fun `a private message arriving before room messages does not disturb the room's order`() {
+        val ledger = DeliveryLedger(users = 4)
+        ledger.recordSent(0, ALICE, "one", 1000.milliseconds, setOf(CAROL, DAVE))
+        ledger.recordSent(1, ALICE, "two", 1001.milliseconds, setOf(CAROL, DAVE))
+        ledger.recordSent(2, BOB, "hush", 1002.milliseconds, setOf(DAVE), isPrivate = true)
+        ledger.recordReceived(CAROL, ALICE, "one", 1010.milliseconds)
+        ledger.recordReceived(CAROL, ALICE, "two", 1011.milliseconds)
+        ledger.recordReceived(DAVE, BOB, "hush", 1012.milliseconds, isPrivate = true)
+        ledger.recordReceived(DAVE, ALICE, "one", 1013.milliseconds)
+        ledger.recordReceived(DAVE, ALICE, "two", 1014.milliseconds)
+        assertEquals(0, ledger.stats().reordered)
     }
 
     @Test
