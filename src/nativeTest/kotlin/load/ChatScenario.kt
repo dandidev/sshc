@@ -17,8 +17,8 @@ private const val MAX_NOTE_PARTNERS = 10
  * come from one seeded [random], so a run with the same seed makes the same choices.
  */
 internal class ChatScenario(private val config: LoadConfig, private val random: Random) {
-    /** When each bot joins, counted from the start, indexed by bot number. */
-    fun joinTimes(): List<Duration> = List(config.users) { config.joinWindow * random.nextDouble() }
+    /** When each bot joins, counted from the start of the run, after the wait before, indexed by bot number. */
+    fun joinTimes(): List<Duration> = List(config.users) { config.settleBefore + config.joinWindow * random.nextDouble() }
 
     /** The pause before the next message. */
     fun nextGap(): Duration = config.minGap + (config.maxGap - config.minGap) * random.nextDouble()

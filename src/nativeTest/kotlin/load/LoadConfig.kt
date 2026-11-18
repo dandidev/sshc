@@ -36,7 +36,11 @@ internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
  *
  * @property users how many bots take part.
  * @property duration how long the whole run lasts, joining included.
- * @property joinWindow the time from the start within which every bot joins, each at a random moment.
+ * @property joinWindow the time from the start of the chat within which every bot joins, each at a random moment.
+ * @property settleBefore how long the server runs alone before the first bot joins, to measure what it holds with no
+ * bots; the [duration] starts after it.
+ * @property settleAfter how long the server runs on after the last bot has quit, to see whether it gave back what the
+ * visits took.
  * @property minGap the shortest pause between two messages in the room.
  * @property maxGap the longest pause between two messages in the room.
  * @property seed what the random choices derive from, so that a run can be repeated.
@@ -53,11 +57,14 @@ internal data class LoadConfig(
     val seed: Int = 1,
     val privateShare: Double = 0.0,
     val notes: Double = 0.0,
+    val settleBefore: Duration = 2.minutes,
+    val settleAfter: Duration = 2.minutes,
 ) {
     init {
         require(users in MIN_USERS..MAX_USERS) { "users must be between $MIN_USERS and $MAX_USERS, got $users" }
         require(duration.isPositive()) { "the duration must be positive, got $duration" }
         require(!joinWindow.isNegative() && joinWindow < duration) { "the join window must fit in the duration, got $joinWindow" }
+        require(!settleBefore.isNegative() && !settleAfter.isNegative()) { "the waits must not be negative, got $settleBefore and $settleAfter" }
         require(privateShare in 0.0..1.0) { "the share of private users must be between 0 and 1, got $privateShare" }
         require(notes in 0.0..1.0) { "the share of notes must be between 0 and 1, got $notes" }
         require(notes == 0.0 || privates > 0) { "notes need private users to write to: raise the share of private users" }

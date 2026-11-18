@@ -21,6 +21,8 @@ class RunReportTest {
         server = ProcessSample(0.44, 0.3, 25395, openFiles = 25, threads = 4, voluntarySwitchesPerSecond = 312.4, involuntarySwitchesPerSecond = 1.5), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
     )
 
+    private fun server(files: Int) = ProcessSample(0.0, 0.0, 20480, openFiles = files, threads = 6)
+
     @Test
     fun `a live line has a value under each heading`() {
         val line = row.toStatusLine()
@@ -42,7 +44,17 @@ class RunReportTest {
             summary.copy(delivery = cleanDelivery.copy(duplicates = 1)),
             summary.copy(delivery = cleanDelivery.copy(reordered = 1)),
             summary.copy(delivery = cleanDelivery.copy(refused = 1)),
+            summary.copy(resources = ResourceCheck(server(files = 6), server(files = 7))),
         ).forEach { assertFalse(it.isClean, it.toString()) }
+    }
+
+    @Test
+    fun `the summary tells what the server gave back`() {
+        val released = summary.copy(resources = ResourceCheck(server(files = 6), server(files = 6)))
+        assertTrue("after the quits: files 6 -> 6" in released.toSummaryText(), released.toSummaryText())
+        assertTrue(released.isClean)
+        val leaking = summary.copy(resources = ResourceCheck(server(files = 6), server(files = 9)))
+        assertTrue("(NOT RELEASED)" in leaking.toSummaryText(), leaking.toSummaryText())
     }
 
     @Test

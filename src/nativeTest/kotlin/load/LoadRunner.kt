@@ -94,6 +94,10 @@ internal class LoadRunner(
     private val noteTargets = mutableMapOf<Int, MutableSet<Int>>()
     private var nextMessageAt = Duration.ZERO
     private var second = 0
+    // The server before the bots came, and in the end after they quit, for the check of what it gave back.
+    private var serverBefore: ProcessSample? = null
+    private var serverAfter: ProcessSample? = null
+    private var isSettlingAfter = false
 
     /** Runs to the end, or until a stop is requested, and returns what it found. */
     fun run(): RunSummary {
@@ -104,8 +108,8 @@ internal class LoadRunner(
         var isFinished = false
         while (true) {
             takeOutcomes()
-            if (drainUntil == null && (clock() >= config.duration || isStopRequested())) {
-                isFinished = clock() >= config.duration
+            if (drainUntil == null && (clock() >= chatEnd || isStopRequested())) {
+                isFinished = clock() >= chatEnd
                 drainUntil = clock() + DRAIN
                 stopConnecting.store(true)
             }
@@ -120,6 +124,7 @@ internal class LoadRunner(
         takeOutcomes()
         val lostConnections = clients.count { !it.isConnected }
         quitAll()
+        if (isFinished) settleAfterQuits()
         return RunSummary(
             config = config,
             joined = clients.size,
@@ -133,8 +138,11 @@ internal class LoadRunner(
             missingBreakdown = ledger.missingBreakdown(),
             presentAt = presentAt.toMap(),
             extraSamples = ledger.extraSamples(),
+            resources = resourceCheckOrNull(),
         )
     }
+
+    private val chatEnd: Duration get() = config.settleBefore + config.duration
 
     // Each bot joins at its own random moment, in the order of those moments.
     private fun connectAll() {
@@ -291,6 +299,9 @@ internal class LoadRunner(
     private fun emitRow() {
         val lastMinute = LatencyHistogram().apply { minuteLatency.forEach(::addAll) }
         val now = clock()
+        val server = serverSampler?.sampleOrNull(now)
+        if (now <= config.settleBefore) serverBefore = server ?: serverBefore
+        if (isSettlingAfter) serverAfter = server ?: serverAfter
         onRow(
             StatusRow(
                 second = ++second,
@@ -299,7 +310,7 @@ internal class LoadRunner(
                 messages = sequence.toLong(),
                 messagesPerMinute = minuteSent.sum(),
                 latency = lastMinute.summarize(),
-                server = serverSampler?.sampleOrNull(now),
+                server = server,
                 generator = generatorSampler?.sampleOrNull(now),
                 conversations = openedPairs.size,
             ),
@@ -313,6 +324,22 @@ internal class LoadRunner(
         clients.filter { it.isConnected }.forEach { it.quit() }
         val deadline = clock() + QUIT_WAIT
         while (clients.any { it.isConnected } && clock() < deadline) receiveFromReadable(::discardLines)
+    }
+
+    // The server runs on with no bots, and the rows go on, so that the report shows it settle.
+    private fun settleAfterQuits() {
+        isSettlingAfter = true
+        val until = clock() + config.settleAfter
+        while (clock() < until && !isStopRequested()) {
+            if (clock() >= ROW_STEP * (second + 1)) emitRow()
+            usleep(POLL_WAIT_MS.milliseconds.inWholeMicroseconds.toUInt())
+        }
+    }
+
+    private fun resourceCheckOrNull(): ResourceCheck? {
+        val before = serverBefore ?: return null
+        val after = serverAfter ?: return null
+        return ResourceCheck(before, after)
     }
 
     private fun clock(): Duration = startedAt.elapsedNow()

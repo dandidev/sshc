@@ -29,14 +29,16 @@ A bad `max-connections` or `grace-seconds` value, or too many arguments, print t
 | `filter` (`build.gradle.kts`) | Default: `*FunctionalTest*` | Which tests run, as a `--ktest_filter` pattern. It can also match unit tests, so include the class name. | Repeating tests: `repeatFunctionalTest` | Enforced: a pattern that matches no test counts as a failed run |
 
 ## Load run
-`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0]`
+`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m]`
 
 Each run starts a fresh server with `max-connections` set to the bots and 5 spare connections, for the people who join from 127.0.0.1. The server's other limits stay as they are.
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
 | `--users` (`LoadConfig.kt`) | Default: 20 | Bots in the room: 15% talk a lot and write 60% of the messages (`TALKER_MESSAGE_SHARE`), 25% only read, the rest write now and then. They connect from 127.0.0.2 on, at most `BOTS_PER_SOURCE` (16) from each address. | `LoadConfig.roleOf`, `LoadConfig.sourceOf` | Enforced: 2 – 4048 (16 bots on each of 253 addresses) |
-| `--duration` (`LoadConfig.kt`) | Default: 20 min | The whole run, joining included. | `LoadRunner.run` | Enforced: must be positive and longer than the join window |
+| `--settle-before` (`LoadConfig.kt`) | Default: 2 min | How long the server runs with no bots before the first one joins: what it holds then is the base for the check of what it gives back. The duration starts after it. | `LoadRunner.run`, `ChatScenario.joinTimes` | Enforced: not negative; 0 turns the check off |
+| `--settle-after` (`LoadConfig.kt`) | Default: 2 min | How long the server runs on after the last bot has quit, with a row each second. It must be longer than the server's quit grace of 2 s, or the check measures the sockets still closing. | `LoadRunner.settleAfterQuits` | Enforced: not negative; 0 turns the check off |
+| `--duration` (`LoadConfig.kt`) | Default: 20 min | The chat: joining included, the two waits not. | `LoadRunner.run` | Enforced: must be positive and longer than the join window |
 | `--join-window` (`LoadConfig.kt`) | Default: 2 min | Each bot joins at a random moment within this time from the start. | `ChatScenario.joinTimes` | Enforced: not negative, and shorter than the duration |
 | `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `ChatScenario.nextGap` | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |
 | `--seed` (`LoadConfig.kt`) | Default: 1 | What the random joins, pauses and speakers derive from, so that a run can be repeated. | `ChatScenario` | Enforced: an integer |

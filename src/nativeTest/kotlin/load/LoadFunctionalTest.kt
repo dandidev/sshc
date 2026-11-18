@@ -12,11 +12,15 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val ROWS_BEFORE_STOP = 3
+private val SETTLE = 2.seconds
+
+// The server closes a quitting connection after its QUIT_GRACE of 2 s, so the wait after the quits must be longer.
+private val SETTLE_AFTER = 5.seconds
 
 /** Whole load runs against the real server, shortened: the generator must reach the state it claims to measure. */
 class LoadFunctionalTest {
     // The same room as the real run, only faster: within the server's limit of one message a second per user.
-    private val config = LoadConfig(duration = 8.seconds, joinWindow = 2.seconds, minGap = 200.milliseconds, maxGap = 300.milliseconds)
+    private val config = LoadConfig(duration = 8.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER, minGap = 200.milliseconds, maxGap = 300.milliseconds)
 
     @Test
     fun `twenty bots chat while a person watches from 127_0_0_1 and every message reaches everyone present`() =
@@ -40,11 +44,13 @@ class LoadFunctionalTest {
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
             assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
-            assertEquals(config.users, rows.last().botsPresent)
+            assertEquals(config.users, rows.maxOf { it.botsPresent })
+            assertEquals(0, rows.last().botsPresent, "everyone has quit in the end")
+            assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
             assertEquals(config.users, summary.presentAt.size, "when each bot became present")
             assertTrue(summary.presentAt.values.all { it <= summary.ranFor })
             assertEquals(MissingBreakdown.NONE, summary.missingBreakdown)
-            val server = assertNotNull(rows.last().server)
+            val server = assertNotNull(rows.maxBy { it.botsPresent }.server)
             assertNotNull(server.cpuPercent)
             assertTrue(server.residentKib > 0)
             assertTrue(server.openFiles >= config.users, "open files ${server.openFiles}") // a socket for each bot
@@ -57,7 +63,7 @@ class LoadFunctionalTest {
     // Fifty bots, ten of them in five pairs that talk only to each other. Fast, within the server's limit of one
     // message a second per user: with fifty users no one writes more than about 0.6 a second.
     private val withPairs = LoadConfig(
-        users = 50, privateShare = 0.2, duration = 14.seconds, joinWindow = 2.seconds,
+        users = 50, privateShare = 0.2, duration = 14.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds,
     )
 
@@ -92,7 +98,7 @@ class LoadFunctionalTest {
     // for a full room (0.8 a second for a talker), but at first few are present, and the first talkers would have to
     // write several a second, which the server refuses after its burst of eight.
     private val joiningFast = LoadConfig(
-        users = 100, duration = 14.seconds, joinWindow = 6.seconds, minGap = 50.milliseconds, maxGap = 50.milliseconds,
+        users = 100, duration = 14.seconds, joinWindow = 6.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER, minGap = 50.milliseconds, maxGap = 50.milliseconds,
     )
 
     @Test
@@ -138,7 +144,7 @@ class LoadFunctionalTest {
     // Fifty bots, twenty of them private, and a third of the occasional bots' messages are notes to them: the sender
     // goes into the other's room and back at once, and is not expected to hear the room while away.
     private val withNotes = LoadConfig(
-        users = 50, privateShare = 0.4, notes = 0.3, duration = 14.seconds, joinWindow = 2.seconds,
+        users = 50, privateShare = 0.4, notes = 0.3, duration = 14.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds,
     )
 
@@ -166,7 +172,7 @@ class LoadFunctionalTest {
     // Nearly everyone is in a pair. At the end the bots quit; when one of a pair has quit, the room is closed and the
     // other is sent back to `#main` with its last messages, which must not be counted as anything it was to get.
     private val mostlyPairs = LoadConfig(
-        users = 50, privateShare = 0.9, duration = 10.seconds, joinWindow = 2.seconds,
+        users = 50, privateShare = 0.9, duration = 10.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds,
     )
 

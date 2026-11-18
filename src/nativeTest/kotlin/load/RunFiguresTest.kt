@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class RunFiguresTest {
-    private val config = LoadConfig(duration = 60.seconds, joinWindow = 10.seconds)
+    private val config = LoadConfig(duration = 60.seconds, joinWindow = 10.seconds, settleBefore = 0.seconds, settleAfter = 0.seconds)
     private val latency = LatencySummary(10, 2.milliseconds, 4.milliseconds, 6.milliseconds)
     private val delivery = DeliveryStats(sent = 2, expected = 4, delivered = 4, missing = 0, duplicates = 0, reordered = 0, extra = 0)
     private val summary = RunSummary(
@@ -38,6 +38,17 @@ class RunFiguresTest {
         assertEquals(20.0, figures["serverRssMibMax"])
         assertEquals(5.0, figures["generatorCpuMean"])
         assertEquals(30.0, figures["messagesPerMinuteMean"])
+    }
+
+    @Test
+    fun `the rows of the waits before and after the chat are left out`() {
+        val waiting = summary.copy(config = config.copy(settleBefore = 20.seconds, settleAfter = 20.seconds))
+        val rows = listOf(row(5, cpu = 0.0, wakeups = 0.0, files = 6), row(35, cpu = 4.0, wakeups = 100.0), row(90, cpu = 0.0, wakeups = 0.0, files = 6))
+
+        val figures = figures(waiting, rows)
+
+        assertEquals(4.0, figures["serverCpuMean"], "only the second at 35 s is within the chat after the joins")
+        assertEquals(25.0, figures["serverOpenFilesMax"])
     }
 
     @Test

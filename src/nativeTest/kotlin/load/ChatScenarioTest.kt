@@ -21,7 +21,7 @@ class ChatScenarioTest {
     fun `every bot joins within the join window`() {
         val times = scenario().joinTimes()
         assertEquals(config.users, times.size)
-        assertTrue(times.all { it >= Duration.ZERO && it < config.joinWindow }, times.toString())
+        assertTrue(times.all { it >= config.settleBefore && it < config.settleBefore + config.joinWindow }, times.toString())
         assertTrue(times.toSet().size > 1, "they don't all join at once")
     }
 

@@ -57,10 +57,15 @@ internal data class RunSummary(
     val missingBreakdown: MissingBreakdown = MissingBreakdown.NONE,
     val presentAt: Map<Int, Duration> = emptyMap(),
     val extraSamples: List<ExtraSample> = emptyList(),
+    val resources: ResourceCheck? = null,
 ) {
-    /** Whether every bot got in and stayed, and every message reached everyone it should have, once and in order. */
+    /**
+     * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
+     * server gave back what the visits took.
+     */
     val isClean: Boolean
-        get() = joined == config.users && failedLogins == 0 && lostConnections == 0 && delivery.isClean
+        get() = joined == config.users && failedLogins == 0 && lostConnections == 0 && delivery.isClean &&
+            resources?.isReleased != false
 }
 
 internal const val STATUS_HEADER =
@@ -90,6 +95,7 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of ${config.users}, failed logins $failedLogins")
     firstLoginFailure?.let { appendLine("first login failure: $it") }
     appendLine("lost connections: $lostConnections")
+    resources?.let { appendLine("after the quits: ${it.toText()}${if (it.isReleased) "" else " (NOT RELEASED)"}") }
     with(delivery) {
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
@@ -234,7 +240,7 @@ private fun millisOf(value: Duration?) = tenthsOf(value?.toDouble(DurationUnit.M
 
 private fun wholeOf(value: Double?): String = value?.roundToLong()?.toString() ?: NO_VALUE
 
-private fun tenthsOf(value: Double?): String = value?.let {
+internal fun tenthsOf(value: Double?): String = value?.let {
     val tenths = (it * TENTHS).roundToLong()
     "${tenths / TENTHS}.${tenths % TENTHS}"
 } ?: NO_VALUE
