@@ -84,6 +84,23 @@ class SimulatedClientTest {
     }
 
     @Test
+    fun `waiting until a time ends at that time whatever came before and never sets the schedule back`() {
+        val alice = simulated(client("alice") { waitUntil(5.seconds); connect(); waitUntil(2.seconds); say("one"); waitUntil(20.seconds); say("two") })
+        alice.advance(Duration.ZERO)
+        alice.advance(4.seconds)
+        assertEquals(0, loginRequests)
+        alice.advance(5.seconds)
+        assertEquals(1, loginRequests)
+        alice.letIn(8.seconds)
+        alice.advance(8.seconds)
+        assertEquals(listOf("say one"), keyboard.sent, "the time 2 s had passed, so no wait")
+        alice.advance(19.seconds)
+        assertEquals(listOf("say one"), keyboard.sent)
+        alice.advance(20.seconds)
+        assertEquals(listOf("say one", "say two"), keyboard.sent)
+    }
+
+    @Test
     fun `private lines and going to rooms are sent and reported`() {
         val alice = simulated(client("alice") { connect(); sayPrivately("bob", "psst"); goToMain(); goToPrivate("bob") })
         alice.advance(Duration.ZERO)

@@ -15,6 +15,11 @@ internal class ScriptBuilder {
         steps += Step.Wait(duration)
     }
 
+    /** Waits until [at] after the start of the run. */
+    fun waitUntil(at: Duration) {
+        steps += Step.WaitUntil(at)
+    }
+
     /** Opens a connection and logs in. */
     fun connect() {
         steps += Step.Connect

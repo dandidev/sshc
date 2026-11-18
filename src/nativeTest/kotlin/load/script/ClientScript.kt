@@ -11,7 +11,7 @@ internal class ClientScript(val name: String, val steps: List<Step>) {
         var isConnected = false
         for (step in steps) {
             when (step) {
-                is Step.Wait -> {}
+                is Step.Wait, is Step.WaitUntil -> {}
                 Step.Connect -> {
                     require(!isConnected) { "$name connects while it is connected" }
                     isConnected = true

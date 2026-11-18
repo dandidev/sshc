@@ -15,6 +15,9 @@ internal sealed interface Step {
     /** Does nothing for [duration], counted from the end of the step before. */
     data class Wait(val duration: Duration) : Step
 
+    /** Does nothing until [at] after the start of the run; if that has passed, it takes no time. */
+    data class WaitUntil(val at: Duration) : Step
+
     /** Opens a connection and logs in. */
     data object Connect : Step
 

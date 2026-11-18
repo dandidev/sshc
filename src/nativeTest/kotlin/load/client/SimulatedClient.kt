@@ -112,6 +112,7 @@ internal class SimulatedClient(
         val link = link
         when (step) {
             is Step.Wait -> phase = Phase.Waiting(stepEndedAt + step.duration)
+            is Step.WaitUntil -> phase = Phase.Waiting(maxOf(step.at, stepEndedAt)) // never back before the step before
             Step.Connect -> {
                 phase = Phase.LoggingIn
                 requestLogin()

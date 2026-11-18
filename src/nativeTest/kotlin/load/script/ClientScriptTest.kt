@@ -11,7 +11,7 @@ class ClientScriptTest {
 
     @Test
     fun `a client can wait before it connects and between steps`() {
-        assertEquals(3, script(Step.Wait(1.seconds), Step.Connect, Step.Wait(1.seconds)).steps.size)
+        assertEquals(4, script(Step.Wait(1.seconds), Step.WaitUntil(5.seconds), Step.Connect, Step.Wait(1.seconds)).steps.size)
     }
 
     @Test

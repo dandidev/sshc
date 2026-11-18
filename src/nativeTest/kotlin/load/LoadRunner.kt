@@ -4,6 +4,8 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.load.client.QUIT_WAIT
+import io.github.dandidev.sshc.load.persona.NOTE_LINE
+import io.github.dandidev.sshc.load.persona.OPENING_LINE
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
@@ -32,13 +34,6 @@ private const val SECONDS_IN_A_MINUTE = 60
 private val DRAIN = 5.seconds
 private val JOIN_WAIT_STEP = 100.milliseconds
 private val ROW_STEP = 1.seconds
-
-// What each of a pair says to open their room, the same for both: the server shows the room's lines to someone who
-// goes in, so these are known and not counted.
-private const val OPENING_LINE = "hello"
-
-// What a note says: the sender is shown it as the room's history when it goes in, so it is known and not counted.
-private const val NOTE_LINE = "note"
 
 /** What came of one login, on its way from the connecting thread to the chat thread. */
 private sealed interface LoginOutcome {

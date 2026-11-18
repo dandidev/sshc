@@ -10,6 +10,7 @@ class ScriptDslTest {
     fun `a client script lists its steps in the order they were written`() {
         val script = client("alice") {
             wait(125.seconds)
+            waitUntil(300.seconds)
             connect()
             say("Hortyog, mintha legjobb rendin menne dolga;")
             sayPrivately("bob", "hello")
@@ -21,6 +22,7 @@ class ScriptDslTest {
         assertEquals(
             listOf(
                 Step.Wait(125.seconds),
+                Step.WaitUntil(300.seconds),
                 Step.Connect,
                 Step.Say("Hortyog, mintha legjobb rendin menne dolga;"),
                 Step.SayPrivately("bob", "hello"),
