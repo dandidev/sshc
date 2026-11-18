@@ -97,7 +97,8 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("lost connections: $lostConnections")
     resources?.let { appendLine("after the quits: ${it.toText()}${if (it.isReleased) "" else " (NOT RELEASED)"}") }
     with(delivery) {
-        appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing")
+        val left = if (leftBeforeArrival > 0) ", not arrived because the bot left $leftBeforeArrival" else ""
+        appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing$left")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
         if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra")
         if (config.notes > 0) appendLine("notes: sent $notesSent, notices delivered $notesDelivered")

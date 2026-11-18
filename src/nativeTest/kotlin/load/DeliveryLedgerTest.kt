@@ -271,6 +271,31 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `what was on its way to a receiver that left is counted apart and no fault`() {
+        send(0)
+        receive(CAROL, 0)
+        ledger.recordLeft(BOB)
+        val stats = ledger.stats()
+        assertEquals(listOf(0L, 1L, 1L), listOf(stats.missing, stats.leftBeforeArrival, stats.delivered))
+        assertTrue(stats.isClean)
+        assertTrue(ledger.isSettled)
+        assertFalse(ledger.hasOutstandingFor(BOB))
+    }
+
+    @Test
+    fun `the room's history shown to a bot that joined again is neither a duplicate nor new`() {
+        send(0)
+        receive(BOB, 0)
+        receive(CAROL, 0)
+        ledger.recordLeft(BOB)
+        ledger.recordJoined(BOB)
+        assertNull(receive(BOB, 0), "shown again as history")
+        assertEquals(0, ledger.stats().duplicates)
+        send(1)
+        assertEquals(3.milliseconds, receive(BOB, 1), "what is said after it joined counts again")
+    }
+
+    @Test
     fun `someone who joined while it was on its way is not expected and not a fault`() {
         send(0, recipients = setOf(BOB))
         assertNull(receive(CAROL, 0))

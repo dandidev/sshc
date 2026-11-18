@@ -58,6 +58,14 @@ class RunReportTest {
     }
 
     @Test
+    fun `what did not arrive because the bot left is told apart from what is missing`() {
+        val text = summary.copy(delivery = cleanDelivery.copy(leftBeforeArrival = 3)).toSummaryText()
+        assertTrue("missing 0, not arrived because the bot left 3" in text, text)
+        assertTrue(summary.copy(delivery = cleanDelivery.copy(leftBeforeArrival = 3)).isClean)
+        assertFalse("not arrived" in summary.toSummaryText())
+    }
+
+    @Test
     fun `a run stopped early says so`() {
         assertTrue(summary.copy(isFinished = false).toSummaryText().startsWith("result: CLEAN (stopped early)"))
     }

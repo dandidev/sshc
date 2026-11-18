@@ -20,6 +20,7 @@ internal data class DeliveryStats(
     val refused: Long = 0,
     val notesSent: Long = 0,
     val notesDelivered: Long = 0,
+    val leftBeforeArrival: Long = 0,
 ) {
     /**
      * Whether every expected message and every note's notice arrived once, and the messages in order, and the
@@ -99,6 +100,7 @@ internal class DeliveryLedger(users: Int) {
     private var expected = 0L
     private var delivered = 0L
     private var duplicates = 0L
+    private var leftBeforeArrival = 0L
     private var reordered = 0L
     private var extra = 0L
     private var privateSent = 0L
@@ -194,6 +196,27 @@ internal class DeliveryLedger(users: Int) {
         historyBefore[receiver] = newestSent + 1
     }
 
+    /**
+     * Notes that [receiver] has joined, which shows it the room's last messages: of the messages sent so far, none
+     * counts as new to it, whether it got them on an earlier visit or missed them while away.
+     */
+    fun recordJoined(receiver: Int) {
+        historyBefore[receiver] = newestSent + 1
+    }
+
+    /**
+     * Notes that the connection of [receiver] is closed: what was still on its way to it is counted apart, as it
+     * left before it arrived, which is how the chat works and no loss.
+     */
+    fun recordLeft(receiver: Int) {
+        for (message in messages.values) {
+            if (message.outstanding.remove(receiver)) {
+                outstanding--
+                leftBeforeArrival++
+            }
+        }
+    }
+
     /** Notes that [sender] wrote privately to [target] without going on to talk, so that [target] is to get a notice. */
     fun recordNoteSent(sender: Int, target: Int) {
         notesSent++
@@ -224,6 +247,7 @@ internal class DeliveryLedger(users: Int) {
         refused = refused,
         notesSent = notesSent,
         notesDelivered = notesDelivered,
+        leftBeforeArrival = leftBeforeArrival,
     )
 
     /** Returns who missed what among the messages that have not arrived yet, for a run that has ended. */
