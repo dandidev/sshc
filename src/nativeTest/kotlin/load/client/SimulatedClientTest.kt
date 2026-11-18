@@ -1,0 +1,199 @@
+package io.github.dandidev.sshc.load.client
+
+import io.github.dandidev.sshc.load.script.ClientScript
+import io.github.dandidev.sshc.load.script.Destination
+import io.github.dandidev.sshc.load.script.client
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class SimulatedClientTest {
+    private val events = mutableListOf<ClientEvent>()
+    private var loginRequests = 0
+    private val connection = FakeConnection()
+
+    private fun simulated(script: ClientScript, interval: Duration = Duration.ZERO) =
+        SimulatedClient(script, WritePacer(interval), requestLogin = { loginRequests++ }, onEvent = { events += it })
+
+    // The login has finished and the welcome has come.
+    private fun SimulatedClient.letIn(at: Duration, nick: String? = "alice") {
+        loggedIn(connection, at)
+        connection.nick = nick
+    }
+
+    @Test
+    fun `a client waits and then asks for its login and is joined when the welcome has come`() {
+        val alice = simulated(client("alice") { wait(5.seconds); connect(); say("hi") })
+        alice.advance(Duration.ZERO)
+        alice.advance(4.seconds)
+        assertEquals(0, loginRequests)
+        alice.advance(5.seconds)
+        assertEquals(1, loginRequests)
+
+        alice.loggedIn(connection, 5.seconds)
+        alice.advance(6.seconds)
+        assertTrue(events.isEmpty(), "no welcome yet")
+        connection.nick = "alice"
+        alice.advance(7.seconds)
+
+        assertEquals(listOf(ClientEvent.Joined("alice"), ClientEvent.Said("alice", "hi")), events)
+        assertEquals(listOf("say hi"), connection.sent)
+        assertTrue(alice.isDone)
+    }
+
+    @Test
+    fun `a write waits for the pacer`() {
+        val alice = simulated(client("alice") { connect(); say("one"); say("two") }, interval = 1.seconds)
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        assertEquals(listOf("say one"), connection.sent)
+        alice.advance(999.milliseconds)
+        assertEquals(listOf("say one"), connection.sent)
+        alice.advance(1.seconds)
+        assertEquals(listOf("say one", "say two"), connection.sent)
+    }
+
+    @Test
+    fun `a wait counts from the end of the step before`() {
+        val alice = simulated(client("alice") { connect(); say("one"); wait(3.seconds); say("two") })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(10.seconds)
+        assertEquals(listOf("say one"), connection.sent)
+        alice.advance(12.seconds)
+        assertEquals(listOf("say one"), connection.sent, "the wait began when the first line was sent, at 10 s")
+        alice.advance(13.seconds)
+        assertEquals(listOf("say one", "say two"), connection.sent)
+    }
+
+    @Test
+    fun `a late call keeps the schedule of the waits and does not push them back`() {
+        val alice = simulated(client("alice") { connect(); wait(2.seconds); wait(3.seconds); say("on time") })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        alice.advance(10.seconds)
+        assertEquals(listOf("say on time"), connection.sent, "both waits were due by 5 s")
+    }
+
+    @Test
+    fun `private lines and going to rooms are sent and reported`() {
+        val alice = simulated(client("alice") { connect(); sayPrivately("bob", "psst"); goToMain(); goToPrivate("bob") })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        assertEquals(listOf("private bob psst", "go main", "go @bob"), connection.sent)
+        assertEquals(
+            listOf(
+                ClientEvent.Joined("alice"),
+                ClientEvent.SaidPrivately("alice", "bob", "psst"),
+                ClientEvent.WentTo("alice", Destination.Main),
+                ClientEvent.WentTo("alice", Destination.Private("bob")),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `after a quit the client stays until the connection is gone and then connects again`() {
+        val alice = simulated(client("alice") { connect(); quit(); connect() })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        assertEquals(listOf("quit"), connection.sent)
+        assertEquals(listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.QUIT)), events)
+        alice.advance(1.seconds)
+        assertEquals(1, loginRequests, "the first connection is still there")
+
+        connection.isConnected = false
+        alice.advance(2.seconds)
+        assertEquals(ClientEvent.Closed("alice"), events.last())
+        assertEquals(2, loginRequests)
+        assertEquals(0, connection.closeCalls, "closing is the run's")
+    }
+
+    @Test
+    fun `a client that is still connected when its quit has had its time has failed`() {
+        val alice = simulated(client("alice") { connect(); quit() })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        alice.advance(QUIT_WAIT)
+        assertEquals(ClientEvent.Failed("alice", "the connection did not close after the quit"), events.last())
+        assertTrue(alice.isDone)
+    }
+
+    @Test
+    fun `vanishing and resetting end the connection at once and the client goes on`() {
+        listOf("vanish" to LeaveCause.VANISH, "reset" to LeaveCause.RESET).forEach { (sent, cause) ->
+            events.clear()
+            loginRequests = 0
+            val bob = FakeConnection()
+            val script = client("bob") { connect(); if (cause == LeaveCause.VANISH) vanish() else reset(); connect() }
+            val alice = simulated(script)
+            alice.advance(Duration.ZERO)
+            alice.loggedIn(bob, Duration.ZERO)
+            bob.nick = "bob"
+            alice.advance(Duration.ZERO)
+            assertEquals(listOf(sent), bob.sent)
+            assertEquals(listOf(ClientEvent.Joined("bob"), ClientEvent.Left("bob", cause), ClientEvent.Closed("bob")), events)
+            assertEquals(2, loginRequests)
+            assertEquals(0, bob.closeCalls)
+        }
+    }
+
+    @Test
+    fun `a login that failed ends the client`() {
+        val alice = simulated(client("alice") { connect(); say("never") })
+        alice.advance(Duration.ZERO)
+        alice.loginFailed("connect failed: refused")
+        alice.advance(1.seconds)
+        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", "connect failed: refused")), events)
+        assertTrue(alice.isDone)
+    }
+
+    @Test
+    fun `a welcome that never comes ends the client`() {
+        val alice = simulated(client("alice") { connect(); say("never") })
+        alice.advance(Duration.ZERO)
+        alice.loggedIn(connection, Duration.ZERO)
+        alice.advance(WELCOME_WAIT)
+        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", "no welcome after the login")), events)
+        assertTrue(connection.sent.isEmpty())
+    }
+
+    @Test
+    fun `a connection that ends by itself is reported as lost`() {
+        val alice = simulated(client("alice") { connect(); wait(10.seconds); say("never") })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(1.seconds)
+        connection.isConnected = false
+        alice.advance(2.seconds)
+        assertEquals(
+            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", "the connection was lost")),
+            events,
+        )
+        assertTrue(alice.isDone)
+        assertFalse("say never" in connection.sent)
+    }
+
+    @Test
+    fun `a client that has done all its steps is done and sends nothing more`() {
+        val alice = simulated(client("alice") { connect() })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        assertTrue(alice.isDone)
+        val count = events.size
+        alice.advance(100.seconds)
+        assertEquals(count, events.size)
+        assertNull(events.firstOrNull { it is ClientEvent.Failed })
+    }
+}

@@ -3,6 +3,7 @@
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
+import io.github.dandidev.sshc.load.client.QUIT_WAIT
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
@@ -29,7 +30,6 @@ import kotlin.time.TimeSource
 private const val POLL_WAIT_MS = 10
 private const val SECONDS_IN_A_MINUTE = 60
 private val DRAIN = 5.seconds
-private val QUIT_WAIT = 3.seconds // the server closes a quitting connection after its QUIT_GRACE of 2 s
 private val JOIN_WAIT_STEP = 100.milliseconds
 private val ROW_STEP = 1.seconds
 

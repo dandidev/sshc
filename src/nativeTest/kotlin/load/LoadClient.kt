@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
+import io.github.dandidev.sshc.load.client.Connection
 
 // A line ends with a line feed, or, when the server put it above the line being typed, with the restore
 // of the cursor that takes the user back there.
@@ -18,40 +19,55 @@ private const val GO_MAIN = "/go #main"
  *
  * @property number which bot this is in the run.
  */
-internal class LoadClient(val number: Int, private val connection: TestClient) {
+internal class LoadClient(val number: Int, private val connection: TestClient) : Connection {
     private val partialLine = StringBuilder()
 
     /** The nick the server gave this bot in its welcome, or null before the welcome has arrived. */
-    var nick: String? = null
+    override var nick: String? = null
         private set
 
     /** Whether the connection still lives. */
-    var isConnected = true
+    override var isConnected = true
         private set
 
     /** Whether the bot is in the room and can be expected to get its messages. */
     val isPresent: Boolean get() = isConnected && nick != null
 
     /** The socket to wait on. */
-    val socketFd: Int get() = connection.socketFd
+    override val socketFd: Int get() = connection.socketFd
 
     /** Sends [text] as a line typed in the chat. */
-    fun say(text: String) = connection.send(text + ENTER)
+    override fun say(text: String) = connection.send(text + ENTER)
 
     /**
-     * Sends [text] as a private message to the user with the nick [partnerNick]: it opens their room if there is
+     * Sends [text] as a private message to the user with the nick [nick]: it opens their room if there is
      * none, and takes this bot into it, out of the room.
      */
-    fun sayPrivately(partnerNick: String, text: String) = say("@$partnerNick $text")
+    override fun sayPrivately(nick: String, text: String) = say("@$nick $text")
 
     /** Goes back to the room, as a user typing `/go #main`; the server shows the room's last messages again. */
-    fun goToMain() = say(GO_MAIN)
+    override fun goToMain() = say(GO_MAIN)
+
+    override fun goToPrivate(nick: String) = say("/go @$nick")
 
     /** Asks to leave, as a user typing `/quit`. */
-    fun quit() = say(QUIT)
+    override fun quit() = say(QUIT)
+
+    override fun vanish() {
+        connection.vanish()
+        isConnected = false
+    }
+
+    // The test client frees its session when it resets, so nothing may read it afterwards.
+    override fun reset() {
+        connection.reset()
+        isConnected = false
+    }
+
+    override fun close() = connection.close()
 
     /** Gives [onLine] each whole line that has arrived, and notes the welcome and the end of the connection. */
-    fun receiveAvailable(onLine: (String) -> Unit) {
+    override fun receiveAvailable(onLine: (String) -> Unit) {
         while (isConnected) {
             val bytes = connection.takeAvailableOrNull()
             if (bytes == null) isConnected = false
