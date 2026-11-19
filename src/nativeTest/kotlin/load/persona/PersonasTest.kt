@@ -5,6 +5,8 @@ import io.github.dandidev.sshc.load.MIN_WRITE_INTERVAL
 import io.github.dandidev.sshc.load.Role
 import io.github.dandidev.sshc.load.script.ClientScript
 import io.github.dandidev.sshc.load.script.Destination
+import io.github.dandidev.sshc.load.script.NOTE_LINE
+import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.random.Random

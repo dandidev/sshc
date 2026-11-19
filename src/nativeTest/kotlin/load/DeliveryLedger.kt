@@ -82,6 +82,9 @@ internal class DeliveryLedger(users: Int) {
         val outstanding: MutableSet<Int>,
         val isPrivate: Boolean,
     ) {
+        /** The receivers that were counted as gone before it arrived; one that gets it after all is delivered. */
+        val abandoned = mutableSetOf<Int>()
+
         /** Whether the server refused it for its message limit, so that nobody was to get it. */
         var isRefused = false
 
@@ -161,6 +164,13 @@ internal class DeliveryLedger(users: Int) {
                 if (isReordered(receiver, message, sequence)) reordered++
                 return at - message.sentAt
             }
+            receiver in message.abandoned -> {
+                message.abandoned -= receiver
+                leftBeforeArrival--
+                delivered++
+                if (isPrivate) privateDelivered++
+                return at - message.sentAt
+            }
             receiver in message.expected -> duplicates++
             else -> noteExtra(receiver, sender, text, isPrivate, at) // it joined while the message was on its way, or, if private, it was read by the wrong person
         }
@@ -205,12 +215,14 @@ internal class DeliveryLedger(users: Int) {
     }
 
     /**
-     * Notes that the connection of [receiver] is closed: what was still on its way to it is counted apart, as it
-     * left before it arrived, which is how the chat works and no loss.
+     * Notes that [receiver] is gone from the room the messages were said in, by leaving the chat or going to a private
+     * room: what was still on its way to it is counted apart, as it left before it arrived, which is how the chat
+     * works and no loss. One that arrives after all is counted as delivered then.
      */
     fun recordLeft(receiver: Int) {
         for (message in messages.values) {
             if (message.outstanding.remove(receiver)) {
+                message.abandoned += receiver
                 outstanding--
                 leftBeforeArrival++
             }

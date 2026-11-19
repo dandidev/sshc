@@ -4,8 +4,8 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.load.client.QUIT_WAIT
-import io.github.dandidev.sshc.load.persona.NOTE_LINE
-import io.github.dandidev.sshc.load.persona.OPENING_LINE
+import io.github.dandidev.sshc.load.script.NOTE_LINE
+import io.github.dandidev.sshc.load.script.OPENING_LINE
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get

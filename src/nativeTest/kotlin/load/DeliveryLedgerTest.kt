@@ -283,6 +283,19 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `a message that arrives after its receiver was counted as gone is delivered after all`() {
+        send(0)
+        receive(CAROL, 0)
+        ledger.recordLeft(BOB)
+        assertEquals(1, ledger.stats().leftBeforeArrival)
+        assertEquals(3.milliseconds, receive(BOB, 0))
+        val stats = ledger.stats()
+        assertEquals(listOf(0L, 0L, 2L, 0L), listOf(stats.leftBeforeArrival, stats.missing, stats.delivered, stats.duplicates))
+        assertNull(receive(BOB, 0), "a second arrival is a duplicate")
+        assertEquals(1, ledger.stats().duplicates)
+    }
+
+    @Test
     fun `the room's history shown to a bot that joined again is neither a duplicate nor new`() {
         send(0)
         receive(BOB, 0)

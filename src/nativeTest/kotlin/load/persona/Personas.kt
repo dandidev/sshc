@@ -3,18 +3,14 @@ package io.github.dandidev.sshc.load.persona
 import io.github.dandidev.sshc.load.LoadConfig
 import io.github.dandidev.sshc.load.Role
 import io.github.dandidev.sshc.load.TALKER_MESSAGE_SHARE
+import io.github.dandidev.sshc.load.script.NOTE_LINE
+import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.ScriptBuilder
 import io.github.dandidev.sshc.load.script.scenario
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/** What each of a pair says to open their room: the server shows the room's lines to someone who goes in, so it is known and not counted. */
-internal const val OPENING_LINE = "hello"
-
-/** What a note says: the sender is shown it as the room's history when it goes in, so it is known and not counted. */
-internal const val NOTE_LINE = "note"
 
 // The server lets a user belong to this many private rooms (MAX_PRIVATE_ROOMS_PER_USER in chat, which the program
 // can't see), and each note to someone new opens one.
