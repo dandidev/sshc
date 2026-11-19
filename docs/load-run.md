@@ -4,6 +4,8 @@ A realistic chat on this machine: one release server and a room of bots that tal
 
 The parameters and their limits are in [parameters.md](parameters.md#load-run), the code in `scripts/load.sh` and `src/nativeTest/kotlin/load/`.
 
+**How the run is built.** What each bot does is a script, written in a Kotlin DSL (`client("alice") { waitUntil(...); connect(); say("..."); sayPrivately("bob", "..."); quit() }`), and a run plays a scenario, a set of such scripts. `persona/` makes the scripts of a run from the options (talkers, occasional users, readers, private pairs, notes). `client/` steps one script as time passes over the bot's keyboard (what it types) and link (the connection), `model/` works out who is in which room and what should arrive, and `LoadRunner` is only the clock and the loop. A hand-written scenario goes in as the `scenario` argument of `LoadRunner`.
+
 ## Running it
 
 1. **Start it** in terminal 1, from the repository root:
@@ -53,7 +55,7 @@ What happens during the run:
 | `wake/s` | How often a server thread went to sleep by itself and was woken, per second, summed over its threads (voluntary context switches): how often the loop wakes |
 | `generator CPU %` | The bots' own process, to see that it doesn't limit the run |
 
-**Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Order means what the server can promise: every bot sees the room's messages in the same order (the order in which they first arrived, not the order the generator sent them in, as two bots writing at once may be taken in either order), and each bot's own messages arrive in the order it sent them. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. `extra` is a message a bot got without being expected to, for example one sent just as it joined: this alone doesn't make a run unclean.
+**Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Order means what the server can promise: two bots never see two room messages in opposite orders (two bots writing at once may be taken in either order, so the order the generator sent them in is no measure), and each bot's own messages arrive in the order it sent them. What was still on its way to a bot that went to a private room or quit is shown apart (`not arrived because the bot left`) and is no fault; if it arrives after all it counts as delivered. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. `extra` is a message a bot got without being expected to, for example one sent just as it joined: this alone doesn't make a run unclean.
 
 **When deliveries are missing**, the summary says who missed what, to look for what they have in common: how many messages were lost to every receiver and how many to some only; by receiver (with its role, the time the missed messages were sent, `one block` if it missed every message in that stretch and `scattered` if not, and the time it was first seen present); by sender; by text; by minute of the run; and the first five lines nobody expected (`extra`), as they came. The report data has them as arrays: `missingByReceiver`, `missingBySender`, `missingByText`, `missingByMinute`.
 

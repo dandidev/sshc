@@ -31,7 +31,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = config,
-                connect = { bot -> server.connect("bot-$bot", config.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -76,7 +76,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = withPairs,
-                connect = { bot -> server.connect("bot-$bot", withPairs.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -91,7 +91,8 @@ class LoadFunctionalTest {
             assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
             assertEquals(0, summary.delivery.privateExtra, summary.toSummaryText()) // no private line reached anyone else
             assertTrue(summary.isClean, summary.toSummaryText())
-            assertTrue(rows.last().conversations in 1..withPairs.privates / 2, "${rows.last().conversations} conversations")
+            val mostRooms = rows.maxOf { it.conversations } // the rooms close when the bots quit
+            assertTrue(mostRooms in 1..withPairs.privates / 2, "$mostRooms conversations")
         }
 
     // A hundred bots joining within six seconds at one message every 50 ms: the tempo is within the server's limit
@@ -106,7 +107,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = joiningFast.maxConnections) { server ->
             val summary = LoadRunner(
                 config = joiningFast,
-                connect = { bot -> server.connect("bot-$bot", joiningFast.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -128,7 +129,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = config.copy(duration = 60.seconds),
-                connect = { bot -> server.connect("bot-$bot", config.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { rows >= ROWS_BEFORE_STOP },
@@ -153,7 +154,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = withNotes.maxConnections) { server ->
             val summary = LoadRunner(
                 config = withNotes,
-                connect = { bot -> server.connect("bot-$bot", withNotes.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -181,7 +182,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = mostlyPairs.maxConnections) { server ->
             val summary = LoadRunner(
                 config = mostlyPairs,
-                connect = { bot -> server.connect("bot-$bot", mostlyPairs.sourceOf(bot)) },
+                connect = { name, source -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },

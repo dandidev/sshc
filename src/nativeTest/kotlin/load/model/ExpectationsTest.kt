@@ -73,6 +73,28 @@ class ExpectationsTest {
     }
 
     @Test
+    fun `the messages and the open rooms are counted without the opening lines and the notes`() {
+        join("alice", "bob", "carol")
+        saidPrivately("alice", "bob", OPENING_LINE)
+        saidPrivately("bob", "alice", OPENING_LINE)
+        saidPrivately("carol", "alice", NOTE_LINE)
+        said("carol", "hi")
+        saidPrivately("alice", "bob", "titok")
+        assertEquals(2, expectations.messageCount)
+        assertEquals(2, expectations.openRoomCount)
+    }
+
+    @Test
+    fun `a private line that reaches the one it was written to before the model had it in the room is early and no stray`() {
+        join("alice", "bob")
+        saidPrivately("alice", "bob", OPENING_LINE)
+        saidPrivately("alice", "bob", "titok")
+        assertEquals(0, ledger.stats().privateSent, "bob was not in the room, so only a notice was expected")
+        assertNull(expectations.onLine("bob", "@alice alice: titok"))
+        assertEquals(listOf(1L, 0L), listOf(ledger.stats().privateEarly, ledger.stats().privateExtra))
+    }
+
+    @Test
     fun `a note is expected as a notice at its target and counted when the notice comes`() {
         join("alice", "bob")
         saidPrivately("alice", "bob", NOTE_LINE)

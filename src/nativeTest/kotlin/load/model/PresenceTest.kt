@@ -68,6 +68,18 @@ class PresenceTest {
     }
 
     @Test
+    fun `the private rooms that are open are counted and closing one takes it off`() {
+        inChat("alice", "bob", "carol")
+        assertEquals(0, presence.privateRoomCount)
+        presence.saidPrivately("alice", "bob")
+        presence.saidPrivately("bob", "alice")
+        presence.saidPrivately("carol", "alice")
+        assertEquals(2, presence.privateRoomCount)
+        presence.left("alice")
+        assertEquals(0, presence.privateRoomCount)
+    }
+
+    @Test
     fun `a client can go to a private room only if there is one`() {
         inChat("alice", "bob")
         assertFalse(presence.wentToPrivate("alice", "bob"), "no conversation yet")

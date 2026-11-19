@@ -58,13 +58,14 @@ internal data class RunSummary(
     val presentAt: Map<Int, Duration> = emptyMap(),
     val extraSamples: List<ExtraSample> = emptyList(),
     val resources: ResourceCheck? = null,
+    val bots: Int = config.users,
 ) {
     /**
      * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
      * server gave back what the visits took.
      */
     val isClean: Boolean
-        get() = joined == config.users && failedLogins == 0 && lostConnections == 0 && delivery.isClean &&
+        get() = joined == bots && failedLogins == 0 && lostConnections == 0 && delivery.isClean &&
             resources?.isReleased != false
 }
 
@@ -92,7 +93,7 @@ internal fun StatusRow.toStatusLine(): String = listOf(
 /** The run in a few lines, for the end of the live output. */
 internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("result: ${if (isClean) "CLEAN" else "PROBLEMS FOUND"}${if (isFinished) "" else " (stopped early)"}")
-    appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of ${config.users}, failed logins $failedLogins")
+    appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of $bots, failed logins $failedLogins")
     firstLoginFailure?.let { appendLine("first login failure: $it") }
     appendLine("lost connections: $lostConnections")
     resources?.let { appendLine("after the quits: ${it.toText()}${if (it.isReleased) "" else " (NOT RELEASED)"}") }
@@ -100,7 +101,7 @@ internal fun RunSummary.toSummaryText(): String = buildString {
         val left = if (leftBeforeArrival > 0) ", not arrived because the bot left $leftBeforeArrival" else ""
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing$left")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
-        if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra")
+        if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra${if (privateEarly > 0) ", early $privateEarly" else ""}")
         if (config.notes > 0) appendLine("notes: sent $notesSent, notices delivered $notesDelivered")
         appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
     }

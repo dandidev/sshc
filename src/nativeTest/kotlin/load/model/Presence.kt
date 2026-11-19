@@ -31,6 +31,9 @@ internal class Presence {
     private val current = mutableMapOf<String, Room>()
     private val privateRooms = mutableSetOf<Set<String>>() // each room as its two clients
 
+    /** How many private rooms are open. */
+    val privateRoomCount: Int get() = privateRooms.size
+
     /** Puts [client] in the chat, in the main room. */
     fun joined(client: String) {
         require(client !in current) { "$client is in the chat already" }

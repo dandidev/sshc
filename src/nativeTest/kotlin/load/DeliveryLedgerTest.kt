@@ -241,6 +241,42 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `a private line from the one who wrote to the receiver that was not expected as text is early and no stray`() {
+        ledger.recordPrivateWritten(ALICE, BOB)
+        assertNull(ledger.recordReceived(BOB, ALICE, "titok", 1.seconds, isPrivate = true))
+        val stats = ledger.stats()
+        assertEquals(listOf(1L, 0L, 0L), listOf(stats.privateEarly, stats.privateExtra, stats.extra))
+        assertTrue(stats.isClean)
+    }
+
+    @Test
+    fun `a private line from someone who did not write to the receiver is a stray`() {
+        ledger.recordPrivateWritten(ALICE, BOB)
+        assertNull(ledger.recordReceived(CAROL, ALICE, "titok", 1.seconds, isPrivate = true))
+        val stats = ledger.stats()
+        assertEquals(listOf(0L, 1L, 1L), listOf(stats.privateEarly, stats.privateExtra, stats.extra))
+    }
+
+    @Test
+    fun `a private line that was expected as text is delivered and not early`() {
+        ledger.recordPrivateWritten(ALICE, BOB)
+        ledger.recordSent(0, ALICE, "titok", 1000.milliseconds, setOf(BOB), isPrivate = true)
+        assertEquals(3.milliseconds, ledger.recordReceived(BOB, ALICE, "titok", 1003.milliseconds, isPrivate = true))
+        assertEquals(0, ledger.stats().privateEarly)
+    }
+
+    @Test
+    fun `a receiver that missed a message does not make the others look reordered`() {
+        val ledger = DeliveryLedger(users = 4)
+        ledger.recordSent(0, ALICE, "one", 1000.milliseconds, setOf(CAROL))
+        ledger.recordSent(1, BOB, "two", 1001.milliseconds, setOf(CAROL, DAVE))
+        ledger.recordReceived(DAVE, BOB, "two", 1010.milliseconds) // DAVE joined between the two, and is read first
+        ledger.recordReceived(CAROL, ALICE, "one", 1011.milliseconds)
+        ledger.recordReceived(CAROL, BOB, "two", 1012.milliseconds)
+        assertEquals(0, ledger.stats().reordered)
+    }
+
+    @Test
     fun `a private message arriving before room messages does not disturb the room's order`() {
         val ledger = DeliveryLedger(users = 4)
         ledger.recordSent(0, ALICE, "one", 1000.milliseconds, setOf(CAROL, DAVE))
@@ -255,22 +291,6 @@ class DeliveryLedgerTest {
     }
 
     @Test
-    fun `a receiver has something outstanding from the sending until the arrival`() {
-        send(0, recipients = setOf(BOB))
-        assertTrue(ledger.hasOutstandingFor(BOB))
-        assertFalse(ledger.hasOutstandingFor(CAROL))
-        receive(BOB, 0)
-        assertFalse(ledger.hasOutstandingFor(BOB))
-    }
-
-    @Test
-    fun `a message the server refused is no longer outstanding`() {
-        send(0, recipients = setOf(BOB))
-        ledger.recordRefused(ALICE)
-        assertFalse(ledger.hasOutstandingFor(BOB))
-    }
-
-    @Test
     fun `what was on its way to a receiver that left is counted apart and no fault`() {
         send(0)
         receive(CAROL, 0)
@@ -279,7 +299,6 @@ class DeliveryLedgerTest {
         assertEquals(listOf(0L, 1L, 1L), listOf(stats.missing, stats.leftBeforeArrival, stats.delivered))
         assertTrue(stats.isClean)
         assertTrue(ledger.isSettled)
-        assertFalse(ledger.hasOutstandingFor(BOB))
     }
 
     @Test

@@ -18,6 +18,14 @@ class RhythmTest {
     }
 
     @Test
+    fun `the first gap is anywhere from none to the mean`() {
+        val rhythm = Rhythm(mean = 20.seconds, random = Random(1))
+        val gaps = List(500) { rhythm.firstGap() }
+        assertTrue(gaps.all { it in MIN_WRITE_INTERVAL..20.seconds }, "$gaps")
+        assertTrue(gaps.min() < 3.seconds && gaps.max() > 18.seconds, "they use the whole range")
+    }
+
+    @Test
     fun `no gap is shorter than the server's limit allows`() {
         val rhythm = Rhythm(mean = 1.seconds, random = Random(1))
         assertTrue(List(500) { rhythm.nextGap() }.all { it >= MIN_WRITE_INTERVAL })

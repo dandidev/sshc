@@ -18,8 +18,8 @@ class SimulatedClientTest {
     private val keyboard = FakeKeyboard()
     private val link = FakeLink()
 
-    private fun simulated(script: ClientScript, interval: Duration = Duration.ZERO) =
-        SimulatedClient(script, WritePacer(interval), requestLogin = { loginRequests++ }, onEvent = { events += it })
+    private fun simulated(script: ClientScript, interval: Duration = Duration.ZERO, mayQuit: (Duration) -> Boolean = { true }) =
+        SimulatedClient(script, WritePacer(interval), requestLogin = { loginRequests++ }, onEvent = { events += it }, mayQuit = mayQuit)
 
     // The login has finished and the welcome has come.
     private fun SimulatedClient.letIn(at: Duration, nick: String? = "alice") {
@@ -137,13 +137,28 @@ class SimulatedClientTest {
     }
 
     @Test
+    fun `a quit waits while the run does not allow it`() {
+        var isAllowed = false
+        val alice = simulated(client("alice") { connect(); quit() }, mayQuit = { isAllowed })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(Duration.ZERO)
+        alice.advance(5.seconds)
+        assertTrue(keyboard.sent.isEmpty(), "held back")
+        assertFalse(alice.isDone)
+        isAllowed = true
+        alice.advance(5.seconds + 100.milliseconds)
+        assertEquals(listOf("quit"), keyboard.sent)
+    }
+
+    @Test
     fun `a client that is still connected when its quit has had its time has failed`() {
         val alice = simulated(client("alice") { connect(); quit() })
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(Duration.ZERO)
         alice.advance(QUIT_WAIT)
-        assertEquals(ClientEvent.Failed("alice", "the connection did not close after the quit"), events.last())
+        assertEquals(ClientEvent.Failed("alice", FailureKind.QUIT, "the connection did not close after the quit"), events.last())
         assertTrue(alice.isDone)
     }
 
@@ -174,7 +189,7 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.loginFailed("connect failed: refused")
         alice.advance(1.seconds)
-        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", "connect failed: refused")), events)
+        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", FailureKind.LOGIN, "connect failed: refused")), events)
         assertTrue(alice.isDone)
     }
 
@@ -184,7 +199,7 @@ class SimulatedClientTest {
         alice.advance(Duration.ZERO)
         alice.loggedIn(keyboard, link, Duration.ZERO)
         alice.advance(WELCOME_WAIT)
-        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", "no welcome after the login")), events)
+        assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", FailureKind.WELCOME, "no welcome after the login")), events)
         assertTrue(keyboard.sent.isEmpty())
     }
 
@@ -197,7 +212,7 @@ class SimulatedClientTest {
         link.isConnected = false
         alice.advance(2.seconds)
         assertEquals(
-            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", "the connection was lost")),
+            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", FailureKind.LOST, "the connection was lost")),
             events,
         )
         assertTrue(alice.isDone)

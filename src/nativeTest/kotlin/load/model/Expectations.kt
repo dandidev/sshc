@@ -33,6 +33,12 @@ internal class Expectations(
     private val returning = mutableSetOf<String>() // asked to go back to the main room, and not yet told they are
     private var sequence = 0
 
+    /** How many messages were said so far, in the room or privately; notes and the lines that open a room are not. */
+    val messageCount: Int get() = sequence
+
+    /** How many private rooms are open. */
+    val openRoomCount: Int get() = presence.privateRoomCount
+
     /** Notes that the login of [client] is done, before its welcome, which brings the room's last lines. */
     fun loggedIn(client: String) = ledger.recordJoined(number(client))
 
@@ -87,6 +93,7 @@ internal class Expectations(
         val client = event.client
         val wasInMain = presence.roomOf(client) == Room.Main
         val heard = presence.saidPrivately(client, target) as? Said.Heard ?: return
+        ledger.recordPrivateWritten(number(client), number(target))
         if (wasInMain) ledger.recordLeft(number(client))
         when (event.text) {
             OPENING_LINE -> {}

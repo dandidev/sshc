@@ -17,6 +17,7 @@ internal data class DeliveryStats(
     val privateSent: Long = 0,
     val privateDelivered: Long = 0,
     val privateExtra: Long = 0,
+    val privateEarly: Long = 0,
     val refused: Long = 0,
     val notesSent: Long = 0,
     val notesDelivered: Long = 0,
@@ -87,17 +88,14 @@ internal class DeliveryLedger(users: Int) {
 
         /** Whether the server refused it for its message limit, so that nobody was to get it. */
         var isRefused = false
-
-        /** The place of this room message in the order of first arrival, or [NOTHING_RECEIVED] until someone got it. */
-        var arrivalRank = NOTHING_RECEIVED
     }
 
     private val messages = mutableMapOf<Int, SentMessage>()
     private var outstanding = 0L
     private val newestSequence = mutableMapOf<Pair<Int, String>, Int>()
     private val newestOfSender = mutableMapOf<Int, Int>()
-    private var nextArrivalRank = 0
-    private val lastRankReceived = IntArray(users) { NOTHING_RECEIVED }
+    private val lastRoomMessageReceived = IntArray(users) { NOTHING_RECEIVED }
+    private val seenInOrder = mutableSetOf<Pair<Int, Int>>() // two room messages that some receiver got one right after the other
     private val lastSequenceReceived = mutableMapOf<Pair<Int, Int>, Int>() // by receiver and sender
     private var sent = 0L
     private var expected = 0L
@@ -109,6 +107,8 @@ internal class DeliveryLedger(users: Int) {
     private var privateSent = 0L
     private var privateDelivered = 0L
     private var privateExtra = 0L
+    private var privateEarly = 0L
+    private val privateWrittenTo = mutableSetOf<Pair<Int, Int>>() // by sender and target
     private var refused = 0L
     private val extraSamples = mutableListOf<ExtraSample>()
     private var newestSent = -1
@@ -141,6 +141,10 @@ internal class DeliveryLedger(users: Int) {
      */
     fun recordReceived(receiver: Int, sender: Int, text: String, at: Duration, isPrivate: Boolean = false): Duration? {
         val sequence = newestSequence[sender to text]
+        if (isPrivate && (sender to receiver) in privateWrittenTo && !isExpectedPrivately(sequence, receiver)) {
+            privateEarly++ // the other of the two got it before the model had it go into the room: no loss, and no leak
+            return null
+        }
         if (sequence != null && !isPrivate && sequence < historyBefore[receiver]) return null // shown again as history
         if (sequence == null) {
             noteExtra(receiver, sender, text, isPrivate, at)
@@ -177,14 +181,29 @@ internal class DeliveryLedger(users: Int) {
         return null
     }
 
-    // The order of the room is the order in which its messages first arrived, as the sending order of two senders
-    // is not up to the server. What is not allowed is that receivers see the room in different orders, or that one
-    // sender's messages, which share a connection, arrive out of order. A private message has no place in the room's order.
+    private fun isExpectedPrivately(sequence: Int?, receiver: Int): Boolean {
+        val message = sequence?.let(messages::get) ?: return false
+        return message.isPrivate && receiver in message.expected
+    }
+
+    /** Notes that [sender] wrote privately to [target], so that a private line from [sender] reaching [target] is not a stray. */
+    fun recordPrivateWritten(sender: Int, target: Int) {
+        privateWrittenTo += sender to target
+    }
+
+    // The sending order of two senders is not up to the server, and no one but the server knows the order it chose.
+    // What is not allowed is that two receivers see two room messages in opposite orders, which shows from each pair
+    // that a receiver got one right after the other, or that one sender's messages, which share a connection, arrive
+    // out of order. A receiver that missed a message, such as one that had just joined, says nothing about it. A private
+    // message has no place in the room's order.
     private fun isReordered(receiver: Int, message: SentMessage, sequence: Int): Boolean {
         var isOutOfOrder = false
         if (!message.isPrivate) {
-            if (message.arrivalRank == NOTHING_RECEIVED) message.arrivalRank = nextArrivalRank++
-            if (message.arrivalRank < lastRankReceived[receiver]) isOutOfOrder = true else lastRankReceived[receiver] = message.arrivalRank
+            val previous = lastRoomMessageReceived[receiver]
+            if (previous != NOTHING_RECEIVED) {
+                if ((sequence to previous) in seenInOrder) isOutOfOrder = true else seenInOrder += previous to sequence
+            }
+            lastRoomMessageReceived[receiver] = sequence
         }
         val senderKey = receiver to message.sender
         if (sequence < (lastSequenceReceived[senderKey] ?: NOTHING_RECEIVED)) isOutOfOrder = true else lastSequenceReceived[senderKey] = sequence
@@ -256,6 +275,7 @@ internal class DeliveryLedger(users: Int) {
         privateSent = privateSent,
         privateDelivered = privateDelivered,
         privateExtra = privateExtra,
+        privateEarly = privateEarly,
         refused = refused,
         notesSent = notesSent,
         notesDelivered = notesDelivered,
@@ -297,9 +317,6 @@ internal class DeliveryLedger(users: Int) {
         refused++
         return true
     }
-
-    /** Whether a message is still on its way to [receiver], which has not got it yet. */
-    fun hasOutstandingFor(receiver: Int): Boolean = messages.values.any { receiver in it.outstanding }
 
     /** Returns the first few lines that nobody expected, to see what they were. */
     fun extraSamples(): List<ExtraSample> = extraSamples.toList()

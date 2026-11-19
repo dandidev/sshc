@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.load.script.ClientScript
 import io.github.dandidev.sshc.load.script.Destination
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** How long a client gets to see its welcome after its login; the server's login timeout is shorter. */
@@ -11,6 +12,9 @@ internal val WELCOME_WAIT = 10.seconds
 
 /** How long a client that has quit gets to see the connection close: the server closes it after its QUIT_GRACE of 2 s. */
 internal val QUIT_WAIT = 3.seconds
+
+// How often a client that is held back from quitting asks again.
+private val QUIT_RECHECK = 100.milliseconds
 
 private sealed interface Phase {
     data object Ready : Phase
@@ -30,12 +34,15 @@ private sealed interface Phase {
  * follow pass at once. Chat thread only.
  *
  * @param requestLogin asks the run to log this client in; the answer comes as [loggedIn] or [loginFailed].
+ * @param mayQuit says whether the client may quit at a time: the run holds the quits at the end until what was said
+ * has arrived.
  */
 internal class SimulatedClient(
     private val script: ClientScript,
     private val pacer: WritePacer,
     private val requestLogin: () -> Unit,
     private val onEvent: (ClientEvent) -> Unit,
+    private val mayQuit: (Duration) -> Boolean = { true },
 ) {
     private val name = script.name
     private var index = 0
@@ -55,7 +62,7 @@ internal class SimulatedClient(
     }
 
     /** Tells the client that its login failed, for [reason]. */
-    fun loginFailed(reason: String) = fail(reason)
+    fun loginFailed(reason: String) = fail(FailureKind.LOGIN, reason)
 
     /** Does what is due at [now]: as many steps as can be done without waiting. */
     fun advance(now: Duration) {
@@ -84,12 +91,12 @@ internal class SimulatedClient(
         forgetLine()
         onEvent(ClientEvent.Left(name, LeaveCause.LOST))
         onEvent(ClientEvent.Closed(name))
-        fail("the connection was lost")
+        fail(FailureKind.LOST, "the connection was lost")
     }
 
-    private fun fail(reason: String) {
+    private fun fail(kind: FailureKind, reason: String) {
         phase = Phase.Failed
-        onEvent(ClientEvent.Failed(name, reason))
+        onEvent(ClientEvent.Failed(name, kind, reason))
     }
 
     private fun finishStep(at: Duration) {
@@ -105,6 +112,10 @@ internal class SimulatedClient(
         val step = script.steps[index]
         if (step.isWrite && !pacer.mayWriteAt(now)) {
             phase = Phase.Waiting(pacer.nextWriteAt())
+            return true
+        }
+        if (step == Step.Quit && !mayQuit(now)) {
+            phase = Phase.Waiting(now + QUIT_RECHECK)
             return true
         }
         index++
@@ -158,7 +169,7 @@ internal class SimulatedClient(
             finishStep(now)
             return true
         }
-        if (now >= current.deadline) fail("no welcome after the login")
+        if (now >= current.deadline) fail(FailureKind.WELCOME, "no welcome after the login")
         return false
     }
 
@@ -169,7 +180,7 @@ internal class SimulatedClient(
             finishStep(now)
             return true
         }
-        if (now >= current.deadline) fail("the connection did not close after the quit")
+        if (now >= current.deadline) fail(FailureKind.QUIT, "the connection did not close after the quit")
         return false
     }
 

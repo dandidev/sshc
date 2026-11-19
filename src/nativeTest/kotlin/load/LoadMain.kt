@@ -88,7 +88,7 @@ fun main(args: Array<String>) {
     val summary = LoadRunner(
         config = config,
         // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
-        connect = { bot -> TestClient(port, "bot-$bot", config.sourceOf(bot), generateKey(), hostKey).also { it.login() } },
+        connect = { name, source -> TestClient(port, name, source, generateKey(), hostKey).also { it.login() } },
         serverSampler = ProcessSampler(serverPid, ticksPerSecond),
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,

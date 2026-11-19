@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val MAX_NOTE_PARTNERS = 10
 
 // How long after both of a pair have joined they open their room: logins take their time under load.
-private val PAIR_OPENING_DELAY = 5.seconds
+private val PAIR_OPENING_DELAY = 3.seconds
 
 /** Returns the name of the bot numbered [bot], which is also its user name and, if it is free, its nick. */
 internal fun botName(bot: Int): String = "bot-$bot"
@@ -70,12 +70,13 @@ internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
 // Says [speak] after each gap, from [from] until the next gap would end after [end].
 private fun ScriptBuilder.chatterUntil(from: Duration, end: Duration, rhythm: Rhythm, speak: ScriptBuilder.() -> Unit) {
     var cursor = from
+    var gap = rhythm.firstGap()
     while (true) {
-        val gap = rhythm.nextGap()
         if (cursor + gap > end) return
         wait(gap)
         speak()
         cursor += gap
+        gap = rhythm.nextGap()
     }
 }
 
