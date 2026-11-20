@@ -91,7 +91,7 @@ internal class SimulatedClient(
         forgetLine()
         onEvent(ClientEvent.Left(name, LeaveCause.LOST))
         onEvent(ClientEvent.Closed(name))
-        fail(FailureKind.LOST, "the connection was lost")
+        fail(FailureKind.LOST, "the connection was lost after step $index of ${script.steps.size}: ${script.steps.getOrNull(index - 1)}")
     }
 
     private fun fail(kind: FailureKind, reason: String) {

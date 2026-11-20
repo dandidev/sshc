@@ -212,7 +212,7 @@ class SimulatedClientTest {
         link.isConnected = false
         alice.advance(2.seconds)
         assertEquals(
-            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", FailureKind.LOST, "the connection was lost")),
+            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", FailureKind.LOST, "the connection was lost after step 2 of 3: Wait(duration=10s)")),
             events,
         )
         assertTrue(alice.isDone)
