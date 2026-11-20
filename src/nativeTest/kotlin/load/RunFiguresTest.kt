@@ -9,7 +9,7 @@ import kotlin.time.Duration.Companion.seconds
 class RunFiguresTest {
     private val config = LoadConfig(duration = 60.seconds, joinWindow = 10.seconds, settleBefore = 0.seconds, settleAfter = 0.seconds)
     private val latency = LatencySummary(10, 2.milliseconds, 4.milliseconds, 6.milliseconds)
-    private val delivery = DeliveryStats(sent = 2, expected = 4, delivered = 4, missing = 0, duplicates = 0, reordered = 0, extra = 0)
+    private val delivery = DeliveryStats(sent = 2, expected = 4, delivered = 4, missing = 0, duplicates = 0, reordered = 0)
     private val summary = RunSummary(
         config = config, joined = config.users, failedLogins = 0, firstLoginFailure = null, lostConnections = 0,
         delivery = delivery, latency = latency, ranFor = 60.seconds, isFinished = true,

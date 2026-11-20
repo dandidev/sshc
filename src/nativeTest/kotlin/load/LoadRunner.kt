@@ -128,7 +128,6 @@ internal class LoadRunner(
             isFinished = isFinished,
             missingBreakdown = ledger.missingBreakdown(),
             presentAt = presentAt.toMap(),
-            extraSamples = ledger.extraSamples(),
             duplicateSamples = ledger.duplicateSamples(),
             resources = resourceCheckOrNull(),
             bots = names.size,

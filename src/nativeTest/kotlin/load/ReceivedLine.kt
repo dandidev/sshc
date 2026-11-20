@@ -11,7 +11,6 @@ private const val NICK_SEPARATOR = ": "
 private const val WELCOME_PREFIX = "Welcome, "
 private const val WELCOME_SUFFIX = "! Type /help for commands."
 private const val BACK_IN_MAIN_NOTICE = "* you are in #main"
-private val WROTE_TO_YOU_NOTICE = Regex("""\* @(\S+) wrote to you$""")
 private val ENTERED_PRIVATE_ROOM_NOTICE = Regex("""\* you are in @(\S+)$""")
 
 /**
@@ -40,13 +39,6 @@ internal fun spokenLineOrNull(line: String): SpokenLine? {
  * behind the bot's prompt, on the same line, so it is looked for in what stands on the screen.
  */
 internal fun isRefusalNotice(line: String): Boolean = TOO_MANY_MESSAGES in visibleTextOf(line)
-
-/**
- * The nick of whoever wrote privately, if [line] is the notice that someone did, or null otherwise. The notice
- * comes to a user who is in another room, without the text, and may stand behind the user's prompt.
- */
-internal fun noteWriterOrNull(line: String): String? =
-    WROTE_TO_YOU_NOTICE.find(visibleTextOf(line))?.groupValues?.get(1)
 
 /**
  * Whether [line] is the notice that the user is in `#main` again, after which the server shows the room's last

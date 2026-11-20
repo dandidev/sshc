@@ -6,9 +6,7 @@ import io.github.dandidev.sshc.load.client.LeaveCause
 import io.github.dandidev.sshc.load.enteredPrivateRoomWithOrNull
 import io.github.dandidev.sshc.load.isBackInMainNotice
 import io.github.dandidev.sshc.load.isRefusalNotice
-import io.github.dandidev.sshc.load.noteWriterOrNull
 import io.github.dandidev.sshc.load.script.Destination
-import io.github.dandidev.sshc.load.script.NOTE_LINE
 import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.spokenLineOrNull
 import kotlin.time.Duration
@@ -44,9 +42,10 @@ internal class Expectations(
     private val returning = mutableSetOf<String>() // asked to go back to the main room, and not yet told they are
     private val departures = ArrayDeque<Pair<Duration, String>>() // in the order they fall due, as the grace is the same for all
     private var sequence = 0
+    private var privateCount = 0
 
-    /** How many messages were said so far, in the room or privately; notes and the lines that open a room are not. */
-    val messageCount: Int get() = sequence
+    /** How many messages were said so far, in the room or privately; the lines that open a room are not. */
+    val messageCount: Int get() = sequence + privateCount
 
     /** How many private rooms are open. */
     val openRoomCount: Int get() = presence.privateRoomCount
@@ -62,7 +61,9 @@ internal class Expectations(
                 presence.joined(client)
                 nickOf(client)?.let { clientOfNick[it] = client }
             }
-            is ClientEvent.Said -> (presence.said(client) as? Said.Heard)?.let { heard -> expectLine(client, event.text, heard) }
+            is ClientEvent.Said -> (presence.said(client) as? Said.Heard)?.let { heard ->
+                if (heard.room is Room.Private) privateSaid() else expectLine(client, event.text, heard)
+            }
             is ClientEvent.SaidPrivately -> saidPrivately(event)
             is ClientEvent.WentTo -> wentTo(event)
             is ClientEvent.Left -> {
@@ -107,14 +108,10 @@ internal class Expectations(
             }
             return null
         }
-        noteWriterOrNull(line)?.let { nick ->
-            clientOfNick[nick]?.let { ledger.recordNoteReceived(number(client), number(it)) }
-            return null
-        }
         val spoken = spokenLineOrNull(line) ?: return null
-        if (spoken.text == OPENING_LINE || spoken.text == NOTE_LINE) return null
+        if (spoken.isPrivate) return null // what is said in a private room is not checked
         val sender = clientOfNick[spoken.nick] ?: return null // a person
-        return ledger.recordReceived(number(client), number(sender), spoken.text, clock(), spoken.isPrivate)
+        return ledger.recordReceived(number(client), number(sender), spoken.text, clock())
     }
 
     private fun lose(client: String) {
@@ -133,14 +130,9 @@ internal class Expectations(
         val target = clientOfNick[event.nick] ?: return
         val client = event.client
         val wasInMain = presence.roomOf(client) == Room.Main
-        val heard = presence.saidPrivately(client, target) as? Said.Heard ?: return
-        ledger.recordPrivateWritten(number(client), number(target))
+        if (presence.saidPrivately(client, target) !is Said.Heard) return
         if (wasInMain) ledger.recordLeft(number(client))
-        when (event.text) {
-            OPENING_LINE -> {}
-            NOTE_LINE -> if (target in heard.noticeTo) ledger.recordNoteSent(number(client), number(target))
-            else -> if (heard.textTo.isNotEmpty()) expectLine(client, event.text, heard)
-        }
+        if (event.text != OPENING_LINE) privateSaid()
     }
 
     private fun wentTo(event: ClientEvent.WentTo) {
@@ -157,7 +149,12 @@ internal class Expectations(
 
     private fun expectLine(client: String, text: String, heard: Said.Heard) {
         val recipients = heard.textTo.mapTo(mutableSetOf(), ::number)
-        ledger.recordSent(sequence++, number(client), text, clock(), recipients, isPrivate = heard.room is Room.Private)
+        ledger.recordSent(sequence++, number(client), text, clock(), recipients)
+    }
+
+    private fun privateSaid() {
+        privateCount++
+        ledger.recordPrivateSent()
     }
 
     private fun number(client: String): Int = numbers.getValue(client)

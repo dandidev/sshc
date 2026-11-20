@@ -76,20 +76,6 @@ class ReceivedLineTest {
     }
 
     @Test
-    fun `the notice of a private message tells who wrote and may stand behind the prompt`() {
-        assertEquals("bot-3", noteWriterOrNull("* @${RED}bot-3$RESET wrote to you\r"))
-        assertEquals("bot-3", noteWriterOrNull("${RED}bot-4$RESET: * @${RED}bot-3$RESET wrote to you\r"), "behind the prompt")
-        assertEquals("bot-3", noteWriterOrNull("@${RED}bot-5$RESET ${RED}bot-4$RESET: * @${RED}bot-3$RESET wrote to you"), "in a room")
-    }
-
-    @Test
-    fun `other lines are not the notice of a private message`() {
-        assertNull(noteWriterOrNull("bot-1: @bot-3 wrote to you\r"), "a message that says so")
-        assertNull(noteWriterOrNull("* you are in @bot-3\r"))
-        assertNull(noteWriterOrNull("* ${RED}bot-2$RESET (abcd1234) joined\r"))
-    }
-
-    @Test
     fun `the notice of being back in main is recognised and may stand behind the prompt`() {
         assertEquals(true, isBackInMainNotice("* you are in #main\r"))
         assertEquals(true, isBackInMainNotice("@${RED}bot-5$RESET ${RED}bot-4$RESET: * you are in #main\r"))

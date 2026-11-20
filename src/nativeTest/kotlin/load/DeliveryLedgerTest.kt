@@ -89,16 +89,6 @@ class DeliveryLedgerTest {
     }
 
     @Test
-    fun `the first few lines nobody expected are kept as samples`() {
-        repeat(7) { ledger.recordReceived(BOB, ALICE, "unknown $it", (it * 1000).milliseconds, isPrivate = it == 1) }
-        val samples = ledger.extraSamples()
-        assertEquals(5, samples.size)
-        assertEquals(ExtraSample(BOB, ALICE, "unknown 0", isPrivate = false, at = 0.milliseconds), samples.first())
-        assertEquals(listOf("unknown 0", "unknown 1", "unknown 2", "unknown 3", "unknown 4"), samples.map { it.text })
-        assertTrue(samples[1].isPrivate)
-    }
-
-    @Test
     fun `a message the server refused is no longer expected and is counted as refused`() {
         send(0)
         assertTrue(ledger.recordRefused(ALICE))
@@ -127,63 +117,6 @@ class DeliveryLedgerTest {
         receive(BOB, 0)
         assertFalse(ledger.recordRefused(ALICE), "the notice must be of something else, such as an opening line")
         assertEquals(0, ledger.stats().refused)
-    }
-
-    @Test
-    fun `a private message is expected only at its partner and counted as private`() {
-        ledger.recordSent(0, ALICE, "hush", 0.milliseconds, setOf(BOB), isPrivate = true)
-        assertEquals(3.milliseconds, ledger.recordReceived(BOB, ALICE, "hush", 3.milliseconds, isPrivate = true))
-        assertNull(ledger.recordReceived(CAROL, ALICE, "hush", 4.milliseconds, isPrivate = true))
-        val stats = ledger.stats()
-        // Carol reading it is one extra, which a run doesn't call unclean, but the report shows.
-        assertEquals(listOf(1L, 1L, 1L, 1L, 1L), listOf(stats.sent, stats.expected, stats.delivered, stats.extra, stats.privateDelivered))
-        assertEquals(1L, stats.privateSent)
-        assertTrue(stats.isClean)
-    }
-
-    @Test
-    fun `a private message that shows as a line of the main room is no delivery`() {
-        ledger.recordSent(0, ALICE, "hush", 0.milliseconds, setOf(BOB), isPrivate = true)
-        assertNull(ledger.recordReceived(BOB, ALICE, "hush", 3.milliseconds, isPrivate = false))
-        assertEquals(1, ledger.stats().missing)
-        assertEquals(1, ledger.stats().extra)
-        assertFalse(ledger.stats().isClean)
-    }
-
-    @Test
-    fun `a message of the main room that shows as a private line is no delivery`() {
-        send(0)
-        assertNull(ledger.recordReceived(BOB, ALICE, "line 0", 3.milliseconds, isPrivate = true))
-        assertEquals(2, ledger.stats().missing)
-        assertEquals(1, ledger.stats().extra)
-    }
-
-    @Test
-    fun `a private line nobody should have is counted as private extra and a main one is not`() {
-        ledger.recordSent(0, ALICE, "hush", 0.milliseconds, setOf(BOB), isPrivate = true)
-        ledger.recordReceived(CAROL, ALICE, "hush", 3.milliseconds, isPrivate = true) // read by the wrong person
-        ledger.recordReceived(BOB, ALICE, "unknown", 3.milliseconds, isPrivate = true) // a line that was never sent
-        assertEquals(2, ledger.stats().privateExtra)
-        ledger.recordReceived(BOB, ALICE, "unknown too", 4.milliseconds) // a main line, as from one who joined meanwhile
-        assertEquals(2, ledger.stats().privateExtra)
-        assertEquals(3, ledger.stats().extra)
-    }
-
-    @Test
-    fun `a private message that shows as a main line is private extra`() {
-        ledger.recordSent(0, ALICE, "hush", 0.milliseconds, setOf(BOB), isPrivate = true)
-        ledger.recordReceived(BOB, ALICE, "hush", 3.milliseconds, isPrivate = false)
-        assertEquals(1, ledger.stats().privateExtra)
-    }
-
-    @Test
-    fun `private and main messages are counted apart`() {
-        send(0)
-        ledger.recordSent(1, ALICE, "hush", 1000.milliseconds, setOf(BOB), isPrivate = true)
-        val stats = ledger.stats()
-        assertEquals(listOf(2L, 3L), listOf(stats.sent, stats.expected))
-        assertEquals(1L, stats.privateSent)
-        assertEquals(0L, stats.privateDelivered)
     }
 
     @Test
@@ -241,31 +174,6 @@ class DeliveryLedgerTest {
     }
 
     @Test
-    fun `a private line from the one who wrote to the receiver that was not expected as text is early and no stray`() {
-        ledger.recordPrivateWritten(ALICE, BOB)
-        assertNull(ledger.recordReceived(BOB, ALICE, "titok", 1.seconds, isPrivate = true))
-        val stats = ledger.stats()
-        assertEquals(listOf(1L, 0L, 0L), listOf(stats.privateEarly, stats.privateExtra, stats.extra))
-        assertTrue(stats.isClean)
-    }
-
-    @Test
-    fun `a private line from someone who did not write to the receiver is a stray`() {
-        ledger.recordPrivateWritten(ALICE, BOB)
-        assertNull(ledger.recordReceived(CAROL, ALICE, "titok", 1.seconds, isPrivate = true))
-        val stats = ledger.stats()
-        assertEquals(listOf(0L, 1L, 1L), listOf(stats.privateEarly, stats.privateExtra, stats.extra))
-    }
-
-    @Test
-    fun `a private line that was expected as text is delivered and not early`() {
-        ledger.recordPrivateWritten(ALICE, BOB)
-        ledger.recordSent(0, ALICE, "titok", 1000.milliseconds, setOf(BOB), isPrivate = true)
-        assertEquals(3.milliseconds, ledger.recordReceived(BOB, ALICE, "titok", 1003.milliseconds, isPrivate = true))
-        assertEquals(0, ledger.stats().privateEarly)
-    }
-
-    @Test
     fun `a receiver that missed a message does not make the others look reordered`() {
         val ledger = DeliveryLedger(users = 4)
         ledger.recordSent(0, ALICE, "one", 1000.milliseconds, setOf(CAROL))
@@ -273,20 +181,6 @@ class DeliveryLedgerTest {
         ledger.recordReceived(DAVE, BOB, "two", 1010.milliseconds) // DAVE joined between the two, and is read first
         ledger.recordReceived(CAROL, ALICE, "one", 1011.milliseconds)
         ledger.recordReceived(CAROL, BOB, "two", 1012.milliseconds)
-        assertEquals(0, ledger.stats().reordered)
-    }
-
-    @Test
-    fun `a private message arriving before room messages does not disturb the room's order`() {
-        val ledger = DeliveryLedger(users = 4)
-        ledger.recordSent(0, ALICE, "one", 1000.milliseconds, setOf(CAROL, DAVE))
-        ledger.recordSent(1, ALICE, "two", 1001.milliseconds, setOf(CAROL, DAVE))
-        ledger.recordSent(2, BOB, "hush", 1002.milliseconds, setOf(DAVE), isPrivate = true)
-        ledger.recordReceived(CAROL, ALICE, "one", 1010.milliseconds)
-        ledger.recordReceived(CAROL, ALICE, "two", 1011.milliseconds)
-        ledger.recordReceived(DAVE, BOB, "hush", 1012.milliseconds, isPrivate = true)
-        ledger.recordReceived(DAVE, ALICE, "one", 1013.milliseconds)
-        ledger.recordReceived(DAVE, ALICE, "two", 1014.milliseconds)
         assertEquals(0, ledger.stats().reordered)
     }
 
@@ -332,23 +226,21 @@ class DeliveryLedgerTest {
         send(0, recipients = setOf(BOB))
         assertNull(receive(CAROL, 0))
         receive(BOB, 0)
-        assertEquals(1, ledger.stats().extra)
         assertTrue(ledger.stats().isClean)
     }
 
     @Test
-    fun `someone who joined gets it after all the expected ones and that is extra too`() {
+    fun `someone who joined gets it after all the expected ones and that is no duplicate`() {
         send(0, recipients = setOf(BOB))
         receive(BOB, 0)
         assertNull(receive(CAROL, 0))
-        assertEquals(1, ledger.stats().extra)
         assertEquals(0, ledger.stats().duplicates)
     }
 
     @Test
-    fun `a line nobody sent is extra as when a person types`() {
+    fun `a line nobody sent is ignored as when a person types`() {
         assertNull(ledger.recordReceived(BOB, ALICE, "something else", 5.milliseconds))
-        assertEquals(1, ledger.stats().extra)
+        assertTrue(ledger.stats().isClean)
     }
 
     @Test
@@ -362,6 +254,14 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `a line said in a private room is counted and nothing is expected of it`() {
+        ledger.recordPrivateSent()
+        val stats = ledger.stats()
+        assertEquals(listOf(1L, 0L, 0L), listOf(stats.privateSent, stats.expected, stats.sent))
+        assertTrue(ledger.isSettled)
+    }
+
+    @Test
     fun `a message with no recipients is sent but expects nothing`() {
         send(0, recipients = emptySet())
         assertTrue(ledger.isSettled)
@@ -369,38 +269,7 @@ class DeliveryLedgerTest {
     }
 
     @Test
-    fun `a note counts as delivered when its notice arrives`() {
-        ledger.recordNoteSent(ALICE, BOB)
-        assertFalse(ledger.isSettled)
-        assertFalse(ledger.stats().isClean)
-
-        assertTrue(ledger.recordNoteReceived(BOB, ALICE))
-
-        assertTrue(ledger.isSettled)
-        assertEquals(listOf(1L, 1L), ledger.stats().let { listOf(it.notesSent, it.notesDelivered) })
-        assertTrue(ledger.stats().isClean)
-    }
-
-    @Test
-    fun `a notice nobody expected is not a delivery`() {
-        assertFalse(ledger.recordNoteReceived(BOB, ALICE))
-        ledger.recordNoteSent(ALICE, BOB)
-        assertFalse(ledger.recordNoteReceived(CAROL, ALICE), "another receiver")
-        assertEquals(0, ledger.stats().notesDelivered)
-    }
-
-    @Test
-    fun `two notes need two notices`() {
-        ledger.recordNoteSent(ALICE, BOB)
-        ledger.recordNoteSent(ALICE, BOB)
-        ledger.recordNoteReceived(BOB, ALICE)
-        assertFalse(ledger.isSettled)
-        ledger.recordNoteReceived(BOB, ALICE)
-        assertTrue(ledger.isSettled)
-    }
-
-    @Test
-    fun `the history shown on coming back is neither a duplicate nor an extra`() {
+    fun `the history shown on coming back is not a duplicate`() {
         send(0)
         receive(BOB, 0)
         send(1, recipients = setOf(CAROL)) // sent while Bob was away
@@ -409,8 +278,7 @@ class DeliveryLedgerTest {
         assertNull(receive(BOB, 0), "a message he had got")
         assertNull(receive(BOB, 1), "a message he missed while away")
 
-        val stats = ledger.stats()
-        assertEquals(listOf(0L, 0L), listOf(stats.duplicates, stats.extra))
+        assertEquals(0, ledger.stats().duplicates)
     }
 
     @Test

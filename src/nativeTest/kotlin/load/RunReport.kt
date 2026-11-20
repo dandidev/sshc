@@ -56,12 +56,11 @@ internal data class RunSummary(
     val isFinished: Boolean,
     val missingBreakdown: MissingBreakdown = MissingBreakdown.NONE,
     val presentAt: Map<Int, Duration> = emptyMap(),
-    val extraSamples: List<ExtraSample> = emptyList(),
     val resources: ResourceCheck? = null,
     val bots: Int = config.users,
     val visits: Int = 0,
     val firstLostConnection: String? = null,
-    val duplicateSamples: List<ExtraSample> = emptyList(),
+    val duplicateSamples: List<LineSample> = emptyList(),
 ) {
     /**
      * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
@@ -106,14 +105,12 @@ internal fun RunSummary.toSummaryText(): String = buildString {
         val left = if (leftBeforeArrival > 0) ", not arrived because the bot left $leftBeforeArrival" else ""
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing$left")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
-        if (config.privates > 0) appendLine("private: sent $privateSent, delivered $privateDelivered, extra $privateExtra${if (privateEarly > 0) ", early $privateEarly" else ""}")
-        if (config.notes > 0) appendLine("notes: sent $notesSent, notices delivered $notesDelivered")
-        appendLine("duplicates $duplicates, reordered $reordered, extra $extra")
+        if (config.privates > 0) appendLine("private lines sent, not checked: $privateSent")
+        appendLine("duplicates $duplicates, reordered $reordered")
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
     missingLines().forEach(::appendLine)
     sampleLine("duplicates", duplicateSamples)?.let(::appendLine)
-    sampleLine("extra", extraSamples)?.let(::appendLine)
 }
 
 private const val TOP_MISSING = 5
@@ -165,13 +162,8 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "missing" to json(delivery.missing),
             "duplicates" to json(delivery.duplicates),
             "reordered" to json(delivery.reordered),
-            "extra" to json(delivery.extra),
             "privateSent" to json(delivery.privateSent),
-            "privateDelivered" to json(delivery.privateDelivered),
-            "privateExtra" to json(delivery.privateExtra),
             "refused" to json(delivery.refused),
-            "notesSent" to json(delivery.notesSent),
-            "notesDelivered" to json(delivery.notesDelivered),
             "lostToAll" to json(missingBreakdown.lostToAll),
             "lostToSome" to json(missingBreakdown.lostToSome),
             "missingByReceiver" to missingBreakdown.byReceiver.joinToString(",", "[", "]") { gap ->
@@ -248,11 +240,10 @@ internal fun tenthsOf(value: Double?): String = value?.let {
 } ?: NO_VALUE
 
 // The first few lines of a kind, as who got whose line when, or null if there are none.
-private fun sampleLine(kind: String, samples: List<ExtraSample>): String? {
+private fun sampleLine(kind: String, samples: List<LineSample>): String? {
     if (samples.isEmpty()) return null
     val shown = samples.joinToString("; ") { sample ->
-        val room = if (sample.isPrivate) "private " else ""
-        "bot-${sample.receiver} got bot-${sample.sender}'s $room\"${sample.text}\" at ${clockOf(sample.at.inWholeSeconds.toInt())}"
+        "bot-${sample.receiver} got bot-${sample.sender}'s \"${sample.text}\" at ${clockOf(sample.at.inWholeSeconds.toInt())}"
     }
     return "$kind, first ${samples.size}: $shown"
 }
