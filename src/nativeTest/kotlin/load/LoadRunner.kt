@@ -60,7 +60,9 @@ internal class LoadRunner(
     private val numberOf = names.withIndex().associate { it.value to it.index }
     private val connector = Connector(connect)
     private val ledger = DeliveryLedger(names.size)
-    private val expectations = Expectations(names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock)
+    private val expectations = Expectations(
+        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock, lostGrace = config.serverLostGrace,
+    )
     private val simulated = scenario.scripts.mapIndexed { number, script ->
         SimulatedClient(
             script,
@@ -81,9 +83,11 @@ internal class LoadRunner(
 
     private val presentAt = mutableMapOf<Int, Duration>()
     private val joinedClients = mutableSetOf<Int>()
+    private var visits = 0
     private var failedLogins = 0
     private var firstLoginFailure: String? = null
     private var lostConnections = 0
+    private var firstLostConnection: String? = null
     private var second = 0
     // The server before the bots came, and in the end after they quit, for the check of what it gave back.
     private var serverBefore: ProcessSample? = null
@@ -98,9 +102,10 @@ internal class LoadRunner(
                 isFinished = false
                 break
             }
+            val now = clock()
+            expectations.advance(now) // before what arrives is read, so that the history of a room that closes finds it done
             takeOutcomes()
             receiveFromReadable()
-            val now = clock()
             for (client in simulated) if (!client.isDone) client.advance(now)
             receiveFromTouched()
             if (clock() >= ROW_STEP * (second + 1)) emitRow()
@@ -124,8 +129,11 @@ internal class LoadRunner(
             missingBreakdown = ledger.missingBreakdown(),
             presentAt = presentAt.toMap(),
             extraSamples = ledger.extraSamples(),
+            duplicateSamples = ledger.duplicateSamples(),
             resources = resourceCheckOrNull(),
             bots = names.size,
+            visits = visits,
+            firstLostConnection = firstLostConnection,
         )
     }
 
@@ -142,6 +150,7 @@ internal class LoadRunner(
             is ClientEvent.Joined -> {
                 presentAt[number] = clock()
                 joinedClients += number
+                visits++
             }
             is ClientEvent.Said -> minuteSent[second % SECONDS_IN_A_MINUTE]++
             is ClientEvent.SaidPrivately -> if (event.text != OPENING_LINE) minuteSent[second % SECONDS_IN_A_MINUTE]++
@@ -150,7 +159,10 @@ internal class LoadRunner(
                     failedLogins++
                     if (firstLoginFailure == null) firstLoginFailure = event.reason
                 }
-                FailureKind.LOST, FailureKind.QUIT -> lostConnections++
+                FailureKind.LOST, FailureKind.QUIT -> {
+                    lostConnections++
+                    if (firstLostConnection == null) firstLostConnection = "${event.client} at ${clock().inWholeSeconds} s: ${event.reason}"
+                }
             }
             is ClientEvent.WentTo, is ClientEvent.Left, is ClientEvent.Closed -> {}
         }

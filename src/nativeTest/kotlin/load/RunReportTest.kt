@@ -66,6 +66,19 @@ class RunReportTest {
     }
 
     @Test
+    fun `a run in which the bots come and go tells how many visits there were`() {
+        val coming = summary.copy(config = LoadConfig(stay = 30.seconds), visits = 63)
+        assertTrue("visits: 63 joins of 20 bots" in coming.toSummaryText(), coming.toSummaryText())
+        assertFalse("visits:" in summary.toSummaryText())
+    }
+
+    @Test
+    fun `the first lost connection is named`() {
+        val text = summary.copy(lostConnections = 2, firstLostConnection = "bot-3 at 12 s: the connection was lost").toSummaryText()
+        assertTrue("first lost connection: bot-3 at 12 s: the connection was lost" in text, text)
+    }
+
+    @Test
     fun `a run stopped early says so`() {
         assertTrue(summary.copy(isFinished = false).toSummaryText().startsWith("result: CLEAN (stopped early)"))
     }

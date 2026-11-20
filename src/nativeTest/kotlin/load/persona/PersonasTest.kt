@@ -115,4 +115,53 @@ class PersonasTest {
         val small = LoadConfig(users = 4, duration = 60.seconds, joinWindow = 10.seconds, settleBefore = Duration.ZERO, settleAfter = Duration.ZERO)
         assertEquals(4, chatScenario(small, Random(1)).scripts.size)
     }
+
+    private val churning = config.copy(stay = 90.seconds, away = 20.seconds, abrupt = 0.4)
+    private val churnScenario: Scenario = chatScenario(churning, Random(1))
+
+    private fun churnScriptOf(bot: Int) = churnScenario.scripts.single { it.name == botName(bot) }
+
+    @Test
+    fun `with a stay every bot of every kind leaves and comes back`() {
+        for (script in churnScenario.scripts) {
+            assertTrue(script.steps.count { it == Step.Connect } > 1, script.name)
+        }
+        for (role in Role.entries) {
+            assertTrue(botsWith(role).isNotEmpty(), "$role")
+        }
+    }
+
+    @Test
+    fun `each visit starts at a time of its own with a join and ends with a leave that is at a time too`() {
+        for (script in churnScenario.scripts) {
+            script.steps.forEachIndexed { index, step ->
+                if (step == Step.Connect || step == Step.Quit || step == Step.Vanish || step == Step.Reset) {
+                    assertTrue(script.steps[index - 1] is Step.WaitUntil, "${script.name}: $step at $index")
+                }
+            }
+            assertEquals(listOf(Step.WaitUntil(churning.settleBefore + churning.duration), Step.Quit), script.steps.takeLast(2), script.name)
+        }
+    }
+
+    @Test
+    fun `the leaves in the middle are quits and crashes and resets and the last is a quit`() {
+        val leaves = churnScenario.scripts.flatMap { script -> script.steps.filter { it == Step.Quit || it == Step.Vanish || it == Step.Reset } }
+        assertTrue(Step.Vanish in leaves && Step.Reset in leaves && Step.Quit in leaves)
+        assertEquals(churning.users, churnScenario.scripts.count { it.steps.last() == Step.Quit })
+    }
+
+    @Test
+    fun `a private bot opens its room again in each visit that is long enough`() {
+        for (bot in botsWith(Role.PRIVATE)) {
+            val steps = churnScriptOf(bot).steps
+            val openings = steps.count { it == Step.SayPrivately(botName(config.partnerOf(bot)!!), OPENING_LINE) }
+            assertTrue(openings in 1..steps.count { it == Step.Connect }, "${botName(bot)}: $openings")
+            assertTrue(steps.none { it is Step.Say })
+        }
+    }
+
+    @Test
+    fun `with a stay the same seed still gives the same scripts`() {
+        assertEquals(churnScenario.scripts.map { it.steps }, chatScenario(churning, Random(1)).scripts.map { it.steps })
+    }
 }

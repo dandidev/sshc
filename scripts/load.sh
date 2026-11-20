@@ -3,7 +3,7 @@
 # second. Join from another terminal with the command it prints. At the end, or on Ctrl-C, the bots leave,
 # the server stops, and build/reports/load/<time>/report.html shows the run in charts.
 #
-# usage: scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m]
+# usage: scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]
 # The port is SSHC_LOAD_PORT, by default 22222. Exits with the generator's result: 0 if the run was clean.
 # SSHC_SERVER_BINARY: a server built earlier, to run instead of building one. SSHC_SERVER_CPUS and
 # SSHC_GENERATOR_CPUS: the CPUs (as `taskset -c` takes them, such as 0 or 1-3) to keep the server and the bots on,

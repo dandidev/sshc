@@ -111,6 +111,7 @@ internal class DeliveryLedger(users: Int) {
     private val privateWrittenTo = mutableSetOf<Pair<Int, Int>>() // by sender and target
     private var refused = 0L
     private val extraSamples = mutableListOf<ExtraSample>()
+    private val duplicateSamples = mutableListOf<ExtraSample>()
     private var newestSent = -1
     // For each receiver, the messages before this sequence number are not new to it when they are shown again as the
     // history of a room it came back to.
@@ -175,7 +176,10 @@ internal class DeliveryLedger(users: Int) {
                 if (isPrivate) privateDelivered++
                 return at - message.sentAt
             }
-            receiver in message.expected -> duplicates++
+            receiver in message.expected -> {
+                duplicates++
+                if (duplicateSamples.size < MAX_EXTRA_SAMPLES) duplicateSamples += ExtraSample(receiver, sender, text, isPrivate, at)
+            }
             else -> noteExtra(receiver, sender, text, isPrivate, at) // it joined while the message was on its way, or, if private, it was read by the wrong person
         }
         return null
@@ -317,6 +321,9 @@ internal class DeliveryLedger(users: Int) {
         refused++
         return true
     }
+
+    /** Returns the first few lines that came twice, to see what they were. */
+    fun duplicateSamples(): List<ExtraSample> = duplicateSamples.toList()
 
     /** Returns the first few lines that nobody expected, to see what they were. */
     fun extraSamples(): List<ExtraSample> = extraSamples.toList()

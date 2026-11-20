@@ -10,6 +10,14 @@ private const val RESET = "\u001b[0m"
 
 class ReceivedLineTest {
     @Test
+    fun `the notice that the user is in a private room names the other person`() {
+        assertEquals("bot-3", enteredPrivateRoomWithOrNull("* you are in @${RED}bot-3$RESET\r"))
+        assertEquals("bot-3", enteredPrivateRoomWithOrNull("@${RED}bot-5$RESET ${RED}bot-4$RESET: * you are in @bot-3\r"), "behind the prompt")
+        assertEquals(null, enteredPrivateRoomWithOrNull("* you are in #main\r"))
+        assertEquals(null, enteredPrivateRoomWithOrNull("bot-3: * you are in @bot-4 said\r"))
+    }
+
+    @Test
     fun `a message is found behind the prompt it cleared and the colors of the nick`() {
         val line = "${RED}bot-3$RESET: $CLEAR_LINE${RED}bot-7$RESET: Ég a napmelegtől a kopár szík sarja,\r"
         assertEquals(SpokenLine("bot-7", "Ég a napmelegtől a kopár szík sarja,"), spokenLineOrNull(line))

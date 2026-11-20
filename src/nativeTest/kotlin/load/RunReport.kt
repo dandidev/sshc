@@ -59,6 +59,9 @@ internal data class RunSummary(
     val extraSamples: List<ExtraSample> = emptyList(),
     val resources: ResourceCheck? = null,
     val bots: Int = config.users,
+    val visits: Int = 0,
+    val firstLostConnection: String? = null,
+    val duplicateSamples: List<ExtraSample> = emptyList(),
 ) {
     /**
      * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
@@ -95,7 +98,9 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("result: ${if (isClean) "CLEAN" else "PROBLEMS FOUND"}${if (isFinished) "" else " (stopped early)"}")
     appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of $bots, failed logins $failedLogins")
     firstLoginFailure?.let { appendLine("first login failure: $it") }
+    if (config.stay.isFinite()) appendLine("visits: $visits joins of $joined bots")
     appendLine("lost connections: $lostConnections")
+    firstLostConnection?.let { appendLine("first lost connection: $it") }
     resources?.let { appendLine("after the quits: ${it.toText()}${if (it.isReleased) "" else " (NOT RELEASED)"}") }
     with(delivery) {
         val left = if (leftBeforeArrival > 0) ", not arrived because the bot left $leftBeforeArrival" else ""
@@ -107,13 +112,8 @@ internal fun RunSummary.toSummaryText(): String = buildString {
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
     missingLines().forEach(::appendLine)
-    if (extraSamples.isNotEmpty()) {
-        val shown = extraSamples.joinToString("; ") { sample ->
-            val room = if (sample.isPrivate) "private " else ""
-            "bot-${sample.receiver} got bot-${sample.sender}'s $room\"${sample.text}\" at ${clockOf(sample.at.inWholeSeconds.toInt())}"
-        }
-        appendLine("extra, first ${extraSamples.size}: $shown")
-    }
+    sampleLine("duplicates", duplicateSamples)?.let(::appendLine)
+    sampleLine("extra", extraSamples)?.let(::appendLine)
 }
 
 private const val TOP_MISSING = 5
@@ -246,3 +246,13 @@ internal fun tenthsOf(value: Double?): String = value?.let {
     val tenths = (it * TENTHS).roundToLong()
     "${tenths / TENTHS}.${tenths % TENTHS}"
 } ?: NO_VALUE
+
+// The first few lines of a kind, as who got whose line when, or null if there are none.
+private fun sampleLine(kind: String, samples: List<ExtraSample>): String? {
+    if (samples.isEmpty()) return null
+    val shown = samples.joinToString("; ") { sample ->
+        val room = if (sample.isPrivate) "private " else ""
+        "bot-${sample.receiver} got bot-${sample.sender}'s $room\"${sample.text}\" at ${clockOf(sample.at.inWholeSeconds.toInt())}"
+    }
+    return "$kind, first ${samples.size}: $shown"
+}

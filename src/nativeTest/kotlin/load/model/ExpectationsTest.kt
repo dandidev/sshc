@@ -13,6 +13,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class ExpectationsTest {
     private val names = listOf("alice", "bob", "carol")
@@ -148,6 +149,65 @@ class ExpectationsTest {
         assertNull(expectations.onLine("bob", "carol: one"), "the history shown to bob when the room closed")
         assertEquals(listOf(0L, 0L), listOf(ledger.stats().duplicates, ledger.stats().extra))
         assertTrue(ledger.stats().isClean)
+    }
+
+    @Test
+    fun `after a crash the one in the room is brought back only when the grace is over`() {
+        val graceful = Expectations(names, nickOf = { it }, ledger = ledger, clock = { now }, lostGrace = 30.seconds)
+        listOf("alice", "bob", "carol").forEach { graceful.loggedIn(it); graceful.onEvent(ClientEvent.Joined(it)) }
+        graceful.onEvent(ClientEvent.SaidPrivately("alice", "bob", OPENING_LINE))
+        graceful.onEvent(ClientEvent.SaidPrivately("bob", "alice", OPENING_LINE))
+        graceful.onEvent(ClientEvent.Said("carol", "one"))
+        graceful.onEvent(ClientEvent.Left("alice", LeaveCause.VANISH))
+        graceful.onEvent(ClientEvent.Closed("alice"))
+        now = 29.seconds
+        graceful.advance(now)
+        graceful.onEvent(ClientEvent.Said("carol", "two"))
+        assertEquals(0L, ledger.stats().expected, "bob is still in the room with the one who crashed")
+        now = 30.seconds
+        graceful.advance(now)
+        assertNull(graceful.onLine("bob", "carol: one"), "the history shown to bob when it is brought back")
+        assertEquals(0, ledger.stats().duplicates)
+    }
+
+    @Test
+    fun `a client whose connection was lost can still be written to until the grace is over`() {
+        val graceful = Expectations(names, nickOf = { it }, ledger = ledger, clock = { now }, lostGrace = 30.seconds)
+        listOf("alice", "bob").forEach { graceful.loggedIn(it); graceful.onEvent(ClientEvent.Joined(it)) }
+        graceful.onEvent(ClientEvent.Left("alice", LeaveCause.RESET))
+        graceful.onEvent(ClientEvent.Closed("alice"))
+        graceful.onEvent(ClientEvent.SaidPrivately("bob", "alice", OPENING_LINE)) // the server still has alice
+        assertEquals(1, graceful.openRoomCount)
+        now = 30.seconds
+        graceful.advance(now)
+        graceful.onEvent(ClientEvent.SaidPrivately("bob", "alice", OPENING_LINE)) // and does not any more
+        graceful.onEvent(ClientEvent.Said("bob", "alone"))
+        assertEquals(0, graceful.openRoomCount)
+    }
+
+    @Test
+    fun `where the server took a client into a room that the model thought it refused the notices set the model right`() {
+        join("alice", "bob")
+        expectations.onEvent(ClientEvent.Left("alice", LeaveCause.QUIT))
+        saidPrivately("bob", "alice", OPENING_LINE) // the model has no alice, the server still had her
+        assertEquals(0, expectations.openRoomCount)
+        expectations.onLine("bob", "* you are in @alice")
+        assertEquals(1, expectations.openRoomCount)
+        said("bob", "in the room")
+        assertEquals(0L, ledger.stats().expected, "nobody to hear a private line, and no room line")
+        expectations.onLine("bob", "* you are in #main")
+        assertEquals(0, expectations.openRoomCount, "alice is gone, so the room is")
+    }
+
+    @Test
+    fun `a quit takes the client out of the chat at once whatever the grace`() {
+        val graceful = Expectations(names, nickOf = { it }, ledger = ledger, clock = { now }, lostGrace = 30.seconds)
+        listOf("alice", "bob").forEach { graceful.loggedIn(it); graceful.onEvent(ClientEvent.Joined(it)) }
+        graceful.onEvent(ClientEvent.SaidPrivately("alice", "bob", OPENING_LINE))
+        graceful.onEvent(ClientEvent.SaidPrivately("bob", "alice", OPENING_LINE))
+        graceful.onEvent(ClientEvent.Left("alice", LeaveCause.QUIT))
+        graceful.onEvent(ClientEvent.Said("bob", "back"))
+        assertEquals(listOf(1L, 0L), listOf(ledger.stats().sent, ledger.stats().expected), "bob is in the main room again, alone")
     }
 
     @Test

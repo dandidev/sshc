@@ -29,7 +29,7 @@ A bad `max-connections` or `grace-seconds` value, or too many arguments, print t
 | `filter` (`build.gradle.kts`) | Default: `*FunctionalTest*` | Which tests run, as a `--ktest_filter` pattern. It can also match unit tests, so include the class name. | Repeating tests: `repeatFunctionalTest` | Enforced: a pattern that matches no test counts as a failed run |
 
 ## Load run
-`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m]`
+`./scripts/load.sh [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]`
 
 Each run starts a fresh server with `max-connections` set to the bots and 5 spare connections, for the people who join from 127.0.0.1. The server's other limits stay as they are.
 
@@ -38,6 +38,10 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 | `--users` (`LoadConfig.kt`) | Default: 20 | Bots in the room: 15% talk a lot and write 60% of the messages (`TALKER_MESSAGE_SHARE`), 25% only read, the rest write now and then. They connect from 127.0.0.2 on, at most `BOTS_PER_SOURCE` (16) from each address. | `LoadConfig.roleOf`, `LoadConfig.sourceOf` | Enforced: 2 – 4048 (16 bots on each of 253 addresses) |
 | `--settle-before` (`LoadConfig.kt`) | Default: 2 min | How long the server runs with no bots before the first one joins: what it holds then is the base for the check of what it gives back. The duration starts after it. | `LoadRunner.run`, `chatScenario` (`persona/Personas.kt`) | Enforced: not negative; 0 turns the check off |
 | `--settle-after` (`LoadConfig.kt`) | Default: 2 min | How long the server runs on after the last bot has quit, with a row each second. It must be longer than the server's quit grace of 2 s, or the check measures the sockets still closing. | `LoadRunner.settleAfterQuits` | Enforced: not negative; 0 turns the check off |
+| `--stay` (`LoadConfig.kt`) | Default: infinite | About how long a bot stays before it leaves and comes back, from half to one and a half times this; with the default nobody leaves before the end. Every kind of bot comes and goes, the private pairs too. | `visitsOf` (`persona/Visits.kt`) | Enforced: positive |
+| `--away` (`LoadConfig.kt`) | Default: 30 s | About how long a bot that has left stays away, in the same way; after a crash or a reset also the server's grace for a lost connection. | `visitsOf` | Enforced: positive |
+| `--abrupt` (`LoadConfig.kt`) | Default: 0 | The share of the leaves in the middle of the run that are a crash or a reset instead of a quit; the last leave is always a quit. | `visitsOf` | Enforced: between 0 and 1 |
+| `serverLostGrace` (`LoadConfig.kt`, not an option) | 30 s | How long the server keeps a user whose connection was lost: the fourth argument of `sshc.kexe`, whose default the run uses. A bot that crashed is away at least that long, as its nick is taken until then. | `visitsOf`, `Expectations` | Enforced: not negative. Must be what the server runs with |
 | `--duration` (`LoadConfig.kt`) | Default: 20 min | The chat: joining included, the two waits not. | `LoadRunner.run` | Enforced: must be positive and longer than the join window |
 | `--join-window` (`LoadConfig.kt`) | Default: 2 min | Each bot joins at a random moment within this time from the start. | `chatScenario` (`persona/Personas.kt`) | Enforced: not negative, and shorter than the duration |
 | `--min-gap`, `--max-gap` (`LoadConfig.kt`) | Default: 1 s and 5 s | The pause between two messages in the room, at random in between. | `chatScenario`, `Rhythm` (`persona/`) | Enforced: positive and in order, and slow enough that no talker goes over `MESSAGES_PER_SECOND` |

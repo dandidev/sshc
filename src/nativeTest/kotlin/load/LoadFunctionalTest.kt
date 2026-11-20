@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -193,5 +194,35 @@ class LoadFunctionalTest {
             assertTrue(summary.delivery.privateSent >= 10, summary.toSummaryText()) // enough was said in the pairs
             assertEquals(0, summary.delivery.duplicates, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
+        }
+
+    // Bots of every kind leave and come back by a quit. With `abrupt = 0.4`, crashes and resets in between, this fails in 7 of 10
+    // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see progress.md, the task about it).
+    private val churning = LoadConfig(
+        users = 40, privateShare = 0.2, notes = 0.3, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
+        minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds, serverLostGrace = Duration.ZERO,
+    )
+
+    @Test
+    fun `bots that leave and come back leave the run clean and the server gives back what they took`() =
+        withServer(maxConnections = churning.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = churning,
+                connect = { name, source -> server.connectWithNewKey(name, source) }, // as the load generator does: each visit a person of its own
+                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";Drop;" in it || ";Lost;" in it }.joinToString("\n")
+            assertEquals(churning.users, summary.joined, context)
+            assertTrue(summary.visits >= churning.users * 2, "most bots came back: $context")
+            assertTrue(summary.delivery.sent >= 20, context)
+            assertEquals(0, summary.delivery.missing, context)
+            assertEquals(0, summary.delivery.duplicates, context)
+            assertEquals(0, summary.lostConnections, context)
+            assertTrue(summary.resources?.isReleased == true, context)
+            assertTrue(summary.isClean, context)
         }
 }

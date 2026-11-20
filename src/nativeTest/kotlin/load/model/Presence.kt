@@ -30,6 +30,7 @@ internal sealed interface Said {
 internal class Presence {
     private val current = mutableMapOf<String, Room>()
     private val privateRooms = mutableSetOf<Set<String>>() // each room as its two clients
+    private val withoutConnection = mutableSetOf<String>() // in the chat still, for the grace after a lost connection
 
     /** How many private rooms are open. */
     val privateRoomCount: Int get() = privateRooms.size
@@ -41,11 +42,20 @@ internal class Presence {
     }
 
     /**
+     * Notes that the connection of [client] was lost: it stays in the chat, with its rooms, for the server's grace, but
+     * hears nothing, until [left].
+     */
+    fun lost(client: String) {
+        if (client in current) withoutConnection += client
+    }
+
+    /**
      * Takes [client] out of the chat and closes its private rooms; returns those who were in one of them and are
      * back in the main room now.
      */
     fun left(client: String): Set<String> {
         current.remove(client)
+        withoutConnection -= client
         val closed = privateRooms.filter { client in it }
         privateRooms.removeAll(closed.toSet())
         val broughtBack = mutableSetOf<String>()
@@ -64,7 +74,7 @@ internal class Presence {
     /** Says what [sender] says in the room it is in now. */
     fun said(sender: String): Said {
         return when (val room = current[sender] ?: return Said.Refused) {
-            Room.Main -> Said.Heard(room, textTo = current.filter { it.value == Room.Main }.keys - sender, noticeTo = emptySet())
+            Room.Main -> Said.Heard(room, textTo = current.filter { it.value == Room.Main }.keys - sender - withoutConnection, noticeTo = emptySet())
             is Room.Private -> hearingInRoomWith(sender, room.with)
         }
     }
@@ -85,13 +95,26 @@ internal class Presence {
         return true
     }
 
-    /** Takes [client] back to the main room. */
+    /**
+     * Notes that the server took [client] into a private room with [with], as its notice told, whatever this model
+     * thought: the room exists, and [client] is in it.
+     */
+    fun enteredPrivate(client: String, with: String) {
+        if (client !in current) return
+        privateRooms += setOf(client, with)
+        current[client] = Room.Private(with)
+    }
+
+    /** Takes [client] back to the main room; a room with someone who has left the chat is closed. */
     fun wentToMain(client: String) {
-        if (client in current) current[client] = Room.Main
+        val room = current[client] as? Room.Private ?: return
+        current[client] = Room.Main
+        if (room.with !in current) privateRooms -= setOf(client, room.with)
     }
 
     private fun hearingInRoomWith(sender: String, other: String): Said.Heard {
         val room = Room.Private(other)
+        if (other in withoutConnection) return Said.Heard(room, textTo = emptySet(), noticeTo = emptySet())
         val isInIt = current[other] == Room.Private(sender)
         return Said.Heard(room, textTo = if (isInIt) setOf(other) else emptySet(), noticeTo = if (isInIt) emptySet() else setOf(other))
     }

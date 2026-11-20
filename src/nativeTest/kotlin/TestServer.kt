@@ -56,6 +56,9 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
 
     val isRunning: Boolean get() = process.isRunning
 
+    /** What the server has logged so far. */
+    val logSoFar: String get() = process.outputSoFar
+
     /** The server's process ID. */
     val pid: Int get() = process.processId
 
@@ -72,6 +75,13 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
 
     fun connect(user: String, source: String = DEFAULT_SOURCE): TestClient =
         newClient(user, source).also {
+            it.login()
+            clients += it
+        }
+
+    /** A client that logs in as [user] with a key of its own each time, as another person with the same name would. */
+    fun connectWithNewKey(user: String, source: String = DEFAULT_SOURCE): TestClient =
+        TestClient(port, user, source, generateKey(), hostKey).also {
             it.login()
             clients += it
         }

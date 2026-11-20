@@ -25,25 +25,26 @@ internal fun botName(bot: Int): String = "bot-$bot"
 /**
  * Returns the scenario of a run as [config] describes it: a bot for each user, with the script of its role: talkers
  * and occasional users say lines in the room, and some of the occasional ones write notes, private bots talk to their
- * partner, readers only read. Every random choice comes from [random], so a seed makes the same scenario.
+ * partner, readers only read. With a stay in the config each bot leaves and comes back, in the way [visitsOf] says,
+ * and does what its role does in each visit. Every random choice comes from [random], so a seed makes the same scenario.
  */
 internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
-    val joinTimes = List(config.users) { config.settleBefore + config.joinWindow * random.nextDouble() }
+    val firstJoins = List(config.users) { config.settleBefore + config.joinWindow * random.nextDouble() }
     val chatEnd = config.settleBefore + config.duration
     val gaps = MeanGaps(config)
     val privateBots = (0 until config.users).filter { config.roleOf(it) == Role.PRIVATE }
     return scenario("chat") {
         for (bot in 0 until config.users) {
             client(botName(bot)) {
-                waitUntil(joinTimes[bot])
-                connect()
                 val speech = Speech(random)
-                when (config.roleOf(bot)) {
-                    Role.READER -> {}
-                    Role.TALKER -> chatterUntil(joinTimes[bot], chatEnd, Rhythm(gaps.talker, random)) { say(speech.nextLine()) }
-                    Role.OCCASIONAL -> {
-                        val noteTargets = if (config.notes > 0) privateBots.shuffled(random).take(MAX_NOTE_PARTNERS) else emptyList()
-                        chatterUntil(joinTimes[bot], chatEnd, Rhythm(gaps.other, random)) {
+                val noteTargets = if (config.notes > 0 && config.roleOf(bot) == Role.OCCASIONAL) privateBots.shuffled(random).take(MAX_NOTE_PARTNERS) else emptyList()
+                visitsOf(config, random, firstJoins[bot], chatEnd).forEachIndexed { index, visit ->
+                    waitUntil(visit.start)
+                    connect()
+                    when (config.roleOf(bot)) {
+                        Role.READER -> {}
+                        Role.TALKER -> chatterUntil(visit.start, visit.end, Rhythm(gaps.talker, random)) { say(speech.nextLine()) }
+                        Role.OCCASIONAL -> chatterUntil(visit.start, visit.end, Rhythm(gaps.other, random)) {
                             if (noteTargets.isNotEmpty() && random.nextDouble() < config.notes) {
                                 sayPrivately(botName(noteTargets.random(random)), NOTE_LINE)
                                 goToMain()
@@ -51,17 +52,25 @@ internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
                                 say(speech.nextLine())
                             }
                         }
+                        Role.PRIVATE -> {
+                            val partnerNumber = checkNotNull(config.partnerOf(bot))
+                            val partner = botName(partnerNumber)
+                            // The first time the pair open their room together, after both have joined; later each does when back.
+                            val openAt = (if (index == 0) maxOf(visit.start, firstJoins[partnerNumber]) else visit.start) + PAIR_OPENING_DELAY
+                            if (openAt < visit.end) {
+                                waitUntil(openAt)
+                                sayPrivately(partner, OPENING_LINE)
+                                chatterUntil(openAt, visit.end, Rhythm(gaps.other, random)) { sayPrivately(partner, speech.nextLine()) }
+                            }
+                        }
                     }
-                    Role.PRIVATE -> {
-                        val partner = botName(checkNotNull(config.partnerOf(bot)))
-                        val openAt = maxOf(joinTimes[bot], joinTimes[config.partnerOf(bot)!!]) + PAIR_OPENING_DELAY
-                        waitUntil(openAt)
-                        sayPrivately(partner, OPENING_LINE)
-                        chatterUntil(openAt, chatEnd, Rhythm(gaps.other, random)) { sayPrivately(partner, speech.nextLine()) }
+                    waitUntil(visit.end)
+                    when (visit.leave) {
+                        Leave.QUIT -> quit()
+                        Leave.VANISH -> vanish()
+                        Leave.RESET -> reset()
                     }
                 }
-                waitUntil(chatEnd)
-                quit()
             }
         }
     }
