@@ -1,8 +1,10 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.persona.twoWaves
 import io.github.dandidev.sshc.withServer
 import platform.posix._SC_CLK_TCK
 import platform.posix.sysconf
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +15,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val ROWS_BEFORE_STOP = 3
+
+// A valley of 8 s shows as empty in at least this many of the rows, one a second. Without a valley the bots still wait
+// for the server to close the connection of their quit, about 2 s, before they join again.
+private const val MIN_EMPTY_ROWS = 6
 private val SETTLE = 2.seconds
 
 // The server closes a quitting connection after its QUIT_GRACE of 2 s, so the wait after the quits must be longer.
@@ -221,5 +227,42 @@ class LoadFunctionalTest {
             assertEquals(0, summary.lostConnections, context)
             assertTrue(summary.resources?.isReleased == true, context)
             assertTrue(summary.isClean, context)
+        }
+
+    // Thirty bots in two waves with an empty valley of 8 s between them, far longer than the server's quit grace of 2 s.
+    private val inTwoWaves = LoadConfig(
+        users = 30, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 6.seconds, away = 8.seconds,
+    )
+
+    @Test
+    fun `the two waves scenario fills the room then empties it in the valley then fills it again and runs clean`() =
+        withServer(maxConnections = inTwoWaves.maxConnections) { server ->
+            val rows = mutableListOf<StatusRow>()
+
+            val summary = LoadRunner(
+                config = inTwoWaves,
+                connect = { name, source -> server.connectWithNewKey(name, source) }, // each wave a person of its own, as the load generator does
+                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = { rows += it },
+                scenario = twoWaves(inTwoWaves, Random(inTwoWaves.seed)),
+            ).run()
+
+            val present = rows.map { it.botsPresent }
+            val firstPeak = present.indexOf(inTwoWaves.users)
+            assertTrue(firstPeak >= 0, "the first wave filled the room: $present")
+            val afterPeak = present.drop(firstPeak)
+            val valleyStart = afterPeak.indexOf(0)
+            val emptyRows = afterPeak.drop(valleyStart).takeWhile { it == 0 }.size
+            assertTrue(valleyStart > 0 && emptyRows >= MIN_EMPTY_ROWS, "the room stayed empty for $emptyRows rows in the valley: $present")
+            assertTrue(afterPeak.drop(valleyStart + emptyRows).contains(inTwoWaves.users), "the second wave filled it again: $present")
+            assertEquals("two-waves", summary.scenario)
+            assertEquals(inTwoWaves.users * 2, summary.visits, summary.toSummaryText())
+            assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
+            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
         }
 }

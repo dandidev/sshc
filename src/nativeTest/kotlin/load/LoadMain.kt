@@ -4,6 +4,9 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.generateKey
+import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
+import io.github.dandidev.sshc.load.persona.SCENARIOS
+import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.native.ShutdownSignal
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -27,6 +30,7 @@ import platform.posix.signal
 import platform.posix.stderr
 import platform.posix.stdout
 import platform.posix.sysconf
+import kotlin.random.Random
 import kotlin.system.exitProcess
 import kotlin.time.Duration
 
@@ -38,11 +42,11 @@ private const val FIGURES_FILE = "figures.txt"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
     "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share", "notes", "settle-before", "settle-after", "stay", "away", "abrupt",
-    "port", "host-key", "report-dir", "server-pid",
+    "scenario", "port", "host-key", "report-dir", "server-pid",
 )
 private const val USAGE =
     "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
-        "--server-pid <pid> [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
+        "--server-pid <pid> [--scenario chat] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
         "       load max-connections [the same options]\n"
 
 /**
@@ -72,6 +76,11 @@ fun main(args: Array<String>) {
     } catch (e: IllegalArgumentException) {
         exitWithUsage(e.message)
     }
+    val scenario = try {
+        scenarioOf(options, config)
+    } catch (e: IllegalArgumentException) {
+        exitWithUsage(e.message)
+    }
     val port = options.required("port").toIntOrNull() ?: exitWithUsage("--port must be a number")
     val serverPid = options.required("server-pid").toIntOrNull() ?: exitWithUsage("--server-pid must be a number")
     val directory = options.required("report-dir")
@@ -80,13 +89,14 @@ fun main(args: Array<String>) {
     ShutdownSignal.install()
 
     val privates = if (config.privates > 0) ", ${config.privates} talking privately in pairs" else ""
-    println("load: ${config.users} bots (${config.talkers} talkers, ${config.occasionals} occasional, ${config.readers} readers$privates), " +
+    println("load: ${scenario.name}, ${config.users} bots (${config.talkers} talkers, ${config.occasionals} occasional, ${config.readers} readers$privates), " +
         "${config.duration}, joining in the first ${config.joinWindow}, a message every ${config.minGap}-${config.maxGap}, " +
         "${config.settleBefore} before the first join and ${config.settleAfter} after the last quit")
     val ticksPerSecond = sysconf(_SC_CLK_TCK)
     val rows = mutableListOf<StatusRow>()
     val summary = LoadRunner(
         config = config,
+        scenario = scenario,
         // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
         connect = { name, source -> TestClient(port, name, source, generateKey(), hostKey).also { it.login() } },
         serverSampler = ProcessSampler(serverPid, ticksPerSecond),
@@ -109,6 +119,13 @@ fun main(args: Array<String>) {
     fclose(figures)
     // The process's end frees the bots' connections, which have all quit by now.
     exitProcess(if (summary.isClean) 0 else EXIT_PROBLEMS_FOUND)
+}
+
+// The scenario --scenario names, or the default one; a name that is not in SCENARIOS is a usage error.
+private fun scenarioOf(options: Map<String, String>, config: LoadConfig): Scenario {
+    val name = options["scenario"] ?: DEFAULT_SCENARIO
+    val make = SCENARIOS[name] ?: throw IllegalArgumentException("--scenario must be one of ${SCENARIOS.keys.joinToString(", ")}")
+    return make(config, Random(config.seed))
 }
 
 private fun Map<String, String>.required(name: String) = this[name] ?: exitWithUsage("--$name is missing")

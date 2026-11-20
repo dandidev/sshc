@@ -77,7 +77,7 @@ internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
 }
 
 // Says [speak] after each gap, from [from] until the next gap would end after [end].
-private fun ScriptBuilder.chatterUntil(from: Duration, end: Duration, rhythm: Rhythm, speak: ScriptBuilder.() -> Unit) {
+internal fun ScriptBuilder.chatterUntil(from: Duration, end: Duration, rhythm: Rhythm, speak: ScriptBuilder.() -> Unit) {
     var cursor = from
     var gap = rhythm.firstGap()
     while (true) {
@@ -90,7 +90,7 @@ private fun ScriptBuilder.chatterUntil(from: Duration, end: Duration, rhythm: Rh
 }
 
 /** The mean time between the messages of one talker and of one of the others, so that together they make the config's rate. */
-private class MeanGaps(config: LoadConfig) {
+internal class MeanGaps(config: LoadConfig) {
     private val others = config.occasionals + config.privates
     private val talkerShare = if (others == 0) 1.0 else TALKER_MESSAGE_SHARE
     val talker: Duration = (config.talkers / (config.messagesPerSecond * talkerShare)).seconds

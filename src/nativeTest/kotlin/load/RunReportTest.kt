@@ -146,6 +146,14 @@ class RunReportTest {
     }
 
     @Test
+    fun `the scenario that ran is told in the summary and the report data`() {
+        val twoWaves = summary.copy(scenario = "two-waves")
+        assertTrue("scenario: two-waves" in twoWaves.toSummaryText(), twoWaves.toSummaryText())
+        val script = toReportScript(twoWaves, listOf(row))
+        assertTrue("\"scenario\":\"two-waves\"" in script, script)
+    }
+
+    @Test
     fun `the messages the server refused are told apart from the missing ones`() {
         val refused = summary.copy(delivery = cleanDelivery.copy(refused = 4))
         assertTrue("refused by the server for its message limit: 4" in refused.toSummaryText(), refused.toSummaryText())

@@ -56,6 +56,7 @@ internal class LoadRunner(
     scenario: Scenario = chatScenario(config, Random(config.seed)),
 ) {
     private val startedAt = TimeSource.Monotonic.markNow()
+    private val scenarioName = scenario.name
     private val names = scenario.scripts.map { it.name }
     private val numberOf = names.withIndex().associate { it.value to it.index }
     private val connector = Connector(connect)
@@ -133,6 +134,7 @@ internal class LoadRunner(
             bots = names.size,
             visits = visits,
             firstLostConnection = firstLostConnection,
+            scenario = scenarioName,
         )
     }
 

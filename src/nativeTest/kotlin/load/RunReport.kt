@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -60,6 +61,7 @@ internal data class RunSummary(
     val bots: Int = config.users,
     val visits: Int = 0,
     val firstLostConnection: String? = null,
+    val scenario: String = DEFAULT_SCENARIO,
     val duplicateSamples: List<LineSample> = emptyList(),
 ) {
     /**
@@ -95,6 +97,7 @@ internal fun StatusRow.toStatusLine(): String = listOf(
 /** The run in a few lines, for the end of the live output. */
 internal fun RunSummary.toSummaryText(): String = buildString {
     appendLine("result: ${if (isClean) "CLEAN" else "PROBLEMS FOUND"}${if (isFinished) "" else " (stopped early)"}")
+    appendLine("scenario: $scenario")
     appendLine("ran for ${clockOf(ranFor.inWholeSeconds.toInt())}, bots joined $joined of $bots, failed logins $failedLogins")
     firstLoginFailure?.let { appendLine("first login failure: $it") }
     if (config.stay.isFinite()) appendLine("visits: $visits joins of $joined bots")
@@ -152,6 +155,7 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "readers" to json(config.readers),
             "privates" to json(config.privates),
             "seed" to json(config.seed),
+            "scenario" to json(scenario),
             "joined" to json(joined),
             "failedLogins" to json(failedLogins),
             "firstLoginFailure" to json(firstLoginFailure),
