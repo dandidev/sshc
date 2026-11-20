@@ -147,10 +147,10 @@ class RunReportTest {
 
     @Test
     fun `the scenario that ran is told in the summary and the report data`() {
-        val twoWaves = summary.copy(scenario = "two-waves")
-        assertTrue("scenario: two-waves" in twoWaves.toSummaryText(), twoWaves.toSummaryText())
+        val twoWaves = summary.copy(scenario = "waves")
+        assertTrue("scenario: waves" in twoWaves.toSummaryText(), twoWaves.toSummaryText())
         val script = toReportScript(twoWaves, listOf(row))
-        assertTrue("\"scenario\":\"two-waves\"" in script, script)
+        assertTrue("\"scenario\":\"waves\"" in script, script)
     }
 
     @Test

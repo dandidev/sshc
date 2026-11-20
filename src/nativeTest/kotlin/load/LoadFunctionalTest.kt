@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.load.persona.twoWaves
+import io.github.dandidev.sshc.load.persona.waves
 import io.github.dandidev.sshc.withServer
 import platform.posix._SC_CLK_TCK
 import platform.posix.sysconf
@@ -229,14 +229,14 @@ class LoadFunctionalTest {
             assertTrue(summary.isClean, context)
         }
 
-    // Thirty bots in two waves with an empty valley of 8 s between them, far longer than the server's quit grace of 2 s.
+    // Thirty bots in two waves (a wave and its valley take 16 s, so 30 s hold two) with an empty valley of 8 s between them, far longer than the server's quit grace of 2 s.
     private val inTwoWaves = LoadConfig(
         users = 30, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 6.seconds, away = 8.seconds,
     )
 
     @Test
-    fun `the two waves scenario fills the room then empties it in the valley then fills it again and runs clean`() =
+    fun `the waves scenario fills the room then empties it in the valley then fills it again and runs clean`() =
         withServer(maxConnections = inTwoWaves.maxConnections) { server ->
             val rows = mutableListOf<StatusRow>()
 
@@ -247,7 +247,7 @@ class LoadFunctionalTest {
                 generatorSampler = null,
                 isStopRequested = { false },
                 onRow = { rows += it },
-                scenario = twoWaves(inTwoWaves, Random(inTwoWaves.seed)),
+                scenario = waves(inTwoWaves, Random(inTwoWaves.seed)),
             ).run()
 
             val present = rows.map { it.botsPresent }
@@ -258,7 +258,7 @@ class LoadFunctionalTest {
             val emptyRows = afterPeak.drop(valleyStart).takeWhile { it == 0 }.size
             assertTrue(valleyStart > 0 && emptyRows >= MIN_EMPTY_ROWS, "the room stayed empty for $emptyRows rows in the valley: $present")
             assertTrue(afterPeak.drop(valleyStart + emptyRows).contains(inTwoWaves.users), "the second wave filled it again: $present")
-            assertEquals("two-waves", summary.scenario)
+            assertEquals("waves", summary.scenario)
             assertEquals(inTwoWaves.users * 2, summary.visits, summary.toSummaryText())
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
             assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())

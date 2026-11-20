@@ -10,5 +10,5 @@ internal const val DEFAULT_SCENARIO = "chat"
 /** The scenarios a run can be asked to play by name, each made from the run's config and a random source; a new scenario is a new entry. */
 internal val SCENARIOS: Map<String, (LoadConfig, Random) -> Scenario> = mapOf(
     DEFAULT_SCENARIO to ::chatScenario,
-    "two-waves" to ::twoWaves,
+    "waves" to ::waves,
 )
