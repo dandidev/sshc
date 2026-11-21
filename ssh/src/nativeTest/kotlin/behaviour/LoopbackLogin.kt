@@ -56,13 +56,13 @@ internal fun LoopbackServer.logIn(client: RawClient): LoggedInSession {
     }
 }
 
-// The server side of one login, taken a step at a time: the key exchange, then each request the client makes.
-private class ServerLogin(private val handle: ssh_session) {
+/** The server side of one login, taken a step at a time: the key exchange, then each request the client makes. */
+internal class ServerLogin(private val handle: ssh_session) {
     private var isKeyExchangeDone = false
     private var channel: ssh_channel? = null
     private var isShellOpen = false
 
-    /** Returns the logged-in session once the shell is open, or null while the login goes on. */
+    /** Returns the logged-in session once the shell is open, or null while the login goes on. A step never waits. */
     fun step(): LoggedInSession? {
         if (!isKeyExchangeDone) {
             when (ssh_handle_key_exchange(handle)) {
