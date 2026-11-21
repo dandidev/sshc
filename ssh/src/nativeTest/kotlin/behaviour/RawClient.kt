@@ -1,0 +1,141 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package io.github.dandidev.sshc.ssh.behaviour
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import libssh.SSH_AGAIN
+import libssh.SSH_AUTH_AGAIN
+import libssh.SSH_AUTH_SUCCESS
+import libssh.SSH_KEYTYPE_ED25519
+import libssh.SSH_OK
+import libssh.ssh_channel
+import libssh.ssh_channel_new
+import libssh.ssh_channel_write
+import libssh.ssh_channel_open_session
+import libssh.ssh_channel_request_shell
+import libssh.ssh_connect
+import libssh.ssh_free
+import libssh.ssh_get_error
+import libssh.ssh_get_fd
+import libssh.ssh_key
+import libssh.ssh_key_free
+import libssh.ssh_keyVar
+import libssh.ssh_new
+import libssh.ssh_options_e
+import libssh.ssh_options_set
+import libssh.ssh_pki_generate_key
+import libssh.ssh_set_blocking
+import libssh.ssh_userauth_publickey
+import platform.posix.SHUT_RDWR
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_LINGER
+import platform.posix.linger
+import platform.posix.setsockopt
+import platform.posix.shutdown
+
+/**
+ * A libssh client for the behaviour tests that logs in step by step and then ends its connection in the way a test
+ * asks: a reset, or a vanishing without a goodbye. It never blocks, so one test thread can take turns with the
+ * server's session: each [step] does what can be done now. It owns its session, its channel and its key. Test thread only.
+ */
+internal class RawClient(port: Int) {
+    private enum class Stage { CONNECTING, AUTHENTICATING, OPENING_CHANNEL, REQUESTING_SHELL, LOGGED_IN }
+
+    private val session = ssh_new() ?: error("ssh_new failed")
+    private val key: ssh_key = memScoped {
+        val generated = alloc<ssh_keyVar>()
+        check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, generated.ptr) == SSH_OK) { "key generation failed" }
+        generated.value!!
+    }
+    private var channel: ssh_channel? = null
+    private var stage = Stage.CONNECTING
+    private var isFreed = false
+
+    init {
+        memScoped {
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, "127.0.0.1".cstr.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, "tester".cstr.ptr)
+        }
+        ssh_set_blocking(session, 0)
+    }
+
+    /** Whether the login is done, with the shell open. */
+    val isLoggedIn: Boolean get() = stage == Stage.LOGGED_IN
+
+    /** Does the next part of the login if the server has answered the one before; returns [isLoggedIn]. */
+    fun step(): Boolean {
+        when (stage) {
+            Stage.CONNECTING -> {
+                val result = ssh_connect(session)
+                check(result == SSH_OK || result == SSH_AGAIN) { "connect failed: ${errorText()}" }
+                if (result == SSH_OK) stage = Stage.AUTHENTICATING
+            }
+            Stage.AUTHENTICATING -> {
+                val result = ssh_userauth_publickey(session, null, key)
+                check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "authentication failed: ${errorText()}" }
+                if (result == SSH_AUTH_SUCCESS.toInt()) stage = Stage.OPENING_CHANNEL
+            }
+            Stage.OPENING_CHANNEL -> {
+                val opening = channel ?: (ssh_channel_new(session) ?: error("ssh_channel_new failed")).also { channel = it }
+                val result = ssh_channel_open_session(opening)
+                check(result == SSH_OK || result == SSH_AGAIN) { "channel open failed: ${errorText()}" }
+                if (result == SSH_OK) stage = Stage.REQUESTING_SHELL
+            }
+            Stage.REQUESTING_SHELL -> {
+                val result = ssh_channel_request_shell(checkNotNull(channel))
+                check(result == SSH_OK || result == SSH_AGAIN) { "shell request failed: ${errorText()}" }
+                if (result == SSH_OK) stage = Stage.LOGGED_IN
+            }
+            Stage.LOGGED_IN -> {}
+        }
+        return isLoggedIn
+    }
+
+    /** The socket of the connection, for a test that looks at it with the kernel's calls. */
+    val fd: Int get() = ssh_get_fd(session)
+
+    /** Sends [text] on the open shell channel. */
+    fun send(text: String) {
+        val bytes = text.encodeToByteArray()
+        bytes.usePinned { ssh_channel_write(checkNotNull(channel), it.addressOf(0), bytes.size.convert()) }
+    }
+
+    /** Ends the connection with a reset instead of a normal close, as a crashed or reset peer does. */
+    fun reset() {
+        memScoped {
+            val noLinger = alloc<linger> {
+                l_onoff = 1
+                l_linger = 0
+            }
+            setsockopt(ssh_get_fd(session), SOL_SOCKET, SO_LINGER, noLinger.ptr, sizeOf<linger>().convert())
+        }
+        close()
+    }
+
+    /** Drops the connection without any goodbye, the way a lost network does: the socket is shut down, not closed. */
+    fun vanish() {
+        shutdown(ssh_get_fd(session), SHUT_RDWR)
+    }
+
+    /** Frees the session and the key, which closes the socket; calling it again does nothing. */
+    fun close() {
+        if (isFreed) return
+        isFreed = true
+        ssh_free(session)
+        ssh_key_free(key)
+    }
+
+    private fun errorText(): String? = ssh_get_error(session)?.toKString()
+}

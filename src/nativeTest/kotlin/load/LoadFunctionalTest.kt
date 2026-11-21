@@ -229,6 +229,32 @@ class LoadFunctionalTest {
             assertTrue(summary.isClean, context)
         }
 
+    // The same room, with a share of the leaves a crash or a reset: a bot that only waits must not lose its connection because
+    // another one's connection ended (the cause is in progress.md: a write fails the first session written twice).
+    private val churningWithCrashes = churning.copy(abrupt = 0.4)
+
+    @Test
+    fun `bots that crash or reset beside the others do not take their connections with them`() =
+        withServer(maxConnections = churningWithCrashes.maxConnections) { server ->
+            val summary = LoadRunner(
+                config = churningWithCrashes,
+                connect = { name, source -> server.connectWithNewKey(name, source) },
+                serverSampler = null,
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = {},
+            ).run()
+
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";Drop;" in it }.joinToString("\n")
+            assertEquals(churningWithCrashes.users, summary.joined, context)
+            assertTrue(summary.visits >= churningWithCrashes.users * 2, "most bots came back: $context")
+            assertTrue(summary.delivery.sent >= 20, context)
+            assertEquals(0, summary.lostConnections, context) // only the crashes and resets that the script made, which are no losses
+            assertEquals(0, summary.delivery.missing, context)
+            assertEquals(0, summary.delivery.duplicates, context)
+            assertTrue(summary.isClean, context)
+        }
+
     // Thirty bots in two waves (a wave and its valley take 16 s, so 30 s hold two) with an empty valley of 8 s between them, far longer than the server's quit grace of 2 s.
     private val inTwoWaves = LoadConfig(
         users = 30, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
