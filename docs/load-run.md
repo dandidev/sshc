@@ -108,8 +108,11 @@ A copy of the report of each run worth keeping is in [load-results](load-results
 | [2026-11-18, 200 users, every 30 s, polling](load-results/2026-11-18-200-users-30s-polling/report.html) | 200 of 200 | 1 808 | 126 087 of 126 087 | 10.6 / 23.2 / 27.6 ms | 3.8% / 8.0% | – / 34.0 MiB | Clean |
 | [2026-11-18, 200 users, every 5 s, scheduled](load-results/2026-11-18-200-users-5s-scheduled/report.html) | 200 of 200 | 9 065 | 569 745 of 569 745 | 7.5 / 19.5 / 25.3 ms | 12.1% / 15.1% | – / 33.4 MiB | Clean |
 | [2026-11-18, 200 users, every 5 s, polling](load-results/2026-11-18-200-users-5s-polling/report.html) | 200 of 200 | 9 039 | 561 381 of 561 381 | 7.5 / 19.5 / 25.3 ms | 12.0% / 15.1% | – / 33.4 MiB | Clean |
+| [2026-11-21, 100 users, 28 waves of 2 hours](load-results/2026-11-21-100-users-waves-2h/report.html) | 100 of 100, 2 800 visits | 1 240 | 120 138 of 120 138 | 9.7 / 25.3 / 32.8 ms | 0.6% / 12.0% | 24.5 → 21.9 MiB / 25.4 MiB | Clean |
 
-Both ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
+The run of 2026-11-21 was `--scenario waves --users 100 --duration 7200s --join-window 20s --stay 2m --away 2m --settle-before 30s --settle-after 60s`: 28 waves of all the bots, with the room empty in the 28 valleys between them. The memory in the valleys stayed between 21.8 and 22.3 MiB (the line through the valleys after the third wave is flat), and the files and threads were 6 and 6 in each of them: the server keeps nothing of the 2 800 visits, each by a key of its own.
+
+The other runs ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
 
 The runs of 2026-11-18 are the first of the 3 of their row in the matrix above, each of 5 minutes, with a 1-minute join window, half of the bots in private pairs, notes, the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core.
 
