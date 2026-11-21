@@ -7,9 +7,11 @@ import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.terminal.Terminal
+import kotlin.time.Clock.System.now as wallClockNow
 import kotlin.time.Duration
 
 private const val EXIT_STATUS_REFUSED = 1
+private const val NO_ERROR = "no error"
 
 /**
  * The visits in progress, and the one home of how a visit begins and ends. One key has one visit: a new login
@@ -65,6 +67,7 @@ internal class VisitRegistry(
         if (!visit.shouldClose) return
         visit.dropReason?.let { logQueue.enqueueDrop(visit.clientIp, it) }
         if (visit.isLost) { // before close
+            logQueue.enqueue("${wallClockNow()};Lost;${visit.clientIp};${toLogField(visit.endError ?: NO_ERROR)}")
             val due = clock() + lostGrace
             departures += Departure(visit.user.fingerprint, visit.joinId, due)
             wakeAt(due)

@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class RunReportTest {
     private val noLatency = LatencySummary(0, null, null, null)
-    private val cleanDelivery = DeliveryStats(sent = 2, expected = 4, delivered = 4, missing = 0, duplicates = 0, reordered = 0, extra = 0)
+    private val cleanDelivery = DeliveryStats(sent = 2, expected = 4, delivered = 4, missing = 0, duplicates = 0, reordered = 0)
     private val summary = RunSummary(
         config = LoadConfig(), joined = 20, failedLogins = 0, firstLoginFailure = null, lostConnections = 0,
         delivery = cleanDelivery, latency = noLatency, ranFor = 1200.seconds, isFinished = true,
@@ -20,6 +20,8 @@ class RunReportTest {
         latency = LatencySummary(21, 2050.microseconds, 4.1.milliseconds, null),
         server = ProcessSample(0.44, 0.3, 25395, openFiles = 25, threads = 4, voluntarySwitchesPerSecond = 312.4, involuntarySwitchesPerSecond = 1.5), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
     )
+
+    private fun server(files: Int) = ProcessSample(0.0, 0.0, 20480, openFiles = files, threads = 6)
 
     @Test
     fun `a live line has a value under each heading`() {
@@ -42,7 +44,38 @@ class RunReportTest {
             summary.copy(delivery = cleanDelivery.copy(duplicates = 1)),
             summary.copy(delivery = cleanDelivery.copy(reordered = 1)),
             summary.copy(delivery = cleanDelivery.copy(refused = 1)),
+            summary.copy(resources = ResourceCheck(server(files = 6), server(files = 7))),
         ).forEach { assertFalse(it.isClean, it.toString()) }
+    }
+
+    @Test
+    fun `the summary tells what the server gave back`() {
+        val released = summary.copy(resources = ResourceCheck(server(files = 6), server(files = 6)))
+        assertTrue("after the quits: files 6 -> 6" in released.toSummaryText(), released.toSummaryText())
+        assertTrue(released.isClean)
+        val leaking = summary.copy(resources = ResourceCheck(server(files = 6), server(files = 9)))
+        assertTrue("(NOT RELEASED)" in leaking.toSummaryText(), leaking.toSummaryText())
+    }
+
+    @Test
+    fun `what did not arrive because the bot left is told apart from what is missing`() {
+        val text = summary.copy(delivery = cleanDelivery.copy(leftBeforeArrival = 3)).toSummaryText()
+        assertTrue("missing 0, not arrived because the bot left 3" in text, text)
+        assertTrue(summary.copy(delivery = cleanDelivery.copy(leftBeforeArrival = 3)).isClean)
+        assertFalse("not arrived" in summary.toSummaryText())
+    }
+
+    @Test
+    fun `a run in which the bots come and go tells how many visits there were`() {
+        val coming = summary.copy(config = LoadConfig(stay = 30.seconds), visits = 63)
+        assertTrue("visits: 63 joins of 20 bots" in coming.toSummaryText(), coming.toSummaryText())
+        assertFalse("visits:" in summary.toSummaryText())
+    }
+
+    @Test
+    fun `the first lost connection is named`() {
+        val text = summary.copy(lostConnections = 2, firstLostConnection = "bot-3 at 12 s: the connection was lost").toSummaryText()
+        assertTrue("first lost connection: bot-3 at 12 s: the connection was lost" in text, text)
     }
 
     @Test
@@ -63,27 +96,15 @@ class RunReportTest {
     }
 
     @Test
-    fun `private messages are counted in the summary and the report data`() {
+    fun `private lines are counted as sent in the summary and the report data`() {
         val withPairs = summary.copy(
             config = LoadConfig(users = 50, privateShare = 0.2),
-            delivery = cleanDelivery.copy(privateSent = 7, privateDelivered = 6, privateExtra = 2),
+            delivery = cleanDelivery.copy(privateSent = 7),
         )
-        assertTrue("private: sent 7, delivered 6, extra 2" in withPairs.toSummaryText(), withPairs.toSummaryText())
+        assertTrue("private lines sent, not checked: 7" in withPairs.toSummaryText(), withPairs.toSummaryText())
         val script = toReportScript(withPairs, listOf(row))
         assertTrue("\"privates\":10" in script, script)
-        assertTrue("\"privateSent\":7" in script && "\"privateDelivered\":6" in script && "\"privateExtra\":2" in script, script)
-    }
-
-    @Test
-    fun `notes are counted in the summary and the report data`() {
-        val withNotes = summary.copy(
-            config = LoadConfig(users = 50, privateShare = 0.2, notes = 0.3),
-            delivery = cleanDelivery.copy(notesSent = 9, notesDelivered = 8),
-        )
-        assertTrue("notes: sent 9, notices delivered 8" in withNotes.toSummaryText(), withNotes.toSummaryText())
-        assertFalse(withNotes.isClean, "a notice that never came is a problem")
-        val script = toReportScript(withNotes, listOf(row))
-        assertTrue("\"notesSent\":9" in script && "\"notesDelivered\":8" in script, script)
+        assertTrue("\"privateSent\":7" in script, script)
     }
 
     private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)
@@ -114,14 +135,22 @@ class RunReportTest {
     }
 
     @Test
-    fun `the lines nobody expected are shown by a few samples`() {
+    fun `the lines that came twice are shown by a few samples`() {
         val text = withMissing.copy(
-            extraSamples = listOf(
-                ExtraSample(receiver = 30, sender = 1, text = "Ég a napmelegtől", isPrivate = false, at = 41.seconds),
-                ExtraSample(receiver = 41, sender = 40, text = "hello", isPrivate = true, at = 70.seconds),
+            duplicateSamples = listOf(
+                LineSample(receiver = 30, sender = 1, text = "Ég a napmelegtől", at = 41.seconds),
+                LineSample(receiver = 41, sender = 40, text = "hello", at = 70.seconds),
             ),
         ).toSummaryText()
-        assertTrue("extra, first 2: bot-30 got bot-1's \"Ég a napmelegtől\" at 00:41; bot-41 got bot-40's private \"hello\" at 01:10" in text, text)
+        assertTrue("duplicates, first 2: bot-30 got bot-1's \"Ég a napmelegtől\" at 00:41; bot-41 got bot-40's \"hello\" at 01:10" in text, text)
+    }
+
+    @Test
+    fun `the scenario that ran is told in the summary and the report data`() {
+        val twoWaves = summary.copy(scenario = "waves")
+        assertTrue("scenario: waves" in twoWaves.toSummaryText(), twoWaves.toSummaryText())
+        val script = toReportScript(twoWaves, listOf(row))
+        assertTrue("\"scenario\":\"waves\"" in script, script)
     }
 
     @Test

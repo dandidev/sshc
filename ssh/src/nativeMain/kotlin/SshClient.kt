@@ -38,6 +38,9 @@ public interface SshClient {
     /** Whether the connection is over: lost socket, ended channel, failed send or finished [quit]. Stays true. */
     public val hasEnded: Boolean
 
+    /** libssh's explanation of the connection's last error, such as a socket that disconnected, or null if it has none. */
+    public val endError: String?
+
     /**
      * Ends the connection the way the client expects: exit status, EOF, close. The client gets a short time
      * before [hasEnded] turns true anyway.

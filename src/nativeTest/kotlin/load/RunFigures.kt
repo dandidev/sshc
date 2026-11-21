@@ -9,7 +9,8 @@ import kotlin.time.DurationUnit
  * A figure that was never measured has no line. The names are the ones `scripts/load-matrix.sh` reads.
  */
 internal fun toFiguresText(summary: RunSummary, rows: List<StatusRow>): String {
-    val joined = rows.filter { it.second >= summary.config.joinWindow.inWholeSeconds }
+    val chatStart = summary.config.settleBefore.inWholeSeconds
+    val joined = rows.filter { it.second in chatStart + summary.config.joinWindow.inWholeSeconds..chatStart + summary.config.duration.inWholeSeconds }
     val server = joined.mapNotNull { it.server }
     fun mean(values: List<Double>) = values.takeIf { it.isNotEmpty() }?.average()
     val figures = listOf(
@@ -29,6 +30,7 @@ internal fun toFiguresText(summary: RunSummary, rows: List<StatusRow>): String {
         "serverOpenFilesMax" to server.maxOfOrNull { it.openFiles.toDouble() },
         "serverThreadsMax" to server.maxOfOrNull { it.threads.toDouble() },
         "generatorCpuMean" to mean(joined.mapNotNull { it.generator?.cpuPercent }),
+        "resourcesReleased" to summary.resources?.let { if (it.isReleased) 1.0 else 0.0 },
     )
     return figures.filter { it.second != null }.joinToString("\n", postfix = "\n") { (name, value) -> "$name $value" }
 }

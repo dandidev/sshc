@@ -165,6 +165,15 @@ class LoggedInClientTest {
     }
 
     @Test
+    fun `an ended client tells libssh's explanation`() {
+        val client = handedOver()
+        assertNull(client.endError)
+        session.lastError = "Socket error: disconnected"
+        session.isConnected = false
+        assertEquals("Socket error: disconnected", client.endError)
+    }
+
+    @Test
     fun `a lost socket is signalled once`() {
         val client = handedOver()
         client.signalIfEnded()

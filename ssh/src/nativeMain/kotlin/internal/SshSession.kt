@@ -12,6 +12,9 @@ internal interface SshSession {
     /** Whether the socket still works; a dropped socket gives no other signal. */
     val isConnected: Boolean
 
+    /** libssh's explanation of the session's last error, or null if it has none. */
+    val lastError: String?
+
     /** Continues the key exchange as far as the data so far allows, never waiting for more. */
     fun continueKeyExchange(): KeyExchangeStatus
 

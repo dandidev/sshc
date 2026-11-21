@@ -11,6 +11,8 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
 
     override var isConnected = true
 
+    override var lastError: String? = null
+
     /** What the key exchange reports. */
     var keyExchange: KeyExchangeStatus = KeyExchangeStatus.Done
 

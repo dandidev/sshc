@@ -11,7 +11,7 @@ private const val NICK_SEPARATOR = ": "
 private const val WELCOME_PREFIX = "Welcome, "
 private const val WELCOME_SUFFIX = "! Type /help for commands."
 private const val BACK_IN_MAIN_NOTICE = "* you are in #main"
-private val WROTE_TO_YOU_NOTICE = Regex("""\* @(\S+) wrote to you$""")
+private val ENTERED_PRIVATE_ROOM_NOTICE = Regex("""\* you are in @(\S+)$""")
 
 /**
  * A chat message as a user's terminal shows it: who said it, and what, and whether it came from a private room,
@@ -41,17 +41,17 @@ internal fun spokenLineOrNull(line: String): SpokenLine? {
 internal fun isRefusalNotice(line: String): Boolean = TOO_MANY_MESSAGES in visibleTextOf(line)
 
 /**
- * The nick of whoever wrote privately, if [line] is the notice that someone did, or null otherwise. The notice
- * comes to a user who is in another room, without the text, and may stand behind the user's prompt.
- */
-internal fun noteWriterOrNull(line: String): String? =
-    WROTE_TO_YOU_NOTICE.find(visibleTextOf(line))?.groupValues?.get(1)
-
-/**
  * Whether [line] is the notice that the user is in `#main` again, after which the server shows the room's last
  * messages. It may stand behind the user's prompt.
  */
 internal fun isBackInMainNotice(line: String): Boolean = BACK_IN_MAIN_NOTICE in visibleTextOf(line)
+
+/**
+ * The nick of the other person, if [line] is the notice that the user is in a private room with them now, which the
+ * server shows when a private message or `/go` takes the user in, followed by the room's last lines; null otherwise.
+ */
+internal fun enteredPrivateRoomWithOrNull(line: String): String? =
+    ENTERED_PRIVATE_ROOM_NOTICE.find(visibleTextOf(line))?.groupValues?.get(1)
 
 /**
  * The nick the server gave the user in its welcome, or null if [line] isn't the welcome. It can differ from

@@ -1,25 +1,25 @@
-@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class, ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
+import io.github.dandidev.sshc.load.client.ClientEvent
+import io.github.dandidev.sshc.load.client.FailureKind
+import io.github.dandidev.sshc.load.client.QUIT_WAIT
+import io.github.dandidev.sshc.load.client.SimulatedClient
+import io.github.dandidev.sshc.load.client.WritePacer
+import io.github.dandidev.sshc.load.model.Expectations
+import io.github.dandidev.sshc.load.persona.chatScenario
+import io.github.dandidev.sshc.load.script.OPENING_LINE
+import io.github.dandidev.sshc.load.script.Scenario
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.newSingleThreadContext
-import kotlinx.coroutines.runBlocking
 import platform.posix.POLLIN
 import platform.posix.poll
 import platform.posix.pollfd
 import platform.posix.usleep
-import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,101 +28,98 @@ import kotlin.time.TimeSource
 
 private const val POLL_WAIT_MS = 10
 private const val SECONDS_IN_A_MINUTE = 60
-private val DRAIN = 5.seconds
-private val QUIT_WAIT = 3.seconds // the server closes a quitting connection after its QUIT_GRACE of 2 s
-private val JOIN_WAIT_STEP = 100.milliseconds
 private val ROW_STEP = 1.seconds
 
-// What each of a pair says to open their room, the same for both: the server shows the room's lines to someone who
-// goes in, so these are known and not counted.
-private const val OPENING_LINE = "hello"
-
-// What a note says: the sender is shown it as the room's history when it goes in, so it is known and not counted.
-private const val NOTE_LINE = "note"
-
-/** What came of one login, on its way from the connecting thread to the chat thread. */
-private sealed interface LoginOutcome {
-    data class Joined(val bot: Int, val connection: TestClient) : LoginOutcome
-    data class Failed(val reason: String) : LoginOutcome
-}
+// How long after the end of the chat the bots wait for messages still on their way before they quit.
+private val DRAIN = 5.seconds
 
 /**
- * Runs one load run: lets the bots join, keeps the conversation going, measures it, and ends it.
+ * Runs one load run: plays the clients of a [scenario] against the server, measures it, and ends it. It is the clock
+ * and the loop and nothing else: each client's script is stepped by a [SimulatedClient], the logins are done by the
+ * [Connector] on a thread of its own, and what should arrive is worked out by the [Expectations]. Run once.
  *
- * A login blocks, so it gets a thread of its own: waiting for one on the chat thread would hold up
- * everyone's messages, and that would look like the server's latency. A bot that has logged in moves over
- * through a queue that the number of bots bounds, and from then on only the chat thread touches it.
- *
- * @param connect logs in the bot of the given number and returns its client. The caller owns what it returns.
+ * @param connect logs in the client of the given name from the given source address and returns its connection. The
+ * caller owns what it returns.
  * @param serverSampler measures the server process, if it can be read.
  * @param generatorSampler measures this process.
  * @param isStopRequested says whether someone asked to stop the run early.
  * @param onRow receives a row for each second of the run.
+ * @param scenario the clients and what each does; the clients are numbered in its order.
  */
 internal class LoadRunner(
     private val config: LoadConfig,
-    private val connect: (Int) -> TestClient,
+    connect: (name: String, source: String) -> TestClient,
     private val serverSampler: ProcessSampler?,
     private val generatorSampler: ProcessSampler?,
     private val isStopRequested: () -> Boolean,
     private val onRow: (StatusRow) -> Unit,
+    scenario: Scenario = chatScenario(config, Random(config.seed)),
 ) {
     private val startedAt = TimeSource.Monotonic.markNow()
-    private val scenario = ChatScenario(config, Random(config.seed))
-    private val outcomes = Channel<LoginOutcome>(Channel.UNLIMITED)
-    private val stopConnecting = AtomicBoolean(false)
-    private val clients = mutableListOf<LoadClient>()
-    private val ledger = DeliveryLedger(config.users)
+    private val scenarioName = scenario.name
+    private val names = scenario.scripts.map { it.name }
+    private val numberOf = names.withIndex().associate { it.value to it.index }
+    private val connector = Connector(connect)
+    private val ledger = DeliveryLedger(names.size)
+    private val expectations = Expectations(
+        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock, lostGrace = config.serverLostGrace,
+    )
+    private val simulated = scenario.scripts.mapIndexed { number, script ->
+        SimulatedClient(
+            script,
+            WritePacer(MIN_WRITE_INTERVAL),
+            requestLogin = { connector.request(script.name, config.sourceOf(number)) },
+            onEvent = ::onClientEvent,
+            mayQuit = ::mayQuit,
+        )
+    }
+
+    private val loadClients = arrayOfNulls<LoadClient>(names.size) // the connection each client has now
+    private val openedClients = mutableListOf<LoadClient>() // every connection that was opened, to close those still open
+    private val touched = mutableSetOf<Int>() // the clients that did something since their output was last read
     private val latency = LatencyHistogram()
     // The last minute, one slot a second: what the live line shows.
     private val minuteLatency = List(SECONDS_IN_A_MINUTE) { LatencyHistogram() }
     private val minuteSent = IntArray(SECONDS_IN_A_MINUTE)
 
     private val presentAt = mutableMapOf<Int, Duration>()
-    // When each bot wrote last: the server takes a steady message a second from one user after a burst, and at first
-    // few bots are present, so without this the first ones would be made to write more than that.
-    private val lastWroteAt = mutableMapOf<Int, Duration>()
+    private val joinedClients = mutableSetOf<Int>()
+    private var visits = 0
     private var failedLogins = 0
     private var firstLoginFailure: String? = null
-    private var sequence = 0
-    // The pairs whose room is open, each by its lower bot number: from then on both are in it, and out of the room.
-    private val openedPairs = mutableSetOf<Int>()
-    // The bots that wrote a note and have not yet seen that they are back in the room: nothing said there is expected
-    // at them, and they say nothing.
-    private val away = mutableSetOf<Int>()
-    // Whom each bot has written notes to, within the number of rooms the server allows.
-    private val noteTargets = mutableMapOf<Int, MutableSet<Int>>()
-    private var nextMessageAt = Duration.ZERO
+    private var lostConnections = 0
+    private var firstLostConnection: String? = null
     private var second = 0
+    // The server before the bots came, and in the end after they quit, for the check of what it gave back.
+    private var serverBefore: ProcessSample? = null
+    private var serverAfter: ProcessSample? = null
+    private var isSettlingAfter = false
 
-    /** Runs to the end, or until a stop is requested, and returns what it found. */
+    /** Runs until every client has done its script, or until a stop is requested, and returns what it found. */
     fun run(): RunSummary {
-        val connector = newSingleThreadContext("connector")
-        val connecting = CoroutineScope(connector).launch { connectAll() }
-
-        var drainUntil: Duration? = null
-        var isFinished = false
-        while (true) {
-            takeOutcomes()
-            if (drainUntil == null && (clock() >= config.duration || isStopRequested())) {
-                isFinished = clock() >= config.duration
-                drainUntil = clock() + DRAIN
-                stopConnecting.store(true)
+        var isFinished = true
+        while (simulated.any { !it.isDone }) {
+            if (isStopRequested()) {
+                isFinished = false
+                break
             }
+            val now = clock()
+            expectations.advance(now) // before what arrives is read, so that the history of a room that closes finds it done
+            takeOutcomes()
             receiveFromReadable()
-            if (drainUntil == null) speakIfDue()
+            for (client in simulated) if (!client.isDone) client.advance(now)
+            receiveFromTouched()
             if (clock() >= ROW_STEP * (second + 1)) emitRow()
-            if (drainUntil != null && (ledger.isSettled || clock() >= drainUntil)) break
         }
         val ranFor = clock()
-        runBlocking { connecting.join() }
         connector.close()
-        takeOutcomes()
-        val lostConnections = clients.count { !it.isConnected }
-        quitAll()
+        takeOutcomes() // a login that finished meanwhile
+        if (!isFinished) quitAll()
+        if (isFinished) settleAfterQuits()
+        openedClients.filter { it.isConnected }.forEach { it.close() } // only those still open: another's closed socket may have its number now
         return RunSummary(
             config = config,
-            joined = clients.size,
+            joined = joinedClients.size,
             failedLogins = failedLogins,
             firstLoginFailure = firstLoginFailure,
             lostConnections = lostConnections,
@@ -132,118 +129,71 @@ internal class LoadRunner(
             isFinished = isFinished,
             missingBreakdown = ledger.missingBreakdown(),
             presentAt = presentAt.toMap(),
-            extraSamples = ledger.extraSamples(),
+            duplicateSamples = ledger.duplicateSamples(),
+            resources = resourceCheckOrNull(),
+            bots = names.size,
+            visits = visits,
+            firstLostConnection = firstLostConnection,
+            scenario = scenarioName,
         )
     }
 
-    // Each bot joins at its own random moment, in the order of those moments.
-    private fun connectAll() {
-        val joinTimes = scenario.joinTimes()
-        for (bot in joinTimes.indices.sortedBy { joinTimes[it] }) {
-            while (!stopConnecting.load() && clock() < joinTimes[bot]) {
-                usleep(minOf(joinTimes[bot] - clock(), JOIN_WAIT_STEP).inWholeMicroseconds.coerceAtLeast(0).toUInt())
+    // The quits at the end wait until what was said has arrived, or the drain is over.
+    private fun mayQuit(now: Duration): Boolean = now < chatEnd || ledger.isSettled || now >= chatEnd + DRAIN
+
+    private val chatEnd: Duration get() = config.settleBefore + config.duration
+
+    private fun onClientEvent(event: ClientEvent) {
+        expectations.onEvent(event)
+        val number = numberOf.getValue(event.client)
+        touched += number
+        when (event) {
+            is ClientEvent.Joined -> {
+                presentAt[number] = clock()
+                joinedClients += number
+                visits++
             }
-            if (stopConnecting.load()) break
-            val outcome = try {
-                LoginOutcome.Joined(bot, connect(bot))
-            } catch (e: IllegalStateException) {
-                LoginOutcome.Failed(e.message.orEmpty())
+            is ClientEvent.Said -> minuteSent[second % SECONDS_IN_A_MINUTE]++
+            is ClientEvent.SaidPrivately -> if (event.text != OPENING_LINE) minuteSent[second % SECONDS_IN_A_MINUTE]++
+            is ClientEvent.Failed -> when (event.kind) {
+                FailureKind.LOGIN, FailureKind.WELCOME -> {
+                    failedLogins++
+                    if (firstLoginFailure == null) firstLoginFailure = event.reason
+                }
+                FailureKind.LOST, FailureKind.QUIT -> {
+                    lostConnections++
+                    if (firstLostConnection == null) firstLostConnection = "${event.client} at ${clock().inWholeSeconds} s: ${event.reason}"
+                }
             }
-            outcomes.trySend(outcome)
+            is ClientEvent.WentTo, is ClientEvent.Left, is ClientEvent.Closed -> {}
         }
-        outcomes.close()
     }
 
     private fun takeOutcomes() {
-        while (true) {
-            when (val outcome = outcomes.tryReceive().getOrNull() ?: return) {
-                is LoginOutcome.Joined -> LoadClient(outcome.bot, outcome.connection).also {
-                    clients += it
-                    receiveFrom(it) // the login may have left output in libssh, and no socket event would tell about it
+        for (outcome in connector.takeOutcomes()) {
+            when (outcome) {
+                is LoginOutcome.Joined -> {
+                    val number = numberOf.getValue(outcome.client)
+                    val client = LoadClient(number, outcome.connection)
+                    loadClients[number] = client
+                    openedClients += client
+                    expectations.loggedIn(outcome.client)
+                    simulated[number].loggedIn(client, client, clock())
+                    receiveFrom(client) // the login may have left output in libssh, and no socket event would tell about it
                 }
-                is LoginOutcome.Failed -> {
-                    failedLogins++
-                    if (firstLoginFailure == null) firstLoginFailure = outcome.reason
-                }
+                is LoginOutcome.Failed -> simulated[numberOf.getValue(outcome.client)].loginFailed(outcome.reason)
             }
         }
     }
 
-    private fun speakIfDue() {
-        if (clock() < nextMessageAt) return
-        val present = clients.filter { it.isPresent && it.number !in away }
-        val speaker = scenario.nextSpeakerOrNull(present.map { it.number }, canSpeak = ::mayWrite) ?: return
-        val client = present.first { it.number == speaker }
-        val partner = config.partnerOf(speaker)?.let { number -> present.first { it.number == number } }
-        val noteTarget = noteTargetOrNull(client, present)
-        when {
-            noteTarget != null -> writeNote(client, noteTarget)
-            partner == null -> speakInRoom(client, present)
-            else -> speakPrivately(client, partner)
-        }
-        nextMessageAt = clock() + scenario.nextGap()
-        receiveFrom(client) // writing runs libssh's poll, which may have taken in output without a socket event
-        partner?.let(::receiveFrom)
+    // Writing runs libssh's poll, which may have taken in output without a socket event: read it at once.
+    private fun receiveFromTouched() {
+        for (number in touched) loadClients[number]?.takeIf { it.isConnected }?.let(::receiveFrom)
+        touched.clear()
     }
-
-    private fun noteTargetOrNull(client: LoadClient, present: List<LoadClient>): LoadClient? {
-        if (config.roleOf(client.number) != Role.OCCASIONAL || !scenario.isNextNote()) return null
-        val target = scenario.noteTargetOrNull(present.map { it.number }, noteTargets[client.number].orEmpty()) ?: return null
-        return present.first { it.number == target }
-    }
-
-    // A note takes the sender into the target's room, so it asks to go back at once; until the server says it is back,
-    // the room's messages are not expected at it.
-    private fun writeNote(client: LoadClient, target: LoadClient) {
-        client.sayPrivately(target.nick!!, NOTE_LINE)
-        client.goToMain()
-        ledger.recordNoteSent(client.number, target.number)
-        noteTargets.getOrPut(client.number) { mutableSetOf() } += target.number
-        away += client.number
-        noteWrote(client.number)
-        minuteSent[second % SECONDS_IN_A_MINUTE]++
-    }
-
-    // Whoever is in a private room is not in the room, and doesn't get what is said in it.
-    private fun speakInRoom(client: LoadClient, present: List<LoadClient>) {
-        val recipients = present.filterNot { isInPrivateRoom(it.number) }.mapTo(mutableSetOf()) { it.number } - client.number
-        val text = nextLine()
-        ledger.recordSent(sequence++, client.number, text, clock(), recipients)
-        client.say(text)
-        noteWrote(client.number)
-        minuteSent[second % SECONDS_IN_A_MINUTE]++
-    }
-
-    // The first turn of a pair opens their room; after that each message is expected at the partner, as text.
-    private fun speakPrivately(client: LoadClient, partner: LoadClient) {
-        val pair = minOf(client.number, partner.number)
-        if (pair !in openedPairs) {
-            client.sayPrivately(partner.nick!!, OPENING_LINE)
-            partner.sayPrivately(client.nick!!, OPENING_LINE)
-            noteWrote(client.number)
-            noteWrote(partner.number)
-            openedPairs += pair
-            return
-        }
-        val text = nextLine()
-        ledger.recordSent(sequence++, client.number, text, clock(), setOf(partner.number), isPrivate = true)
-        client.sayPrivately(partner.nick!!, text)
-        noteWrote(client.number)
-        minuteSent[second % SECONDS_IN_A_MINUTE]++
-    }
-
-    private fun mayWrite(bot: Int) = lastWroteAt[bot]?.let { clock() - it >= MIN_WRITE_INTERVAL } ?: true
-
-    private fun noteWrote(bot: Int) {
-        lastWroteAt[bot] = clock()
-    }
-
-    private fun nextLine() = POEM_LINES[sequence % POEM_LINES.size]
-
-    private fun isInPrivateRoom(bot: Int) = config.partnerOf(bot)?.let { minOf(bot, it) in openedPairs } == true
 
     private fun receiveFromReadable(handle: (LoadClient) -> Unit = ::receiveFrom) {
-        val waiting = clients.filter { it.isConnected }
+        val waiting = loadClients.filterNotNull().filter { it.isConnected }
         val readable = memScoped {
             val fds = allocArray<pollfd>(waiting.size)
             waiting.forEachIndexed { i, client ->
@@ -262,54 +212,58 @@ internal class LoadRunner(
 
     private fun receiveFrom(client: LoadClient) {
         client.receiveAvailable { line ->
-            if (isRefusalNotice(line)) {
-                ledger.recordRefused(client.number)
-                return@receiveAvailable
-            }
-            if (isBackInMainNotice(line)) {
-                if (away.remove(client.number)) ledger.recordBackInMain(client.number)
-                return@receiveAvailable
-            }
-            noteWriterOrNull(line)?.let { nick ->
-                clients.firstOrNull { it.nick == nick }?.let { ledger.recordNoteReceived(client.number, it.number) }
-                return@receiveAvailable
-            }
-            val spoken = spokenLineOrNull(line) ?: return@receiveAvailable
-            if (spoken.text == OPENING_LINE || spoken.text == NOTE_LINE) return@receiveAvailable // the opening lines, or the room's history of them
-            val sender = clients.firstOrNull { it.nick == spoken.nick }?.number ?: return@receiveAvailable // a person
-            ledger.recordReceived(client.number, sender, spoken.text, clock(), spoken.isPrivate)?.let {
+            expectations.onLine(names[client.number], line)?.let {
                 latency.record(it)
                 minuteLatency[second % SECONDS_IN_A_MINUTE].record(it)
             }
         }
-        if (client.isPresent) presentAt.getOrPut(client.number) { clock() } // the first time it is seen as present
     }
 
     private fun emitRow() {
         val lastMinute = LatencyHistogram().apply { minuteLatency.forEach(::addAll) }
         val now = clock()
+        val server = serverSampler?.sampleOrNull(now)
+        if (now <= config.settleBefore) serverBefore = server ?: serverBefore
+        if (isSettlingAfter) serverAfter = server ?: serverAfter
         onRow(
             StatusRow(
                 second = ++second,
-                botsPresent = clients.count { it.isPresent },
-                bots = config.users,
-                messages = sequence.toLong(),
+                botsPresent = loadClients.count { it?.isPresent == true },
+                bots = names.size,
+                messages = expectations.messageCount.toLong(),
                 messagesPerMinute = minuteSent.sum(),
                 latency = lastMinute.summarize(),
-                server = serverSampler?.sampleOrNull(now),
+                server = server,
                 generator = generatorSampler?.sampleOrNull(now),
-                conversations = openedPairs.size,
+                conversations = expectations.openRoomCount,
             ),
         )
         minuteSent[second % SECONDS_IN_A_MINUTE] = 0
         minuteLatency[second % SECONDS_IN_A_MINUTE].reset()
     }
 
-    // Every bot leaves as a user would, and the server closes each connection; one that doesn't is left behind.
+    // After a stop every client that is still connected leaves as a user would, and the server closes each connection.
     private fun quitAll() {
-        clients.filter { it.isConnected }.forEach { it.quit() }
+        val connected = loadClients.filterNotNull().filter { it.isConnected }
+        connected.forEach { it.quit() }
         val deadline = clock() + QUIT_WAIT
-        while (clients.any { it.isConnected } && clock() < deadline) receiveFromReadable(::discardLines)
+        while (connected.any { it.isConnected } && clock() < deadline) receiveFromReadable(::discardLines)
+    }
+
+    // The server runs on with no bots, and the rows go on, so that the report shows it settle.
+    private fun settleAfterQuits() {
+        isSettlingAfter = true
+        val until = clock() + config.settleAfter
+        while (clock() < until && !isStopRequested()) {
+            if (clock() >= ROW_STEP * (second + 1)) emitRow()
+            usleep(POLL_WAIT_MS.milliseconds.inWholeMicroseconds.toUInt())
+        }
+    }
+
+    private fun resourceCheckOrNull(): ResourceCheck? {
+        val before = serverBefore ?: return null
+        val after = serverAfter ?: return null
+        return ResourceCheck(before, after)
     }
 
     private fun clock(): Duration = startedAt.elapsedNow()

@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.ssh.ClientOverflow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -76,6 +77,54 @@ class VisitRegistryTest {
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
         assertTrue(logged().single().endsWith(";Drop;NOT_READING;203.0.113.7"))
+    }
+
+    @Test
+    fun `a lost connection is logged with libssh's explanation`() {
+        val client = FakeSshClient("alice", clientIp = "203.0.113.7")
+        val visit = visits.open(client)!!
+        client.endError = "Socket error: disconnected"
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        assertTrue(logged().single().endsWith(";Lost;203.0.113.7;Socket error: disconnected"))
+    }
+
+    @Test
+    fun `a lost connection that libssh did not explain is logged as such`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        assertTrue(logged().single().endsWith(";Lost;203.0.113.7;no error"))
+    }
+
+    @Test
+    fun `an explanation with a separator or a control character stays in its field`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.endError = "bad;text\nmore"
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        val line = logged().single()
+        assertEquals(4, line.split(";").size, line)
+        assertFalse('\n' in line, line)
+    }
+
+    @Test
+    fun `a quit and a drop are not logged as lost`() {
+        val quitting = FakeSshClient("bob")
+        val quitter = visits.open(quitting)!!
+        quitting.clientSends("/quit\r")
+        quitter.processInput()
+        quitter.sendOutput()
+        quitting.hasEnded = true
+        visits.closeIfOver(quitter)
+        val dropped = FakeSshClient("carol")
+        val drop = visits.open(dropped)!!
+        dropped.overflow = ClientOverflow.OUTPUT
+        drop.sendOutput()
+        visits.closeIfOver(drop)
+        assertTrue(logged().none { ";Lost;" in it }, logged().toString())
     }
 
     private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()

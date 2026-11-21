@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -76,6 +77,7 @@ class LoadConfigTest {
     @Test
     fun `the server gets room for five people besides the bots`() {
         assertEquals(25, LoadConfig().maxConnections)
+        assertEquals(20 + 5 + 5, LoadConfig(stay = 60.seconds).maxConnections, "a quarter more when the bots come and go")
     }
 
     @Test
@@ -95,6 +97,12 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(users = LoadConfig.MAX_USERS + 1) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(duration = 2.minutes, joinWindow = 2.minutes) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(minGap = 5.seconds, maxGap = 1.seconds) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(settleBefore = (-1).seconds) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(settleAfter = (-1).seconds) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(stay = Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(away = Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(abrupt = 1.1) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(serverLostGrace = (-1).seconds) }
     }
 
     @Test
