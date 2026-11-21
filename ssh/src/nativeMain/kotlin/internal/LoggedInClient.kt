@@ -151,6 +151,9 @@ internal class LoggedInClient(
 
     // What doesn't fit the client's window waits for a later send.
     private fun sendWhatFits() {
+        if (output.unsentBytes == 0) return
+        // A write fails an innocent session if another connection has ended and no poll has read that: see SshSession.
+        session.pollWithoutWaiting()
         if (!output.trySendTo(channel)) isEnded = true
     }
 

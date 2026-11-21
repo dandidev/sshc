@@ -32,6 +32,10 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
     var isClosed = false
         private set
 
+    /** How many times the session was polled without waiting. */
+    var pollCount = 0
+        private set
+
     override fun continueKeyExchange() = keyExchange
 
     override fun allowOnlyPublicKeyAuth() {
@@ -70,6 +74,10 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
 
     override fun joinWatcher() {
         hasJoinedWatcher = true
+    }
+
+    override fun pollWithoutWaiting() {
+        pollCount++
     }
 
     override fun close() {

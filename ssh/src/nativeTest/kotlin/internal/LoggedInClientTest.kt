@@ -118,6 +118,33 @@ class LoggedInClientTest {
     }
 
     @Test
+    fun `a send polls the session before it writes`() {
+        val client = handedOver()
+        val pollsAtWrite = mutableListOf<Int>()
+        channel.onSend = { pollsAtWrite += session.pollCount }
+        client.enqueue("hi".encodeToByteArray())
+        client.send()
+        assertEquals(listOf(1), pollsAtWrite)
+    }
+
+    @Test
+    fun `a send with nothing to write does not poll`() {
+        val client = handedOver()
+        client.send()
+        assertEquals(0, session.pollCount)
+    }
+
+    @Test
+    fun `closing polls the session before it sends what fits`() {
+        val client = handedOver()
+        val pollsAtWrite = mutableListOf<Int>()
+        channel.onSend = { pollsAtWrite += session.pollCount }
+        client.enqueue("bye".encodeToByteArray())
+        client.close(exitStatus = 1)
+        assertEquals(listOf(1), pollsAtWrite)
+    }
+
+    @Test
     fun `a window that opens while output waits is signalled`() {
         val client = handedOver()
         channel.windowBytes = 3

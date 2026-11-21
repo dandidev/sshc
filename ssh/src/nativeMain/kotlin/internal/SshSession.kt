@@ -52,6 +52,13 @@ internal interface SshSession {
      */
     fun joinWatcher()
 
+    /**
+     * Reads what is waiting on the sessions in the shared watcher, without waiting. Call it before writing: a write
+     * runs libssh's poll on all of them, and if another connection has ended and no poll has read that yet, the
+     * write fails the first session written twice, and the client ends as lost with no error.
+     */
+    fun pollWithoutWaiting()
+
     /** Frees the session, out of the watcher first; nothing may be called after it. */
     fun close()
 }
