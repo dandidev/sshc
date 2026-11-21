@@ -103,6 +103,9 @@ internal class RawClient(port: Int) {
         return isLoggedIn
     }
 
+    /** The socket of the connection, for a test that looks at it with the kernel's calls. */
+    val fd: Int get() = ssh_get_fd(session)
+
     /** Sends [text] on the open shell channel. */
     fun send(text: String) {
         val bytes = text.encodeToByteArray()
