@@ -49,6 +49,35 @@ class NickPolicyTest {
     @Test
     fun `nick cannot pass for server notice`() = assertEquals("root joined", NickPolicy.cleanNick("* root joined", fp))
 
+    // Zero-width and other format characters show as nothing, so they could make two nicks look the same, or hide
+    // the star that marks a server notice behind a character that is not a space.
+    private val invisible = listOf('\u00AD', '\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u2060', '\uFEFF')
+
+    @Test
+    fun `invisible characters are dropped from a nick`() {
+        for (ch in invisible) {
+            assertEquals("alice", NickPolicy.cleanNick("ali${ch}ce", fp), "U+${ch.code.toString(16)}")
+        }
+    }
+
+    @Test
+    fun `a nick with an invisible character is the same nick as without it`() {
+        for (ch in invisible) {
+            assertEquals(NickPolicy.cleanNick("alice", fp), NickPolicy.cleanNick("alice$ch", fp), "U+${ch.code.toString(16)}")
+        }
+    }
+
+    @Test
+    fun `invisible characters before a star do not hide the notice mark`() {
+        for (ch in invisible) {
+            assertEquals("root joined", NickPolicy.cleanNick("$ch* root joined", fp), "U+${ch.code.toString(16)}")
+        }
+    }
+
+    @Test
+    fun `a nick of invisible characters only falls back to the fingerprint`() =
+        assertEquals("guest-atfHV/ye", NickPolicy.cleanNick(invisible.joinToString(""), fp))
+
     @Test
     fun `only stars fall back to fingerprint`() = assertEquals("guest-atfHV/ye", NickPolicy.cleanNick("***", fp))
 

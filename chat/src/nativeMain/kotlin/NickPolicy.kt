@@ -18,9 +18,13 @@ public object NickPolicy {
     /** Whether [raw] holds no control characters, which OpenSSH refuses itself, so only a hostile client sends them. */
     public fun isValidName(raw: String): Boolean = raw.all(::isDisplayable)
 
-    /** Turns an untrusted name, an SSH username or a `/nick` argument, into a safe nick. */
+    /**
+     * Turns an untrusted name, an SSH username or a `/nick` argument, into a safe nick: without control characters
+     * and without invisible ones, which would make two nicks look the same.
+     */
     public fun cleanNick(raw: String, fingerprint: String): String =
-        raw.filter(::isDisplayable).trim().trimStart(NOTICE_MARK, ' ') // it would pass for a server notice
+        raw.filter { isDisplayable(it) && !isInvisible(it) }.trim()
+            .trimStart(NOTICE_MARK, ' ') // it would pass for a server notice, and an invisible character would hide it
             .truncate(MAX_NICK_LENGTH).trimEnd()
             .ifEmpty { "$GUEST_PREFIX${shortFingerprint(fingerprint)}" }
 
@@ -40,6 +44,10 @@ public object NickPolicy {
     public fun shortFingerprint(fingerprint: String): String =
         fingerprint.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 }
+
+// Zero-width characters, the soft hyphen, direction marks and the like: they show as nothing. Kept in messages, where a
+// zero-width joiner holds an emoji together, but not in a nick, which is how a person is told from another.
+private fun isInvisible(ch: Char): Boolean = ch.category == CharCategory.FORMAT
 
 // Cuts to at most maxLength chars without leaving half of a surrogate pair behind.
 private fun String.truncate(maxLength: Int): String {

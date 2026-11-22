@@ -15,7 +15,7 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | `CurrentRoom.kt` | `CurrentRoom`: the room a user is in, `Main` or `Private` with the other person's profile; `User.currentRoom`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
-| `NickPolicy.kt` | `NickPolicy`: the rules for names. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
+| `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, so that two nicks cannot look the same. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
 
 ## How to use it
 

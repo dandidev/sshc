@@ -146,6 +146,22 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, bob ->
+        val second = server.connect("BOB\u200B", source = "127.0.0.3")
+        val seen = second.await("BOB-2")
+        assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
+        bob.await("BOB-2")
+    }
+
+    @Test
+    fun `a nick cannot pass for a server notice behind an invisible character`() = twoUsers { server, _, bob ->
+        server.connect("\u200B* admin left", source = "127.0.0.3").await("Welcome")
+        val seen = bob.await("admin left")
+        assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
+        assertFalse("* admin left" in seen, "it passes for a notice: $seen")
+    }
+
+    @Test
     fun `rename and color work`() = twoUsers { _, alice, bob ->
         alice.send("/nick carol\r")
         bob.await("is now")
