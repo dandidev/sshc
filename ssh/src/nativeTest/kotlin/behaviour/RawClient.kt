@@ -4,6 +4,7 @@ package io.github.dandidev.sshc.ssh.behaviour
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -20,6 +21,12 @@ import libssh.SSH_AUTH_SUCCESS
 import libssh.SSH_KEYTYPE_ED25519
 import libssh.SSH_OK
 import libssh.ssh_channel
+import libssh.ssh_channel_close
+import libssh.ssh_channel_get_exit_state
+import libssh.ssh_channel_is_closed
+import libssh.ssh_channel_is_eof
+import libssh.ssh_channel_read_nonblocking
+import libssh.ssh_channel_send_eof
 import libssh.ssh_channel_new
 import libssh.ssh_channel_request_pty
 import libssh.ssh_channel_write
@@ -48,6 +55,9 @@ import platform.posix.SO_LINGER
 import platform.posix.linger
 import platform.posix.setsockopt
 import platform.posix.shutdown
+import platform.posix.usleep
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * A libssh client for the behaviour tests that logs in step by step and then ends its connection in the way a test
@@ -87,6 +97,9 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
     /** The user name this client logs in with. */
     companion object {
         const val USER = "tester"
+        private const val READ_BYTES = 4096
+        private const val ARRIVAL_WAIT_MS = 1000
+        private const val ARRIVAL_PAUSE_MICROSECONDS = 5000u
     }
 
     /** Whether the login is done, with the shell open. */
@@ -149,6 +162,47 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
     fun askForPtyOrNull(): Int? {
         val result = ssh_channel_request_pty(checkNotNull(channel))
         return if (result == SSH_AGAIN) null else result
+    }
+
+    /** Sends the end of its input on the shell channel, as Ctrl-D does. */
+    fun sendEof() {
+        ssh_channel_send_eof(checkNotNull(channel))
+    }
+
+    /** Closes its side of the shell channel. */
+    fun closeChannel() {
+        ssh_channel_close(checkNotNull(channel))
+    }
+
+    /** Reads what the server has written to the shell channel and has arrived, without waiting; the array is empty if nothing has. */
+    fun readServerBytes(): ByteArray {
+        val buffer = ByteArray(READ_BYTES)
+        val count = buffer.usePinned { ssh_channel_read_nonblocking(checkNotNull(channel), it.addressOf(0), buffer.size.convert(), 0) }
+        return if (count > 0) buffer.copyOf(count) else ByteArray(0)
+    }
+
+    /** Whether the server has ended its output on the shell channel, waiting up to [waitMs] milliseconds for what says so to arrive. */
+    fun hasServerEnded(waitMs: Int = ARRIVAL_WAIT_MS): Boolean = awaitTrue(waitMs) { ssh_channel_is_eof(checkNotNull(channel)) != 0 }
+
+    /** Whether the shell channel is closed from the server's side, waiting up to [waitMs] milliseconds for what says so to arrive. */
+    fun isChannelClosed(waitMs: Int = ARRIVAL_WAIT_MS): Boolean = awaitTrue(waitMs) { ssh_channel_is_closed(checkNotNull(channel)) != 0 }
+
+    /** Returns the exit status the server has sent on the shell channel, or null if none arrives within [waitMs] milliseconds. */
+    fun exitStatusOrNull(waitMs: Int = ARRIVAL_WAIT_MS): Int? = memScoped {
+        val status = alloc<UIntVar>()
+        val arrived = awaitTrue(waitMs) { ssh_channel_get_exit_state(checkNotNull(channel), status.ptr, null, null) == SSH_OK }
+        if (arrived) status.value.toInt() else null
+    }
+
+    // Reads without waiting, which also lets libssh take in the packets that have arrived, until [check] holds or the time is up.
+    private fun awaitTrue(waitMs: Int, check: () -> Boolean): Boolean {
+        val start = TimeSource.Monotonic.markNow()
+        while (true) {
+            readServerBytes()
+            if (check()) return true
+            if (start.elapsedNow() >= waitMs.milliseconds) return false
+            usleep(ARRIVAL_PAUSE_MICROSECONDS)
+        }
     }
 
     /** The socket of the connection, for a test that looks at it with the kernel's calls. */
