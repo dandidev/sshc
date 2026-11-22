@@ -6,13 +6,18 @@ import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import platform.posix.AF_UNIX
+import platform.posix.POLLIN
 import platform.posix.SOCK_STREAM
 import platform.posix.close
+import platform.posix.poll
+import platform.posix.pollfd
 import platform.posix.read
 import platform.posix.socketpair
 import platform.posix.write
@@ -45,6 +50,14 @@ internal class SocketPair {
     /** Makes [watched] readable by writing one byte to the other end. */
     fun makeReadable() {
         byteArrayOf(1).usePinned { write(other, it.addressOf(0), 1.convert()) }
+    }
+
+    /** Whether [watched] has bytes to read now. */
+    fun hasBytes(): Boolean = memScoped {
+        val waiting = alloc<pollfd>()
+        waiting.fd = watched
+        waiting.events = POLLIN.toShort()
+        poll(waiting.ptr, 1u, 0) > 0
     }
 
     /** Reads what is waiting on [watched], so that it is no longer readable. */

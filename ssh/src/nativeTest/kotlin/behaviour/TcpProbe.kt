@@ -34,6 +34,8 @@ import platform.posix.getsockopt
 import platform.posix.poll
 import platform.posix.recv
 import platform.posix.write
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import platform.posix.pollfd
 import platform.posix.posix_htons
 import platform.posix.sockaddr_in
@@ -41,6 +43,7 @@ import platform.posix.socket
 import platform.posix.socklen_tVar
 
 private const val ENDING_WAIT_MS = 1000
+private const val ENDING_READ_BYTES = 512
 
 /** Plain TCP clients on loopback for the behaviour tests of the listening functions, which look at a port without any SSH. Test thread only. */
 internal object TcpProbe {
@@ -83,14 +86,20 @@ internal object TcpProbe {
         bytes.usePinned { write(fd, it.addressOf(0), bytes.size.convert()) }
     }
 
-    /** Whether the other side has closed the connection of [fd], which shows as a read of 0 bytes; waits up to [waitMs] milliseconds for it. */
+    /** Whether the other side has closed the connection of [fd], which shows as a read of 0 bytes after any bytes it sent; waits up to [waitMs] milliseconds for it. */
     fun hasEnded(fd: Int, waitMs: Int = ENDING_WAIT_MS): Boolean = memScoped {
-        val waiting = alloc<pollfd>()
-        waiting.fd = fd
-        waiting.events = POLLIN.toShort()
-        if (poll(waiting.ptr, 1u, waitMs) <= 0) return false
-        val buffer = allocArray<ByteVar>(1)
-        recv(fd, buffer, 1u, 0) == 0L
+        val start = TimeSource.Monotonic.markNow()
+        val buffer = allocArray<ByteVar>(ENDING_READ_BYTES)
+        while (start.elapsedNow() < waitMs.milliseconds) {
+            val waiting = alloc<pollfd>()
+            waiting.fd = fd
+            waiting.events = POLLIN.toShort()
+            if (poll(waiting.ptr, 1u, waitMs) <= 0) return false
+            val count = recv(fd, buffer, ENDING_READ_BYTES.convert(), 0)
+            if (count == 0L) return true
+            if (count < 0L) return false
+        }
+        false
     }
 
     /** Whether [fd] has bytes to read now, or within [waitMs] milliseconds. */
