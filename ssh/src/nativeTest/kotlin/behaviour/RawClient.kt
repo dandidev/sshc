@@ -64,7 +64,8 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
         check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, generated.ptr) == SSH_OK) { "key generation failed" }
         generated.value!!
     }
-    private val publicKey: ssh_key = memScoped {
+    /** The public part of the key this client logs in with; the client owns it. */
+    val publicKey: ssh_key = memScoped {
         val exported = alloc<ssh_keyVar>()
         check(ssh_pki_export_privkey_to_pubkey(key, exported.ptr) == SSH_OK) { "public key export failed" }
         exported.value!!
