@@ -1,5 +1,15 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package io.github.dandidev.sshc.ssh.behaviour
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import libssh.SSH_AGAIN
+import libssh.ssh_event_add_fd
+import libssh.ssh_event_dopoll
+import libssh.ssh_event_free
+import libssh.ssh_event_new
+import libssh.ssh_event_remove_fd
+import platform.posix.POLLIN
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -60,5 +70,27 @@ class SshEventDopollTest {
         val notYetRead = (0..2).filter { room.isConnected(it) }
         assertEquals(2, notYetRead.size, "two of the three resets wait for their poll")
         assertTrue(notYetRead.all { room.errorOf(it).isEmpty() }, "they say nothing yet")
+    }
+
+    @Test
+    fun `returns -1 for an event with nothing in it`() {
+        val event = ssh_event_new()
+        try {
+            assertEquals(-1, ssh_event_dopoll(event, 100))
+        } finally {
+            ssh_event_free(event)
+        }
+    }
+
+    @Test
+    fun `returns SSH_AGAIN when only a quiet socket is watched and the timeout ends`() = withSocketPair { pair ->
+        val event = ssh_event_new()
+        ssh_event_add_fd(event, pair.watched, POLLIN.toShort(), ignoreReadable, null)
+        try {
+            assertEquals(SSH_AGAIN, ssh_event_dopoll(event, 100))
+        } finally {
+            ssh_event_remove_fd(event, pair.watched)
+            ssh_event_free(event)
+        }
     }
 }
