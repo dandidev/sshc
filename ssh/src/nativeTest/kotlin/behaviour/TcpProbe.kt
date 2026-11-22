@@ -3,7 +3,11 @@
 package io.github.dandidev.sshc.ssh.behaviour
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
@@ -17,6 +21,7 @@ import platform.posix.EINPROGRESS
 import platform.posix.F_GETFL
 import platform.posix.F_SETFL
 import platform.posix.O_NONBLOCK
+import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
@@ -27,11 +32,15 @@ import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.getsockopt
 import platform.posix.poll
+import platform.posix.recv
+import platform.posix.write
 import platform.posix.pollfd
 import platform.posix.posix_htons
 import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
+
+private const val ENDING_WAIT_MS = 1000
 
 /** Plain TCP clients on loopback for the behaviour tests of the listening functions, which look at a port without any SSH. Test thread only. */
 internal object TcpProbe {
@@ -67,6 +76,30 @@ internal object TcpProbe {
 
     /** Whether [fd] is in non-blocking mode. */
     fun isNonBlocking(fd: Int): Boolean = fcntl(fd, F_GETFL) and O_NONBLOCK != 0
+
+    /** Sends [text] on [fd], a connection that is established. */
+    fun send(fd: Int, text: String) {
+        val bytes = text.encodeToByteArray()
+        bytes.usePinned { write(fd, it.addressOf(0), bytes.size.convert()) }
+    }
+
+    /** Whether the other side has closed the connection of [fd], which shows as a read of 0 bytes; waits up to [waitMs] milliseconds for it. */
+    fun hasEnded(fd: Int, waitMs: Int = ENDING_WAIT_MS): Boolean = memScoped {
+        val waiting = alloc<pollfd>()
+        waiting.fd = fd
+        waiting.events = POLLIN.toShort()
+        if (poll(waiting.ptr, 1u, waitMs) <= 0) return false
+        val buffer = allocArray<ByteVar>(1)
+        recv(fd, buffer, 1u, 0) == 0L
+    }
+
+    /** Whether [fd] has bytes to read now, or within [waitMs] milliseconds. */
+    fun hasBytes(fd: Int, waitMs: Int = 0): Boolean = memScoped {
+        val waiting = alloc<pollfd>()
+        waiting.fd = fd
+        waiting.events = POLLIN.toShort()
+        poll(waiting.ptr, 1u, waitMs) > 0
+    }
 
     /** Closes a socket that [startConnecting] gave. */
     fun close(fd: Int) {

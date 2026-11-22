@@ -36,6 +36,8 @@ import libssh.ssh_options_e
 import libssh.ssh_options_set
 import libssh.ssh_pki_generate_key
 import libssh.ssh_set_blocking
+import libssh.ssh_userauth_list
+import libssh.ssh_userauth_none
 import libssh.ssh_userauth_publickey
 import platform.posix.SHUT_RDWR
 import platform.posix.SOL_SOCKET
@@ -77,11 +79,7 @@ internal class RawClient(port: Int) {
     /** Does the next part of the login if the server has answered the one before; returns [isLoggedIn]. */
     fun step(): Boolean {
         when (stage) {
-            Stage.CONNECTING -> {
-                val result = ssh_connect(session)
-                check(result == SSH_OK || result == SSH_AGAIN) { "connect failed: ${errorText()}" }
-                if (result == SSH_OK) stage = Stage.AUTHENTICATING
-            }
+            Stage.CONNECTING -> stepConnecting()
             Stage.AUTHENTICATING -> {
                 val result = ssh_userauth_publickey(session, null, key)
                 check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "authentication failed: ${errorText()}" }
@@ -101,6 +99,25 @@ internal class RawClient(port: Int) {
             Stage.LOGGED_IN -> {}
         }
         return isLoggedIn
+    }
+
+    /** Does the connecting part of the login only, the SSH handshake with the server; returns whether it is done. */
+    fun stepConnecting(): Boolean {
+        if (stage == Stage.CONNECTING) {
+            val result = ssh_connect(session)
+            check(result == SSH_OK || result == SSH_AGAIN) { "connect failed: ${errorText()}" }
+            if (result == SSH_OK) stage = Stage.AUTHENTICATING
+        }
+        return stage != Stage.CONNECTING
+    }
+
+    /**
+     * Asks the server with `ssh_userauth_none` which authentication methods it offers; returns null while the answer is
+     * awaited, and the methods as libssh's bit mask once it has come. Only after [stepConnecting] is done.
+     */
+    fun offeredAuthMethodsOrNull(): Int? {
+        if (ssh_userauth_none(session, null) == SSH_AUTH_AGAIN.toInt()) return null
+        return ssh_userauth_list(session, null)
     }
 
     /** The socket of the connection, for a test that looks at it with the kernel's calls. */
