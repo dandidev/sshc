@@ -21,6 +21,7 @@ import libssh.SSH_KEYTYPE_ED25519
 import libssh.SSH_OK
 import libssh.ssh_channel
 import libssh.ssh_channel_new
+import libssh.ssh_channel_request_pty
 import libssh.ssh_channel_write
 import libssh.ssh_channel_open_session
 import libssh.ssh_channel_request_shell
@@ -34,11 +35,13 @@ import libssh.ssh_keyVar
 import libssh.ssh_new
 import libssh.ssh_options_e
 import libssh.ssh_options_set
+import libssh.ssh_pki_export_privkey_to_pubkey
 import libssh.ssh_pki_generate_key
 import libssh.ssh_set_blocking
 import libssh.ssh_userauth_list
 import libssh.ssh_userauth_none
 import libssh.ssh_userauth_publickey
+import libssh.ssh_userauth_try_publickey
 import platform.posix.SHUT_RDWR
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_LINGER
@@ -49,9 +52,10 @@ import platform.posix.shutdown
 /**
  * A libssh client for the behaviour tests that logs in step by step and then ends its connection in the way a test
  * asks: a reset, or a vanishing without a goodbye. It never blocks, so one test thread can take turns with the
- * server's session: each [step] does what can be done now. It owns its session, its channel and its key. Test thread only.
+ * server's session: each [step] does what can be done now. It owns its session, its channel and its key. It logs in
+ * with a signed request at once, or with [probesKeyFirst] asks first whether the key would do, as OpenSSH does. Test thread only.
  */
-internal class RawClient(port: Int) {
+internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false) {
     private enum class Stage { CONNECTING, AUTHENTICATING, OPENING_CHANNEL, REQUESTING_SHELL, LOGGED_IN }
 
     private val session = ssh_new() ?: error("ssh_new failed")
@@ -60,6 +64,12 @@ internal class RawClient(port: Int) {
         check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, generated.ptr) == SSH_OK) { "key generation failed" }
         generated.value!!
     }
+    private val publicKey: ssh_key = memScoped {
+        val exported = alloc<ssh_keyVar>()
+        check(ssh_pki_export_privkey_to_pubkey(key, exported.ptr) == SSH_OK) { "public key export failed" }
+        exported.value!!
+    }
+    private var isKeyProbed = false
     private var channel: ssh_channel? = null
     private var stage = Stage.CONNECTING
     private var isFreed = false
@@ -68,9 +78,14 @@ internal class RawClient(port: Int) {
         memScoped {
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, "127.0.0.1".cstr.ptr)
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
-            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, "tester".cstr.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, USER.cstr.ptr)
         }
         ssh_set_blocking(session, 0)
+    }
+
+    /** The user name this client logs in with. */
+    companion object {
+        const val USER = "tester"
     }
 
     /** Whether the login is done, with the shell open. */
@@ -80,7 +95,7 @@ internal class RawClient(port: Int) {
     fun step(): Boolean {
         when (stage) {
             Stage.CONNECTING -> stepConnecting()
-            Stage.AUTHENTICATING -> {
+            Stage.AUTHENTICATING -> if (probesKeyFirst && !isKeyProbed) probeKey() else {
                 val result = ssh_userauth_publickey(session, null, key)
                 check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "authentication failed: ${errorText()}" }
                 if (result == SSH_AUTH_SUCCESS.toInt()) stage = Stage.OPENING_CHANNEL
@@ -101,6 +116,12 @@ internal class RawClient(port: Int) {
         return isLoggedIn
     }
 
+    private fun probeKey() {
+        val result = ssh_userauth_try_publickey(session, null, publicKey)
+        check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "the key probe failed: ${errorText()}" }
+        if (result == SSH_AUTH_SUCCESS.toInt()) isKeyProbed = true
+    }
+
     /** Does the connecting part of the login only, the SSH handshake with the server; returns whether it is done. */
     fun stepConnecting(): Boolean {
         if (stage == Stage.CONNECTING) {
@@ -118,6 +139,15 @@ internal class RawClient(port: Int) {
     fun offeredAuthMethodsOrNull(): Int? {
         if (ssh_userauth_none(session, null) == SSH_AUTH_AGAIN.toInt()) return null
         return ssh_userauth_list(session, null)
+    }
+
+    /**
+     * Asks for a pty on the shell channel, as OpenSSH does without `-T`; returns null while the answer is awaited, and
+     * libssh's result once it is known, which is `SSH_OK` if the server agreed. Only after the login.
+     */
+    fun askForPtyOrNull(): Int? {
+        val result = ssh_channel_request_pty(checkNotNull(channel))
+        return if (result == SSH_AGAIN) null else result
     }
 
     /** The socket of the connection, for a test that looks at it with the kernel's calls. */
@@ -152,6 +182,7 @@ internal class RawClient(port: Int) {
         isFreed = true
         ssh_free(session)
         ssh_key_free(key)
+        ssh_key_free(publicKey)
     }
 
     private fun errorText(): String? = ssh_get_error(session)?.toKString()
