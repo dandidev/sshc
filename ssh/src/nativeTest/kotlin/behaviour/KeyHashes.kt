@@ -9,6 +9,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.get
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import libssh.SSH_KEYTYPE_ED25519
 import libssh.SSH_OK
@@ -34,4 +35,16 @@ internal fun sha256Of(key: ssh_key): List<Int> = memScoped {
     val bytes = List(length.value.toInt()) { hash.value!![it].toInt() }
     libssh.ssh_clean_pubkey_hash(hash.ptr)
     bytes
+}
+
+/** Returns the SHA256 fingerprint of [key] in the text form the program uses, such as `SHA256:...`, made with libssh's own two functions. */
+internal fun fingerprintOf(key: ssh_key): String = memScoped {
+    val hash = alloc<CPointerVar<UByteVar>>()
+    val length = alloc<size_tVar>()
+    check(ssh_get_publickey_hash(key, ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.ptr, length.ptr) == SSH_OK) { "hashing failed" }
+    val fingerprint = checkNotNull(libssh.ssh_get_fingerprint_hash(ssh_publickey_hash_type.SSH_PUBLICKEY_HASH_SHA256, hash.value, length.value))
+    val text = fingerprint.toKString()
+    libssh.ssh_string_free_char(fingerprint)
+    libssh.ssh_clean_pubkey_hash(hash.ptr)
+    text
 }
