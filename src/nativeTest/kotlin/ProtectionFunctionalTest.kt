@@ -24,10 +24,16 @@ private const val CLIENT_WINDOW_BYTES = 2 * 1024 * 1024
 private val HELP_REPLY_BYTES = HELP_TEXT.encodeToByteArray().size
 
 // More replies than the window holds: by half of what the server keeps for a client, which it keeps, or by
-// twice that, which it doesn't. Counted from the bytes, so that a longer /help doesn't turn the first into
-// the second. No more than that: each reply is work for the server, and a loaded machine waits for all of it.
+// more than it keeps, which it doesn't. Counted from the bytes, so that a longer /help doesn't turn the first
+// into the second.
 private val HELP_REQUESTS_OVER_WINDOW = (CLIENT_WINDOW_BYTES + MAX_UNSENT_BYTES / 2) / HELP_REPLY_BYTES
-private val HELP_REQUESTS_PAST_THE_LIMIT = (CLIENT_WINDOW_BYTES + 2 * MAX_UNSENT_BYTES) / HELP_REPLY_BYTES
+
+// The server drops a client when more than MAX_UNSENT_BYTES waits beyond what the window took (measured: after
+// the window and 256 KiB). So the test sends that limit and the same again as a margin, which keeps a small change
+// in the size of a reply or in what the window takes from turning the drop into a wait. No more than that: each
+// reply is work for the server, and a loaded machine waits for all of it.
+private const val UNSENT_LIMITS_PAST_THE_WINDOW = 2
+private val HELP_REQUESTS_PAST_THE_LIMIT = (CLIENT_WINDOW_BYTES + UNSENT_LIMITS_PAST_THE_WINDOW * MAX_UNSENT_BYTES) / HELP_REPLY_BYTES
 
 // A client that reads each round before asking for the next is sent more than twice the window and the
 // queue in all: it keeps taking the output in, so the server never has to keep much for it.
