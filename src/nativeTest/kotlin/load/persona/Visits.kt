@@ -6,7 +6,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 // A visit shorter than this is not worth the joining.
-private val SHORTEST_VISIT = 10.seconds
+internal val SHORTEST_VISIT = 10.seconds
 
 // A stay or a time away varies from half to one and a half times the configured one.
 private const val SPREAD = 0.5

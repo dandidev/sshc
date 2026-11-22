@@ -13,8 +13,8 @@ class ScenariosTest {
     )
 
     @Test
-    fun `the scenarios a run can be asked for are the chat and the waves`() {
-        assertEquals(setOf("chat", "waves"), SCENARIOS.keys)
+    fun `the scenarios a run can be asked for are the chat the waves and the crowd`() {
+        assertEquals(setOf("chat", "waves", "crowd"), SCENARIOS.keys)
     }
 
     @Test

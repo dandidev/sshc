@@ -112,4 +112,11 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.4, notes = -0.1) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.0, notes = 0.3) }
     }
+
+    @Test
+    fun `the most present is 150 unless said and must be at least one`() {
+        assertEquals(150, LoadConfig().maxPresent)
+        assertEquals(40, LoadConfig(maxPresent = 40).maxPresent)
+        assertFailsWith<IllegalArgumentException> { LoadConfig(maxPresent = 0) }
+    }
 }

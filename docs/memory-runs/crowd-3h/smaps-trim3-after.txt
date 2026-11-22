@@ -1,0 +1,27 @@
+3712 KiB rss of 3712 KiB  rw-p 7f8060916000-7f8060cb6000 
+2492 KiB rss of 3760 KiB  r-xp 7f8065053000-7f80653ff000 /usr/lib/libcrypto.so.3
+1908 KiB rss of 5704 KiB  rw-p 7f804c000000-7f804c592000 
+1664 KiB rss of 1664 KiB  rw-p 7f8061cb7000-7f8061e57000 
+1304 KiB rss of 1516 KiB  r-xp 7f8065624000-7f806579f000 /usr/lib/libc.so.6
+1012 KiB rss of 1012 KiB  r-xp 00252000-0034f000 /tmp/claude-1000/-opt-KotlinProjects-sshc/5a403152-94e5-4573-8a5c-17fcaafa0c4b/scratchpad/crowd/build/bin/native/releaseExecutable/sshc.kexe
+584 KiB rss of 1176 KiB  r--p 7f80653ff000-7f8065525000 /usr/lib/libcrypto.so.3
+512 KiB rss of 512 KiB  rw-p 7f80603f6000-7f8060476000 
+504 KiB rss of 504 KiB  r--p 7f8065525000-7f80655a3000 /usr/lib/libcrypto.so.3
+384 KiB rss of 452 KiB  rw-p 03416000-03487000 [heap]
+384 KiB rss of 384 KiB  rw-p 7f8060896000-7f80608f6000 
+384 KiB rss of 384 KiB  rw-p 7f8060676000-7f80606d6000 
+384 KiB rss of 384 KiB  rw-p 7f80604d6000-7f8060536000 
+380 KiB rss of 624 KiB  r-xp 7f80659c5000-7f8065a61000 /usr/lib/libm.so.6
+372 KiB rss of 372 KiB  r-xp 7f80658eb000-7f8065948000 /usr/lib/libssh.so.4.12.0
+332 KiB rss of 332 KiB  r--p 7f8065000000-7f8065053000 /usr/lib/libcrypto.so.3
+292 KiB rss of 292 KiB  r--p 0034f000-00398000 /tmp/claude-1000/-opt-KotlinProjects-sshc/5a403152-94e5-4573-8a5c-17fcaafa0c4b/scratchpad/crowd/build/bin/native/releaseExecutable/sshc.kexe
+256 KiB rss of 256 KiB  rw-p 7f80655c0000-7f8065600000 
+256 KiB rss of 256 KiB  rw-p 7f8060816000-7f8060856000 
+256 KiB rss of 256 KiB  rw-p 7f80605f6000-7f8060636000 
+256 KiB rss of 256 KiB  rw-p 7f8060576000-7f80605b6000 
+256 KiB rss of 256 KiB  rw-p 7f8060376000-7f80603b6000 
+256 KiB rss of 256 KiB  rw-p 7f8060316000-7f8060356000 
+Rss:               20904 kB
+Pss_Anon:          12260 kB
+Pss_File:           1042 kB
+Anonymous:         12260 kB

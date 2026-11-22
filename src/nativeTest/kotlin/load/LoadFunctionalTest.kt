@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.persona.crowd
 import io.github.dandidev.sshc.load.persona.waves
 import io.github.dandidev.sshc.withServer
 import platform.posix._SC_CLK_TCK
@@ -288,6 +289,39 @@ class LoadFunctionalTest {
             assertEquals(inTwoWaves.users * 2, summary.visits, summary.toSummaryText())
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
             assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
+            assertTrue(summary.isClean, summary.toSummaryText())
+        }
+
+    // Forty bots in a crowd of at most 15 at a time, for 90 s: it fills, a surge comes, it empties; a share of the leaves crash or reset.
+    private val inACrowd = LoadConfig(
+        users = 40, duration = 90.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 25.seconds, away = 3.seconds, abrupt = 0.3, maxPresent = 15, serverLostGrace = Duration.ZERO,
+    )
+
+    @Test
+    fun `a crowd that fills and empties with crashes among the leaves never has more present than the limit and runs clean`() =
+        withServer(maxConnections = inACrowd.maxConnections) { server ->
+            val rows = mutableListOf<StatusRow>()
+
+            val summary = LoadRunner(
+                config = inACrowd,
+                connect = { name, source -> server.connectWithNewKey(name, source) },
+                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                generatorSampler = null,
+                isStopRequested = { false },
+                onRow = { rows += it },
+                scenario = crowd(inACrowd, Random(inACrowd.seed)),
+            ).run()
+
+            assertEquals("crowd", summary.scenario)
+            assertEquals(inACrowd.users, summary.joined, summary.toSummaryText())
+            assertTrue(rows.maxOf { it.botsPresent } <= inACrowd.maxPresent, "the most present ${rows.maxOf { it.botsPresent }}")
+            assertTrue(rows.maxOf { it.botsPresent } >= inACrowd.maxPresent / 2, "the crowd was there: ${rows.maxOf { it.botsPresent }}")
+            assertTrue(summary.visits > inACrowd.users, "bots came more than once: ${summary.visits} visits")
+            assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
+            assertEquals(0, summary.lostConnections, summary.toSummaryText())
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
             assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
         }

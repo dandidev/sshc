@@ -52,6 +52,7 @@ internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
  * @property minGap the shortest pause between two messages in the room.
  * @property maxGap the longest pause between two messages in the room.
  * @property seed what the random choices derive from, so that a run can be repeated.
+ * @property maxPresent the most bots present at once in the crowd scenario, which plans its visits to stay within it.
  * @property privateShare the share of the users who talk only privately, in pairs, and never in the room.
  * @property notes the share of an occasional user's messages that is a note instead: a private message to one of
  * the private users, after which the sender goes back to the room. Needs private users to write to.
@@ -71,6 +72,7 @@ internal data class LoadConfig(
     val away: Duration = 30.seconds,
     val abrupt: Double = 0.0,
     val serverLostGrace: Duration = 30.seconds,
+    val maxPresent: Int = DEFAULT_MAX_PRESENT,
 ) {
     init {
         require(users in MIN_USERS..MAX_USERS) { "users must be between $MIN_USERS and $MAX_USERS, got $users" }
@@ -79,6 +81,7 @@ internal data class LoadConfig(
         require(!settleBefore.isNegative() && !settleAfter.isNegative()) { "the waits must not be negative, got $settleBefore and $settleAfter" }
         require(stay.isPositive() && away.isPositive()) { "the stay and the time away must be positive, got $stay and $away" }
         require(!serverLostGrace.isNegative()) { "the server's grace must not be negative, got $serverLostGrace" }
+        require(maxPresent >= 1) { "the most present must be at least 1, got $maxPresent" }
         require(abrupt in 0.0..1.0) { "the share of abrupt leaves must be between 0 and 1, got $abrupt" }
         require(privateShare in 0.0..1.0) { "the share of private users must be between 0 and 1, got $privateShare" }
         require(notes in 0.0..1.0) { "the share of notes must be between 0 and 1, got $notes" }
@@ -136,6 +139,7 @@ internal data class LoadConfig(
 
     companion object {
         const val DEFAULT_USERS = 20
+        const val DEFAULT_MAX_PRESENT = 150
         const val BOTS_PER_SOURCE = 16
         const val MIN_USERS = 2
         const val MAX_USERS = BOTS_PER_SOURCE * (LAST_LOOPBACK_HOST - FIRST_BOT_HOST + 1)

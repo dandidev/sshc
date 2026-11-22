@@ -42,11 +42,11 @@ private const val FIGURES_FILE = "figures.txt"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
     "users", "duration", "join-window", "min-gap", "max-gap", "seed", "private-share", "notes", "settle-before", "settle-after", "stay", "away", "abrupt",
-    "scenario", "port", "host-key", "report-dir", "server-pid",
+    "scenario", "max-present", "port", "host-key", "report-dir", "server-pid",
 )
 private const val USAGE =
     "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
-        "--server-pid <pid> [--scenario chat] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
+        "--server-pid <pid> [--scenario chat] [--max-present 150] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--private-share 0] [--notes 0] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
         "       load max-connections [the same options]\n"
 
 /**
@@ -145,6 +145,7 @@ private fun Map<String, String>.toConfig(): LoadConfig {
         settleAfter = durationOf("settle-after") ?: defaults.settleAfter,
         stay = durationOf("stay") ?: defaults.stay,
         away = durationOf("away") ?: defaults.away,
+        maxPresent = this["max-present"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("--max-present must be a number") } ?: defaults.maxPresent,
         abrupt = this["abrupt"]?.let { it.toDoubleOrNull() ?: throw IllegalArgumentException("--abrupt must be a number such as 0.2") } ?: defaults.abrupt,
         notes = this["notes"]?.let { it.toDoubleOrNull() ?: throw IllegalArgumentException("--notes must be a number such as 0.1") }
             ?: defaults.notes,

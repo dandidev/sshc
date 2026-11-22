@@ -11,4 +11,5 @@ internal const val DEFAULT_SCENARIO = "chat"
 internal val SCENARIOS: Map<String, (LoadConfig, Random) -> Scenario> = mapOf(
     DEFAULT_SCENARIO to ::chatScenario,
     "waves" to ::waves,
+    "crowd" to ::crowd,
 )
