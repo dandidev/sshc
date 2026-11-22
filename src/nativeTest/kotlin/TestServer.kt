@@ -165,6 +165,9 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
 
     fun awaitLog(text: String): String = process.awaitOutput(text)
 
+    /** Like [awaitLog], for a line that comes only after the server has worked through a lot, and waits up to [timeout] for it. */
+    fun awaitLog(text: String, timeout: Duration): String = process.awaitOutput(text, timeout)
+
     /** Closes the server's stdout from the reading side. */
     fun closeLog() = process.closeOutput()
 
