@@ -56,7 +56,7 @@ private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu // 127.0.0.1
  * hands out the sessions it accepts, which the caller frees with [freeSession]. Test thread only.
  */
 internal class LoopbackServer {
-    private val directory = memScoped { mkdtemp("/tmp/sshc-behaviour-XXXXXX".cstr.ptr)?.toKString() } ?: error("mkdtemp failed")
+    private val directory = createTempDirectory()
     private val hostKeyPath = "$directory/hostkey"
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
@@ -101,15 +101,20 @@ internal class LoopbackServer {
     }
 }
 
-private fun writeHostKey(path: String) = memScoped {
+/** Makes an empty directory under `/tmp` for a test's files, which the test removes. */
+internal fun createTempDirectory(): String =
+    memScoped { mkdtemp("/tmp/sshc-behaviour-XXXXXX".cstr.ptr)?.toKString() } ?: error("mkdtemp failed")
+
+/** Writes a fresh ed25519 host key to [path], in the file format `SSH_BIND_OPTIONS_HOSTKEY` takes. */
+internal fun writeHostKey(path: String) = memScoped {
     val key = alloc<ssh_keyVar>()
     check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, key.ptr) == SSH_OK) { "key generation failed" }
     check(ssh_pki_export_privkey_file(key.value, null, null, null, path) == SSH_OK) { "key export failed" }
     ssh_key_free(key.value)
 }
 
-// A port that was free a moment ago: bound to 0, the kernel picks one.
-private fun freePort(): Int = memScoped {
+/** Returns a loopback port that was free a moment ago: bound to 0, the kernel picks one. */
+internal fun freePort(): Int = memScoped {
     val fd = socket(AF_INET, SOCK_STREAM, 0)
     val address = alloc<sockaddr_in> {
         sin_family = AF_INET.convert()
