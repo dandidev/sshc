@@ -106,7 +106,7 @@ Also: `try*` has a side effect and returns whether it succeeded; `should*` for a
 - A bug's cause is stated only with evidence (a failing test, a trace); until then it's a hypothesis.
 - After a crash, look at the evidence first.
 - Stop only processes you started, never by name. Ad-hoc checks that only read, or use your own processes, need no asking; mention them in the report.
-- Layers: 1 logic (`quickCheck`), 2 libssh behaviour (mostly missing), 3 real binary (`fullCheck`), 4 repetition and load (before a version); see `docs/testing.md`.
+- Layers: 1 logic (`quickCheck`), 2 libssh behaviour (`ssh/src/nativeTest/kotlin/behaviour`: a class for each libssh function the `ssh` module calls, and for its two wrappers), 3 real binary (`fullCheck`), 4 repetition and load (before a version); see `docs/testing.md`.
 
 ## Definition of done
 Every item holds, and the pull request repeats it, ticked:

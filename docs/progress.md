@@ -66,7 +66,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Silent client:** a client that is alive but says nothing, a different matter from a dead connection (which the kernel's keepalive handles). The `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial, but isn't decided.
 - **Release binary:** `functionalTest` runs only the debug binary, so nothing tests the release one.
 - **Missing tests:**
-  - The internal classes of the module `ssh` (`SshListener`, `ActivityWatcher`, `LibSshServer`, `LibSshSession`, `LibSshChannel`) have no unit tests, only functional ones.
+  - `ActivityWatcher` and `LibSshServer` of the module `ssh` have no tests of their own, only functional ones. `SshListener` has `SshListenerTest`, which reads its five socket options; `LibSshSession` and `LibSshChannel` have layer 2 tests.
   - **A login that ends on its first step (found by `ReactorTest`):** `admitNewConnection` closes a login whose first `advance()` isn't `Pending`, so a `Ready` one is closed, and a `Dropped` one isn't logged. Unlikely today, since the key exchange is never done on the first try, but nothing guarantees it.
   - `ChatSession`'s two flags (`isQuitRequested`, `dropReason`) could become one closed state the same way, with "`ChatSession` split".
   - `Reactor` could read one public sealed state of a `Connection` instead of `shouldClose`, `dropReason` and `isClosed`, once it has unit tests.
