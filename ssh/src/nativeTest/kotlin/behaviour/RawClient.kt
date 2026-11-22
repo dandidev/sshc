@@ -4,6 +4,7 @@ package io.github.dandidev.sshc.ssh.behaviour
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -20,7 +21,14 @@ import libssh.SSH_AUTH_SUCCESS
 import libssh.SSH_KEYTYPE_ED25519
 import libssh.SSH_OK
 import libssh.ssh_channel
+import libssh.ssh_channel_close
+import libssh.ssh_channel_get_exit_state
+import libssh.ssh_channel_is_closed
+import libssh.ssh_channel_is_eof
+import libssh.ssh_channel_read_nonblocking
+import libssh.ssh_channel_send_eof
 import libssh.ssh_channel_new
+import libssh.ssh_channel_request_pty
 import libssh.ssh_channel_write
 import libssh.ssh_channel_open_session
 import libssh.ssh_channel_request_shell
@@ -34,22 +42,30 @@ import libssh.ssh_keyVar
 import libssh.ssh_new
 import libssh.ssh_options_e
 import libssh.ssh_options_set
+import libssh.ssh_pki_export_privkey_to_pubkey
 import libssh.ssh_pki_generate_key
 import libssh.ssh_set_blocking
+import libssh.ssh_userauth_list
+import libssh.ssh_userauth_none
 import libssh.ssh_userauth_publickey
+import libssh.ssh_userauth_try_publickey
 import platform.posix.SHUT_RDWR
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_LINGER
 import platform.posix.linger
 import platform.posix.setsockopt
 import platform.posix.shutdown
+import platform.posix.usleep
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * A libssh client for the behaviour tests that logs in step by step and then ends its connection in the way a test
  * asks: a reset, or a vanishing without a goodbye. It never blocks, so one test thread can take turns with the
- * server's session: each [step] does what can be done now. It owns its session, its channel and its key. Test thread only.
+ * server's session: each [step] does what can be done now. It owns its session, its channel and its key. It logs in
+ * with a signed request at once, or with [probesKeyFirst] asks first whether the key would do, as OpenSSH does. Test thread only.
  */
-internal class RawClient(port: Int) {
+internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false) {
     private enum class Stage { CONNECTING, AUTHENTICATING, OPENING_CHANNEL, REQUESTING_SHELL, LOGGED_IN }
 
     private val session = ssh_new() ?: error("ssh_new failed")
@@ -58,6 +74,13 @@ internal class RawClient(port: Int) {
         check(ssh_pki_generate_key(SSH_KEYTYPE_ED25519, null, generated.ptr) == SSH_OK) { "key generation failed" }
         generated.value!!
     }
+    /** The public part of the key this client logs in with; the client owns it. */
+    val publicKey: ssh_key = memScoped {
+        val exported = alloc<ssh_keyVar>()
+        check(ssh_pki_export_privkey_to_pubkey(key, exported.ptr) == SSH_OK) { "public key export failed" }
+        exported.value!!
+    }
+    private var isKeyProbed = false
     private var channel: ssh_channel? = null
     private var stage = Stage.CONNECTING
     private var isFreed = false
@@ -66,9 +89,17 @@ internal class RawClient(port: Int) {
         memScoped {
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, "127.0.0.1".cstr.ptr)
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
-            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, "tester".cstr.ptr)
+            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, USER.cstr.ptr)
         }
         ssh_set_blocking(session, 0)
+    }
+
+    /** The user name this client logs in with. */
+    companion object {
+        const val USER = "tester"
+        private const val READ_BYTES = 4096
+        private const val ARRIVAL_WAIT_MS = 1000
+        private const val ARRIVAL_PAUSE_MICROSECONDS = 5000u
     }
 
     /** Whether the login is done, with the shell open. */
@@ -77,12 +108,8 @@ internal class RawClient(port: Int) {
     /** Does the next part of the login if the server has answered the one before; returns [isLoggedIn]. */
     fun step(): Boolean {
         when (stage) {
-            Stage.CONNECTING -> {
-                val result = ssh_connect(session)
-                check(result == SSH_OK || result == SSH_AGAIN) { "connect failed: ${errorText()}" }
-                if (result == SSH_OK) stage = Stage.AUTHENTICATING
-            }
-            Stage.AUTHENTICATING -> {
+            Stage.CONNECTING -> stepConnecting()
+            Stage.AUTHENTICATING -> if (probesKeyFirst && !isKeyProbed) probeKey() else {
                 val result = ssh_userauth_publickey(session, null, key)
                 check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "authentication failed: ${errorText()}" }
                 if (result == SSH_AUTH_SUCCESS.toInt()) stage = Stage.OPENING_CHANNEL
@@ -101,6 +128,81 @@ internal class RawClient(port: Int) {
             Stage.LOGGED_IN -> {}
         }
         return isLoggedIn
+    }
+
+    private fun probeKey() {
+        val result = ssh_userauth_try_publickey(session, null, publicKey)
+        check(result == SSH_AUTH_SUCCESS.toInt() || result == SSH_AUTH_AGAIN.toInt()) { "the key probe failed: ${errorText()}" }
+        if (result == SSH_AUTH_SUCCESS.toInt()) isKeyProbed = true
+    }
+
+    /** Does the connecting part of the login only, the SSH handshake with the server; returns whether it is done. */
+    fun stepConnecting(): Boolean {
+        if (stage == Stage.CONNECTING) {
+            val result = ssh_connect(session)
+            check(result == SSH_OK || result == SSH_AGAIN) { "connect failed: ${errorText()}" }
+            if (result == SSH_OK) stage = Stage.AUTHENTICATING
+        }
+        return stage != Stage.CONNECTING
+    }
+
+    /**
+     * Asks the server with `ssh_userauth_none` which authentication methods it offers; returns null while the answer is
+     * awaited, and the methods as libssh's bit mask once it has come. Only after [stepConnecting] is done.
+     */
+    fun offeredAuthMethodsOrNull(): Int? {
+        if (ssh_userauth_none(session, null) == SSH_AUTH_AGAIN.toInt()) return null
+        return ssh_userauth_list(session, null)
+    }
+
+    /**
+     * Asks for a pty on the shell channel, as OpenSSH does without `-T`; returns null while the answer is awaited, and
+     * libssh's result once it is known, which is `SSH_OK` if the server agreed. Only after the login.
+     */
+    fun askForPtyOrNull(): Int? {
+        val result = ssh_channel_request_pty(checkNotNull(channel))
+        return if (result == SSH_AGAIN) null else result
+    }
+
+    /** Sends the end of its input on the shell channel, as Ctrl-D does. */
+    fun sendEof() {
+        ssh_channel_send_eof(checkNotNull(channel))
+    }
+
+    /** Closes its side of the shell channel. */
+    fun closeChannel() {
+        ssh_channel_close(checkNotNull(channel))
+    }
+
+    /** Reads what the server has written to the shell channel and has arrived, without waiting; the array is empty if nothing has. */
+    fun readServerBytes(): ByteArray {
+        val buffer = ByteArray(READ_BYTES)
+        val count = buffer.usePinned { ssh_channel_read_nonblocking(checkNotNull(channel), it.addressOf(0), buffer.size.convert(), 0) }
+        return if (count > 0) buffer.copyOf(count) else ByteArray(0)
+    }
+
+    /** Whether the server has ended its output on the shell channel, waiting up to [waitMs] milliseconds for what says so to arrive. */
+    fun hasServerEnded(waitMs: Int = ARRIVAL_WAIT_MS): Boolean = awaitTrue(waitMs) { ssh_channel_is_eof(checkNotNull(channel)) != 0 }
+
+    /** Whether the shell channel is closed from the server's side, waiting up to [waitMs] milliseconds for what says so to arrive. */
+    fun isChannelClosed(waitMs: Int = ARRIVAL_WAIT_MS): Boolean = awaitTrue(waitMs) { ssh_channel_is_closed(checkNotNull(channel)) != 0 }
+
+    /** Returns the exit status the server has sent on the shell channel, or null if none arrives within [waitMs] milliseconds. */
+    fun exitStatusOrNull(waitMs: Int = ARRIVAL_WAIT_MS): Int? = memScoped {
+        val status = alloc<UIntVar>()
+        val arrived = awaitTrue(waitMs) { ssh_channel_get_exit_state(checkNotNull(channel), status.ptr, null, null) == SSH_OK }
+        if (arrived) status.value.toInt() else null
+    }
+
+    // Reads without waiting, which also lets libssh take in the packets that have arrived, until [check] holds or the time is up.
+    private fun awaitTrue(waitMs: Int, check: () -> Boolean): Boolean {
+        val start = TimeSource.Monotonic.markNow()
+        while (true) {
+            readServerBytes()
+            if (check()) return true
+            if (start.elapsedNow() >= waitMs.milliseconds) return false
+            usleep(ARRIVAL_PAUSE_MICROSECONDS)
+        }
     }
 
     /** The socket of the connection, for a test that looks at it with the kernel's calls. */
@@ -135,6 +237,7 @@ internal class RawClient(port: Int) {
         isFreed = true
         ssh_free(session)
         ssh_key_free(key)
+        ssh_key_free(publicKey)
     }
 
     private fun errorText(): String? = ssh_get_error(session)?.toKString()
