@@ -143,5 +143,7 @@ At the end of a task, briefly in Hungarian:
 4. **Watch out for:** what to review, future risks.
 5. **Instruction updates:** a proposed line for this file, if a convention emerged.
 
+This report is for me in the chat, in Hungarian. The pull request description, its report included, is in English, like everything in the repository.
+
 # Compact instructions
 When compacting, keep approved plans and decisions, open tasks, and the essence of failing output.
