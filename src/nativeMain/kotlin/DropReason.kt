@@ -9,6 +9,8 @@ internal enum class DropReason {
     LOGIN_TIMEOUT,
     TOO_MANY_AUTH_REQUESTS,
     INVALID_NAME,
+    NAME_TAKEN,
+    ALREADY_LOGGED_IN,
     FLOODING,
     INPUT_OVERFLOW,
     NOT_READING,

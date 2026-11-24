@@ -139,18 +139,19 @@ class ChatFunctionalTest {
     }
 
     @Test
-    fun `a taken nick gets a suffix on join`() = twoUsers { server, _, bob ->
+    fun `a taken nick is refused on login and the others hear nothing of it`() = twoUsers { server, alice, bob ->
         val second = server.connect("BOB", source = "127.0.0.3")
-        second.await("BOB-2")
-        bob.await("BOB-2")
+        second.await("name 'BOB' is taken, please connect with another one")
+        bob.send("marker\r")
+        val seen = alice.await("marker")
+        assertFalse("joined" in seen || "BOB-2" in seen, seen)
     }
 
     @Test
-    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, bob ->
+    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, _ ->
         val second = server.connect("BOB\u200B", source = "127.0.0.3")
-        val seen = second.await("BOB-2")
+        val seen = second.await("name 'BOB' is taken")
         assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
-        bob.await("BOB-2")
     }
 
     @Test

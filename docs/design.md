@@ -52,7 +52,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - **The chat is a deterministic state machine:** every change is a command, applied in the same order on every node, giving the same events. Randomness and time come in the command, decided by the node that proposes it (`Join(alice, color = red)`); the chat adds none.
 - **One narrow border:** a node proposes a command (`propose(Say(alice, "szia"))`), and the log hands commands back in order (`apply`). Now a local log applies at once; later Raft does it after a majority, and the chat doesn't notice.
 - **Replies are events:** a replicated command's reply arrives after the majority, so it goes above the typed line; the prompt never waits. Only local commands (`/help`, `/width`, `/rlwrap`, usage, unknown command) reply at the cursor.
-- **A new login on another node** (30) is a replicated `Join`; the node with the old visit closes it ("logged in from elsewhere").
+- **A new login on another node** (30) is a replicated `Join`; the chat refuses it while the key is in the chat ("you are already logged in"), so there is no takeover.
 - **Drops** are replicated events, so every node knows; the message limit itself stays local.
 - **A node is lost:** the leader appends a `LeaveChat` for each user on it, so the others see "alice left" (29).
 - **A node is cut off:** until the leader declares it lost, its users get "not sent: the server is unavailable"; once it counts as lost, it drops its users ("server unavailable, please reconnect"), so they log in to a working node and the two views never clash.
@@ -73,6 +73,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 
 **The chat's state (replicated)**
 - `Chat` (class, `chat`): the state machine; `apply(ChatCommand)` updates the state and returns events with their recipients.
+- `Admission` (sealed, `chat`): what the chat made of a person who asked to come in: `Admitted(nick)`, `NameNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. `Chat.apply` gives it for a `Join`; the program only carries it out.
 - `User` (class, `chat`): nick, color, and the node they are on.
 - `Room` (class, `chat`): members, bounded history, and who gets an event. One room, `#main`; with more rooms, what differs between them is decided in `Chat`, so a later split finds every place.
 
@@ -96,6 +97,6 @@ Each step is one pull request that passes `fullCheck`:
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.
 - **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
-- **With Raft, a join is applied later:** `VisitRegistry.open` reads the user right after proposing the join, which only the local log allows; the visit must then wait for the applied join.
+- **With Raft, a join is applied later:** `VisitRegistry.open` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join and its answer.
 - **Command ids:** so that a command sent again after a leader change is applied once.
 - **Users on other nodes:** their events must not pile up in this node's users, which no visit takes from.

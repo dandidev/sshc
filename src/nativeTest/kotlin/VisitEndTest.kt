@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
@@ -18,9 +19,9 @@ class VisitEndTest {
     private val chat = Chat(onEvents = {})
     private val proposed = mutableListOf<ChatCommand>()
     private val commandLog = object : CommandLog {
-        override fun propose(command: ChatCommand) {
+        override fun propose(command: ChatCommand): Admission? {
             proposed += command
-            chat.apply(command)
+            return chat.apply(command)
         }
     }
     private val client = FakeSshClient("alice")
@@ -29,14 +30,14 @@ class VisitEndTest {
     private val bob = join("bob").also { it.takeEvents() }
 
     private fun join(username: String): User {
-        commandLog.propose(ChatCommand.Join("SHA256:$username", username, "$username#1", NickColor.RED))
+        commandLog.propose(ChatCommand.Join("SHA256:$username", username, NickColor.RED))
         return chat.userOrNull("SHA256:$username")!!
     }
 
     private fun say(user: User, text: String) = commandLog.propose(ChatCommand.Say(user.fingerprint, text))
 
     private fun connect() =
-        Visit(client, join("alice"), "alice#1", commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
+        Visit(client, join("alice"), commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
 
     // The messages bob was shown since the last call.
     private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
@@ -156,11 +157,11 @@ class VisitEndTest {
     }
 
     @Test
-    fun `the leave of a quit is proposed once with the visit's own join id however many rounds follow`() {
+    fun `the leave of a quit is proposed once however many rounds follow`() {
         val visit = quitting()
         client.hasEnded = true
         repeat(3) { visit.refresh() }
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.LeaveChat>())
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), proposed.filterIsInstance<ChatCommand.LeaveChat>())
     }
 
     @Test
@@ -247,21 +248,4 @@ class VisitEndTest {
         assertTrue(client.isClosed)
     }
 
-    @Test
-    fun `a new login elsewhere tells the person and closes the client`() {
-        val visit = connect()
-        visit.closeForNewLogin()
-        assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in client.takeSentText())
-        assertTrue(client.isClosed)
-    }
-
-    @Test
-    fun `a new login elsewhere keeps the user in the chat`() {
-        val visit = connect()
-        visit.user.takeEvents()
-        visit.closeForNewLogin()
-        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "bob saw alice leave")
-        say(bob, "still there?")
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), visit.user.takeEvents())
-    }
 }

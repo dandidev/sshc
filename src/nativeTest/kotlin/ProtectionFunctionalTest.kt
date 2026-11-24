@@ -68,8 +68,8 @@ class ProtectionFunctionalTest {
         val second = server.openSilentConnection("127.0.3.6")
         server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
         server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.7")
-        server.loginOver(first).await("Welcome")
-        server.loginOver(second).await("Welcome")
+        server.loginOver(first, user = "first").await("Welcome")
+        server.loginOver(second, user = "second").await("Welcome")
     }
 
     @Test

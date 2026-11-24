@@ -6,7 +6,7 @@ The values you can set or tune in sshc: command-line arguments, Gradle propertie
 - **Enforced** is what the code or the system actually checks. Most values are compile-time constants, so changing one means changing the source and rebuilding.
 - **Recommended (estimate)** is a judgment, not a measurement. No range has been measured yet, so test a change before relying on it.
 
-Left out on purpose: internal technical constants that aren't worth tuning, such as `READ_BUFFER_BYTES`, `SHORT_FINGERPRINT_LENGTH`, `FIRST_NICK_SUFFIX`, `MAX_ARGUMENTS`, exit codes and bit masks.
+Left out on purpose: internal technical constants that aren't worth tuning, such as `READ_BUFFER_BYTES`, `SHORT_FINGERPRINT_LENGTH`, `MAX_ARGUMENTS`, exit codes and bit masks.
 
 ## Command line
 `sshc.kexe [port] [hostkey-file] [max-connections]`
@@ -83,7 +83,7 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 | `DEFAULT_WIDTH` (`Terminal.kt`) | 80 columns | The screen width a user's incoming messages are wrapped to until they set one with `/width`. | Delivering: `Terminal.show` → `wrapToWidth` | Enforced: none. Recommended (estimate): 80, the width most terminals open with |
 | `MIN_WIDTH`, `MAX_WIDTH` (`Terminal.kt`) | 1 and 10 000 columns | The widths `/width` accepts; a terminal's own answer is clamped to them. A narrow width only costs that user more rows. | `/width`: `Terminal.handleWidth`, `Terminal.acceptWidthAnswer` | Enforced: none. The upper limit only guards the parsing |
 | `MAX_PARAMETER_CHARS` (`EscapeFilter.kt`) | 16 characters | Longest parameter part of a terminal code that can still be a cursor position report. A longer one is swallowed and ignored. | Handling input: `EscapeFilter.tryPassChar` | Enforced: none. Must hold two numbers up to `MAX_WIDTH` and a `;` |
-| `MAX_NICK_LENGTH` (`NickPolicy.kt`) | 24 characters | Longest nick, including a suffix such as `-2`. A longer one is cut. | Joining and `/nick`: `NickPolicy.cleanNick`, `NickPolicy.uniqueNick` | Enforced: none. Must leave room for the suffix. Recommended (estimate): 8 – 32 characters |
+| `MAX_NICK_LENGTH` (`NickPolicy.kt`) | 24 characters | Longest nick. A longer one is cut. | Joining and `/nick`: `NickPolicy.cleanNick` | Enforced: none. Recommended (estimate): 8 – 32 characters |
 
 ## Connection buffers and closing
 

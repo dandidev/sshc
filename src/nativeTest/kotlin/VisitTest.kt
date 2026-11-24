@@ -33,9 +33,8 @@ class VisitTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeSshClient(nick)
-        val joinId = "$nick#1"
-        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, joinId, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
-        val visit = Visit(client, user, joinId, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
+        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
+        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)

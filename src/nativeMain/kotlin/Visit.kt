@@ -12,14 +12,12 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
- * and why it ends. What changes the chat goes to [commandLog]; [joinId] names this visit's join, so that its leave
- * can't let a later visit's user go. Messages pass the [floodGuard] under the user's key, so a new login doesn't
- * start with a fresh allowance. Reactor thread only.
+ * and why it ends. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
+ * so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     private val client: SshClient,
     val user: User,
-    val joinId: String,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
@@ -121,12 +119,6 @@ internal class Visit(
     /** Tells the person the server is shutting down, and closes. */
     fun shutDown() = closeWithNotice(Notice.ShuttingDown)
 
-    /**
-     * Tells the person they logged in from elsewhere, and closes. The user stays in the chat, so nobody sees them
-     * leave.
-     */
-    fun closeForNewLogin() = closeWithNotice(Notice.LoggedInElsewhere)
-
     private fun closeWithNotice(notice: Notice) {
         write(notice)
         sendOutput()
@@ -191,7 +183,7 @@ internal class Visit(
     // Once: the log would otherwise get the same leave every round.
     private fun leave() {
         hasLeft = true
-        commandLog.propose(ChatCommand.LeaveChat(user.fingerprint, joinId))
+        commandLog.propose(ChatCommand.LeaveChat(user.fingerprint))
     }
 
     private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)

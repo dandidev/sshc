@@ -10,9 +10,9 @@ ssh -T -p <port> <name>@<host>
 
 - **Login:** only with a public key. Create one with `ssh-keygen -t ed25519` if you have none.
 - **`-T`:** keeps `ssh` from asking for a pty. The server refuses one anyway, and without `-T` `ssh` prints `PTY allocation request failed`.
-- **Your nick:** the SSH username. If someone in the room already has it, you get the first free one with a suffix, such as `alice-2`.
+- **Your nick:** the SSH username. If someone in the room already has it, you are refused: `* name 'alice' is taken, please connect with another one`, and the connection closes. Connect with another name.
 - **Your color:** random at first.
-- **Logging in again:** your key is you. When your connection is lost, you leave the chat at once and the others see it. A new login with the same key while the old connection is still open takes over: the old one gets `* logged in from elsewhere` and is closed, and you carry on with your nick and color, without the others seeing you leave or join. `/width` and `/rlwrap` belong to one connection, so set them again.
+- **Logging in again:** your key is you. When your connection is lost, you leave the chat at once and the others see it. A new login with the same key while the old connection is still open is refused: `* you are already logged in, please try again in a minute`, and the old connection carries on. A connection that went silent is noticed in about 90 seconds; then you can log in again. `/width` and `/rlwrap` belong to one connection, so set them again.
 
 Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.
 
@@ -46,7 +46,7 @@ Changes your nick. Everyone in the room sees `* oldname (abcd1234) is now newnam
 | Case | Answer |
 |---|---|
 | No name | `* usage: /nick <name>` |
-| Someone else has it, in any case | `* name 'bob' is taken`. Unlike at login, no suffix is added. |
+| Someone else has it, in any case | `* name 'bob' is taken`, as at login |
 | Same as now | Nothing |
 
 - **Cleaning the name:** control characters are removed, as are a leading `*` and spaces, so a nick can't look like a server notice. A name longer than 24 characters is cut.

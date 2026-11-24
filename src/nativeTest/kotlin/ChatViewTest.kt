@@ -39,14 +39,15 @@ class ChatViewTest {
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
         assertEquals(listOf(INVALID_NAME_NOTICE), text(Notice.NameRefused))
         assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
-        assertEquals(listOf(LOGGED_IN_ELSEWHERE_NOTICE), text(Notice.LoggedInElsewhere))
+        assertEquals(listOf("* name 'alice' is taken, please connect with another one"), text(Notice.NameTaken("alice")))
+        assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
     }
 
     @Test
     fun `only the closing notices end the output and the rest reply`() {
-        val closing = setOf<Notice>(Notice.ShuttingDown, Notice.LoggedInElsewhere)
+        val closing = setOf<Notice>(Notice.ShuttingDown)
         val all = listOf(Notice.Help, Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
-            Notice.Flooding, Notice.InputOverflow, Notice.NameRefused, Notice.ShuttingDown, Notice.LoggedInElsewhere)
+            Notice.Flooding, Notice.InputOverflow, Notice.NameRefused, Notice.NameTaken("x"), Notice.AlreadyLoggedIn, Notice.ShuttingDown)
         for (notice in all) {
             assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())
         }

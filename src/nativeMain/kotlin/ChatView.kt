@@ -13,7 +13,7 @@ internal const val FLOODING_NOTICE = "* disconnected: too many messages"
 internal const val INVALID_NAME_NOTICE = "* this name is not allowed, please connect with another one"
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
-internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
+internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
 
 // What /help shows besides the commands: keys and forms that aren't commands.
 private val HELP_EXTRAS = listOf(
@@ -56,8 +56,9 @@ internal object ChatView {
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
         Notice.NameRefused -> listOf(plain(INVALID_NAME_NOTICE))
+        is Notice.NameTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
+        Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
-        Notice.LoggedInElsewhere -> listOf(plain(LOGGED_IN_ELSEWHERE_NOTICE))
     }
 
     private fun plain(text: String): StyledText = StyledText(Span(text))

@@ -49,13 +49,19 @@ internal sealed interface Notice {
         override val placement = Placement.Reply
     }
 
+    /** The nick that the person's name makes is taken. */
+    data class NameTaken(val nick: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The person's key is in the chat already, so the person is. */
+    data object AlreadyLoggedIn : Notice {
+        override val placement = Placement.Reply
+    }
+
     /** The server is stopping. */
     data object ShuttingDown : Notice {
         override val placement = Placement.Last
     }
 
-    /** A new login with the same key took over. */
-    data object LoggedInElsewhere : Notice {
-        override val placement = Placement.Last
-    }
 }

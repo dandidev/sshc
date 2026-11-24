@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.SshClient
 import io.github.dandidev.sshc.terminal.Terminal
@@ -13,10 +13,11 @@ private const val EXIT_STATUS_REFUSED = 1
 private const val NO_ERROR = "no error"
 
 /**
- * The visits in progress, and the one home of how a visit begins and ends. One key has one visit: a new login
- * closes the old one. A person leaves the chat as soon as their visit is over, whatever the way it ended. It
- * proposes the joins and leaves to [commandLog] and reads the users from [chat]; whatever is random, the
- * newcomer's color, it decides with [pickColor]. Reactor thread only.
+ * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
+ * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
+ * a line and a close for someone refused. One key has one visit, as the chat admits a key once. A person leaves the
+ * chat as soon as their visit is over, whatever the way it ended. Whatever is random, the newcomer's color, it
+ * decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
     private val chat: Chat,
@@ -26,24 +27,25 @@ internal class VisitRegistry(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = mutableMapOf<User, Visit>()
-    private var visitsOpened = 0L
 
     val all: Collection<Visit> get() = visits.values
 
     /**
-     * Lets [client] into the chat, or returns null if its name is refused: then it's told, closed and logged. A
-     * join with the same key takes the user over from the old visit, which is closed.
+     * Asks the chat to let [client] in and starts its visit, or returns null if the chat refuses: then the client is
+     * told why, closed and logged.
      */
     fun open(client: SshClient): Visit? {
-        if (!NickPolicy.isValidName(client.username)) {
-            refuseName(client)
-            return null
+        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.fingerprint, client.username, pickColor()))) {
+            "a join is answered"
         }
-        val joinId = "${client.fingerprint}#${++visitsOpened}"
-        commandLog.propose(ChatCommand.Join(client.fingerprint, client.username, joinId, pickColor()))
+        when (admission) {
+            is Admission.Admitted -> {}
+            Admission.NameNotAllowed -> return refuse(client, Notice.NameRefused, DropReason.INVALID_NAME)
+            Admission.AlreadyIn -> return refuse(client, Notice.AlreadyLoggedIn, DropReason.ALREADY_LOGGED_IN)
+            is Admission.NickTaken -> return refuse(client, Notice.NameTaken(admission.nick), DropReason.NAME_TAKEN)
+        }
         val user = checkNotNull(chat.userOrNull(client.fingerprint)) { "the local log applies a join at once" }
-        visits.remove(user)?.closeForNewLogin()
-        val visit = Visit(client, user, joinId, commandLog, floodGuard, pickColor)
+        val visit = Visit(client, user, commandLog, floodGuard, pickColor)
         visits[user] = visit
         return visit
     }
@@ -61,11 +63,13 @@ internal class VisitRegistry(
         visits.remove(visit.user)
     }
 
-    private fun refuseName(client: SshClient) {
+    // Tells the client why it was refused, logs it, and closes it; there is no visit.
+    private fun refuse(client: SshClient, notice: Notice, reason: DropReason): Visit? {
         val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
-        terminal.write(ChatView.show(Notice.NameRefused), Notice.NameRefused.placement)
-        logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
+        terminal.write(ChatView.show(notice), notice.placement)
+        logQueue.enqueueDrop(client.clientIp, reason)
         client.close(exitStatus = EXIT_STATUS_REFUSED)
+        return null
     }
 
     /** Tells every person the server is shutting down, and closes every visit. */

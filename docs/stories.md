@@ -38,12 +38,13 @@ What a user does and sees, rooms included, one story a line. The design starts f
 ## Leaving
 28. Alice types `/quit` or presses Ctrl-D: she leaves the chat, and the others get "alice left".
 29. Alice's connection is lost: `#main` shows "alice left" once the server has noticed, which for a connection that just went silent takes about 90 seconds.
-30. Alice logs in from another machine with the same key while the old connection is still open: the old connection gets "logged in from elsewhere", nobody sees her leave, and she carries on with her nick and color.
+30. Alice logs in from another machine with the same key while the old connection is still open: only the new connection gets "you are already logged in, please try again in a minute" and closes; the old one carries on, and nobody sees anything.
 
 ## Protections
 31. Alice sends too many messages: only she gets "too many messages"; if she goes on, she is dropped and `#main` shows "alice left". Every typed line counts, a command too.
 32. Alice sends too much input at once: only she gets "disconnected: too much input", and `#main` shows "alice left".
 33. Alice's client doesn't read and its output piles up: the server drops her, and `#main` shows "alice left".
 34. Alice joins with a name holding control characters: only she gets "this name is not allowed", and her connection closes.
-35. The server is full: Alice's connection closes before the login, and only the log gets a `Drop` line.
-36. The server shuts down: everyone gets "server shutting down".
+35. Alice joins with a name that is taken: only she gets "name 'alice' is taken, please connect with another one", and her connection closes.
+36. The server is full: Alice's connection closes before the login, and only the log gets a `Drop` line.
+37. The server shuts down: everyone gets "server shutting down".

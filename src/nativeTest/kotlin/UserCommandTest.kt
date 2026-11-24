@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class UserCommandTest {
     private val chat = Chat(onEvents = {})
     private val proposed = mutableListOf<ChatCommand>()
-    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", "alice#1", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
+    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
     private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
     private var isQuitRequested = false

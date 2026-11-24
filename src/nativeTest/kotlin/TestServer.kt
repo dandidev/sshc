@@ -97,10 +97,13 @@ class TestServer(maxConnections: Int? = null) {
     fun connectWithoutLogin(user: String, source: String): TestClient =
         newClient(user, source).also { clients += it }
 
-    /** Carries on with a real login on [fd], a connection so far silent, to show the server hasn't given up on it. */
-    fun loginOver(fd: Int): TestClient {
+    /**
+     * Carries on with a real login as [user] on [fd], a connection so far silent, to show the server hasn't given up
+     * on it. Two logins at once need two names, as a key is in the chat once.
+     */
+    fun loginOver(fd: Int, user: String = "survivor"): TestClient {
         sockets.remove(fd) // the client owns it from here on
-        return newClient("survivor", DEFAULT_SOURCE, existingSocket = fd).also {
+        return newClient(user, DEFAULT_SOURCE, existingSocket = fd).also {
             it.login()
             clients += it
         }

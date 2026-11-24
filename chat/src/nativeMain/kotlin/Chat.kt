@@ -3,7 +3,7 @@ package io.github.dandidev.sshc.chat
 import io.github.dandidev.sshc.chat.internal.Room
 
 /**
- * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors). A
+ * The chat: its users, its room and the rules for the whole chat (who is admitted, free nicks, colors). A
  * deterministic state machine: [apply] is the only way to change it. [onEvents] runs when events start waiting
  * for a user. Reactor thread only.
  */
@@ -14,32 +14,33 @@ public class Chat(private val onEvents: (User) -> Unit) {
     /** Returns the user with the key [fingerprint], or null if they aren't in the chat. */
     public fun userOrNull(fingerprint: String): User? = users[fingerprint]
 
-    /** Applies [command]; a command about someone not in the chat, or a join with a refused name, changes nothing. */
-    public fun apply(command: ChatCommand) {
+    /**
+     * Applies [command] and returns the [Admission] if it is a join, otherwise null. A command about someone not in
+     * the chat, or a join that is refused, changes nothing.
+     */
+    public fun apply(command: ChatCommand): Admission? {
         when (command) {
-            is ChatCommand.Join -> join(command)
+            is ChatCommand.Join -> return admit(command)
             is ChatCommand.Say -> users[command.fingerprint]?.let { mainRoom.say(it, command.text) }
             is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wanted) }
             is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.color) }
-            is ChatCommand.LeaveChat -> users[command.fingerprint]?.takeIf { it.joinId == command.joinId }?.let(::leave)
+            is ChatCommand.LeaveChat -> users[command.fingerprint]?.let(::leave)
         }
+        return null
     }
 
-    // A known key gets its user back, and only that user is welcomed; anyone else joins as a new user with a
-    // unique nick.
-    private fun join(command: ChatCommand.Join) {
-        if (!NickPolicy.isValidName(command.username)) return
-        val known = users[command.fingerprint]
-        if (known != null) {
-            known.joinId = command.joinId
-            known.post(ChatEvent.Welcome(known.profile))
-            return
-        }
-        val nick = NickPolicy.uniqueNick(NickPolicy.cleanNick(command.username, command.fingerprint), ::isTaken)
-        val user = User(command.fingerprint, Profile(nick, command.color), command.joinId, onEvents)
+    // The one place that decides who comes in: a name a terminal could act on, a key that is in the chat already, and
+    // a nick that is taken are refused, in that order; anyone else is a new user, welcomed, and announced to the others.
+    private fun admit(command: ChatCommand.Join): Admission {
+        if (!NickPolicy.isValidName(command.username)) return Admission.NameNotAllowed
+        if (command.fingerprint in users) return Admission.AlreadyIn
+        val nick = NickPolicy.cleanNick(command.username, command.fingerprint)
+        if (isTaken(nick)) return Admission.NickTaken(nick)
+        val user = User(command.fingerprint, Profile(nick, command.color), onEvents)
         users[command.fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
         mainRoom.add(user)
+        return Admission.Admitted(nick)
     }
 
     private fun changeNick(user: User, wanted: String) {
@@ -65,8 +66,6 @@ public class Chat(private val onEvents: (User) -> Unit) {
         mainRoom.remove(user)
     }
 
-    private fun isTaken(nick: String) = isTaken(nick, ignoring = null)
-
-    private fun isTaken(nick: String, ignoring: User?) =
+    private fun isTaken(nick: String, ignoring: User? = null) =
         users.values.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
 }

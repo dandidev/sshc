@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class RoomTest {
     private val room = Room()
 
-    private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), joinId = "$nick#1", onEvents = {})
+    private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), onEvents = {})
 
     private fun added(nick: String) = user(nick).also { room.add(it); it.takeEvents() }
 

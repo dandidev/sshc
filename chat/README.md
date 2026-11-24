@@ -8,26 +8,28 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 
 | File | Part of the contract |
 |---|---|
-| `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
-| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random or names a join (`joinId`) comes in the command, and a color comes as a `NickColor`, never as a word. |
+| `Chat.kt` | `Chat`: `apply` a command, which answers a `Join` with an `Admission`, and `userOrNull` to find a user by key. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random comes in the command, and a color comes as a `NickColor`, never as a word. |
+| `Admission.kt` | `Admission`: what the chat made of a person who asked to come in: `Admitted(nick)`, `NameNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
-| `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, so that two nicks cannot look the same. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
+| `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, so that two nicks cannot look the same. `cleanNick` and `shortFingerprint` are public, as the program's log and screen need them; whether a name may join is the chat's own decision. |
 
 ## How to use it
 
 ```kotlin
 val chat = Chat(onEvents = { user -> usersWithEvents += user })   // only signals
 
-if (!NickPolicy.isValidName(username)) refuse()                       // the chat would ignore such a join
-chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welcomed, and the room heard it
-val user = chat.userOrNull(fingerprint)
+when (val admission = chat.apply(ChatCommand.Join(fingerprint, username, color))) { // the chat alone decides who comes in
+    is Admission.Admitted -> {}   // welcomed, and the room heard it: chat.userOrNull(fingerprint) has the user
+    Admission.NameNotAllowed, Admission.AlreadyIn, is Admission.NickTaken -> refuse(admission)
+}
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
 chat.apply(ChatCommand.ChangeColor(fingerprint, NickColor.namedOrNull(word) ?: randomColor))  // the word is the caller's
 
 show(user.takeEvents())                            // after onEvents
-chat.apply(ChatCommand.LeaveChat(fingerprint, joinId)) // only this join's leave counts
+chat.apply(ChatCommand.LeaveChat(fingerprint))
 ```
 
 - **One thread.** Every call comes from the same thread, the program's loop; nothing in here has locks.
