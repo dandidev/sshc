@@ -8,13 +8,6 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val COMMAND_PREFIX = "/"
 private const val LITERAL_SLASH_PREFIX = "//"
 
-private const val ROOM_NAME_PREFIX = "#"
-
-/** The name of the room everyone starts in, as a person types it after `/go`. */
-internal const val MAIN_ROOM_NAME = "${ROOM_NAME_PREFIX}main"
-
-/** What starts a line written to one person only, as in `@bob szia`. */
-internal const val PRIVATE_PREFIX = "@"
 private const val ARGUMENT_SEPARATOR = ' '
 private const val RLWRAP_ON = "on"
 private const val RLWRAP_OFF = "off"
@@ -47,36 +40,6 @@ internal enum class UserCommand(
         override fun run(argument: String, context: CommandContext) =
             context.propose(ChatCommand.ChangeColor(context.user.fingerprint, argument, context.pickColor()))
     },
-    MSG("/msg", "<nick> <text>", "write to one person only (or @nick <text>)", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) {
-            val nick = argument.substringBefore(ARGUMENT_SEPARATOR)
-            val text = argument.substringAfter(ARGUMENT_SEPARATOR, "").trim()
-            if (text.isEmpty()) return context.write(usage())
-            context.propose(ChatCommand.SayTo(context.user.fingerprint, nick, text))
-        }
-    },
-    GO("/go", "$MAIN_ROOM_NAME|@<nick>", "go to $MAIN_ROOM_NAME or to your private room with someone", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) {
-            if (argument.equals(MAIN_ROOM_NAME, ignoreCase = true)) return context.propose(ChatCommand.GoToMain(context.user.fingerprint))
-            val nick = privateNickOrNull(argument) ?: return context.write(usage())
-            context.propose(ChatCommand.GoToPrivate(context.user.fingerprint, nick))
-        }
-    },
-    LEAVE("/leave", "@<nick>", "leave your private room with someone", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) {
-            val nick = privateNickOrNull(argument) ?: return context.write(usage())
-            context.propose(ChatCommand.LeaveRoom(context.user.fingerprint, nick))
-        }
-    },
-    DELETE("/delete", "@<nick>", "delete your private room with someone, for both", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) {
-            val nick = privateNickOrNull(argument) ?: return context.write(usage())
-            context.propose(ChatCommand.DeleteRoom(context.user.fingerprint, nick))
-        }
-    },
-    ROOMS("/rooms", "", "list your rooms", needsArgument = false) {
-        override fun run(argument: String, context: CommandContext) = context.propose(ChatCommand.ListRooms(context.user.fingerprint))
-    },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()
     },
@@ -106,12 +69,6 @@ internal enum class UserCommand(
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())
 }
 
-// The nick a private room is named by in [argument], as in `@bob` or `bob`; null if it names another room, or none.
-private fun privateNickOrNull(argument: String): String? {
-    val nick = argument.removePrefix(PRIVATE_PREFIX).trim()
-    return if (argument.startsWith(ROOM_NAME_PREFIX) || nick.isEmpty()) null else nick
-}
-
 /** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */
 internal sealed interface TypedLine {
     /** Text for the room. */
@@ -127,9 +84,8 @@ internal sealed interface TypedLine {
     data class Unknown(val word: String) : TypedLine
 }
 
-/** Returns what [line] is; "//" sends a literal leading slash, and "@nick text" is the same as `/msg nick text`. */
+/** Returns what [line] is; "//" sends a literal leading slash. */
 internal fun parseLine(line: String): TypedLine {
-    if (line.startsWith(PRIVATE_PREFIX)) return commandOf(UserCommand.MSG, line.removePrefix(PRIVATE_PREFIX).trim())
     if (!line.startsWith(COMMAND_PREFIX)) return TypedLine.Message(line)
     if (line.startsWith(LITERAL_SLASH_PREFIX)) return TypedLine.Message(line.removePrefix(COMMAND_PREFIX))
     val word = line.substringBefore(ARGUMENT_SEPARATOR)

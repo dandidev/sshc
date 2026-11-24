@@ -4,14 +4,13 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.chat.RoomId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The room's one rule: who gets which event. */
 class RoomTest {
-    private val room = Room(RoomId.Main)
+    private val room = Room()
 
     private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), joinId = "$nick#1", onEvents = {})
 

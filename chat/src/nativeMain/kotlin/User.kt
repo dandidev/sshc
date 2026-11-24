@@ -17,10 +17,6 @@ public class User internal constructor(
     public var profile: Profile = profile
         internal set
 
-    /** The room the person is in now; it stays when they log in again. */
-    public var currentRoom: CurrentRoom = CurrentRoom.Main
-        internal set
-
     /** The join the person is in the chat by now; only its own leave lets them go. */
     internal var joinId: String = joinId
 

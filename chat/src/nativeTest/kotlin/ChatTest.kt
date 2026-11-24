@@ -180,11 +180,6 @@ class ChatTest : ChatTestBase() {
             ChatCommand.ChangeNick("SHA256:ghost", "bob"),
             ChatCommand.ChangeColor("SHA256:ghost", "red", NickColor.RED),
             ChatCommand.LeaveChat("SHA256:ghost", "join#1"),
-            ChatCommand.GoToMain("SHA256:ghost"),
-            ChatCommand.GoToPrivate("SHA256:ghost", "bob"),
-            ChatCommand.LeaveRoom("SHA256:ghost", "bob"),
-            ChatCommand.DeleteRoom("SHA256:ghost", "bob"),
-            ChatCommand.ListRooms("SHA256:ghost"),
         )) chat.apply(command)
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -199,15 +194,6 @@ class ChatTest : ChatTestBase() {
             ChatCommand.Say("SHA256:alice", "hi"),
             ChatCommand.ChangeNick("SHA256:bob", "carol"),
             ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
-            ChatCommand.SayTo("SHA256:alice", "carol", "psst"),
-            ChatCommand.GoToPrivate("SHA256:alice", "carol"),
-            ChatCommand.Say("SHA256:alice", "in private"),
-            ChatCommand.GoToMain("SHA256:alice"),
-            ChatCommand.GoToPrivate("SHA256:alice", "carol"),
-            ChatCommand.LeaveRoom("SHA256:alice", "carol"),
-            ChatCommand.GoToPrivate("SHA256:alice", "carol"),
-            ChatCommand.DeleteRoom("SHA256:alice", "carol"),
-            ChatCommand.ListRooms("SHA256:alice"),
             ChatCommand.LeaveChat("SHA256:bob", "b#1"),
         )
         for (chat in chats) commands.forEach(chat::apply)

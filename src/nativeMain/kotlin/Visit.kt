@@ -196,7 +196,7 @@ internal class Visit(
 
     private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)
 
-    private fun promptText() = ChatView.show(Prompt(user.profile, user.currentRoom))
+    private fun promptText() = ChatView.show(Prompt(user.profile))
 
     private fun beginQuit() {
         client.quit(EXIT_STATUS_OK)
