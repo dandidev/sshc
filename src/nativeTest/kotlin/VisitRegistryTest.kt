@@ -143,6 +143,33 @@ class VisitRegistryTest {
     }
 
     @Test
+    fun `a quit leaves the chat before the client has closed the connection`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.clientSends("/quit\r")
+        visit.processInput()
+        visit.sendOutput()
+        visits.closeIfOver(visit)
+        assertNull(chat.userOrNull("SHA256:alice"), "the person is still in the chat")
+        assertEquals(false, client.isClosed, "the client has not closed the connection yet")
+        assertEquals(listOf(visit), visits.all.toList())
+    }
+
+    @Test
+    fun `the leave is proposed once however many times the visit is seen`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.clientSends("/quit\r")
+        visit.processInput()
+        visit.sendOutput()
+        repeat(3) { visits.closeIfOver(visit) } // while the client closes
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), leavesProposed())
+        assertTrue(visits.all.isEmpty())
+    }
+
+    @Test
     fun `a quit leaves the chat at once`() {
         val client = FakeSshClient("alice")
         val visit = visits.open(client)!!

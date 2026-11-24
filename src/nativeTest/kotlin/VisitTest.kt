@@ -53,7 +53,7 @@ class VisitTest {
             return client.takeSentText()
         }
 
-        val isFlooding: Boolean get() = visit.dropReason == DropReason.FLOODING
+        val isFlooding: Boolean get() = visit.ending == LeaveReason.Dropped(DropReason.FLOODING)
 
         // A quit shows once the output is sent: the client is told its exit status.
         val isQuitting: Boolean get() {

@@ -79,7 +79,8 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 
 **The local side**
 - `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
-- `VisitRegistry` (class, program, was `Sessions`): the node's visits by user; begins and ends them, and hands the events of `apply` to the visit on this node.
+- `VisitRegistry` (class, program, was `Sessions`): the node's visits by user; begins them by carrying out the chat's `Admission`, and ends them: the one home of what follows an end (the leave, the log line, the close). It hands the events of `apply` to the visit on this node.
+- `LeaveReason` (sealed, program): why a visit ends: `Quit`, `Dropped(reason)` or `Lost(error)`. `Visit.ending` gives it, from the moment the end is decided.
 - `FloodGuard` and `EventLoop`: unchanged.
 - `ssh`: unchanged; with `ClientSession` gone, "session" means only the SSH session.
 

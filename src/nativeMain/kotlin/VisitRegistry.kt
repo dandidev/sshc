@@ -15,8 +15,9 @@ private const val NO_ERROR = "no error"
 /**
  * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
  * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
- * a line and a close for someone refused. One key has one visit, as the chat admits a key once. A person leaves the
- * chat as soon as their visit is over, whatever the way it ended. Whatever is random, the newcomer's color, it
+ * a line and a close for someone refused. One key has one visit, as the chat admits a key once. It is also the one
+ * home of what follows when a visit ends, whatever the [LeaveReason]: the person leaves the chat as soon as the end is
+ * decided, and when the visit is over the log gets its line and the visit is closed. Whatever is random, the newcomer's color, it
  * decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
@@ -27,6 +28,7 @@ internal class VisitRegistry(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = mutableMapOf<User, Visit>()
+    private val leaving = mutableSetOf<Visit>() // the visits whose person has left the chat, which happens once
 
     val all: Collection<Visit> get() = visits.values
 
@@ -53,14 +55,24 @@ internal class VisitRegistry(
     /** Returns the visit of [user], or null once they have none. */
     fun visitOrNull(user: User): Visit? = visits[user]
 
-    /** Closes [visit] if it's over, logging the drop reason if there is one, or that the connection was lost. */
+    /**
+     * Sees what has become of [visit]. Once its end is decided, the person leaves the chat, at once, though a quit
+     * still waits for the client to close the connection. When the visit is over, the log gets its line, a drop or a
+     * lost connection, and the visit is closed.
+     */
     fun closeIfOver(visit: Visit) {
         visit.refresh()
+        val ending = visit.ending ?: return
+        if (leaving.add(visit)) commandLog.propose(ChatCommand.LeaveChat(visit.user.fingerprint))
         if (!visit.shouldClose) return
-        visit.dropReason?.let { logQueue.enqueueDrop(visit.clientIp, it) }
-        if (visit.isLost) logQueue.enqueue("${wallClockNow()};Lost;${visit.clientIp};${toLogField(visit.endError ?: NO_ERROR)}") // before close
+        when (ending) {
+            LeaveReason.Quit -> {}
+            is LeaveReason.Dropped -> logQueue.enqueueDrop(visit.clientIp, ending.reason)
+            is LeaveReason.Lost -> logQueue.enqueue("${wallClockNow()};Lost;${visit.clientIp};${toLogField(ending.error ?: NO_ERROR)}")
+        }
         visit.close()
         visits.remove(visit.user)
+        leaving -= visit
     }
 
     // Tells the client why it was refused, logs it, and closes it; there is no visit.
@@ -76,5 +88,6 @@ internal class VisitRegistry(
     fun shutDownAll() {
         visits.values.forEach(Visit::shutDown)
         visits.clear()
+        leaving.clear()
     }
 }
