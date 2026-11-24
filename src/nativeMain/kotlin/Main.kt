@@ -28,9 +28,6 @@ private val LOG_FLUSH_TIMEOUT = 1.seconds
 // How long a person whose connection was lost stays in the chat for a new login, before they leave.
 private val DEFAULT_LOST_GRACE = 30.seconds
 
-// How the event loop is timed. Changed here and rebuilt, not by an argument; see docs/load-run.md for comparing the two.
-private val REACTOR_MODE = ReactorMode.SCHEDULED
-
 private fun exitWithUsage(): Nothing {
     fputs("usage: sshc [port] [hostkey-file] [max-connections] [grace-seconds]\n", stderr)
     exitProcess(EXIT_BAD_USAGE)
@@ -48,19 +45,19 @@ fun main(args: Array<String>) {
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    val timing = timingFor(REACTOR_MODE, clock)
+    val schedule = WakeSchedule()
     val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
         events = ServerEvents(logQueue),
-        wakeAt = timing::wakeAt,
+        wakeAt = schedule::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
-        server, logQueue, clock, lostGrace = lostGrace, timing = timing,
+        server, logQueue, clock, lostGrace = lostGrace, schedule = schedule,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 

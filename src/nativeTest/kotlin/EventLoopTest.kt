@@ -15,6 +15,9 @@ private const val NO_LIMIT = -1
 
 private const val SLACK_MS = 100
 
+// A time that a periodic check would have taken; the reactor has none, so nothing may find the ended connection.
+private val TIME_FOR_A_CHECK = 500.milliseconds
+
 /** The event loop round by round, against a fake server: no libssh, no sockets, no timing. */
 class EventLoopTest {
     private val server = FakeSshServer()
@@ -23,15 +26,14 @@ class EventLoopTest {
     private var now = Duration.ZERO
     private val grace = 30.seconds
     private val slack = SLACK_MS.milliseconds
-    private val timing = ScheduledTiming(WakeSchedule(slack))
-    private val polling = PollingTiming(start = Duration.ZERO)
+    private val schedule = WakeSchedule(slack)
 
-    private fun run(lostGrace: Duration = Duration.ZERO, timing: LoopTiming = this.timing) {
+    private fun run(lostGrace: Duration = Duration.ZERO) {
         val eventLoop = EventLoop(
             server, logQueue,
             clock = { now },
             lostGrace = lostGrace,
-            timing = timing,
+            schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -113,7 +115,7 @@ class EventLoopTest {
 
     @Test
     fun `the reactor waits until the time asked for plus the slack`() {
-        timing.wakeAt(now + 2.seconds)
+        schedule.wakeAt(now + 2.seconds)
         server.rounds += {}
         run()
         assertEquals(2000 + SLACK_MS, server.timeouts.first())
@@ -122,7 +124,7 @@ class EventLoopTest {
     @Test
     fun `a wake that is overdue is not waited for`() {
         now = 10.seconds
-        timing.wakeAt(5.seconds)
+        schedule.wakeAt(5.seconds)
         server.rounds += {}
         run()
         assertEquals(0, server.timeouts.first())
@@ -130,7 +132,7 @@ class EventLoopTest {
 
     @Test
     fun `times asked for close together are one wake`() {
-        repeat(10) { timing.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
+        repeat(10) { schedule.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
         server.rounds += { now += 2.seconds + slack }
         server.rounds += {}
         run()
@@ -151,46 +153,18 @@ class EventLoopTest {
     fun `the reactor waits only until the earlier of the wakes asked for`() {
         val alice = FakeSshClient("alice")
         server.rounds += { server.loggedIn += alice }
-        server.rounds += { alice.hasEnded = true; timing.wakeAt(now + 2.seconds) }
+        server.rounds += { alice.hasEnded = true; schedule.wakeAt(now + 2.seconds) }
         server.rounds += {}
         run(grace)
         assertEquals(2000 + SLACK_MS, server.timeouts[2])
     }
 
     @Test
-    fun `the polling reactor waits for the rest of the check interval`() {
-        server.rounds += {}
-        run(timing = polling)
-        assertEquals(CHECK_INTERVAL.inWholeMilliseconds.toInt(), server.timeouts.first())
-    }
-
-    @Test
-    fun `the polling reactor doesn't wait while the server has more login work`() {
-        server.rounds += { server.hasMoreLoginWork = true }
-        server.rounds += { server.hasMoreLoginWork = false }
-        server.rounds += {}
-        run(timing = polling)
-        val interval = CHECK_INTERVAL.inWholeMilliseconds.toInt()
-        assertEquals(listOf(interval, 0, interval), server.timeouts.take(3))
-    }
-
-    @Test
-    fun `the polling reactor finds a connection that ended without a sign at the next check`() {
+    fun `the reactor does not look for a connection that ended without a sign`() {
         val alice = FakeSshClient("alice")
         val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += CHECK_INTERVAL }
-        server.rounds += {}
-        server.rounds += { assertTrue("left" in bob.takeSentText(), "the check didn't find alice") }
-        run(timing = polling)
-    }
-
-    @Test
-    fun `the scheduled reactor does not look for a connection that ended without a sign`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
-        server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += CHECK_INTERVAL }
+        server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += TIME_FOR_A_CHECK }
         server.rounds += {}
         server.rounds += { assertFalse("left" in bob.takeSentText(), "found alice with no check or signal") }
         run()
