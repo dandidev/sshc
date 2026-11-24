@@ -26,7 +26,7 @@ private const val WRITE_INTERVAL_MARGIN = 1.25
 internal val MIN_WRITE_INTERVAL: Duration = (WRITE_INTERVAL_MARGIN / MESSAGES_PER_SECOND).seconds
 
 /** What a simulated user does in the room. */
-internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
+internal enum class Role { TALKER, OCCASIONAL, READER }
 
 /**
  * What one load run does: a realistic chat of bots in one room, on an unmodified server, from one machine.
@@ -51,9 +51,6 @@ internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
  * @property maxGap the longest pause between two messages in the room.
  * @property seed what the random choices derive from, so that a run can be repeated.
  * @property maxPresent the most bots present at once in the crowd scenario, which plans its visits to stay within it.
- * @property privateShare the share of the users who talk only privately, in pairs, and never in the room.
- * @property notes the share of an occasional user's messages that is a note instead: a private message to one of
- * the private users, after which the sender goes back to the room. Needs private users to write to.
  */
 internal data class LoadConfig(
     val users: Int = DEFAULT_USERS,
@@ -62,8 +59,6 @@ internal data class LoadConfig(
     val minGap: Duration = 1.seconds,
     val maxGap: Duration = 5.seconds,
     val seed: Int = 1,
-    val privateShare: Double = 0.0,
-    val notes: Double = 0.0,
     val settleBefore: Duration = 2.minutes,
     val settleAfter: Duration = 2.minutes,
     val stay: Duration = Duration.INFINITE,
@@ -79,9 +74,6 @@ internal data class LoadConfig(
         require(stay.isPositive() && away.isPositive()) { "the stay and the time away must be positive, got $stay and $away" }
         require(maxPresent >= 1) { "the most present must be at least 1, got $maxPresent" }
         require(abrupt in 0.0..1.0) { "the share of abrupt leaves must be between 0 and 1, got $abrupt" }
-        require(privateShare in 0.0..1.0) { "the share of private users must be between 0 and 1, got $privateShare" }
-        require(notes in 0.0..1.0) { "the share of notes must be between 0 and 1, got $notes" }
-        require(notes == 0.0 || privates > 0) { "notes need private users to write to: raise the share of private users" }
         require(minGap.isPositive() && maxGap >= minGap) { "the gaps must be positive and in order, got $minGap - $maxGap" }
         require(busiestUserMessagesPerSecond <= MESSAGES_PER_SECOND) {
             "a talker would send $busiestUserMessagesPerSecond messages/s, above the server's limit of $MESSAGES_PER_SECOND"
@@ -91,14 +83,11 @@ internal data class LoadConfig(
     /** How many bots talk a lot. */
     val talkers: Int get() = (users * TALKER_SHARE_OF_USERS).roundToInt().coerceAtLeast(1)
 
-    /** How many bots talk only privately, in pairs: an even number, so that none is left without a partner. */
-    val privates: Int get() = (users * privateShare).roundToInt().coerceAtMost(users - talkers) / 2 * 2
-
     /** How many bots only read. */
-    val readers: Int get() = (users * READER_SHARE_OF_USERS).roundToInt().coerceAtMost(users - talkers - privates)
+    val readers: Int get() = (users * READER_SHARE_OF_USERS).roundToInt().coerceAtMost(users - talkers)
 
     /** How many bots talk now and then. */
-    val occasionals: Int get() = users - talkers - readers - privates
+    val occasionals: Int get() = users - talkers - readers
 
     /**
      * The server's connection limit for this run: the bots, room for the people who join, and, if the bots come and
@@ -109,18 +98,11 @@ internal data class LoadConfig(
     /** Messages per second in the room, on average. */
     val messagesPerSecond: Double get() = 1 / ((minGap + maxGap) / 2).toDouble(DurationUnit.SECONDS)
 
-    private val firstPrivate: Int get() = users - privates
-
-    /** The bot that [bot] talks to, if it talks privately: the private bots are the last ones, in pairs; else null. */
-    fun partnerOf(bot: Int): Int? =
-        if (bot < firstPrivate) null else firstPrivate + ((bot - firstPrivate) xor 1)
-
     /** What the bot numbered [bot] does in the room. */
     fun roleOf(bot: Int): Role = when {
         bot < talkers -> Role.TALKER
         bot < talkers + occasionals -> Role.OCCASIONAL
-        bot < talkers + occasionals + readers -> Role.READER
-        else -> Role.PRIVATE
+        else -> Role.READER
     }
 
     /** The address the bot numbered [bot] connects from. */
@@ -129,8 +111,7 @@ internal data class LoadConfig(
     private val busiestUserMessagesPerSecond: Double
         get() = messagesPerSecond * maxOf(
             TALKER_MESSAGE_SHARE / talkers,
-            // The private users write as often as the occasional ones.
-            if (occasionals + privates > 0) (1 - TALKER_MESSAGE_SHARE) / (occasionals + privates) else 0.0,
+            if (occasionals > 0) (1 - TALKER_MESSAGE_SHARE) / occasionals else 0.0,
         )
 
     companion object {

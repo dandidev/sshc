@@ -61,11 +61,11 @@
     return;
   }
   const s = data.summary;
-  // Each row: second, botsPresent, messages, messagesPerMinute, p50Ms, p95Ms, serverCpu, serverThreadCpu, serverRssMib, generatorCpu, conversations, serverOpenFiles, serverThreads, serverWakeups, serverPreemptions
+  // Each row: second, botsPresent, messages, messagesPerMinute, p50Ms, p95Ms, serverCpu, serverThreadCpu, serverRssMib, generatorCpu, serverOpenFiles, serverThreads, serverWakeups, serverPreemptions
   const rows = data.rows.map(r => ({
     minute: r[0] / 60, bots: r[1], messages: r[2], perMinute: r[3], p50: r[4], p95: r[5],
     cpu: r[6], thread: r[7], rss: r[8], generator: r[9],
-    files: r[11], threads: r[12], wakeups: r[13], preemptions: r[14],
+    files: r[10], threads: r[11], wakeups: r[12], preemptions: r[13],
   }));
 
   const clock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;

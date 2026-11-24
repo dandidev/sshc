@@ -16,7 +16,7 @@ class ClientScriptTest {
 
     @Test
     fun `nothing but waiting is possible before the client connects`() {
-        listOf(Step.Say("hi"), Step.SayPrivately("bob", "hi"), Step.GoTo(Destination.Main), Step.Quit, Step.Vanish, Step.Reset)
+        listOf(Step.Say("hi"), Step.Quit, Step.Vanish, Step.Reset)
             .forEach { step ->
                 val problem = assertFailsWith<IllegalArgumentException>("$step") { script(step) }
                 assertTrue("alice" in problem.message.orEmpty() && "not connected" in problem.message.orEmpty(), problem.message)

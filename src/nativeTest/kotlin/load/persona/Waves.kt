@@ -15,13 +15,12 @@ private val SHORTEST_WAVE_TAIL = 10.seconds
  * between them and after the last wave: each bot joins at a random moment within the join window, talks as its role
  * does, and all of them quit together after the stay; after the time away they join again in the same way. A wave
  * with its valley takes the join window, the stay and the time away, and as many of them start as leave the last
- * one at least [SHORTEST_WAVE_TAIL] after its join window; the last wave goes on to the end of the run. Private bots
- * and the bots that only read just read, and nobody crashes. Every random choice comes from [random]. Needs a finite
- * stay and a duration for at least two waves in the [config], and no private users and no notes.
+ * one at least [SHORTEST_WAVE_TAIL] after its join window; the last wave goes on to the end of the run. The bots that
+ * only read just read, and nobody crashes. Every random choice comes from [random]. Needs a finite stay and a
+ * duration for at least two waves in the [config].
  */
 internal fun waves(config: LoadConfig, random: Random): Scenario {
     require(config.stay.isFinite()) { "waves needs --stay, the length of a wave" }
-    require(config.privates == 0 && config.notes == 0.0) { "waves has no private rooms and no notes" }
     val period = config.joinWindow + config.stay + config.away
     val chatEnd = config.settleBefore + config.duration
     val lastWave = ((config.duration - config.joinWindow - SHORTEST_WAVE_TAIL) / period).toInt()
@@ -40,7 +39,7 @@ internal fun waves(config: LoadConfig, random: Random): Scenario {
                     when (config.roleOf(bot)) {
                         Role.TALKER -> chatterUntil(joinAt, quitAt, Rhythm(gaps.talker, random)) { say(speech.nextLine()) }
                         Role.OCCASIONAL -> chatterUntil(joinAt, quitAt, Rhythm(gaps.other, random)) { say(speech.nextLine()) }
-                        Role.READER, Role.PRIVATE -> {}
+                        Role.READER -> {}
                     }
                     waitUntil(quitAt)
                     quit()

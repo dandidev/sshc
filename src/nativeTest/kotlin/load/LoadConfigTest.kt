@@ -18,48 +18,6 @@ class LoadConfigTest {
     }
 
     @Test
-    fun `no user talks privately unless asked to`() {
-        val config = LoadConfig()
-        assertEquals(0, config.privates)
-        assertEquals(null, config.partnerOf(0))
-        assertTrue((0 until config.users).none { config.roleOf(it) == Role.PRIVATE })
-    }
-
-    @Test
-    fun `a fifth of fifty users are ten who talk only privately taken from the occasional ones`() {
-        val config = LoadConfig(users = 50, privateShare = 0.2)
-        assertEquals(listOf(8, 19, 13, 10), listOf(config.talkers, config.occasionals, config.readers, config.privates))
-        val roles = (0 until 50).map(config::roleOf)
-        assertEquals(
-            List(8) { Role.TALKER } + List(19) { Role.OCCASIONAL } + List(13) { Role.READER } + List(10) { Role.PRIVATE },
-            roles,
-        )
-    }
-
-    @Test
-    fun `the private users are in pairs each the other's partner and nobody else has one`() {
-        val config = LoadConfig(users = 50, privateShare = 0.2)
-        val privates = (0 until 50).filter { config.roleOf(it) == Role.PRIVATE }
-        assertEquals(privates.map { it xor 1 }.toSet(), privates.map { config.partnerOf(it)!! }.map { it xor 1 }.toSet())
-        privates.forEach { assertEquals(it, config.partnerOf(config.partnerOf(it)!!), "partner of the partner of $it") }
-        assertTrue(privates.all { config.partnerOf(it) != it && config.roleOf(config.partnerOf(it)!!) == Role.PRIVATE })
-        assertTrue((0 until 50).filter { it !in privates }.all { config.partnerOf(it) == null })
-    }
-
-    @Test
-    fun `there is always an even number of private users so that none is left without a partner`() {
-        assertEquals(2, LoadConfig(users = 20, privateShare = 0.15).privates)
-        assertEquals(0, LoadConfig(users = 20, privateShare = 0.05).privates)
-    }
-
-    @Test
-    fun `a share of private users that leaves no talker is rejected`() {
-        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = -0.1) }
-        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 1.1) }
-        assertTrue(LoadConfig(users = 20, privateShare = 1.0).talkers >= 1)
-    }
-
-    @Test
     fun `a bot waits between its messages a quarter longer than the server's limit needs`() {
         assertEquals(1250.milliseconds, MIN_WRITE_INTERVAL)
     }
@@ -102,14 +60,6 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(stay = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(away = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(abrupt = 1.1) }
-    }
-
-    @Test
-    fun `notes need a share between 0 and 1 and private users to write to`() {
-        LoadConfig(users = 20, privateShare = 0.4, notes = 0.3)
-        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.4, notes = 1.1) }
-        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.4, notes = -0.1) }
-        assertFailsWith<IllegalArgumentException> { LoadConfig(privateShare = 0.0, notes = 0.3) }
     }
 
     @Test

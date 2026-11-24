@@ -20,7 +20,7 @@ internal class ClientScript(val name: String, val steps: List<Step>) {
                     require(isConnected) { "$name is not connected for $step" }
                     isConnected = false
                 }
-                is Step.Say, is Step.SayPrivately, is Step.GoTo -> require(isConnected) { "$name is not connected for $step" }
+                is Step.Say -> require(isConnected) { "$name is not connected for $step" }
             }
         }
     }

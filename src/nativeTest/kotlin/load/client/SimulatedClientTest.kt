@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.load.client
 
 import io.github.dandidev.sshc.load.script.ClientScript
-import io.github.dandidev.sshc.load.script.Destination
 import io.github.dandidev.sshc.load.script.client
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,24 +97,6 @@ class SimulatedClientTest {
         assertEquals(listOf("say one"), keyboard.sent)
         alice.advance(20.seconds)
         assertEquals(listOf("say one", "say two"), keyboard.sent)
-    }
-
-    @Test
-    fun `private lines and going to rooms are sent and reported`() {
-        val alice = simulated(client("alice") { connect(); sayPrivately("bob", "psst"); goToMain(); goToPrivate("bob") })
-        alice.advance(Duration.ZERO)
-        alice.letIn(Duration.ZERO)
-        alice.advance(Duration.ZERO)
-        assertEquals(listOf("private bob psst", "go main", "go @bob"), keyboard.sent)
-        assertEquals(
-            listOf(
-                ClientEvent.Joined("alice"),
-                ClientEvent.SaidPrivately("alice", "bob", "psst"),
-                ClientEvent.WentTo("alice", Destination.Main),
-                ClientEvent.WentTo("alice", Destination.Private("bob")),
-            ),
-            events,
-        )
     }
 
     @Test

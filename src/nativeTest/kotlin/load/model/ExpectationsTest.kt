@@ -4,16 +4,11 @@ import io.github.dandidev.sshc.TOO_MANY_MESSAGES
 import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.LeaveCause
-import io.github.dandidev.sshc.load.script.Destination
-import io.github.dandidev.sshc.load.script.NOTE_LINE
-import io.github.dandidev.sshc.load.script.OPENING_LINE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 class ExpectationsTest {
     private val names = listOf("alice", "bob", "carol")
@@ -27,8 +22,6 @@ class ExpectationsTest {
     }
 
     private fun said(client: String, text: String) = expectations.onEvent(ClientEvent.Said(client, text))
-
-    private fun saidPrivately(client: String, to: String, text: String) = expectations.onEvent(ClientEvent.SaidPrivately(client, to, text))
 
     @Test
     fun `a line said in the room is expected at everyone else in it and its latency is told when it arrives`() {
@@ -50,60 +43,11 @@ class ExpectationsTest {
     }
 
     @Test
-    fun `the lines shown in a private room are not counted`() {
-        join("alice", "bob")
-        saidPrivately("alice", "bob", OPENING_LINE)
-        saidPrivately("bob", "alice", OPENING_LINE)
-        assertNull(expectations.onLine("alice", "@bob bob: $OPENING_LINE"))
-        assertNull(expectations.onLine("bob", "@alice alice: $NOTE_LINE"))
-        assertEquals(0, ledger.stats().sent)
-    }
-
-    @Test
-    fun `a private line is counted as sent and nothing is expected of it`() {
+    fun `the lines said are counted`() {
         join("alice", "bob", "carol")
-        saidPrivately("alice", "bob", OPENING_LINE)
-        saidPrivately("bob", "alice", OPENING_LINE)
-        saidPrivately("alice", "bob", "titok")
-        val stats = ledger.stats()
-        assertEquals(listOf(1L, 0L), listOf(stats.privateSent, stats.expected))
-        assertNull(expectations.onLine("bob", "@alice alice: titok"))
-        assertEquals(0L, ledger.stats().delivered)
-    }
-
-    @Test
-    fun `the messages and the open rooms are counted without the opening lines`() {
-        join("alice", "bob", "carol")
-        saidPrivately("alice", "bob", OPENING_LINE)
-        saidPrivately("bob", "alice", OPENING_LINE)
-        saidPrivately("carol", "alice", NOTE_LINE)
-        said("carol", "hi")
-        saidPrivately("alice", "bob", "titok")
-        assertEquals(3, expectations.messageCount, "the room line, the note and the private line")
-        assertEquals(2, expectations.openRoomCount)
-    }
-
-    @Test
-    fun `whoever has written a note is not expected to hear the room until the server says it is back`() {
-        join("alice", "bob", "carol")
-        saidPrivately("alice", "bob", NOTE_LINE)
-        expectations.onEvent(ClientEvent.WentTo("alice", Destination.Main))
-        said("carol", "while away")
-        assertEquals(1, ledger.stats().expected, "only bob")
-        expectations.onLine("alice", "* you are in #main")
-        said("carol", "back")
-        assertEquals(3, ledger.stats().expected, "bob and, again, alice")
-    }
-
-    @Test
-    fun `what is on its way to a client that goes to a private room is no loss`() {
-        join("alice", "bob", "carol")
-        said("carol", "in flight")
-        expectations.onLine("alice", "carol: in flight")
-        saidPrivately("bob", "alice", OPENING_LINE)
-        val stats = ledger.stats()
-        assertEquals(listOf(0L, 1L), listOf(stats.missing, stats.leftBeforeArrival))
-        assertTrue(stats.isClean)
+        said("alice", "one")
+        said("carol", "two")
+        assertEquals(2, expectations.messageCount)
     }
 
     @Test
@@ -118,40 +62,11 @@ class ExpectationsTest {
     }
 
     @Test
-    fun `the one brought back to the room when the other left ignores the history it is shown`() {
-        join("alice", "bob", "carol")
-        saidPrivately("alice", "bob", OPENING_LINE)
-        saidPrivately("bob", "alice", OPENING_LINE)
-        said("carol", "one")
-        expectations.onEvent(ClientEvent.Left("alice", LeaveCause.QUIT))
-        expectations.onEvent(ClientEvent.Closed("alice"))
-        assertNull(expectations.onLine("bob", "carol: one"), "the history shown to bob when the room closed")
-        assertEquals(0L, ledger.stats().duplicates)
-        assertTrue(ledger.stats().isClean)
-    }
-
-    @Test
-    fun `where the server took a client into a room that the model thought it refused the notices set the model right`() {
+    fun `a client that left is no longer expected to hear the room`() {
         join("alice", "bob")
-        expectations.onEvent(ClientEvent.Left("alice", LeaveCause.QUIT))
-        saidPrivately("bob", "alice", OPENING_LINE) // the model has no alice, the server still had her
-        assertEquals(0, expectations.openRoomCount)
-        expectations.onLine("bob", "* you are in @alice")
-        assertEquals(1, expectations.openRoomCount)
-        said("bob", "in the room")
-        assertEquals(0L, ledger.stats().expected, "nobody to hear a private line, and no room line")
-        expectations.onLine("bob", "* you are in #main")
-        assertEquals(0, expectations.openRoomCount, "alice is gone, so the room is")
-    }
-
-    @Test
-    fun `a quit takes the client out of the chat at once`() {
-        join("alice", "bob")
-        saidPrivately("alice", "bob", OPENING_LINE)
-        saidPrivately("bob", "alice", OPENING_LINE)
         expectations.onEvent(ClientEvent.Left("alice", LeaveCause.QUIT))
         said("bob", "back")
-        assertEquals(listOf(1L, 0L), listOf(ledger.stats().sent, ledger.stats().expected), "bob is in the main room again, alone")
+        assertEquals(listOf(1L, 0L), listOf(ledger.stats().sent, ledger.stats().expected), "bob is alone in the room")
     }
 
     @Test

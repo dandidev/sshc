@@ -18,7 +18,7 @@ class RunReportTest {
     private val row = StatusRow(
         second = 192, botsPresent = 20, bots = 20, messages = 58, messagesPerMinute = 21,
         latency = LatencySummary(21, 2050.microseconds, 4.1.milliseconds, null),
-        server = ProcessSample(0.44, 0.3, 25395, openFiles = 25, threads = 4, voluntarySwitchesPerSecond = 312.4, involuntarySwitchesPerSecond = 1.5), generator = ProcessSample(0.6, 0.5, 30000), conversations = 5,
+        server = ProcessSample(0.44, 0.3, 25395, openFiles = 25, threads = 4, voluntarySwitchesPerSecond = 312.4, involuntarySwitchesPerSecond = 1.5), generator = ProcessSample(0.6, 0.5, 30000),
     )
 
     private fun server(files: Int) = ProcessSample(0.0, 0.0, 20480, openFiles = files, threads = 6)
@@ -26,7 +26,7 @@ class RunReportTest {
     @Test
     fun `a live line has a value under each heading`() {
         val line = row.toStatusLine()
-        assertEquals("03:12  20/20    58    21       5      2.1     4.1     0.4    0.3       24.8     25     4        312     0.6", line)
+        assertEquals("03:12  20/20    58    21       2.1     4.1     0.4    0.3       24.8     25     4        312     0.6", line)
         assertEquals(STATUS_HEADER.split(Regex(" {2,}")).size, line.split(Regex(" +")).size)
     }
 
@@ -90,21 +90,9 @@ class RunReportTest {
         assertTrue("\"firstLoginFailure\":\"bad \\\"key\\\"\\u000a\\\\\"" in script, script)
         val values = script.substringAfter("\"rows\":[[").substringBefore("]")
         assertEquals(REPORT_ROW_COLUMNS.size, values.split(",").size)
-        // the generator's CPU, the open private rooms, then the server's files, threads, wakeups and preemptions
-        assertTrue(values.endsWith("0.6,5,25,4,312.4,1.5"), values)
+        // the generator's CPU, then the server's files, threads, wakeups and preemptions
+        assertTrue(values.endsWith("0.6,25,4,312.4,1.5"), values)
         assertEquals("serverPreemptions", REPORT_ROW_COLUMNS.last())
-    }
-
-    @Test
-    fun `private lines are counted as sent in the summary and the report data`() {
-        val withPairs = summary.copy(
-            config = LoadConfig(users = 50, privateShare = 0.2),
-            delivery = cleanDelivery.copy(privateSent = 7),
-        )
-        assertTrue("private lines sent, not checked: 7" in withPairs.toSummaryText(), withPairs.toSummaryText())
-        val script = toReportScript(withPairs, listOf(row))
-        assertTrue("\"privates\":10" in script, script)
-        assertTrue("\"privateSent\":7" in script, script)
     }
 
     private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)
@@ -117,7 +105,7 @@ class RunReportTest {
         lostToSome = 98,
     )
     private val withMissing = summary.copy(
-        config = LoadConfig(users = 50, privateShare = 0.2),
+        config = LoadConfig(users = 50),
         delivery = cleanDelivery.copy(missing = 352),
         missingBreakdown = breakdown,
         presentAt = mapOf(30 to 41.seconds),
@@ -127,7 +115,7 @@ class RunReportTest {
     fun `what is missing is told by receiver sender text and minute`() {
         val text = withMissing.toSummaryText()
         assertTrue("missing: 35 messages lost to every receiver, 98 to some" in text, text)
-        assertTrue("by receiver (2 of 50, top 5): bot-30 reader 312 [03:12-19:50, one block, in from 00:41]" in text, text)
+        assertTrue("by receiver (2 of 50, top 5): bot-30 occasional 312 [03:12-19:50, one block, in from 00:41]" in text, text)
         assertTrue("bot-3 talker 40 [03:12-19:50, scattered" in text, text)
         assertTrue("by sender (top 5): bot-1 talker 90; bot-2 talker 12" in text, text)
         assertTrue("by text (top 5): \"Ég a napmelegtől\" 30" in text, text)

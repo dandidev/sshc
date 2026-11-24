@@ -56,8 +56,4 @@ class CrowdTest {
         assertFailsWith<IllegalArgumentException> { crowd(config.copy(stay = kotlin.time.Duration.INFINITE), Random(1)) }
     }
 
-    @Test
-    fun `it has no private rooms and no notes`() {
-        assertFailsWith<IllegalArgumentException> { crowd(config.copy(privateShare = 0.2), Random(1)) }
-    }
 }
