@@ -38,4 +38,4 @@ chat.apply(ChatCommand.LeaveChat(fingerprint))
 
 ## What it hides
 
-In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: the room, `Room`: who is in it and who gets what, with its last 20 messages. A message goes to everyone but its sender; a join to everyone else; a departure and a change of nick to everyone.
+In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: the room, `Room`: who is in it and who gets what, with its last 20 messages, which it shows to whoever joins. A message goes to everyone but its sender; a join to everyone else; a departure and a change of nick to everyone.

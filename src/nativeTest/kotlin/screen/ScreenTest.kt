@@ -81,6 +81,26 @@ class ScreenTest {
     }
 
     @Test
+    fun `a person who joins sees the last messages of the room under the welcome`() = withServer { server ->
+        val tmux = Tmux()
+        try {
+            val alice = ScreenUser(tmux, server, "alice", ClientKind.PLAIN)
+            val welcome = "Welcome, alice! Type /help for commands."
+            alice.awaitScreen(Screen.of(welcome, "alice:"))
+            alice.type("one")
+            alice.pressEnter()
+            alice.awaitScreen(Screen.of(welcome, "alice: one", "alice:"))
+            alice.type("two")
+            alice.pressEnter()
+            alice.awaitScreen(Screen.of(welcome, "alice: one", "alice: two", "alice:"))
+            val bob = ScreenUser(tmux, server, "bob", ClientKind.PLAIN)
+            bob.awaitScreen(Screen.of(WELCOME_BOB, "alice: one", "alice: two", "bob:"))
+        } finally {
+            tmux.close()
+        }
+    }
+
+    @Test
     fun `with rlwrap off the sent line stays and a message after it comes above the new prompt`() = chat(ClientKind.PLAIN) { messageAfterSending() }
 
     @Test

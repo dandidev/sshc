@@ -24,6 +24,37 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
+    fun `a person who is let in is welcomed and then shown the last messages of the room`() {
+        val alice = joined("alice")
+        say(alice, "one")
+        say(alice, "two")
+        val bob = join("bob")
+        assertEquals(
+            listOf<ChatEvent>(ChatEvent.Welcome(bob.profile), ChatEvent.Said(alice.profile, "one"), ChatEvent.Said(alice.profile, "two")),
+            bob.takeEvents(),
+        )
+    }
+
+    @Test
+    fun `a person is shown no more than the room keeps`() {
+        val alice = joined("alice")
+        repeat(MAIN_ROOM_HISTORY_MESSAGES + 4) { say(alice, "m$it") }
+        val bob = join("bob")
+        val shown = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
+        assertEquals((4..<MAIN_ROOM_HISTORY_MESSAGES + 4).map { "m$it" }, shown)
+    }
+
+    @Test
+    fun `a person who is refused is shown nothing`() {
+        val alice = joined("alice")
+        say(alice, "one")
+        alice.takeEvents()
+        tryJoin("ali\u0007ce", "SHA256:evil")
+        assertNull(chat.userOrNull("SHA256:evil"))
+        assertTrue(alice.takeEvents().isEmpty())
+    }
+
+    @Test
     fun `a name a terminal could act on is refused and nobody hears of it`() {
         val bob = joined("bob")
         assertEquals(Admission.NameNotAllowed, tryJoin("ali\u0007ce", "SHA256:evil"))

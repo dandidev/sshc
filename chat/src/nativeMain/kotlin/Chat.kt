@@ -2,13 +2,16 @@ package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.Room
 
+// How many of its last messages #main keeps, to show to whoever joins.
+internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
+
 /**
  * The chat: its users, its room and the rules for the whole chat (who is admitted, free nicks, colors). A
  * deterministic state machine: [apply] is the only way to change it. [onEvents] runs when events start waiting
  * for a user. Reactor thread only.
  */
 public class Chat(private val onEvents: (User) -> Unit) {
-    private val mainRoom = Room()
+    private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
 
     /** Returns the user with the key [fingerprint], or null if they aren't in the chat. */

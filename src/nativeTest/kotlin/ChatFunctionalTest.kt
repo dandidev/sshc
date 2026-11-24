@@ -139,6 +139,15 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `a person who joins is shown the last messages of the room after the welcome`() = twoUsers { server, alice, bob ->
+        alice.send("before\r")
+        bob.await("before")
+        val carol = server.connect("carol", source = "127.0.0.3")
+        val seen = carol.await("before")
+        assertTrue(seen.indexOf("Welcome") in 0..<seen.indexOf("before"), seen)
+    }
+
+    @Test
     fun `a taken nick is refused on login and the others hear nothing of it`() = twoUsers { server, alice, bob ->
         val second = server.connect("BOB", source = "127.0.0.3")
         second.await("name 'BOB' is taken, please connect with another one")

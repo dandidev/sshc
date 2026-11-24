@@ -3,24 +3,23 @@ package io.github.dandidev.sshc.chat.internal
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.User
 
-/** How many of its last messages a room keeps, to show to whoever joins. */
-internal const val ROOM_HISTORY_MESSAGES = 20
-
 /**
- * The room: who is in it, who gets what, and its last messages. What happens in the room goes to its members: a
- * message to everyone but its sender, a join to everyone else, a departure or a rename to everyone.
+ * The room: who is in it, who gets what, and its last [historyMessages] messages, which it shows to whoever joins.
+ * What happens in the room goes to its members: a message to everyone but its sender, a join to everyone else, a
+ * departure or a rename to everyone.
  */
-internal class Room {
+internal class Room(private val historyMessages: Int) {
     private val members = mutableSetOf<User>()
     private val remembered = ArrayDeque<ChatEvent.Said>()
 
     /** The room's last messages, oldest first, as their senders appeared then. */
     val history: List<ChatEvent.Said> get() = remembered.toList()
 
-    /** Adds [user] and tells everyone else. */
+    /** Adds [user], tells everyone else, and shows [user] the room's last messages, as they were said. */
     fun add(user: User) {
         members += user
         broadcast(ChatEvent.Joined(user.profile, user.fingerprint), except = user)
+        for (said in remembered) user.post(said)
     }
 
     /** Removes [user] and tells those in the room; does nothing if [user] isn't a member. */
@@ -32,7 +31,7 @@ internal class Room {
     fun say(user: User, text: String) {
         val said = ChatEvent.Said(user.profile, text)
         remembered.addLast(said)
-        if (remembered.size > ROOM_HISTORY_MESSAGES) remembered.removeFirst()
+        if (remembered.size > historyMessages) remembered.removeFirst()
         broadcast(said, except = user)
     }
 

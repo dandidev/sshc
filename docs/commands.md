@@ -12,6 +12,7 @@ ssh -T -p <port> <name>@<host>
 - **`-T`:** keeps `ssh` from asking for a pty. The server refuses one anyway, and without `-T` `ssh` prints `PTY allocation request failed`.
 - **Your nick:** the SSH username. If someone in the room already has it, you are refused: `* name 'alice' is taken, please connect with another one`, and the connection closes. Connect with another name.
 - **Your color:** random at first.
+- **What you see first:** the welcome, then the last 20 messages of the room, as they were said, then your prompt.
 - **Logging in again:** your key is you. When your connection is lost, you leave the chat at once and the others see it. A new login with the same key while the old connection is still open is refused: `* you are already logged in, please try again in a minute`, and the old connection carries on. A connection that went silent is noticed in about 90 seconds; then you can log in again. `/width` and `/rlwrap` belong to one connection, so set them again.
 
 Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.

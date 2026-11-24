@@ -3,7 +3,7 @@
 What a user does and sees, rooms included, one story a line. The design starts from these: each part it needs must serve a story here. What is built today is told in [how-it-works.md](how-it-works.md); the rooms' target in [rooms.md](rooms.md).
 
 ## Joining and talking
-1. Alice joins and is welcomed; everyone in `#main` sees "alice joined".
+1. Alice joins and is welcomed, and shown the last messages of `#main`; everyone in `#main` sees "alice joined".
 2. Alice types `szia`: everyone in `#main` but her gets it; she gets only a new prompt.
 3. Alice types `/nick bob` and the name is taken: only she gets "name 'bob' is taken".
 4. Alice types `/nick ali`: `#main` shows "alice is now ali".
