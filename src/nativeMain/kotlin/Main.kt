@@ -17,7 +17,7 @@ import kotlin.time.TimeSource
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
-private const val MAX_ARGUMENTS = 4
+private const val MAX_ARGUMENTS = 3
 // Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MIN_CONNECTION_LIMIT = 1
@@ -25,11 +25,8 @@ private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private val LOG_FLUSH_TIMEOUT = 1.seconds
 
-// How long a person whose connection was lost stays in the chat for a new login, before they leave.
-private val DEFAULT_LOST_GRACE = 30.seconds
-
 private fun exitWithUsage(): Nothing {
-    fputs("usage: sshc [port] [hostkey-file] [max-connections] [grace-seconds]\n", stderr)
+    fputs("usage: sshc [port] [hostkey-file] [max-connections]\n", stderr)
     exitProcess(EXIT_BAD_USAGE)
 }
 
@@ -37,8 +34,6 @@ fun main(args: Array<String>) {
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
         ?: DEFAULT_MAX_CONNECTIONS
-    val lostGrace = args.getOrNull(3)?.let { it.toIntOrNull()?.takeIf { seconds -> seconds >= 0 }?.seconds ?: exitWithUsage() }
-        ?: DEFAULT_LOST_GRACE
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     val logQueue = LogQueue()
@@ -57,7 +52,7 @@ fun main(args: Array<String>) {
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
-        server, logQueue, clock, lostGrace = lostGrace, schedule = schedule,
+        server, logQueue, clock, schedule = schedule,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 

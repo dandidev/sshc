@@ -24,15 +24,13 @@ class EventLoopTest {
     private val logLines = mutableListOf<String>()
     private val logQueue = LogQueue(output = { logLines += it })
     private var now = Duration.ZERO
-    private val grace = 30.seconds
     private val slack = SLACK_MS.milliseconds
     private val schedule = WakeSchedule(slack)
 
-    private fun run(lostGrace: Duration = Duration.ZERO) {
+    private fun run() {
         val eventLoop = EventLoop(
             server, logQueue,
             clock = { now },
-            lostGrace = lostGrace,
             schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
@@ -140,26 +138,6 @@ class EventLoopTest {
     }
 
     @Test
-    fun `the reactor waits until the first lost connection's grace is over plus the slack`() {
-        val alice = FakeSshClient("alice")
-        server.rounds += { server.loggedIn += alice }
-        server.rounds += { alice.hasEnded = true }
-        server.rounds += {}
-        run(grace)
-        assertEquals(grace.inWholeMilliseconds.toInt() + SLACK_MS, server.timeouts[2])
-    }
-
-    @Test
-    fun `the reactor waits only until the earlier of the wakes asked for`() {
-        val alice = FakeSshClient("alice")
-        server.rounds += { server.loggedIn += alice }
-        server.rounds += { alice.hasEnded = true; schedule.wakeAt(now + 2.seconds) }
-        server.rounds += {}
-        run(grace)
-        assertEquals(2000 + SLACK_MS, server.timeouts[2])
-    }
-
-    @Test
     fun `the reactor does not look for a connection that ended without a sign`() {
         val alice = FakeSshClient("alice")
         val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
@@ -171,41 +149,12 @@ class EventLoopTest {
     }
 
     @Test
-    fun `a person whose connection was lost leaves when the grace is over`() {
+    fun `a person whose connection was lost leaves at once`() {
         val alice = FakeSshClient("alice")
         val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.hasEnded = true }
-        server.rounds += { assertFalse("left" in bob.takeSentText(), "left at once"); now += grace }
-        server.rounds += {}
-        server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the grace") }
-        run(grace)
-    }
-
-    @Test
-    fun `a person who is back within the grace is not seen to leave`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
-        val aliceBack = FakeSshClient("alice")
-        server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { bob.takeSentText(); alice.hasEnded = true }
-        server.rounds += { server.loggedIn += aliceBack }
-        server.rounds += { bob.takeSentText(); now += grace }
-        server.rounds += {}
-        server.rounds += { assertFalse("left" in bob.takeSentText(), "seen to leave") }
-        run(grace)
-    }
-
-    @Test
-    fun `what was said while the connection was lost reaches the person when they are back`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
-        val aliceBack = FakeSshClient("alice")
-        server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { alice.hasEnded = true }
-        server.rounds += { bob.clientSends("hello while you were away\r") }
-        server.rounds += { server.loggedIn += aliceBack }
-        server.rounds += { assertTrue("hello while you were away" in aliceBack.takeSentText(), "not delivered after the welcome") }
-        run(grace)
+        server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the connection was lost") }
+        run()
     }
 }

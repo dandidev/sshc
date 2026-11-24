@@ -62,8 +62,7 @@ internal class Visit(
     val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
     /**
-     * Whether the connection was lost, as opposed to ended by a quit or a drop, so that the person may come back
-     * before they leave the chat.
+     * Whether the connection was lost, as opposed to ended by a quit or a drop, which the log says.
      */
     val isLost: Boolean get() = phase is Phase.Ending && dropReason == null && !isQuitRequested
 
@@ -106,12 +105,11 @@ internal class Visit(
 
     /**
      * Brings the state up to date after the visit was signalled or something was sent to it. The person leaves the
-     * chat once the visit is over, unless the connection was lost: then it is for whoever holds the visit to
-     * decide when.
+     * chat once the visit is over.
      */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
-        if ((shouldClose || isQuitRequested) && !isLost && !hasLeft) leave()
+        if ((shouldClose || isQuitRequested) && !hasLeft) leave()
     }
 
     /** Sends what it can of the output, then frees the client. */

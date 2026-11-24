@@ -37,14 +37,7 @@ class LifecycleFunctionalTest {
 
     @Test
     fun `too many arguments are refused`() {
-        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3", "4", "5"))
-    }
-
-    @Test
-    fun `a grace that is not a number of seconds from zero is refused`() {
-        listOf("-1", "many", "99999999999").forEach { grace ->
-            assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", "10", grace), grace)
-        }
+        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3", "4"))
     }
 
     @Test
@@ -176,7 +169,7 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `with a grace a vanished client leaves when it is over and frees its nick`() = withServer(lostGraceSeconds = 1) { server ->
+    fun `a vanished client leaves at once and frees its nick`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val ghost = server.connect("ghost", source = "127.0.5.1")

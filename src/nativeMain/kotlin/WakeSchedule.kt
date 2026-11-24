@@ -12,10 +12,10 @@ internal const val WAIT_WITHOUT_LIMIT = -1
 private const val NANOS_PER_MILLI = 1_000_000L
 
 /**
- * The times the reactor must wake at, which nothing else signals: a login's limit, a quit's grace, a lost
- * connection's grace. It only holds times; at each wake the owners look at their own deadlines, so a time that
- * wakes for nothing does no harm. A wake comes [slack] after the earliest time and never before it, so the times
- * within [slack] of one another, such as ten 3 ms apart, are one wake. Reactor thread only.
+ * The times the reactor must wake at, which nothing else signals: a login's limit and a quit's grace. It only
+ * holds times; at each wake the owners look at their own deadlines, so a time that wakes for nothing does no
+ * harm. A wake comes [slack] after the earliest time and never before it, so the times within [slack] of one
+ * another, such as ten 3 ms apart, are one wake. Reactor thread only.
  */
 internal class WakeSchedule(private val slack: Duration = WAKE_SLACK) {
     // Each time here covers the later ones within [slack] of it, which are not kept. Each kind of deadline is

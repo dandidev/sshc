@@ -102,7 +102,6 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(stay = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(away = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(abrupt = 1.1) }
-        assertFailsWith<IllegalArgumentException> { LoadConfig(serverLostGrace = (-1).seconds) }
     }
 
     @Test

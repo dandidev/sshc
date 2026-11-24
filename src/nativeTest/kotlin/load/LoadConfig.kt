@@ -45,8 +45,6 @@ internal enum class Role { TALKER, OCCASIONAL, READER, PRIVATE }
  * @property stay about how long a bot stays in the chat before it leaves and, after a while, comes back, or infinite if
  * the bots stay to the end. A stay varies from half to one and a half times this.
  * @property away about how long a bot that has left stays away before it joins again, varying in the same way.
- * @property serverLostGrace how long the server keeps a user whose connection was lost, which is the argument of
- * `sshc.kexe` and 30 s unless given: a bot that crashed is away at least that long, as its nick is taken until then.
  * @property abrupt the share of the leaves that are a crash or a reset instead of a quit, to see that the server
  * frees what such a connection held.
  * @property minGap the shortest pause between two messages in the room.
@@ -71,7 +69,6 @@ internal data class LoadConfig(
     val stay: Duration = Duration.INFINITE,
     val away: Duration = 30.seconds,
     val abrupt: Double = 0.0,
-    val serverLostGrace: Duration = 30.seconds,
     val maxPresent: Int = DEFAULT_MAX_PRESENT,
 ) {
     init {
@@ -80,7 +77,6 @@ internal data class LoadConfig(
         require(!joinWindow.isNegative() && joinWindow < duration) { "the join window must fit in the duration, got $joinWindow" }
         require(!settleBefore.isNegative() && !settleAfter.isNegative()) { "the waits must not be negative, got $settleBefore and $settleAfter" }
         require(stay.isPositive() && away.isPositive()) { "the stay and the time away must be positive, got $stay and $away" }
-        require(!serverLostGrace.isNegative()) { "the server's grace must not be negative, got $serverLostGrace" }
         require(maxPresent >= 1) { "the most present must be at least 1, got $maxPresent" }
         require(abrupt in 0.0..1.0) { "the share of abrupt leaves must be between 0 and 1, got $abrupt" }
         require(privateShare in 0.0..1.0) { "the share of private users must be between 0 and 1, got $privateShare" }

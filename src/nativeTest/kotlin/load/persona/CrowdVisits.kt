@@ -46,8 +46,8 @@ private const val PLACE_TRIES = 200
  * along a curve of how many are present (a slow drift, a few quick surges, a fill at the start and an emptying at the
  * end), and the visits are made to fit it, so that each user has a life of its own, with visits of random length and
  * as often as that user usually comes, and never more than the config allows are present. No visit waits for another
- * to end. The longest visit is the [config]'s stay and the shortest time a bot is away is its away (and, after a crash or
- * a reset, the server's grace besides); every random choice comes from [random]. Every bot comes at least once, and the
+ * to end. The longest visit is the [config]'s stay and the shortest time a bot is away is its away; every random
+ * choice comes from [random]. Every bot comes at least once, and the
  * last leave of each is a quit.
  */
 internal fun crowdVisits(config: LoadConfig, random: Random): List<List<Visit>> {
@@ -67,7 +67,7 @@ internal fun crowdVisits(config: LoadConfig, random: Random): List<List<Visit>> 
     fun place(bot: Int, start: Int, end: Int, leave: Leave) {
         plan[bot] += Visit(config.settleBefore + start.seconds, config.settleBefore + end.seconds, leave)
         presentUntil[bot] = end
-        mayComeAt[bot] = end + config.away.inWholeSeconds.toInt() + if (leave == Leave.QUIT) 0 else config.serverLostGrace.inWholeSeconds.toInt()
+        mayComeAt[bot] = end + config.away.inWholeSeconds.toInt()
         for (second in start..<end) presence[second]++
     }
 

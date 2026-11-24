@@ -62,7 +62,7 @@ internal class LoadRunner(
     private val connector = Connector(connect)
     private val ledger = DeliveryLedger(names.size)
     private val expectations = Expectations(
-        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock, lostGrace = config.serverLostGrace,
+        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock,
     )
     private val simulated = scenario.scripts.mapIndexed { number, script ->
         SimulatedClient(
@@ -104,7 +104,6 @@ internal class LoadRunner(
                 break
             }
             val now = clock()
-            expectations.advance(now) // before what arrives is read, so that the history of a room that closes finds it done
             takeOutcomes()
             receiveFromReadable()
             for (client in simulated) if (!client.isDone) client.advance(now)

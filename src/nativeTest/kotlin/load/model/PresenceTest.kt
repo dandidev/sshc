@@ -80,37 +80,6 @@ class PresenceTest {
     }
 
     @Test
-    fun `a client whose connection was lost stays in the chat and its rooms stay but it hears nothing`() {
-        inChat("alice", "bob", "carol")
-        presence.saidPrivately("alice", "bob")
-        presence.saidPrivately("bob", "alice")
-        presence.lost("alice")
-        assertEquals(Room.Private("alice"), presence.roomOf("bob"), "bob is not brought back yet")
-        assertEquals(heard(Room.Main), presence.said("carol"), "nobody is in the main room with carol")
-        assertEquals(heard(Room.Private("alice")), presence.said("bob"), "nobody to hear it, nobody to tell")
-        assertEquals(heard(Room.Private("alice")), presence.saidPrivately("bob", "alice"))
-    }
-
-    @Test
-    fun `when the grace is over the lost client leaves and the one in its room is brought back`() {
-        inChat("alice", "bob")
-        presence.saidPrivately("alice", "bob")
-        presence.saidPrivately("bob", "alice")
-        presence.lost("alice")
-        assertEquals(setOf("bob"), presence.left("alice"))
-        assertEquals(Room.Main, presence.roomOf("bob"))
-        presence.joined("alice")
-        assertEquals(Room.Main, presence.roomOf("alice"))
-    }
-
-    @Test
-    fun `a client that is lost does not hear the main room`() {
-        inChat("alice", "bob", "carol")
-        presence.lost("bob")
-        assertEquals(heard(Room.Main, textTo = setOf("carol")), presence.said("alice"))
-    }
-
-    @Test
     fun `a room the server put a client in is there whatever the model thought and closes when the client is back with its other gone`() {
         inChat("alice")
         presence.enteredPrivate("alice", "bob")

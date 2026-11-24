@@ -17,7 +17,6 @@ internal class EventLoop(
     private val server: SshServer,
     private val logQueue: LogQueue,
     private val clock: () -> Duration,
-    lostGrace: Duration,
     private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
@@ -25,7 +24,7 @@ internal class EventLoop(
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace, schedule::wakeAt)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue)
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -41,7 +40,6 @@ internal class EventLoop(
             server.advanceLogins().forEach(::letIn)
             hasMoreWork = server.hasMoreLoginWork
             serveInputs()                  // before events, so the others see a departure at once
-            visits.proposeDueLeaves()      // before events too, so that the others see this one at once
             serveEvents()
         }
 

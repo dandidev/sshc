@@ -50,15 +50,6 @@ class VisitsTest {
     }
 
     @Test
-    fun `after a crash or a reset the bot stays away at least as long as the server keeps the lost user`() {
-        for (seed in 1..20) {
-            visits(seed).zipWithNext().filter { (before, _) -> before.leave != Leave.QUIT }.forEach { (before, after) ->
-                assertTrue(after.start - before.end >= 30.seconds + config.away / 2, "$before then $after")
-            }
-        }
-    }
-
-    @Test
     fun `no abrupt share means every visit ends with a quit`() {
         assertTrue((1..10).all { seed -> visits(seed, config.copy(abrupt = 0.0)).all { it.leave == Leave.QUIT } })
     }

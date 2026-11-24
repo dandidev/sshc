@@ -22,9 +22,6 @@ class VisitRegistryTest {
     private val logQueue = LogQueue(output = { logLines += it })
     private val proposed = mutableListOf<ChatCommand>()
     private val chat = Chat(onEvents = {})
-    private var now = Duration.ZERO
-    private val grace = 30.seconds
-    private val wakes = mutableListOf<Duration>()
 
     private fun registry(
         guard: FloodGuard,
@@ -38,7 +35,7 @@ class VisitRegistryTest {
                 local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, logQueue, pickColor = { NickColor.CYAN })
     }
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
@@ -137,62 +134,11 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `a lost connection closes the visit but leaves the person in the chat for the grace`() {
+    fun `a lost connection closes the visit and the person leaves the chat at once`() {
         val visit = lostVisit("alice")
         assertNull(visits.visitOrNull(visit.user))
-        assertNotNull(chat.userOrNull("SHA256:alice"), "the person left at once")
-        assertTrue(leavesProposed().isEmpty())
-        now += grace - 1.milliseconds
-        visits.proposeDueLeaves()
-        assertTrue(leavesProposed().isEmpty(), "proposed before the grace was over")
-    }
-
-    @Test
-    fun `when the grace is over the leave is proposed once with the visit's own join id`() {
-        val visit = lostVisit("alice")
-        now += grace
-        visits.proposeDueLeaves()
-        visits.proposeDueLeaves()
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", visit.joinId)), leavesProposed())
         assertNull(chat.userOrNull("SHA256:alice"))
-    }
-
-    @Test
-    fun `a login with the same key within the grace keeps the person and the late leave does no harm`() {
-        val lost = lostVisit("alice")
-        now += 10.seconds
-        val back = visits.open(FakeSshClient("alice"))!!
-        assertSame(lost.user, back.user)
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "the old leave is still proposed")
-        assertSame(back.user, chat.userOrNull("SHA256:alice"), "the person who is back was let go")
-    }
-
-    @Test
-    fun `a lost connection asks for a wake when its grace is over`() {
-        now += 7.seconds
-        lostVisit("alice")
-        assertEquals(listOf(now + grace), wakes)
-    }
-
-    @Test
-    fun `a visit that is open asks for no wake`() {
-        visits.open(FakeSshClient("alice"))
-        assertEquals(emptyList(), wakes)
-    }
-
-    @Test
-    fun `leaves fall due in the order the connections were lost`() {
-        lostVisit("alice")
-        now += 10.seconds
-        lostVisit("bob")
-        now += grace - 5.seconds
-        visits.proposeDueLeaves()
-        assertEquals(listOf("SHA256:alice"), leavesProposed().map { it.fingerprint })
-        now += 5.seconds
-        visits.proposeDueLeaves()
-        assertEquals(listOf("SHA256:alice", "SHA256:bob"), leavesProposed().map { it.fingerprint })
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", visit.joinId)), leavesProposed())
     }
 
     @Test
@@ -205,9 +151,7 @@ class VisitRegistryTest {
         client.hasEnded = true
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
+        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 
     @Test
@@ -218,9 +162,7 @@ class VisitRegistryTest {
         visit.sendOutput()
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
+        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 
     @Test

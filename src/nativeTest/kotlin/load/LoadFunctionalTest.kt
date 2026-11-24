@@ -204,7 +204,7 @@ class LoadFunctionalTest {
     // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see progress.md, the task about it).
     private val churning = LoadConfig(
         users = 40, privateShare = 0.2, notes = 0.3, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds, serverLostGrace = Duration.ZERO,
+        minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds,
     )
 
     @Test
@@ -296,7 +296,7 @@ class LoadFunctionalTest {
     // Forty bots in a crowd of at most 15 at a time, for 90 s: it fills, a surge comes, it empties; a share of the leaves crash or reset.
     private val inACrowd = LoadConfig(
         users = 40, duration = 90.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 25.seconds, away = 3.seconds, abrupt = 0.3, maxPresent = 15, serverLostGrace = Duration.ZERO,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 25.seconds, away = 3.seconds, abrupt = 0.3, maxPresent = 15,
     )
 
     @Test

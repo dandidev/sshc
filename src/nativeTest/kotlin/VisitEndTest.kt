@@ -114,7 +114,7 @@ class VisitEndTest {
     }
 
     @Test
-    fun `a client that has ended closes the visit and the person stays for now`() {
+    fun `a client that has ended closes the visit and the person leaves at once`() {
         val visit = connect()
         bob.takeEvents()
         client.hasEnded = true
@@ -122,8 +122,8 @@ class VisitEndTest {
         assertTrue(visit.shouldClose)
         assertNull(visit.dropReason)
         assertTrue(visit.isLost)
-        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "the others heard of a leave")
-        assertTrue(proposed.none { it is ChatCommand.LeaveChat })
+        assertTrue(bob.takeEvents().any { it is ChatEvent.Left }, "the others did not hear of the leave")
+        assertTrue(proposed.any { it is ChatCommand.LeaveChat })
     }
 
     @Test

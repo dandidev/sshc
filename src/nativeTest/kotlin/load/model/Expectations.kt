@@ -2,7 +2,6 @@ package io.github.dandidev.sshc.load.model
 
 import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
-import io.github.dandidev.sshc.load.client.LeaveCause
 import io.github.dandidev.sshc.load.enteredPrivateRoomWithOrNull
 import io.github.dandidev.sshc.load.isBackInMainNotice
 import io.github.dandidev.sshc.load.isRefusalNotice
@@ -10,11 +9,6 @@ import io.github.dandidev.sshc.load.script.Destination
 import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.spokenLineOrNull
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-
-// The model lets a lost user leave this much before the server does, so that the history the server shows the one in its
-// room is never read before the model has it back in the main room.
-private val DEPARTURE_EARLY = 200.milliseconds
 
 /**
  * What should arrive, from what the clients did and what they were shown: it turns each event of a client into
@@ -25,22 +19,17 @@ private val DEPARTURE_EARLY = 200.milliseconds
  *
  * @param names the clients, in the order of the numbers the ledger knows them by.
  * @param nickOf returns the nick the server gave the client, which differs from its name if that was taken.
- * @param lostGrace how long the server keeps a user whose connection was lost: until it is over, the user is in the
- * chat and its rooms are open, and the one in a room with it is not back in the main room.
  */
 internal class Expectations(
     private val names: List<String>,
     private val nickOf: (String) -> String?,
     private val ledger: DeliveryLedger,
     private val clock: () -> Duration,
-    private val lostGrace: Duration = Duration.ZERO,
 ) {
     private val presence = Presence()
     private val numbers = names.withIndex().associate { it.value to it.index }
     private val clientOfNick = mutableMapOf<String, String>()
-    private val lostClients = mutableSetOf<String>() // connection gone, user still in the chat for the grace
     private val returning = mutableSetOf<String>() // asked to go back to the main room, and not yet told they are
-    private val departures = ArrayDeque<Pair<Duration, String>>() // in the order they fall due, as the grace is the same for all
     private var sequence = 0
     private var privateCount = 0
 
@@ -68,19 +57,14 @@ internal class Expectations(
             is ClientEvent.WentTo -> wentTo(event)
             is ClientEvent.Left -> {
                 returning -= client
-                if (event.cause == LeaveCause.QUIT || lostGrace.isPositive().not()) leaveChat(client) else lose(client)
+                leaveChat(client)
             }
             is ClientEvent.Closed -> {
                 ledger.recordLeft(number(client))
-                if (client !in lostClients) clientOfNick.values.remove(client) // a lost one can still be written to
+                clientOfNick.values.remove(client)
             }
             is ClientEvent.Failed -> {}
         }
-    }
-
-    /** Lets the users whose grace is over leave the chat, at [now]. */
-    fun advance(now: Duration) {
-        while (departures.isNotEmpty() && departures.first().first <= now) leaveChat(departures.removeFirst().second)
     }
 
     /**
@@ -114,14 +98,7 @@ internal class Expectations(
         return ledger.recordReceived(number(client), number(sender), spoken.text, clock())
     }
 
-    private fun lose(client: String) {
-        presence.lost(client)
-        lostClients += client
-        departures += clock() + lostGrace - DEPARTURE_EARLY to client
-    }
-
     private fun leaveChat(client: String) {
-        lostClients -= client
         clientOfNick.values.remove(client)
         presence.left(client).forEach { ledger.recordBackInMain(number(it)) }
     }
