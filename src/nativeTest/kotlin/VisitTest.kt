@@ -216,11 +216,19 @@ class VisitTest {
     }
 
     @Test
-    fun `rlwrap is outside the message limit`() {
+    fun `every typed line counts against the message limit a command too`() {
         val alice = Client("alice")
         alice.read()
         alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/rlwrap on\n" })
-        assertTrue("too many messages" !in alice.read())
+        assertTrue("too many messages" in alice.read())
+    }
+
+    @Test
+    fun `a misused or unknown command counts against the message limit too`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/nick\n/foo\n" })
+        assertTrue("too many messages" in alice.read())
     }
 
     @Test

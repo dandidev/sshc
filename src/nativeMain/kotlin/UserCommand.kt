@@ -38,17 +38,16 @@ internal enum class UserCommand(
     val arguments: String,
     val help: String?,
     val needsArgument: Boolean,
-    val countsAsMessage: Boolean,
 ) {
-    NICK("/nick", "<name>", "change your name", needsArgument = true, countsAsMessage = true) {
+    NICK("/nick", "<name>", "change your name", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) =
             context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
     },
-    COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true, countsAsMessage = true) {
+    COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) =
             context.propose(ChatCommand.ChangeColor(context.user.fingerprint, argument, context.pickColor()))
     },
-    MSG("/msg", "<nick> <text>", "write to one person only (or @nick <text>)", needsArgument = true, countsAsMessage = true) {
+    MSG("/msg", "<nick> <text>", "write to one person only (or @nick <text>)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val nick = argument.substringBefore(ARGUMENT_SEPARATOR)
             val text = argument.substringAfter(ARGUMENT_SEPARATOR, "").trim()
@@ -56,42 +55,42 @@ internal enum class UserCommand(
             context.propose(ChatCommand.SayTo(context.user.fingerprint, nick, text))
         }
     },
-    GO("/go", "$MAIN_ROOM_NAME|@<nick>", "go to $MAIN_ROOM_NAME or to your private room with someone", needsArgument = true, countsAsMessage = true) {
+    GO("/go", "$MAIN_ROOM_NAME|@<nick>", "go to $MAIN_ROOM_NAME or to your private room with someone", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             if (argument.equals(MAIN_ROOM_NAME, ignoreCase = true)) return context.propose(ChatCommand.GoToMain(context.user.fingerprint))
             val nick = privateNickOrNull(argument) ?: return context.write(usage())
             context.propose(ChatCommand.GoToPrivate(context.user.fingerprint, nick))
         }
     },
-    LEAVE("/leave", "@<nick>", "leave your private room with someone", needsArgument = true, countsAsMessage = true) {
+    LEAVE("/leave", "@<nick>", "leave your private room with someone", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val nick = privateNickOrNull(argument) ?: return context.write(usage())
             context.propose(ChatCommand.LeaveRoom(context.user.fingerprint, nick))
         }
     },
-    DELETE("/delete", "@<nick>", "delete your private room with someone, for both", needsArgument = true, countsAsMessage = true) {
+    DELETE("/delete", "@<nick>", "delete your private room with someone, for both", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val nick = privateNickOrNull(argument) ?: return context.write(usage())
             context.propose(ChatCommand.DeleteRoom(context.user.fingerprint, nick))
         }
     },
-    ROOMS("/rooms", "", "list your rooms", needsArgument = false, countsAsMessage = false) {
+    ROOMS("/rooms", "", "list your rooms", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.propose(ChatCommand.ListRooms(context.user.fingerprint))
     },
-    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, countsAsMessage = false) {
+    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()
     },
-    HELP("/help", "", help = null, needsArgument = false, countsAsMessage = false) {
+    HELP("/help", "", help = null, needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.write(Notice.Help)
     },
-    WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false, countsAsMessage = false) {
+    WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) {
             if (argument.isEmpty()) return context.terminal.askWidth()
             val columns = argument.toIntOrNull()
             if (columns == null || !context.terminal.trySetWidth(columns)) context.write(usage())
         }
     },
-    RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true, countsAsMessage = false) {
+    RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) = when (argument.lowercase()) {
             RLWRAP_ON -> context.terminal.turnRlwrapOn()
             RLWRAP_OFF -> context.terminal.turnRlwrapOff()

@@ -69,11 +69,6 @@ class UserCommandTest {
     }
 
     @Test
-    fun `only the commands that reach the chat count as messages`() {
-        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG, UserCommand.GO, UserCommand.LEAVE, UserCommand.DELETE), UserCommand.entries.filter { it.countsAsMessage }.toSet())
-    }
-
-    @Test
     fun `help lists every command that has a help text in aligned columns`() {
         val helpColumns = UserCommand.entries.mapNotNull { command ->
             val help = command.help ?: return@mapNotNull null

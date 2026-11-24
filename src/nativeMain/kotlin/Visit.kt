@@ -141,25 +141,21 @@ internal class Visit(
         val input = terminal.read(bytes)
         for (line in input.lines) {
             if (isQuitRequested || isFlooding) break
-            handle(parseLine(line))
+            withinMessageLimit { handle(parseLine(line)) }
         }
         if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(promptText())
     }
 
     private fun handle(line: TypedLine) {
         when (line) {
-            is TypedLine.Message -> withinMessageLimit { commandLog.propose(ChatCommand.Say(user.fingerprint, line.text)) }
-            is TypedLine.Command -> run(line.command, line.argument)
+            is TypedLine.Message -> commandLog.propose(ChatCommand.Say(user.fingerprint, line.text))
+            is TypedLine.Command -> line.command.run(line.argument, commandContext)
             is TypedLine.Misused -> write(line.command.usage())
             is TypedLine.Unknown -> write(Notice.UnknownCommand(line.word))
         }
     }
 
-    private fun run(command: UserCommand, argument: String) {
-        if (command.countsAsMessage) withinMessageLimit { command.run(argument, commandContext) } else command.run(argument, commandContext)
-    }
-
-    // Replies that concern only the sender stay outside the limit; whatever reaches the chat counts.
+    // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private inline fun withinMessageLimit(action: () -> Unit) {
         when (floodGuard.check(user.fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()

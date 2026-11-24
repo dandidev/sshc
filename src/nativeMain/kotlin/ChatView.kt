@@ -32,9 +32,6 @@ internal val HELP_LINES: List<String> = run {
     entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
 }
 
-/** The `/help` text as it reaches the client, for tests that measure against it. */
-internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
-
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
     /** Returns the prompt: the nick in its color, and in a private room `@` and the other's nick before it, as on every line. */
