@@ -24,7 +24,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - Unit tests: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
-- Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections] [grace-seconds]` (2222, `./hostkey`, 256, 30).
+- Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).
 - Load run: `./scripts/load.sh`, see `docs/load-run.md`.
 - A check fails: stop and report what failed and why; don't work around it.
 
@@ -49,6 +49,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
 - **Each piece of knowledge has one home;** a module asks the program only through a callback or interface in its contract.
+- **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
 - **A module shows a contract and hides the rest:** `explicitApi()`, contract files at the package root, the rest in `internal`, described in its `README.md`.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** composition over inheritance, final classes, stateless interfaces, an abstract class only for shared state; `sealed` + exhaustive `when` for closed variants, `enum` for constants, immutable `data class` for values; dependencies through the constructor; narrowest visibility, read-only views of mutable state; a pattern only in its light Kotlin form. SOLID: a second responsibility is flagged with a split proposed.
@@ -59,7 +60,7 @@ One word per concept, in code, comments and documents; generated libssh names st
 
 | Word | Means | Avoid |
 |---|---|---|
-| `client` | the program on the other end | `peer` (fine for TCP), `source` (fine in `PerSourceLimiter`) |
+| `client` | the program on the other end | `peer` (fine for TCP), `source` |
 | `user` | the person in the chat | `member`, `client` |
 | `connection` | one established SSH connection | `conn` |
 | `session` | the libssh object in `ssh` | other meanings |
@@ -117,6 +118,7 @@ Every item holds, and the pull request repeats it, ticked:
 - [ ] `docs/how-it-works.md` still tells the truth;
 - [ ] `docs/progress.md` updated;
 - [ ] new classes have KDoc and tests, and no unexplained `TODO`;
+- [ ] no decision is made in two places (the rule's helpers searched for outside their owner);
 - [ ] `./gradlew fullCheck` passed;
 - [ ] the report is written.
 
@@ -134,6 +136,14 @@ Every item holds, and the pull request repeats it, ticked:
 - Hungarian, with technical terms in English (commit, callback, hook, pty...).
 - At most 8 lines. In design talk: one point, one example, one recommendation, one question. Detail only when I ask ("részletesen").
 - When naming the next task: its name, what it solves, and a few sentences of context; don't start it.
+- **Design talk, so that we understand each other:**
+  - Say which mode we are in, talking or implementing, and don't switch without being told. "Drop that point" never means "drop the work we were doing".
+  - Start from my last message: restate what you took from it in one line, and if it is unclear, ask before answering.
+  - Anchor on the module diagram: point at a box or a numbered arrow, change the diagram before talking about a change.
+  - Ask one question at a time, and one that can be judged from what the user sees, not from the internal structure; derive the structure from the answer.
+  - No new term, and no side angle, in the same message; if one is needed, say in plain words what it means first.
+  - Look at the code before saying how it works, and say what is checked and what is a guess.
+  - If I say I am lost, stop, say it again more simply, and don't add anything.
 
 ## Reporting back
 At the end of a task, briefly in Hungarian:
