@@ -9,10 +9,7 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | File | Part of the contract |
 |---|---|
 | `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
-| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `SayTo`, `GoToMain`, `GoToPrivate`, `LeaveRoom`, `DeleteRoom`, `ListRooms`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
-| `RoomId.kt` | `RoomId`: a room's name, `Main` or `Private` by the two keys, the same in either order (`RoomId.between`). |
-| `Conversation.kt` | `Conversation`: one private room as `/rooms` lists it (`ChatEvent.Rooms`). A private room closes when one of its two people leaves the chat (`ChatEvent.ConversationClosed`). |
-| `CurrentRoom.kt` | `CurrentRoom`: the room a user is in, `Main` or `Private` with the other person's profile; `User.currentRoom`. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
 | `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, so that two nicks cannot look the same. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
@@ -27,12 +24,6 @@ chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welco
 val user = chat.userOrNull(fingerprint)
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
-chat.apply(ChatCommand.SayTo(fingerprint, "bob", text)) // bob gets the line or a notice, the sender goes into the room, or hears "not here"
-chat.apply(ChatCommand.GoToPrivate(fingerprint, "bob")) // the user's lines and events are those of that room now
-chat.apply(ChatCommand.GoToMain(fingerprint))
-chat.apply(ChatCommand.LeaveRoom(fingerprint, "bob"))   // the other is told; the room stays for them
-chat.apply(ChatCommand.DeleteRoom(fingerprint, "bob"))  // the room is gone for both
-chat.apply(ChatCommand.ListRooms(fingerprint))          // the user gets a ChatEvent.Rooms
 chat.apply(ChatCommand.ChangeColor(fingerprint, name, randomColor))
 
 show(user.takeEvents())                            // after onEvents
@@ -45,4 +36,4 @@ chat.apply(ChatCommand.LeaveChat(fingerprint, joinId)) // only this join's leave
 
 ## What it hides
 
-In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: a room, `Room`, who belongs to it, who is in it now and who gets what, for `#main` and for each private room of two, with its last 20 messages. Only those whose current room it is get what happens in it: a message goes to everyone but its sender; a join to everyone else; a departure and a change of nick to everyone.
+In the package `io.github.dandidev.sshc.chat.internal`, which nothing outside the module can reach: the room, `Room`: who is in it and who gets what, with its last 20 messages. A message goes to everyone but its sender; a join to everyone else; a departure and a change of nick to everyone.

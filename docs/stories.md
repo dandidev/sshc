@@ -6,13 +6,13 @@ What a user does and sees, rooms included, one story a line. The design starts f
 1. Alice joins and is welcomed; everyone in `#main` sees "alice joined".
 2. Alice types `szia`: everyone in `#main` but her gets it; she gets only a new prompt.
 3. Alice types `/nick bob` and the name is taken: only she gets "name 'bob' is taken".
-4. Alice types `/nick ali`: every room she is in, private ones too, shows "alice is now ali"; her private rooms stay, as keys identify them.
+4. Alice types `/nick ali`: `#main` shows "alice is now ali".
 5. Alice types `/color red`: her nick is red everywhere, and only she gets "color set to red".
 6. Alice types `//szia`: `/szia` goes to `#main`.
 7. Alice just presses Enter: she gets a new prompt, nothing else happens.
 8. Alice sends a line that is too long: the server cuts it at 1024 characters.
 
-## Private conversations
+## Private conversations (taken out in 2026-11, to come back later)
 9. Alice types `@bob szia`: their room opens, Bob gets a notice ("alice wrote to you"), and Alice goes into the room: she leaves `#main` (its members see "alice left"), her prompt is `@bob alice: `, and her next lines go to Bob.
 10. Bob gets a notice for every private message, wherever he is, without its text; only in that room itself does he see the text, as a line that starts like the prompt of the one it is shown to: `@alice alice: szia` at Bob, `@bob alice: szia` at Alice.
 11. Bob types `/go @alice`: he leaves `#main` (its members see "bob left"), his prompt is `@alice bob: `, he gets the conversation's last messages, and his lines go there from now on.
@@ -28,7 +28,7 @@ What a user does and sees, rooms included, one story a line. The design starts f
 21. Alice goes to a room that had more messages than it keeps: she sees only the last ones.
 
 ## Commands only for herself
-22. Alice types `/help`: only she gets the list of commands, the room commands included.
+22. Alice types `/help`: only she gets the list of commands.
 23. Alice types `/nick` without a name: only she gets "usage: /nick <name>".
 24. Alice types `/foo`: only she gets "unknown command /foo, try /help".
 25. Alice types `/width 60`: her lines wrap at 60 columns, and only she gets "width set to 60".
@@ -36,14 +36,14 @@ What a user does and sees, rooms included, one story a line. The design starts f
 27. Alice types `/rlwrap on`: her output comes the rlwrap way, and only she gets "rlwrap on".
 
 ## Leaving
-28. Alice types `/quit` or presses Ctrl-D: she leaves every room, and the others get "alice left".
-29. Alice's connection is lost and she doesn't come back within 30 seconds: `#main` shows "alice left", and each private conversation of hers closes: its other person gets "alice left the chat, so the conversation is closed" and, if they were in it, is back in `#main`.
-30. Alice logs in from another machine with the same key: the old connection gets "logged in from elsewhere"; her rooms and conversations stay, nobody sees her leave, and she starts in the room she was in.
+28. Alice types `/quit` or presses Ctrl-D: she leaves the chat, and the others get "alice left".
+29. Alice's connection is lost: `#main` shows "alice left" once the server has noticed, which for a connection that just went silent takes about 90 seconds.
+30. Alice logs in from another machine with the same key while the old connection is still open: the old connection gets "logged in from elsewhere", nobody sees her leave, and she carries on with her nick and color.
 
 ## Protections
-31. Alice sends too many messages: only she gets "too many messages"; if she goes on, she is dropped and her rooms show "alice left".
-32. Alice sends too much input at once: only she gets "disconnected: too much input", and her rooms show "alice left".
-33. Alice's client doesn't read and its output piles up: the server drops her, and her rooms show "alice left".
+31. Alice sends too many messages: only she gets "too many messages"; if she goes on, she is dropped and `#main` shows "alice left". Every typed line counts, a command too.
+32. Alice sends too much input at once: only she gets "disconnected: too much input", and `#main` shows "alice left".
+33. Alice's client doesn't read and its output piles up: the server drops her, and `#main` shows "alice left".
 34. Alice joins with a name holding control characters: only she gets "this name is not allowed", and her connection closes.
 35. The server is full: Alice's connection closes before the login, and only the log gets a `Drop` line.
 36. The server shuts down: everyone gets "server shutting down".

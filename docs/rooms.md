@@ -1,6 +1,6 @@
 # Rooms and private conversations
 
-What sshc's rooms are, and why: one user per person, rooms that own their rules, and private conversations as rooms of two. All of it is built. The user stories it serves are in [stories.md](stories.md), how it runs is in [how-it-works.md](how-it-works.md), and what a user types is in [commands.md](commands.md).
+What sshc's rooms are, and why: one user per person, rooms that own their rules, and private conversations as rooms of two. It was all built and then taken out in 2026-11 (see [design.md](design.md), step 6), to start again from a simpler base; this is what it was, for when rooms come back. The user stories it serves are in [stories.md](stories.md), how it runs is in [how-it-works.md](how-it-works.md), and what a user types is in [commands.md](commands.md).
 
 ## One user
 

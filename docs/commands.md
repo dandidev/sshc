@@ -12,7 +12,7 @@ ssh -T -p <port> <name>@<host>
 - **`-T`:** keeps `ssh` from asking for a pty. The server refuses one anyway, and without `-T` `ssh` prints `PTY allocation request failed`.
 - **Your nick:** the SSH username. If someone in the room already has it, you get the first free one with a suffix, such as `alice-2`.
 - **Your color:** random at first.
-- **Logging in again:** your key is you. A new login with the same key, from another window or after your connection dropped, takes over (a lost connection keeps you in the chat for 30 seconds, so that you can come back to your nick, your rooms and what you missed; after that you leave, and your private rooms close): the old one gets `* logged in from elsewhere` and is closed, and you carry on with your nick and color, without the others seeing you leave or join. `/width` and `/rlwrap` belong to one connection, so set them again.
+- **Logging in again:** your key is you. When your connection is lost, you leave the chat at once and the others see it. A new login with the same key while the old connection is still open takes over: the old one gets `* logged in from elsewhere` and is closed, and you carry on with your nick and color, without the others seeing you leave or join. `/width` and `/rlwrap` belong to one connection, so set them again.
 
 Your own terminal edits the line, and sends it as a whole when you press Enter. A message that arrives while you type goes above your line, which moves down unchanged.
 
@@ -29,11 +29,8 @@ Then type `/rlwrap on` once you are in: see [`/rlwrap`](#rlwrap-onoff). `rlwrap`
 | `text` | A message to everyone else in the room. Your own terminal already shows it, so the server doesn't send it back. |
 | `/command ...` | A command: it never reaches the others, even if mistyped. |
 | `//text` | A message that starts with a slash: `//etc/passwd` sends `/etc/passwd`. |
-| `@nick text` | A private message to one person, the same as [`/msg nick text`](#msg-nick-text). |
 
-**How many private rooms:** at most 10 at a time. At the limit you can't open another, nor go back to one you left: you get `* too many conversations, leave or delete one first`. A room someone else opens with you isn't refused.
-
-**Where your lines go:** to `#main`, until you [`/go`](#go-main-nick) to a private room or write to someone with `@nick`; then to that room, until you go back.
+**Where your lines go:** to `#main`, the one room.
 
 - **What a line keeps:** spaces at the start and the end are removed. An empty line sends nothing. Control characters and terminal codes are removed.
 - **Long lines:** a line is cut at 1024 characters, without notice.
@@ -111,53 +108,6 @@ Tells the server whether you joined with `rlwrap`, so that messages arriving whi
 
 **`/width` in this mode:** with rlwrap on, the terminal wraps long messages itself, so the width doesn't matter. It is kept, and counts again once rlwrap is off.
 
-### `/msg <nick> <text>`
-Writes to one person only, in your private room of two, which the first message opens; `@bob szia` does the same. You go into the room: you leave `#main` (its members see `* alice (abcd1234) left`), you get `* you are in @bob`, the room's last lines, and the prompt `@bob alice: `, and your next lines go to Bob until you `/go` elsewhere. If Bob is in the room, he sees your line as a message that starts like his prompt, with you in front: `@alice alice: szia`; wherever else he is, he gets `* @alice wrote to you`, without the text, which he reads when he goes to the room with `/go`. Nobody else hears of it. The room is named by your two keys, so a new nick doesn't break it.
-
-| Case | Answer |
-|---|---|
-| Nobody called `bob` is logged in, in any case | `* bob is not here` |
-| Your own nick | `* you can't write to yourself` |
-| No nick or no text | `* usage: /msg <nick> <text>` |
-
-When you leave the chat, your private rooms close: the other person in each gets `* alice left the chat, so the conversation is closed`, and is back in `#main` if they were in it. A new message opens a new, empty room.
-
-### `/go #main|@<nick>`
-Moves you to `#main`, or to your private room with the person called `nick` (`/go bob` works too).
-
-- **To a private room:** you leave `#main`, whose members see `* alice (abcd1234) left`. You get `* you are in @bob` and the room's last 20 messages, and your prompt shows the room: `@bob alice: `. Every line from the room, the history too, starts with the other person, so on your screen all of them start with `@bob`: `@bob alice: szia` is yours, `@bob bob: hello` is Bob's. Your lines go there from now on. You stay a member of the room when you leave it.
-- **Back to `#main`:** its members see `* alice (abcd1234) joined`. You get `* you are in #main` and its last 20 messages, and the prompt is `alice: ` again.
-- **In a private room** you get nothing from `#main`, but a notice for a private message from anyone else.
-- **Counts as a message** for the [message limit](#the-message-limit), as others see what it does.
-
-| Case | Answer |
-|---|---|
-| No conversation with that person yet | `* no conversation with bob` |
-| Nobody called `bob` is logged in | `* bob is not here` |
-| Your own nick | `* you can't write to yourself` |
-| Another room name such as `#lobby`, or no name | `* usage: /go #main|@<nick>` |
-| The room you are in | Nothing |
-
-### `/leave @<nick>`
-Leaves your private room with the person called `nick` (`/leave bob` works too). The room stays for the other: if they belong to it, they get `* alice left the conversation`. You get `* you left the conversation with bob`. If you were in the room, you are back in `#main`: its members see `* alice (abcd1234) joined`, and you get `* you are in #main` and its last 20 messages. Once both have left, the room is gone.
-
-If the other writes to you again, the room opens again with you in it, and you get `* @bob wrote to you` as for a first message; `/go @bob` takes you back in too.
-
-| Case | Answer |
-|---|---|
-| You already left it, or there is none | `* no conversation with bob` |
-| Nobody called `bob` is logged in | `* bob is not here` |
-| Your own nick | `* you can't write to yourself` |
-| `#main`, another room name, or no name | `* usage: /leave @<nick>` |
-
-**Counts as a message** for the [message limit](#the-message-limit), as the other sees what it does.
-
-### `/delete @<nick>`
-Deletes your private room with the person called `nick` for both of you, with its messages. You get `* you deleted the conversation with bob`, and the other, if they belong to it, `* alice deleted the conversation`. Whoever was in the room is back in `#main`, as with `/leave`. You can delete a room you have left; a later message from either of you opens a new, empty one. The answers to a wrong nick are those of `/leave`, and it **counts as a message** too.
-
-### `/rooms`
-Lists the rooms you belong to: `* rooms: #main (here), @bob, @carol`. The room you are in is marked `(here)`. Only you see it, and it doesn't count as a message.
-
 ### `/quit`
 Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty line (end of input) does the same, and Ctrl-C ends `ssh` itself.
 
@@ -174,7 +124,7 @@ Leaves the room. The others see `* yourname (abcd1234) left`. Ctrl-D on an empty
 
 ## The message limit
 
-**What counts:** messages, private ones too, `/go`, `/leave`, `/delete`, `/nick` and `/color`, because they reach the others. `/help`, `/width`, `/rlwrap` and `/quit` concern only you, so they don't count.
+**What counts:** every line you type, a command, a misused or unknown one included. A reply can be much longer than the line that asks for it, so no line is free.
 
 **How much:** up to 8 at once, then one more each second. The limit belongs to your key, so logging in again doesn't reset it.
 

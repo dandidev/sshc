@@ -1,10 +1,10 @@
 # Load run
 
-A realistic chat on this machine: one release server and a room of bots that talk for 20 minutes, while you watch from inside the room. It shows whether every message reaches everyone, how long it takes, and what the server uses in CPU and memory. On its own it is not a stress test: the traffic stays at about 20 messages a minute however many bots there are. [`scripts/load-matrix.sh`](#comparing-the-two-timings) makes the traffic grow with the bots.
+A realistic chat on this machine: one release server and a room of bots that talk for 20 minutes, while you watch from inside the room. It shows whether every message reaches everyone, how long it takes, and what the server uses in CPU and memory. On its own it is not a stress test: the traffic stays at about 20 messages a minute however many bots there are.
 
 The parameters and their limits are in [parameters.md](parameters.md#load-run), the code in `scripts/load.sh` and `src/nativeTest/kotlin/load/`.
 
-**How the run is built.** What each bot does is a script, written in a Kotlin DSL (`client("alice") { waitUntil(...); connect(); say("..."); sayPrivately("bob", "..."); quit() }`), and a run plays a scenario, a set of such scripts. `persona/` makes the scripts of a run from the options (talkers, occasional users, readers, private pairs, notes). `client/` steps one script as time passes over the bot's keyboard (what it types) and link (the connection), `model/` works out who is in which room and what should arrive in the main room, and `LoadRunner` is only the clock and the loop. A scenario is chosen by name with `--scenario` (`SCENARIOS` in `persona/Scenarios.kt`: `chat`, the default, `waves` and `crowd`); a new one is a function that returns a `Scenario` and a new entry in that table. A hand-written scenario also goes in as the `scenario` argument of `LoadRunner`.
+**How the run is built.** What each bot does is a script, written in a Kotlin DSL (`client("alice") { waitUntil(...); connect(); say("..."); quit() }`), and a run plays a scenario, a set of such scripts. `persona/` makes the scripts of a run from the options (talkers, occasional users, readers). `client/` steps one script as time passes over the bot's keyboard (what it types) and link (the connection), `model/` works out who is in the chat and what should arrive, and `LoadRunner` is only the clock and the loop. A scenario is chosen by name with `--scenario` (`SCENARIOS` in `persona/Scenarios.kt`: `chat`, the default, `waves` and `crowd`); a new one is a function that returns a `Scenario` and a new entry in that table. A hand-written scenario also goes in as the `scenario` argument of `LoadRunner`.
 
 ## Running it
 
@@ -30,10 +30,8 @@ What happens during the run:
 - The server first runs 2 minutes with no bots (`--settle-before`): what it holds then is the base for the end.
 - Bots join at random moments in the first 2 minutes after that, from 127.0.0.2 on, and stay until the end of the duration.
 - Once two bots are in, a message goes out every 1–5 s at random: the next line of Toldi, first canto, from a randomly chosen bot. 15% of the bots write 60% of the messages, 25% only read, the rest write now and then.
-- With `--private-share 0.2`, a fifth of the bots never write in the room, only privately to one partner each, in pairs. At a pair's first turn both say `hello` to each other, which opens their room and takes them out of `#main`, as the server does; they get no more room messages, and every later message of theirs is expected at the partner only, as text. They write as often as the occasional bots, so the total rate is as before. The `rooms` column counts the open pairs.
-- With `--notes 0.3` (needs private bots), 30% of the occasional bots' messages are notes instead: a private message to one of the private bots, whom the sender doesn't talk to otherwise. The server takes the sender into that room, so it sends `/go #main` at once and is expected to hear nothing from the room until the server says it is back (`* you are in #main`); the room's last messages that come with it are not counted again. The one written to gets only the notice `* @name wrote to you`; the run counts the line as a private line sent and checks nothing of it. A bot writes to at most 10 different bots, the server's limit of private rooms per user.
 - No bot writes oftener than the server takes: a bot waits at least 1.25 s between its messages (`MIN_WRITE_INTERVAL`, a quarter more than the server's limit of one a second), and who may write is drawn from those who have waited. At first few bots are present, so the room is quieter during the joins than the pauses say, and that is as it should be. If the server still refuses a message for its limit, the summary says `refused by the server for its message limit: N` and the run is not clean.
-- With `--stay` the bots leave and come back, each for about the stay and then away for about `--away`; with `--abrupt` some of the leaves are a crash (the connection just ends) or a reset, and the server then keeps the user for its grace period, during which others can still write to it and the one in a room with it is not back in `#main`: the run models that. The report shows `visits` and, at the end, the same check of what the server gave back, with the quits, crashes and resets of the whole run behind it. A server that kept a file or a thread of a visit shows as `NOT RELEASED`.
+- With `--stay` the bots leave and come back, each for about the stay and then away for about `--away`; with `--abrupt` some of the leaves are a crash (the connection just ends) or a reset, and the server lets the user leave at once, as for a quit. The report shows `visits` and, at the end, the same check of what the server gave back, with the quits, crashes and resets of the whole run behind it. A server that kept a file or a thread of a visit shows as `NOT RELEASED`.
 - At the end the bots stop talking, wait 5 s for messages still on their way, and quit. The server keeps running 2 minutes more (`--settle-after`), with a row each second, and the summary compares its open files and threads with those before the bots came: `after the quits: files 6 -> 6, threads 6 -> 6, memory 17.9 -> 22.9 MiB`. More files or threads than before make the run **NOT RELEASED**, and so not clean; memory is only shown, as the allocator may keep it. Then the server stops: you see `* server shutting down`. A run stopped early skips this wait and the check.
 
 ## Reading the result
@@ -44,8 +42,7 @@ What happens during the run:
 |---|---|
 | `time` | Since the start |
 | `bots` | Bots in the room |
-| `msgs` | Messages sent so far, private ones included |
-| `rooms` | Private rooms opened so far (0 without `--private-share`) |
+| `msgs` | Messages sent so far |
 | `msg/min` | Messages in the last minute |
 | `p50 ms`, `p95 ms` | Delivery latency in the last minute: from sending to arriving at a bot |
 | `CPU %` | The server process; 100% is one core. The resolution is 1%, so at low load the values jump between 0 and 2 |
@@ -56,7 +53,7 @@ What happens during the run:
 | `wake/s` | How often a server thread went to sleep by itself and was woken, per second, summed over its threads (voluntary context switches): how often the loop wakes |
 | `generator CPU %` | The bots' own process, to see that it doesn't limit the run |
 
-**Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Order means what the server can promise: two bots never see two room messages in opposite orders (two bots writing at once may be taken in either order, so the order the generator sent them in is no measure), and each bot's own messages arrive in the order it sent them. What was still on its way to a bot that went to a private room or quit is shown apart (`not arrived because the bot left`) and is no fault; if it arrives after all it counts as delivered. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. What is said in private rooms is not checked: the summary only counts the private lines sent (`private lines sent, not checked`), so that a run shows the pairs did talk. A line a bot got without being expected to, for example one sent just as it joined, is ignored.
+**Result: CLEAN** means every bot joined, no connection was lost, and every message reached every bot that was in the room when it was sent: none missing, none twice and none out of order. Order means what the server can promise: two bots never see two room messages in opposite orders (two bots writing at once may be taken in either order, so the order the generator sent them in is no measure), and each bot's own messages arrive in the order it sent them. What was still on its way to a bot that quit is shown apart (`not arrived because the bot left`) and is no fault; if it arrives after all it counts as delivered. Otherwise it says **PROBLEMS FOUND**, and the summary shows which count is wrong. What is said in private rooms is not checked: the summary only counts the private lines sent (`private lines sent, not checked`), so that a run shows the pairs did talk. A line a bot got without being expected to, for example one sent just as it joined, is ignored.
 
 **When deliveries are missing**, the summary says who missed what, to look for what they have in common: how many messages were lost to every receiver and how many to some only; by receiver (with its role, the time the missed messages were sent, `one block` if it missed every message in that stretch and `scattered` if not, and the time it was first seen present); by sender; by text; by minute of the run; and, if lines came twice, the first five of them (`duplicates, first 5`). The report data has them as arrays: `missingByReceiver`, `missingBySender`, `missingByText`, `missingByMinute`.
 
@@ -67,20 +64,9 @@ What to look for:
 - Latency should stay in milliseconds. A rise together with CPU means the server is busy; a rise without it, that the machine is.
 - A single CPU spike can come from another program on the machine. It only means something if it comes back.
 
-## Comparing the two timings
+## The two timings that were compared
 
-The event loop can be timed in two ways, `ReactorMode.SCHEDULED` (it sleeps until a client signals or the next time in a schedule) and `ReactorMode.POLLING` (it also has every visit checked every 500 ms). Which one the server uses is the constant `REACTOR_MODE` in `Main.kt`; it is changed there and the server rebuilt, not given as an argument. `scripts/load-matrix.sh` does this for both and runs them at several numbers of bots:
-
-```
-./scripts/load-matrix.sh                                    # 10, 50, 100 and 200 bots, 3 runs of 5 minutes for each timing
-./scripts/load-matrix.sh --users "200" --user-interval 5    # more traffic per bot
-```
-
-- It builds the server twice, changing `REACTOR_MODE` in `Main.kt` and putting it back at the end; it refuses to start if `Main.kt` has changes.
-- Half of the bots talk privately in pairs and 30% of the others' messages are notes (`--private-share 0.5 --notes 0.3`); the traffic grows with the bots: each writes on average once in `--user-interval` seconds (default 30). A talker writes 4 times that rate, so about 5 s is the least the server's message limit lets through, and the generator refuses less.
-- The server runs on CPU 0 and the bots on CPUs 1 to 3 (`SSHC_SERVER_CPUS`, `SSHC_GENERATOR_CPUS`, as `taskset -c` takes them), so that the bots don't take the server's CPU and the server's own CPU shows when it is full.
-- The two timings take turns in each round, and the table (`build/load/matrix-<time>/table.md`) gives the median over the runs of each figure of `figures.txt`, with how many runs were clean. One run is not enough: the same code has differed by as much as the two timings did (see [progress.md](progress.md)).
-- Nothing heavy may run on the machine meanwhile, and it must not sleep: under `systemd-inhibit` the open files limit is 1024, so `load.sh` raises it to the hard limit.
+Until November 2026 the event loop could be timed in two ways: sleeping until a client signals or the next time in a schedule (scheduled), or also having every visit checked every 500 ms (polling). The two were run at several numbers of bots, on a build of each, and showed no difference up to 200 bots, so polling and the way to choose between them were removed; only the scheduled timing is left. The runs below are the record of that measurement, made with a script and bots in private pairs that no longer exist.
 
 **Result of 2026-11-18**, on this machine (4 cores with hyperthreading, 15 GiB), loopback, medians of 3 runs of 5 minutes, all clean:
 
@@ -117,7 +103,7 @@ The run of 2026-11-21 with the crowd was `--scenario crowd --users 300 --duratio
 
 The other runs ran with the defaults apart from `--users`: 20 minutes, 2-minute join window, 1–5 s between messages, seed 1. A person was also in the room from 127.0.0.1.
 
-The runs of 2026-11-18 are the first of the 3 of their row in the matrix above, each of 5 minutes, with a 1-minute join window, half of the bots in private pairs, notes, the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core.
+The runs of 2026-11-18 are the first of the 3 of their row in the table above, each of 5 minutes, with a 1-minute join window, half of the bots in private pairs, with notes (both gone from the generator since), the server on CPU 0 and the bots on CPUs 1 to 3 (and no person in the room). The server's memory is the highest, as the matrix keeps no other. What each shows: the two 30 s runs, 200 bots at the realistic rate (a message from each every 30 s, 400 a minute); the two 5 s runs, the same bots at the most the message limit lets through, with the reactor at 11% of its core.
 
 What they show:
 - With three times as many users the same messages go to three times as many receivers, and latency roughly doubles. It stays under 10 ms.
