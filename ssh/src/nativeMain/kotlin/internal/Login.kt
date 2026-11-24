@@ -120,7 +120,6 @@ internal class Login(
             SshRequest.PublicKeyAuth.Probe -> session.askForSignature()
             is SshRequest.PublicKeyAuth.Signed -> {
                 session.acceptAuth()
-                events.onAuthenticated(request.username, request.fingerprint)
                 phase = Phase.ChannelOpen(request.username, request.fingerprint)
             }
             SshRequest.PublicKeyAuth.Unreadable -> end(LoginStatus.Failed)

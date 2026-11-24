@@ -43,7 +43,7 @@ One thread that only decides when: wait, serve input, serve events. It wakes on 
 - Input and output size: the `ssh` module (32, 33).
 
 ## 8. Log
-Unchanged for now: the program writes `Connect`, `Drop` and errors, on its own thread.
+One `Log` writes every line, on its own thread, from a closed list of entries (`LogEntry`): `CONNECT` for the chat's answer to a person who asked to come in, `LEAVE` when someone who was in leaves, `DROP` for a login that was thrown out, and notes, all in the same columns. The lines are in [how-it-works.md](how-it-works.md#the-log).
 
 ## 9. Three nodes
 The server will run on three nodes kept in step by Raft. The design leaves room for it now; Raft itself comes later.

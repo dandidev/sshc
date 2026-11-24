@@ -11,9 +11,9 @@ Done and tagged `v0.1.0`, see "What's done". What was left open of it moved to 0
 
 ### 0.2
 - **A functional test of the `NOT_READING` drop:** the three tests that filled a client's window with `/help` replies were deleted when every typed line began to count (a client can no longer make output pile up alone), so a client that does not read is thrown out with no functional test until a new one is designed, probably with several senders writing to one client that does not read.
-- **Chat decisions out of the SSH adapter:** `ServerEvents` cleans the nick for the `Connect` line. The log part belongs to "User events in the log" in 0.2.
 - **The name of `SshClient`:** "client" means the program on the other end, not a logged-in connection. The user picks the name.
 - **User events in the log:** log every event of a user's connection, so that the log alone shows what happened to them.
+  - **Done in the simplify branch (2026-11-24):** one `Log` writes every line from a closed list of entries; every connection that reaches the chat leaves a `CONNECT` line (what it asked for, the chat's answer, the nick, the key and the IP) and, if admitted, a `LEAVE` line (quit, drop with its reason, or lost with libssh's explanation) tied to it by a connection number; all lines have the same nine columns. What is still open of this item is told below.
   - **Leaving:** a line when a user quits, closes with EOF, loses the connection or is dropped. Today only a drop is logged.
   - **Refusals:** whatever the server refuses gets a line with its reason. Today `Drop` covers the rules in `DropReason`, but a failed login (`LoginStatus.Failed`) and a refused password login or `exec` leave no line.
   - **Telling users apart:** the key fingerprint (SHA256 hash) and the nick identify a user and their connections, so every line about a user carries them once they're known. Before that, as with a refused connection, the line holds the event and the IP.

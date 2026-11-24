@@ -80,6 +80,16 @@ class LifecycleFunctionalTest {
     }
 
     @Test
+    fun `the log tells how a person came in and how they left`() = withServer { server ->
+        val alice = server.connect("alice", source = "127.0.5.6")
+        alice.await("Welcome")
+        server.awaitLog(";127.0.5.6;")
+        server.awaitLog(";alice;alice;ADMITTED;")
+        alice.send("/quit\r")
+        server.awaitLog(";LEAVE;1;;;;;QUIT;")
+    }
+
+    @Test
     fun `quitting is announced`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")

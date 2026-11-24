@@ -9,7 +9,7 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 | File | Part of the contract |
 |---|---|
 | `SshServer.kt` | `SshServer`, started by `openSshServer`: the one place to wait, and the logins, which `advanceLogins` runs and whose finished clients it returns; it also signals the clients that have ended. |
-| `SshServerEvents.kt` | `SshServerEvents`: what the server tells the program (`onAuthenticated`, `onLoginDropped`, `onError`). `LoginDropReason`: why a login was dropped. |
+| `SshServerEvents.kt` | `SshServerEvents`: what the server tells the program (`onLoginDropped`, `onError`). `LoginDropReason`: why a login was dropped. |
 | `SshClient.kt` | `SshClient`: a client that has logged in. `ClientInput`: what it sent. `ClientOverflow`: which of its stores ran full. `MAX_UNSENT_BYTES`, for tests that measure against it. |
 
 ## How to use it

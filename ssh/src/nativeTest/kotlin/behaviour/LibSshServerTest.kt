@@ -85,12 +85,11 @@ class LibSshServerTest {
     }
 
     @Test
-    fun `hands over a client that has logged in and reports its key`() = withRunningServer { running ->
+    fun `hands over a client that has logged in`() = withRunningServer { running ->
         val raw = RawClient(running.port)
         try {
             val client = running.logIn(raw)
             assertEquals(RawClient.USER, client.username)
-            assertEquals(listOf(RawClient.USER + " " + client.fingerprint), running.events.authenticated)
             assertEquals("127.0.0.1", client.clientIp)
             client.close()
         } finally {

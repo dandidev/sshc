@@ -60,11 +60,10 @@ class LoginTest {
     }
 
     @Test
-    fun `a signed key authenticates the user and is reported as it was sent`() {
+    fun `a signed key authenticates the user`() {
         clientSends(signedBy("* alice"))
         login.advance()
         assertEquals(listOf(Answer.AUTH_ACCEPTED), session.answers)
-        assertEquals(listOf("* alice $FINGERPRINT"), events.authenticated)
     }
 
     @Test

@@ -142,6 +142,7 @@ class ChatFunctionalTest {
     fun `a taken nick is refused on login and the others hear nothing of it`() = twoUsers { server, alice, bob ->
         val second = server.connect("BOB", source = "127.0.0.3")
         second.await("name 'BOB' is taken, please connect with another one")
+        server.awaitLog(";BOB;BOB;NICK_TAKEN;")
         bob.send("marker\r")
         val seen = alice.await("marker")
         assertFalse("joined" in seen || "BOB-2" in seen, seen)

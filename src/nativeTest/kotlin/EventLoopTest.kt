@@ -22,14 +22,14 @@ private val TIME_FOR_A_CHECK = 500.milliseconds
 class EventLoopTest {
     private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
-    private val logQueue = LogQueue(output = { logLines += it })
+    private val log = Log(output = { logLines += it })
     private var now = Duration.ZERO
     private val slack = SLACK_MS.milliseconds
     private val schedule = WakeSchedule(slack)
 
     private fun run() {
         val eventLoop = EventLoop(
-            server, logQueue,
+            server, log,
             clock = { now },
             schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
@@ -38,8 +38,8 @@ class EventLoopTest {
     }
 
     private fun logged(): List<String> {
-        logQueue.close()
-        runBlocking { logQueue.drain() }
+        log.close()
+        runBlocking { log.drain() }
         return logLines
     }
 
@@ -61,7 +61,7 @@ class EventLoopTest {
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { it.endsWith(";Drop;INVALID_NAME;203.0.113.9") }, "$logLines")
+        assertTrue(logged().any { ";203.0.113.9;" in it && it.endsWith(";NAME_NOT_ALLOWED;") }, "$logLines")
     }
 
     @Test
@@ -82,7 +82,7 @@ class EventLoopTest {
         server.rounds += { bob.overflow = ClientOverflow.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
-        assertTrue(logged().any { it.endsWith(";Drop;NOT_READING;203.0.113.8") }, "$logLines")
+        assertTrue(logged().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, "$logLines")
     }
 
     @Test

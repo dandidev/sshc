@@ -30,10 +30,10 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 
 1. Alice runs `ssh -T -p 2222 alice@server`. The program's loop is waiting; the new connection wakes it.
 2. The firewall has already let Alice's connection through: it allows at most 16 from one address, and from one address 20 new ones at once, then one every 5 seconds ([nftables.md](nftables.md)). The module `ssh` lets her in if it holds fewer than 256 connections (or what the server was started with). Logins in progress count too: a client holds a socket before it has proved anything. The rate is there so that one address can't keep opening logins, nor flood the room with arrivals by reconnecting.
-3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 attempts with a key. When Alice's key is proved, the program writes a `Connect` line to the log.
+3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 attempts with a key. Nothing is logged yet: the program hears of Alice when the login is done.
 4. When the login is done, `ssh` hands over Alice's connection. If she typed something before this moment, it has kept it.
 5. The program proposes a `Join` command to the log, with her SSH user name, her key and a color it picked for her; today the log applies it at once. The chat alone decides who comes in, and answers with an `Admission`. Its rules, in this order: a name with anything a terminal could act on, or that could fake or reorder a line (control characters, line separators, bidi overrides), is no name (it only comes from a client that means harm, as OpenSSH itself refuses them); a key that is in the chat already is refused, as a person is in the chat once; a nick that is taken is refused. Her nick is the name, tidied: spaces around it go, a leading `*` goes, as it would pass for a server notice, it's cut to 24 characters, and an empty one becomes `guest-` and the start of her key's fingerprint. The invisible characters (a zero-width space, a soft hyphen, direction marks) go too: they would make `alice` and `alice` with one of them two nicks that look the same, and one in front of a `*` would hide it from the rule above. They stay in messages, where a zero-width joiner holds an emoji together. Letters that only look alike, such as a Cyrillic а for a Latin one, still get through: that's an open task. A `/nick` later goes through the same tidying and the same check of the nick.
-6. If the chat refuses, the program carries that out and decides nothing: Alice is told why, with exit status 1, and her connection is closed, and the log gets a `Drop` line with the reason (`INVALID_NAME`, `ALREADY_LOGGED_IN` or `NAME_TAKEN`). She never joined, so nobody else hears of it. The lines are "this name is not allowed, please connect with another one", "you are already logged in, please try again in a minute" and "name 'alice' is taken, please connect with another one".
+6. If the chat refuses, the program carries that out and decides nothing: Alice is told why, with exit status 1, and her connection is closed. Either way the log gets one `CONNECT` line with what she asked for and what the chat answered (see "The log" below). She never joined, so nobody else hears of it. The lines are "this name is not allowed, please connect with another one", "you are already logged in, please try again in a minute" and "name 'alice' is taken, please connect with another one".
 7. If the chat admits her, it welcomes her, and the room tells everyone else "alice joined". The program makes her a visit, with her connection, a new terminal and her user. Her terminal shows the welcome, followed by her prompt with the nick she is known by: `alice: `.
 
 ## A message travels
@@ -61,15 +61,42 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## A person leaves
 
-**A visit ends in one of three ways,** and `Visit.ending` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the log line (a `Drop` with its reason, or `Lost` with libssh's explanation; nothing for a quit) and closes the visit.
+**A visit ends in one of three ways,** and `Visit.ending` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the closing `LEAVE` line to the log (`QUIT`, `DROPPED` with its reason, or `LOST` with libssh's explanation) and closes the visit.
 
 **Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat, and `#main` tells everyone "alice left". Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
 
 **Alice's connection is lost**, because her laptop slept or the network went away. When the connection is closed or reset, libssh tells at once and the program serves her visit in the same round, with no timer. Before the program writes to anyone it reads what is waiting on all the sessions, without waiting, because a write would otherwise fail another, innocent session while Alice's end is still unread (see `architecture.md`). When it just goes silent, nothing signals this to the program, so the kernel is asked to: every accepted socket has keepalive on, so a peer that stays silent for 60 seconds gets three checks, 10 seconds apart, and a connection with data that stays unacknowledged for 90 seconds fails; either way a vanished peer fails the socket in about 90 seconds, and the program is expected to notice that the way it does a close (a socket failed by keepalive has not been measured yet; see `architecture.md`). When Alice's connection has ended, the program closes her visit, and her user leaves the chat at once, as after a quit: the room tells everyone "alice left". A connection that died without any sign is therefore noticed after about 90 seconds, and its user leaves then.
 
-**Alice is thrown out** for breaking a rule. She is told why first, where there's something to tell: too many messages, too much input. Her user leaves the chat, which tells everyone "alice left", just as for a quit. The program writes a `Drop` line with the reason to the log, and closes her visit without an exit status.
+**Alice is thrown out** for breaking a rule. She is told why first, where there's something to tell: too many messages, too much input. Her user leaves the chat, which tells everyone "alice left", just as for a quit. The log gets the closing `LEAVE` line with `DROPPED` and the reason, and her visit is closed without an exit status.
 
 **The server shuts down** on Ctrl-C or SIGTERM. Every person is told "server shutting down", and every visit is closed without an exit status. What exit code OpenSSH then shows its user isn't pinned down by a test yet.
+
+## The log
+
+The `Log` is the one place that makes the server's log lines: every line is a `LogEntry`, and the fields, the replacement of `;` in what a client sent and the removal of control characters are done in one place. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go.
+
+Every line has the same nine columns, in the same order, and a column that means nothing for that line is empty:
+
+```
+time ; event ; connection ; ip ; fingerprint ; name ; nick ; result ; detail
+```
+
+| Event | What it is | Columns it fills (besides the time) |
+|---|---|---|
+| `CONNECT` | a person asked to come in, and the chat answered | connection, ip, fingerprint, name asked, nick, result: `ADMITTED`, `NAME_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
+| `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason) or `LOST` (detail: libssh's explanation) |
+| `DROP` | a client was thrown out during its login | ip, result: the reason |
+| `NOTE` | the server started or stopped, an error of ssh | detail: the text |
+
+Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Message contents, passwords and keys are never logged.
+
+```
+2026-11-24T10:00:00Z;CONNECT;1;203.0.113.7;SHA256:abc;alice;alice;ADMITTED;
+2026-11-24T10:00:05Z;CONNECT;2;203.0.113.8;SHA256:def;ALICE;ALICE;NICK_TAKEN;
+2026-11-24T10:20:00Z;LEAVE;1;;;;;DROPPED;FLOODING
+2026-11-24T10:22:00Z;DROP;;203.0.113.5;;;;TOO_MANY_CONNECTIONS;
+2026-11-24T10:30:00Z;NOTE;;;;;;;Server stopped.
+```
 
 ## The three limits
 

@@ -15,7 +15,7 @@ private const val POLL_WITHOUT_WAITING = 0
  */
 internal class EventLoop(
     private val server: SshServer,
-    private val logQueue: LogQueue,
+    private val log: Log,
     private val clock: () -> Duration,
     private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
@@ -24,7 +24,7 @@ internal class EventLoop(
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), log)
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -44,7 +44,7 @@ internal class EventLoop(
         }
 
         visits.shutDownAll()
-        logQueue.enqueue("Reactor stopped.")
+        log.write(LogEntry.Note("Reactor stopped."))
     }
 
     private fun letIn(client: SshClient) {

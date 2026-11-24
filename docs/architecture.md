@@ -13,6 +13,7 @@ flowchart LR
         Protections["FloodGuard"]
         ChatView
         ServerEvents
+        Log
     end
     subgraph chatApi["module chat: contract"]
         Chat
@@ -57,6 +58,8 @@ flowchart LR
     Chat --> Room
     Room --> User
     ServerEvents -.->|implements| SshServerEvents
+    ServerEvents --> Log
+    VisitRegistry --> Log
     LoggedInClient -.->|implements| SshClient
     Connections --> LoggedInClient
     LoggedInClient --> SshSession
@@ -152,7 +155,7 @@ sequenceDiagram
     A->>L: ssh_message_auth_reply_success(message, 0)
     A->>L: ssh_message_free(message)
     Note over A,L: native handle freed: ssh_message
-    Note over G: tells SshServerEvents.onAuthenticated(username, fingerprint), which the program logs
+    Note over G: the key is accepted; the program hears of the person only when the client is handed over, and logs the answer of the chat
 
     G->>A: nextRequestOrNull()
     A->>L: ssh_message_get(session)

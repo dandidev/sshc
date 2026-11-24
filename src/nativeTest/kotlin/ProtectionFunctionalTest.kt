@@ -67,7 +67,7 @@ class ProtectionFunctionalTest {
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
         server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.7")
+        server.awaitLog("DROP;;127.0.3.7;;;;TOO_MANY_CONNECTIONS;")
         server.loginOver(first, user = "first").await("Welcome")
         server.loginOver(second, user = "second").await("Welcome")
     }
@@ -78,7 +78,7 @@ class ProtectionFunctionalTest {
         bob.await("Welcome")
         val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
         hostile.await("this name is not allowed")
-        val log = server.awaitLog("Drop;INVALID_NAME;127.0.3.8")
+        val log = server.awaitLog(";NAME_NOT_ALLOWED;")
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
@@ -105,7 +105,7 @@ class ProtectionFunctionalTest {
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
         client.login()
         client.await("Welcome")
-        val log = server.awaitLog("Connect;alice")
+        val log = server.awaitLog(";alice;alice;ADMITTED;")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -129,7 +129,7 @@ class ProtectionFunctionalTest {
     @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         server.tryLoginsUntilRefused()
-        server.awaitLog("Drop;TOO_MANY_AUTH_REQUESTS;127.0.0.1")
+        server.awaitLog("DROP;;127.0.0.1;;;;TOO_MANY_AUTH_REQUESTS;")
     }
 
     @Test
@@ -140,7 +140,7 @@ class ProtectionFunctionalTest {
         flooder.await("Welcome")
         flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
         flooder.await("disconnected: too many messages")
-        server.awaitLog("Drop;FLOODING;127.0.3.12")
+        server.awaitLog(";DROPPED;FLOODING")
         bob.await("flooder")
         bob.await("left")
     }
@@ -148,7 +148,7 @@ class ProtectionFunctionalTest {
     @Test
     fun `semicolons in a nick cannot add log fields`() = withServer { server ->
         server.connect("a;b;c")
-        server.awaitLog("Connect;a_b_c;SHA256:")
+        server.awaitLog(";a_b_c;a_b_c;ADMITTED;")
     }
 
     @Test

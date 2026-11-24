@@ -36,7 +36,7 @@ fun main(args: Array<String>) {
         ?: DEFAULT_MAX_CONNECTIONS
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
-    val logQueue = LogQueue()
+    val log = Log()
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
@@ -46,25 +46,25 @@ fun main(args: Array<String>) {
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
-        events = ServerEvents(logQueue),
+        events = ServerEvents(log),
         wakeAt = schedule::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
-        server, logQueue, clock, schedule = schedule,
+        server, log, clock, schedule = schedule,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
     runBlocking {
-        val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
+        val logJob = launch(newSingleThreadContext("log")) { log.drain() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { eventLoop.run() }
 
         reactorJob.join() // returns once signalled, with all connections closed
         server.close() // with the logins still in progress, once the reactor no longer runs
 
-        logQueue.enqueue("Server stopped.")
-        logQueue.close()
+        log.write(LogEntry.Note("Server stopped."))
+        log.close()
         withTimeoutOrNull(LOG_FLUSH_TIMEOUT) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write
     }
