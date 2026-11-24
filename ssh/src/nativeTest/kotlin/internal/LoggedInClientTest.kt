@@ -97,6 +97,46 @@ class LoggedInClientTest {
     }
 
     @Test
+    fun `input comes oldest first and taking it empties the store`() {
+        val client = handedOver()
+        clientSends("a")
+        clientSends("b")
+        assertEquals(listOf("a", "b"), client.takeInput().bytes.map { it.decodeToString() })
+        assertEquals(emptyList(), client.takeInput().bytes)
+        assertFalse(client.takeInput().hasEnded)
+    }
+
+    @Test
+    fun `input that would go over the limit is refused and what fits after it is kept`() {
+        val client = handedOver()
+        clientSends("123456")
+        clientSends("123")
+        assertEquals(ClientOverflow.INPUT, client.overflow)
+        clientSends("12")
+        assertEquals(listOf(6, 2), client.takeInput().bytes.map { it.size })
+    }
+
+    @Test
+    fun `taking the input frees the limit`() {
+        val client = handedOver()
+        clientSends("12345678")
+        client.takeInput()
+        clientSends("12345678")
+        assertNull(client.overflow)
+    }
+
+    @Test
+    fun `input that arrives while the earlier input is handled is signalled and kept`() {
+        val client = handedOver()
+        clientSends("a")
+        val handled = client.takeText()
+        clientSends("b")
+        assertEquals("a", handled)
+        assertEquals(2, signals)
+        assertEquals("b", client.takeText())
+    }
+
+    @Test
     fun `an end of input gets through even when the input is full`() {
         val client = handedOver()
         clientSends("12345678")
@@ -115,6 +155,37 @@ class LoggedInClientTest {
         channel.windowBytes = 10
         client.send()
         assertEquals("def", channel.takeSentText())
+    }
+
+    @Test
+    fun `all the output is sent when the window has room`() {
+        val client = handedOver()
+        client.enqueue("hello ".encodeToByteArray())
+        client.enqueue("world".encodeToByteArray())
+        client.send()
+        assertEquals("hello world", channel.takeSentText())
+    }
+
+    @Test
+    fun `output queued while sending goes out in the same send`() {
+        val client = handedOver()
+        client.enqueue("first ".encodeToByteArray())
+        var isQueuedOnce = false
+        channel.onSend = {
+            if (!isQueuedOnce) client.enqueue("second".encodeToByteArray())
+            isQueuedOnce = true
+        }
+        client.send()
+        assertEquals("first second", channel.takeSentText())
+    }
+
+    @Test
+    fun `waiting output is counted in bytes not characters`() {
+        val client = handedOver()
+        channel.windowBytes = 0
+        client.enqueue("é".repeat(TEST_MAX_UNSENT_BYTES / 2 + 1).encodeToByteArray())
+        client.send()
+        assertEquals(ClientOverflow.OUTPUT, client.overflow)
     }
 
     @Test
