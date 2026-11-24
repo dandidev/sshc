@@ -29,7 +29,6 @@ class VisitRegistryTest {
     private fun registry(
         guard: FloodGuard,
         logQueue: LogQueue,
-        counting: FloodCounting = FloodCounting.PER_KEY,
         chat: Chat = Chat(onEvents = {}),
     ): VisitRegistry {
         val local = LocalCommandLog(chat)
@@ -39,7 +38,7 @@ class VisitRegistryTest {
                 local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, counting, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, pickColor = { NickColor.CYAN })
     }
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
@@ -288,9 +287,9 @@ class VisitRegistryTest {
     }
 
     // A login and a new login with the same key, under a guard that lets one message through: does the second one get through?
-    private fun newLoginIsRefused(counting: FloodCounting? = null): Boolean {
+    private fun newLoginIsRefused(): Boolean {
         val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
-        val visits = if (counting == null) registry(guard, logQueue) else registry(guard, logQueue, counting)
+        val visits = registry(guard, logQueue)
         val first = FakeSshClient("alice")
         val second = FakeSshClient("alice")
         visits.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
@@ -300,17 +299,7 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `counting per visit gives a new login a fresh allowance`() {
-        assertEquals(false, newLoginIsRefused(FloodCounting.PER_VISIT))
-    }
-
-    @Test
-    fun `counting per key carries the allowance over to a new login`() {
-        assertEquals(true, newLoginIsRefused(FloodCounting.PER_KEY))
-    }
-
-    @Test
-    fun `by default the allowance is counted per key`() {
+    fun `the allowance is counted per key so a new login does not start afresh`() {
         assertEquals(true, newLoginIsRefused())
     }
 

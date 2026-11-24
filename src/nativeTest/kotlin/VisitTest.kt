@@ -35,7 +35,7 @@ class VisitTest {
         val client = FakeSshClient(nick)
         val joinId = "$nick#1"
         val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, joinId, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
-        val visit = Visit(client, user, joinId, commandLog, guard, floodKey = nick, pickColor = { NickColor.RED }).also { it.deliverEvents() }
+        val visit = Visit(client, user, joinId, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)

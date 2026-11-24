@@ -13,7 +13,8 @@ private const val EXIT_STATUS_OK = 0
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
  * and why it ends. What changes the chat goes to [commandLog]; [joinId] names this visit's join, so that its leave
- * can't let a later visit's user go. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
+ * can't let a later visit's user go. Messages pass the [floodGuard] under the user's key, so a new login doesn't
+ * start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     private val client: SshClient,
@@ -21,7 +22,6 @@ internal class Visit(
     val joinId: String,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
-    private val floodKey: String,
     pickColor: () -> NickColor,
 ) {
     /** Where the visit stands, each phase allowing only what makes sense in it. */
@@ -161,7 +161,7 @@ internal class Visit(
 
     // Replies that concern only the sender stay outside the limit; whatever reaches the chat counts.
     private inline fun withinMessageLimit(action: () -> Unit) {
-        when (floodGuard.check(floodKey)) {
+        when (floodGuard.check(user.fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()
             FloodGuard.Verdict.Refused -> write(Notice.TooManyMessages)
             FloodGuard.Verdict.Flooding -> {

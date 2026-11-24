@@ -36,7 +36,7 @@ class VisitEndTest {
     private fun say(user: User, text: String) = commandLog.propose(ChatCommand.Say(user.fingerprint, text))
 
     private fun connect() =
-        Visit(client, join("alice"), "alice#1", commandLog, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice", pickColor = { NickColor.RED })
+        Visit(client, join("alice"), "alice#1", commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
 
     // The messages bob was shown since the last call.
     private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }

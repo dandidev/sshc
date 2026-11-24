@@ -28,7 +28,6 @@ internal class VisitRegistry(
     private val clock: () -> Duration,
     private val lostGrace: Duration,
     private val wakeAt: (Duration) -> Unit,
-    private val floodCounting: FloodCounting = FloodCounting.PER_KEY,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     // A leave that waits for the grace to be over. A new join makes it harmless: the chat ignores a leave of an old join.
@@ -53,7 +52,7 @@ internal class VisitRegistry(
         commandLog.propose(ChatCommand.Join(client.fingerprint, client.username, joinId, pickColor()))
         val user = checkNotNull(chat.userOrNull(client.fingerprint)) { "the local log applies a join at once" }
         visits.remove(user)?.closeForNewLogin()
-        val visit = Visit(client, user, joinId, commandLog, floodGuard, floodKeyOf(client, joinId), pickColor)
+        val visit = Visit(client, user, joinId, commandLog, floodGuard, pickColor)
         visits[user] = visit
         return visit
     }
@@ -91,12 +90,6 @@ internal class VisitRegistry(
         terminal.write(ChatView.show(Notice.NameRefused), Notice.NameRefused.placement)
         logQueue.enqueueDrop(client.clientIp, DropReason.INVALID_NAME)
         client.close(exitStatus = EXIT_STATUS_REFUSED)
-    }
-
-    // The join's id is the visit's own; the fingerprint alone is the person's.
-    private fun floodKeyOf(client: SshClient, joinId: String): String = when (floodCounting) {
-        FloodCounting.PER_VISIT -> joinId
-        FloodCounting.PER_KEY -> client.fingerprint
     }
 
     /** Tells every person the server is shutting down, and closes every visit. */
