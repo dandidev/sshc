@@ -21,5 +21,5 @@ abstract class ChatTestBase {
 
     protected fun changeNick(user: User, wanted: String) = chat.apply(ChatCommand.ChangeNick(user.fingerprint, wanted))
 
-    protected fun changeColor(user: User, name: String) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, name, NickColor.PINK))
+    protected fun changeColor(user: User, color: NickColor) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, color))
 }

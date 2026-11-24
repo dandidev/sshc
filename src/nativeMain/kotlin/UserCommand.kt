@@ -11,6 +11,7 @@ private const val LITERAL_SLASH_PREFIX = "//"
 private const val ARGUMENT_SEPARATOR = ' '
 private const val RLWRAP_ON = "on"
 private const val RLWRAP_OFF = "off"
+private const val RANDOM_COLOR = "random"
 
 /** Everything a command may act on during one visit; what changes the chat is proposed, with [pickColor] for chance. */
 internal class CommandContext(
@@ -37,8 +38,10 @@ internal enum class UserCommand(
             context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) =
-            context.propose(ChatCommand.ChangeColor(context.user.fingerprint, argument, context.pickColor()))
+        override fun run(argument: String, context: CommandContext) {
+            val color = if (argument.equals(RANDOM_COLOR, ignoreCase = true)) context.pickColor() else NickColor.namedOrNull(argument)
+            if (color == null) context.write(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.user.fingerprint, color))
+        }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()

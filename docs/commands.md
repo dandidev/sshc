@@ -58,6 +58,7 @@ Changes the color of your nick: `red`, `green`, `yellow`, `blue`, `magenta`, `cy
 | Case | Answer |
 |---|---|
 | A known color | `* color set to blue` |
+| `random` | A color is picked, and the answer says which: `* color set to blue` |
 | An unknown one | `* unknown color — try: red, green, …` |
 | No name | `* usage: /color <name>` |
 

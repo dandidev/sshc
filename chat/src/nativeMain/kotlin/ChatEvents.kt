@@ -7,9 +7,9 @@ public enum class NickColor(public val label: String) {
     RED("red"), GREEN("green"), YELLOW("yellow"), BLUE("blue"),
     MAGENTA("magenta"), CYAN("cyan"), ORANGE("orange"), PINK("pink");
 
-    internal companion object {
+    public companion object {
         /** Returns the color called [name] in any letter case, or null if there is none. */
-        fun namedOrNull(name: String): NickColor? = entries.firstOrNull { it.label == name.lowercase() }
+        public fun namedOrNull(name: String): NickColor? = entries.firstOrNull { it.label == name.lowercase() }
     }
 }
 
@@ -28,6 +28,5 @@ public sealed interface ChatEvent {
     public data class Said(val user: Profile, val text: String) : ChatEvent
     public data class Renamed(val oldNick: String, val fingerprint: String, val user: Profile) : ChatEvent
     public data class NickTaken(val nick: String) : ChatEvent
-    public data class UnknownColor(val known: List<String>) : ChatEvent
-    public data class ColorSet(val name: String) : ChatEvent
+    public data class ColorSet(val color: NickColor) : ChatEvent
 }

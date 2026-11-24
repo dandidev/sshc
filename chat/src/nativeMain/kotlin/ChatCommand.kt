@@ -25,12 +25,8 @@ public sealed interface ChatCommand {
     /** A wish to be called [wanted]. */
     public data class ChangeNick(override val fingerprint: String, val wanted: String) : ChatCommand
 
-    /** A wish for the color called [name]; [randomColor] is used when [name] asks for a random one. */
-    public data class ChangeColor(
-        override val fingerprint: String,
-        val name: String,
-        val randomColor: NickColor,
-    ) : ChatCommand
+    /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
+    public data class ChangeColor(override val fingerprint: String, val color: NickColor) : ChatCommand
 
     /** The end of the join named [joinId]; a later join of the same person isn't affected. */
     public data class LeaveChat(override val fingerprint: String, val joinId: String) : ChatCommand

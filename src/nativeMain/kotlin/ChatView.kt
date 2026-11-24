@@ -43,8 +43,7 @@ internal object ChatView {
         // the fingerprint shows it's the same person
         is ChatEvent.Renamed -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.user))
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
-        is ChatEvent.UnknownColor -> StyledText(Span("* unknown color — try: ${event.known.joinToString(", ")}"))
-        is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
+        is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
@@ -52,6 +51,7 @@ internal object ChatView {
         Notice.Help -> HELP_LINES.map(::plain)
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
+        is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))
         Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))

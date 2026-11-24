@@ -20,7 +20,7 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 ## Who decides what
 
 - **The room** decides who gets an event: its members. A message goes to everyone in it but its sender; a join to everyone else; a departure or a change of nick to everyone. It also keeps its last 20 messages.
-- **The chat** decides about names and colors for the whole chat, and gives a user the events meant only for them: "this nick is taken", "unknown color", "color set".
+- **The chat** decides about names and colors for the whole chat, and gives a user the events meant only for them: the chat knows colors only as ready values: the `/color` command turns the word into a color (`random` picks one), so "this nick is taken" and "color set to blue" are all the chat says; a word that is no color is answered by the program, with the list of colors.
 - **The terminal** decides how text looks on one screen, and what a line is.
 - **ssh** decides everything about the login and the connection: its rules, its limits, the order libssh reports things in, and the steps of a quit.
 - **The program** decides how many connections the server holds (its command line), how many messages a person may send (`FloodGuard`), and when a visit ends and why. It answers the commands that concern only the person: `/help`, a misused or unknown command. It writes the log, on its own thread, as writing to stdout can block.

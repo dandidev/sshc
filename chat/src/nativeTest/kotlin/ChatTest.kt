@@ -116,14 +116,23 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `the color changes only for known names`() {
+    fun `the color the command brings is set and only the user is told`() {
         val alice = joined("alice")
-        changeColor(alice, "Green")
+        val bob = joined("bob")
+        alice.takeEvents() // bob's join
+        changeColor(alice, NickColor.GREEN)
         assertEquals(NickColor.GREEN, alice.profile.color)
-        assertEquals(listOf<ChatEvent>(ChatEvent.ColorSet("Green")), alice.takeEvents())
-        changeColor(alice, "nope")
-        assertEquals(NickColor.GREEN, alice.profile.color)
-        assertIs<ChatEvent.UnknownColor>(alice.takeEvents().single())
+        assertEquals(listOf<ChatEvent>(ChatEvent.ColorSet(NickColor.GREEN)), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a message after a new color shows the new color`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        changeColor(alice, NickColor.PINK)
+        say(alice, "hi")
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(Profile("alice", NickColor.PINK), "hi")), bob.takeEvents())
     }
 
     @Test
@@ -160,13 +169,6 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a random color is the one the command brings`() {
-        val alice = joined("alice")
-        changeColor(alice, "random")
-        assertEquals(NickColor.PINK, alice.profile.color)
-    }
-
-    @Test
     fun `a newcomer gets the color the join brings`() {
         chat.apply(ChatCommand.Join("SHA256:alice", "alice", "join#1", NickColor.CYAN))
         assertEquals(NickColor.CYAN, chat.userOrNull("SHA256:alice")?.profile?.color)
@@ -178,7 +180,7 @@ class ChatTest : ChatTestBase() {
         for (command in listOf(
             ChatCommand.Say("SHA256:ghost", "hi"),
             ChatCommand.ChangeNick("SHA256:ghost", "bob"),
-            ChatCommand.ChangeColor("SHA256:ghost", "red", NickColor.RED),
+            ChatCommand.ChangeColor("SHA256:ghost", NickColor.RED),
             ChatCommand.LeaveChat("SHA256:ghost", "join#1"),
         )) chat.apply(command)
         assertTrue(bob.takeEvents().isEmpty())
@@ -193,7 +195,7 @@ class ChatTest : ChatTestBase() {
             ChatCommand.Join("SHA256:bob", "alice", "b#1", NickColor.BLUE),
             ChatCommand.Say("SHA256:alice", "hi"),
             ChatCommand.ChangeNick("SHA256:bob", "carol"),
-            ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN),
             ChatCommand.LeaveChat("SHA256:bob", "b#1"),
         )
         for (chat in chats) commands.forEach(chat::apply)

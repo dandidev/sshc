@@ -9,7 +9,7 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | File | Part of the contract |
 |---|---|
 | `Chat.kt` | `Chat`: `apply` a command, and `userOrNull` to find a user by key. |
-| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random (a color) or names a join (`joinId`) comes in the command. |
+| `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random or names a join (`joinId`) comes in the command, and a color comes as a `NickColor`, never as a word. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
 | `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, so that two nicks cannot look the same. `isValidName`, `cleanNick` and `shortFingerprint` are public, as the program checks a name before it proposes a join, and its log and screen need the others. |
@@ -24,7 +24,7 @@ chat.apply(ChatCommand.Join(fingerprint, username, joinId, color))      // welco
 val user = chat.userOrNull(fingerprint)
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
-chat.apply(ChatCommand.ChangeColor(fingerprint, name, randomColor))
+chat.apply(ChatCommand.ChangeColor(fingerprint, NickColor.namedOrNull(word) ?: randomColor))  // the word is the caller's
 
 show(user.takeEvents())                            // after onEvents
 chat.apply(ChatCommand.LeaveChat(fingerprint, joinId)) // only this join's leave counts

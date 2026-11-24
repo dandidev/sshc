@@ -24,6 +24,11 @@ internal sealed interface Notice {
         override val placement = Placement.Reply
     }
 
+    /** A `/color` with a word that is no color; [known] are the colors there are. */
+    data class UnknownColor(val known: List<String>) : Notice {
+        override val placement = Placement.Reply
+    }
+
     /** A message refused by the message limit. */
     data object TooManyMessages : Notice {
         override val placement = Placement.Reply

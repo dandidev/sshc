@@ -86,11 +86,35 @@ class UserCommandTest {
         type("/color random")
         val expected = listOf<ChatCommand>(
             ChatCommand.ChangeNick("SHA256:alice", "ali"),
-            ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN),
         )
         assertEquals(expected, proposed)
         assertEquals("ali", user.profile.nick)
         assertEquals(NickColor.GREEN, user.profile.color)
+    }
+
+    @Test
+    fun `a color is found by its name in any letter case`() {
+        type("/color Blue")
+        type("/color PINK")
+        val expected = listOf<ChatCommand>(
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.BLUE),
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.PINK),
+        )
+        assertEquals(expected, proposed)
+    }
+
+    @Test
+    fun `random is the color that was picked`() {
+        type("/color RANDOM")
+        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN)), proposed)
+    }
+
+    @Test
+    fun `a word that is no color gets the list of colors and proposes nothing`() {
+        type("/color purple")
+        assertEquals(listOf<Notice>(Notice.UnknownColor(NickColor.entries.map { it.label })), notices)
+        assertTrue(proposed.isEmpty())
     }
 
     @Test

@@ -2,8 +2,6 @@ package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.Room
 
-private const val RANDOM_COLOR = "random"
-
 /**
  * The chat: its users, its room and the rules for the whole chat (allowed names, free nicks, colors). A
  * deterministic state machine: [apply] is the only way to change it. [onEvents] runs when events start waiting
@@ -22,7 +20,7 @@ public class Chat(private val onEvents: (User) -> Unit) {
             is ChatCommand.Join -> join(command)
             is ChatCommand.Say -> users[command.fingerprint]?.let { mainRoom.say(it, command.text) }
             is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wanted) }
-            is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.name, command.randomColor) }
+            is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.color) }
             is ChatCommand.LeaveChat -> users[command.fingerprint]?.takeIf { it.joinId == command.joinId }?.let(::leave)
         }
     }
@@ -57,14 +55,9 @@ public class Chat(private val onEvents: (User) -> Unit) {
         }
     }
 
-    private fun changeColor(user: User, name: String, randomColor: NickColor) {
-        val color = if (name.equals(RANDOM_COLOR, ignoreCase = true)) randomColor else NickColor.namedOrNull(name)
-        if (color == null) {
-            user.post(ChatEvent.UnknownColor(NickColor.entries.map { it.label }))
-        } else {
-            user.profile = user.profile.copy(color = color)
-            user.post(ChatEvent.ColorSet(name))
-        }
+    private fun changeColor(user: User, color: NickColor) {
+        user.profile = user.profile.copy(color = color)
+        user.post(ChatEvent.ColorSet(color))
     }
 
     private fun leave(user: User) {

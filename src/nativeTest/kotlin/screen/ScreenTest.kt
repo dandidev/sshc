@@ -70,6 +70,17 @@ class ScreenTest {
     }
 
     @Test
+    fun `with rlwrap off the answer to a color command comes under the sent line before the new prompt`() = chat(ClientKind.PLAIN) {
+        bob.say("/color purple")
+        bobSees("bob: /color purple", "* unknown color — try: red, green, yellow, blue, magenta, cyan, orange, pink", "bob:")
+        bob.say("/color Green")
+        bobSees(
+            "bob: /color purple", "* unknown color — try: red, green, yellow, blue, magenta, cyan, orange, pink",
+            "bob: /color Green", "* color set to green", "bob:",
+        )
+    }
+
+    @Test
     fun `with rlwrap off the sent line stays and a message after it comes above the new prompt`() = chat(ClientKind.PLAIN) { messageAfterSending() }
 
     @Test

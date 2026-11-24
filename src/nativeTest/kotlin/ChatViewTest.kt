@@ -24,8 +24,7 @@ class ChatViewTest {
         assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
         assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.Renamed("old", fingerprint, alice)))
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
-        assertEquals(StyledText(Span("* unknown color — try: red, blue")), ChatView.show(ChatEvent.UnknownColor(listOf("red", "blue"))))
-        assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet("red")))
+        assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet(NickColor.RED)))
     }
 
     @Test
@@ -34,6 +33,7 @@ class ChatViewTest {
         assertEquals(HELP_LINES, text(Notice.Help))
         assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
         assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
+        assertEquals(listOf("* unknown color — try: red, blue"), text(Notice.UnknownColor(listOf("red", "blue"))))
         assertEquals(listOf(TOO_MANY_MESSAGES), text(Notice.TooManyMessages))
         assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
@@ -45,7 +45,7 @@ class ChatViewTest {
     @Test
     fun `only the closing notices end the output and the rest reply`() {
         val closing = setOf<Notice>(Notice.ShuttingDown, Notice.LoggedInElsewhere)
-        val all = listOf(Notice.Help, Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.TooManyMessages,
+        val all = listOf(Notice.Help, Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
             Notice.Flooding, Notice.InputOverflow, Notice.NameRefused, Notice.ShuttingDown, Notice.LoggedInElsewhere)
         for (notice in all) {
             assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())
