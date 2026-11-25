@@ -7,6 +7,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 ## Where things are
 - `chat`: the chat (users, room, nick and color rules), without SSH or terminals. Contract: `chat/README.md`.
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`), and `DisplayText`, the one rule for what may be shown. Contract: `terminal/README.md`.
+- `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and hands over logged-in clients. Contract: `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, the log, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
 - The stories: `docs/how-it-works.md`; every libssh call in order: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
@@ -14,6 +15,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 
 ## Rules the design depends on
 - **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
+- **`Log` is an object,** called directly where something happens: the one exception to dependencies coming through the constructor. `chat` doesn't call it: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
 - **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
@@ -21,7 +23,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind the `ssh` contract.
 
 ## Commands
-- Unit tests: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
+- Unit tests: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
 - Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).

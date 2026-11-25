@@ -130,13 +130,13 @@ tasks.register("checkLibsshBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary")
+    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkLibsshBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":terminal:allTests", ":chat:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.
