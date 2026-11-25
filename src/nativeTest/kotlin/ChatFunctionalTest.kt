@@ -60,6 +60,19 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `a width that is not a column count is refused with its usage and the width stays`() = twoUsers { _, alice, bob ->
+        bob.send("/width 20\r")
+        bob.await("width set to 20")
+        for (bad in listOf("0", "abc", "10001")) {
+            bob.send("/width $bad\r")
+            bob.await("usage: /width [columns]")
+        }
+        alice.send("hello there my friend, how are you\r")
+        val seen = bob.await("you")
+        assertTrue("\u001b7\r\u001b[3L" in seen, seen)
+    }
+
+    @Test
     fun `asking the terminal sets the width from its answer`() = twoUsers { _, _, bob ->
         bob.send("/width\r")
         bob.await("\u001b[6n")
@@ -77,6 +90,18 @@ class ChatFunctionalTest {
         assertTrue(CLEAR_TO_END in seen, seen)
         assertFalse(INSERT_LINE_ABOVE in seen, seen)
         bob.awaitPrompt("bob")
+    }
+
+    @Test
+    fun `with rlwrap off again an incoming message goes above the typed line`() = twoUsers { _, alice, bob ->
+        bob.send("/rlwrap on\r")
+        bob.await("rlwrap on")
+        bob.send("/rlwrap off\r")
+        bob.await("rlwrap off")
+        bob.awaitPrompt("bob")
+        alice.send("hello\r")
+        val seen = bob.await("hello")
+        assertTrue(INSERT_LINE_ABOVE in seen, seen)
     }
 
     @Test
