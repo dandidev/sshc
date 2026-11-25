@@ -67,12 +67,12 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `visit` | one user's time on one connection, in the program | `session` |
 | `login` / `auth` | the whole login / its authentication step | each other |
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
-| `room` / `conversation` | a place lines go to, `#main` or a private room (code, docs) / a private room as users read of it, in texts and the events behind them (`ConversationLeft`) | one for the other |
+| `room` | a place lines go to; today only `#main` | `channel` (the SSH channel) |
 | `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
 | `close` / `stop` | free native resources (`closeNow`; `closeGracefully` lets the client close first) / end the server | `release` |
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
 | `queue` / `flush` / `post` | only queue / send what was queued / give an event to a user | `write`; `enqueue` and `send` for these |
-| `takeAll` | take everything from a store | `takePending` |
+| `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |
 | `message` / `sshMessage` | a chat message / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |
 | `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `sshUsername` on a `ClientConnection`) | `id`, `name` |
