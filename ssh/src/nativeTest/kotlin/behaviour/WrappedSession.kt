@@ -25,8 +25,9 @@ internal class WrappedSession(
     val poller: Poller = Poller(),
     probesKeyFirst: Boolean = false,
     private val ownsShared: Boolean = true,
+    user: ByteArray = RawClient.USER.encodeToByteArray(),
 ) {
-    val client = RawClient(server.port, probesKeyFirst)
+    val client = RawClient(server.port, probesKeyFirst, user)
 
     /** The wrapper under test, made as the listener makes it: from a session libssh accepted. */
     val session: LibSshSession = run {
@@ -128,8 +129,12 @@ internal class WrappedSession(
 }
 
 /** Runs [test] with a [WrappedSession], whose client asks about its key first if [probesKeyFirst], and closes it after. */
-internal inline fun withWrappedSession(probesKeyFirst: Boolean = false, test: (WrappedSession) -> Unit) {
-    val wrapped = WrappedSession(probesKeyFirst = probesKeyFirst)
+internal inline fun withWrappedSession(
+    probesKeyFirst: Boolean = false,
+    user: ByteArray = RawClient.USER.encodeToByteArray(),
+    test: (WrappedSession) -> Unit,
+) {
+    val wrapped = WrappedSession(probesKeyFirst = probesKeyFirst, user = user)
     try {
         test(wrapped)
     } finally {

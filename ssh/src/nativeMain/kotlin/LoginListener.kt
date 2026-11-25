@@ -22,7 +22,7 @@ public sealed interface LoginEvent {
      */
     public data class Auth(
         override val clientAddress: String,
-        val sshUsername: String,
+        val sshUsername: RawUsername,
         val keyFingerprint: String?,
         val result: AuthResult,
     ) : LoginEvent
@@ -30,7 +30,7 @@ public sealed interface LoginEvent {
     /** The client, authenticated as [sshUsername] with [keyFingerprint], asked for [request], which was refused. */
     public data class RequestRefused(
         override val clientAddress: String,
-        val sshUsername: String,
+        val sshUsername: RawUsername,
         val keyFingerprint: String,
         val request: RefusedRequest,
     ) : LoginEvent

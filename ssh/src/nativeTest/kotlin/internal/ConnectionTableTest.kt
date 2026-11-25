@@ -28,7 +28,7 @@ class ConnectionTableTest {
     // more than the round it's accepted in.
     private fun loggingIn(username: String, clientAddress: String) = FakeSshSession(clientAddress).apply {
         keyExchange = KeyExchangeStatus.Pending
-        requests += SshRequest.PublicKeyAuth.SignedKey(username, "SHA256:$username")
+        requests += SshRequest.PublicKeyAuth.SignedKey(username(username), "SHA256:$username")
         requests += SshRequest.SessionChannel
         requests += SshRequest.ShellRequest
     }
@@ -76,7 +76,7 @@ class ConnectionTableTest {
     }
 
     // A client that has only just started.
-    private fun probing(clientAddress: String) = FakeSshSession(clientAddress).apply { requests += SshRequest.PublicKeyAuth.KeyQuery("alice") }
+    private fun probing(clientAddress: String) = FakeSshSession(clientAddress).apply { requests += SshRequest.PublicKeyAuth.KeyQuery(username("alice")) }
 
     @Test
     fun `a new client's login starts in the round it is accepted`() {
@@ -156,7 +156,7 @@ class ConnectionTableTest {
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_ADDRESS)
         val client = logIn(session)
-        assertEquals("alice", client.sshUsername)
+        assertEquals("alice", client.sshUsername.toText())
         assertEquals("SHA256:alice", client.keyFingerprint)
         assertEquals(ALICE_ADDRESS, client.clientAddress)
         assertTrue(connections.processLogins().isEmpty(), "handed over once")

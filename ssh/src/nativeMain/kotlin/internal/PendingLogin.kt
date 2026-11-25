@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.ssh.LoginEnd
 import io.github.dandidev.sshc.ssh.LoginEvent
 import io.github.dandidev.sshc.ssh.LoginListener
 import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.RawUsername
 import io.github.dandidev.sshc.ssh.RefusedRequest
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -29,7 +30,7 @@ internal sealed interface LoginProgress {
     data class Rejected(val reason: LoginRejection) : LoginProgress
     data class Completed(
         val channel: SshChannel,
-        val username: String,
+        val username: RawUsername,
         val fingerprint: String,
     ) : LoginProgress
 }
@@ -48,9 +49,9 @@ internal class PendingLogin(
     private sealed interface Phase {
         data object KeyExchange : Phase
         data class Authenticating(val requests: Int = 0) : Phase
-        data class AwaitingChannel(val username: String, val fingerprint: String) : Phase
+        data class AwaitingChannel(val username: RawUsername, val fingerprint: String) : Phase
         data class AwaitingShell(
-            val username: String,
+            val username: RawUsername,
             val fingerprint: String,
             val channel: SshChannel,
         ) : Phase
@@ -169,13 +170,13 @@ internal class PendingLogin(
         } else refuse(request, shell.username, shell.fingerprint)
     }
 
-    private fun refuse(request: SshRequest, username: String, fingerprint: String) {
+    private fun refuse(request: SshRequest, username: RawUsername, fingerprint: String) {
         session.rejectRequest()
         val refused = if (request == SshRequest.ExecRequest) RefusedRequest.EXEC else RefusedRequest.OTHER
         events.loginEvent(LoginEvent.RequestRefused(clientAddress, username, fingerprint, refused))
     }
 
-    private fun reportAuth(username: String, result: AuthResult, fingerprint: String? = null) {
+    private fun reportAuth(username: RawUsername, result: AuthResult, fingerprint: String? = null) {
         events.loginEvent(LoginEvent.Auth(clientAddress, username, fingerprint, result))
     }
 }

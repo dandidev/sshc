@@ -8,6 +8,7 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 
 ### 0.2
 - **Missing tests:** functional tests for the drops of a client that does not read (`NOT_READING`, in the log too) and of a login that takes too long (`LOGIN_TIMEOUT`); put off on 2026-11-25, as they would add about 1.5 minutes to `fullCheck` (the login limit is 60 s, and filling a reader's window takes 100 to 200 senders).
+- **Nick rule as an allow-list:** a nick may hold only letters, digits and a few chosen characters, instead of refusing a list of bad ones; together with the open problem of letters that only look alike (a Cyrillic а for a Latin a). Decided 2026-11-25 to be a task of its own; what counts as a letter (Unicode letters, so that `éva` stays) is to be agreed first. It also settles where the nick rule went two ways (found with the log's escaping): one rule in the chat for the login and `/nick` alike, a name with a dangerous character or a byte that isn't UTF-8 refused (today `/nick` drops it and a bad byte becomes `�`), invisible characters dropped once, and no second check of what was refused; and the gap that `DisplayText` judges one `Char`, so an invisible character outside the 16-bit range (a Unicode tag character) passes in the log and the nick alike.
 - **Ban command:** what it bans and how it is given are still to be decided.
 - **README:** comes after the log task and is talked through before the Raft work starts; in English and short, linking to the other documents: what the program is and its state (not for production), quick start (libssh, build, host key, start), connecting (`ssh -T`, a public key, the commands), development (tests, `docs/`, `CLAUDE.md`), security (public, any key, hostile clients, what is logged), license.
 - **LICENSE**
@@ -24,7 +25,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Release binary:** `functionalTest` runs only the debug binary.
 - **Rekeying:** nothing tests it.
 - **Too much input (`INPUT_OVERFLOW`) can't be reached by a client:** measured 2026-11-25 (libssh 0.12.2, loopback), one `ssh_event_dopoll` handed over at most 35 000 bytes, and the program empties a client's input every round, so its 64 KiB limit fills only if two polls come between two rounds; a functional test sending 1 MiB at once was not dropped. Testing it needs a custom SSH client written for it; until then only `VisitEndTest` proves the rule.
-- **Log flood:** many `DROP;…;TOO_MANY_CONNECTIONS` or `AUTH` lines could push useful lines out of the log's queue if stdout is slow; the deployment's file and logrotate keep it fast, the firewall keeps the floods out.
+- **Log flood:** many `DROP` or `AUTH` lines could push useful lines out of the log's queue if stdout is slow; the deployment's file and logrotate keep it fast, the firewall keeps the floods out.
 - **Key exchange on the reactor (hypothesis):** an expensive algorithm, such as 8192-bit DH, could hold everyone up while it runs.
 - **Bad startup arguments (hypotheses):** the result of `ssh_bind_options_set` isn't checked, so a bad port might fall back to the default; with `max-connections` above the open file limit, a failing `accept` might make the server spin.
 - **Moderation beyond a ban:** no ignore or kick.

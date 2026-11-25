@@ -37,7 +37,7 @@ internal class VisitRegistry(
      * told why and closed. The answer of the chat is logged either way.
      */
     fun openOrNull(client: ClientConnection): Visit? {
-        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername, pickColor()))) {
+        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername.toText(), pickColor()))) {
             "a join is answered"
         }
         val connection = ++connectionsOpened

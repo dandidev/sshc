@@ -61,7 +61,7 @@ class EventLoopTest {
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { ";203.0.113.9:50001;" in it && it.endsWith(";NICK_NOT_ALLOWED;") }, "$logLines")
+        assertTrue(logged().any { "\t203.0.113.9:50001\t" in it && it.endsWith("\tNICK_NOT_ALLOWED\t") }, "$logLines")
     }
 
     @Test
@@ -82,7 +82,7 @@ class EventLoopTest {
         server.rounds += { bob.overflowedBuffer = Buffer.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
-        assertTrue(logged().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, "$logLines")
+        assertTrue(logged().any { it.endsWith("\tLEAVE\t2\t\t\t\t\tDROPPED\tNOT_READING") }, "$logLines")
     }
 
     @Test

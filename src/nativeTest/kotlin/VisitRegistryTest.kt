@@ -47,7 +47,7 @@ class VisitRegistryTest {
         return logLines
     }
 
-    private fun leaves() = logged().filter { ";LEAVE;" in it }
+    private fun leaves() = logged().filter { "\tLEAVE\t" in it }
 
     @Test
     fun `a client that logged in gets a visit`() {
@@ -60,7 +60,7 @@ class VisitRegistryTest {
     @Test
     fun `a person who came in is logged with the name they asked for and the nick they got`() {
         visits.openOrNull(FakeClientConnection("alice", clientAddress = "203.0.113.7:50001"))
-        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.7:50001;SHA256:alice;alice;alice;ADMITTED;"))
+        assertTrue(logged().single().endsWith("\tCONNECT\t1\t203.0.113.7:50001\tSHA256:alice\talice\talice\tADMITTED\t"))
     }
 
     @Test
@@ -69,7 +69,7 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(hostile))
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
         assertEquals(1, hostile.closeStatus)
-        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9:50001;SHA256:alice;alice;;NICK_NOT_ALLOWED;"), logged().toString())
+        assertTrue(logged().single().endsWith("\tCONNECT\t1\t203.0.113.9:50001\tSHA256:alice\tali\\x07ce\t\tNICK_NOT_ALLOWED\t"), logged().toString())
     }
 
     @Test
@@ -80,7 +80,7 @@ class VisitRegistryTest {
         client.clientSends("/nick carol\n")
         visit.processReceived()
         visit.showEvents()
-        assertEquals(listOf(";NICK_CHANGE;2;;;;carol;CHANGED;alice"), logged().filter { ";NICK_CHANGE;" in it }.map { it.substringAfter("Z") })
+        assertEquals(listOf("\tNICK_CHANGE\t2\t\t\t\tcarol\tCHANGED\talice"), logged().filter { "\tNICK_CHANGE\t" in it }.map { it.substringAfter("Z") })
     }
 
     @Test
@@ -92,7 +92,7 @@ class VisitRegistryTest {
         visits.closeIfOver(visit)
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
-        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;DROPPED;NOT_READING"))
+        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tDROPPED\tNOT_READING"))
     }
 
     @Test
@@ -102,7 +102,7 @@ class VisitRegistryTest {
         client.disconnectReason = "Socket error: disconnected"
         client.isDisconnected = true
         visits.closeIfOver(visit)
-        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;LOST;Socket error: disconnected"))
+        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tLOST\tSocket error: disconnected"))
     }
 
     @Test
@@ -111,7 +111,7 @@ class VisitRegistryTest {
         val visit = visits.openOrNull(client)!!
         client.isDisconnected = true
         visits.closeIfOver(visit)
-        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;LOST;no error"))
+        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tLOST\tno error"))
     }
 
     @Test
@@ -122,7 +122,7 @@ class VisitRegistryTest {
         client.isDisconnected = true
         visits.closeIfOver(visit)
         val line = leaves().single()
-        assertEquals(9, line.split(";").size, line)
+        assertEquals(9, line.split("\t").size, line)
         assertFalse('\n' in line, line)
     }
 
@@ -140,9 +140,9 @@ class VisitRegistryTest {
         dropped.overflowedBuffer = Buffer.OUTPUT
         drop.flush()
         visits.closeIfOver(drop)
-        assertTrue(logged().none { ";LOST;" in it }, logged().toString())
-        assertTrue(leaves().any { it.endsWith(";LEAVE;1;;;;;QUIT;") }, leaves().toString())
-        assertTrue(leaves().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, leaves().toString())
+        assertTrue(logged().none { "\tLOST\t" in it }, logged().toString())
+        assertTrue(leaves().any { it.endsWith("\tLEAVE\t1\t\t\t\t\tQUIT\t") }, leaves().toString())
+        assertTrue(leaves().any { it.endsWith("\tLEAVE\t2\t\t\t\t\tDROPPED\tNOT_READING") }, leaves().toString())
     }
 
     private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()
@@ -276,7 +276,7 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(second))
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
-        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7:50001;SHA256:ALICE;ALICE;ALICE;NICK_TAKEN;"), logged().toString())
+        assertTrue(logged().last().endsWith("\tCONNECT\t2\t203.0.113.7:50001\tSHA256:ALICE\tALICE\tALICE\tNICK_TAKEN\t"), logged().toString())
     }
 
     @Test
@@ -287,7 +287,7 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(again))
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
-        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7:50001;SHA256:alice;alice;;ALREADY_IN;"), logged().toString())
+        assertTrue(logged().last().endsWith("\tCONNECT\t2\t203.0.113.7:50001\tSHA256:alice\talice\t\tALREADY_IN\t"), logged().toString())
         assertEquals(false, old.isClosed)
         assertEquals(listOf(oldVisit), visits.all.toList())
     }

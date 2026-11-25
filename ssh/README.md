@@ -10,6 +10,7 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 |---|---|
 | `SshServer.kt` | `SshServer`, started by `startSshServer`: the one place to wait, and the logins, which `processLogins` runs and whose finished clients it returns; it also signals the clients that have ended. |
 | `LoginListener.kt` | `LoginListener`: what the server tells the program: each `LoginEvent` of a login as it happens (`Auth`, `RequestRefused`, and one `Failed` or `Rejected` for a login that hands over no client), and `error`. `AuthResult`, `RefusedRequest`, `LoginEnd`, `LoginRejection`: what each event says. |
+| `RawUsername.kt` | `RawUsername`: a user name as the bytes the client sent, compared by its bytes; `toText()` decodes it as UTF-8 for whoever needs text. |
 | `ClientConnection.kt` | `ClientConnection`: a client that has logged in. `Received`: what it sent. `Buffer`: which of its buffers ran full. `MAX_QUEUED_OUTPUT_BYTES`, for tests that measure against it. |
 
 ## How to use it

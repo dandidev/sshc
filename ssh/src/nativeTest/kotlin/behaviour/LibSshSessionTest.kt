@@ -6,11 +6,13 @@ import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
 import io.github.dandidev.sshc.ssh.internal.SshRequest
+import io.github.dandidev.sshc.ssh.internal.username
 import kotlinx.cinterop.ExperimentalForeignApi
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
 import libssh.SSH_ERROR
 import platform.posix.usleep
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -20,6 +22,9 @@ import kotlin.test.assertTrue
 
 private const val RETRIES = 100
 private const val PAUSE_MICROSECONDS = 1000u
+
+// A bell, a byte that is no UTF-8 and a field separator, each of which a log must keep.
+private val NOT_UTF8_USER = byteArrayOf('a'.code.toByte(), 0x07, 0xff.toByte(), ';'.code.toByte())
 
 /**
  * What `LibSshSession` makes of libssh's results, measured against a real loopback connection with libssh 0.12.2: the
@@ -79,7 +84,7 @@ class LibSshSessionTest {
                 usleep(PAUSE_MICROSECONDS)
             }
         }
-        assertEquals(SshRequest.OtherAuthMethod(RawClient.USER), otherAuth)
+        assertEquals(SshRequest.OtherAuthMethod(username(RawClient.USER)), otherAuth)
         assertEquals(SSH_AUTH_METHOD_PUBLICKEY.toInt(), offered)
     }
 
@@ -96,7 +101,7 @@ class LibSshSessionTest {
                 usleep(PAUSE_MICROSECONDS)
             }
         }
-        assertEquals(SshRequest.PasswordAuth(RawClient.USER), request)
+        assertEquals(SshRequest.PasswordAuth(username(RawClient.USER)), request)
     }
 
     @Test
@@ -106,8 +111,18 @@ class LibSshSessionTest {
         assertEquals(SshRequest.Other, wrapped.nextRequest())
         wrapped.session.rejectRequest()
         val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
-        assertEquals(RawClient.USER, signed.username)
+        assertEquals(RawClient.USER, signed.username.toText())
         assertEquals(fingerprintOf(wrapped.client.publicKey), signed.fingerprint)
+    }
+
+    @Test
+    fun `gives the user name byte for byte when it is not UTF-8`() = withWrappedSession(user = NOT_UTF8_USER) { wrapped ->
+        wrapped.awaitKeyExchange()
+        wrapped.session.allowOnlyPublicKeyAuth()
+        wrapped.nextRequest()
+        wrapped.session.rejectRequest()
+        val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
+        assertContentEquals(NOT_UTF8_USER, signed.username.toBytes())
     }
 
     @Test
@@ -116,7 +131,7 @@ class LibSshSessionTest {
         wrapped.session.allowOnlyPublicKeyAuth()
         wrapped.nextRequest()
         wrapped.session.rejectRequest()
-        assertEquals(SshRequest.PublicKeyAuth.KeyQuery(RawClient.USER), wrapped.nextRequest())
+        assertEquals(SshRequest.PublicKeyAuth.KeyQuery(username(RawClient.USER)), wrapped.nextRequest())
         wrapped.session.requestSignature()
         assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
     }

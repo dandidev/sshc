@@ -134,7 +134,7 @@ class LoadFunctionalTest {
                 onRow = {},
             ).run()
 
-            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";DROPPED;" in it || ";LOST;" in it || ";DROP;" in it }.joinToString("\n")
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { "\tDROPPED\t" in it || "\tLOST\t" in it || "\tDROP\t" in it }.joinToString("\n")
             assertEquals(churning.users, summary.joined, context)
             assertTrue(summary.visits >= churning.users * 2, "most bots came back: $context")
             assertTrue(summary.delivery.sent >= 20, context)
@@ -161,7 +161,7 @@ class LoadFunctionalTest {
                 onRow = {},
             ).run()
 
-            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";DROP;" in it || ";DROPPED;" in it }.joinToString("\n")
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { "\tDROP\t" in it || "\tDROPPED\t" in it }.joinToString("\n")
             assertEquals(churningWithCrashes.users, summary.joined, context)
             assertTrue(summary.visits >= churningWithCrashes.users * 2, "most bots came back: $context")
             assertTrue(summary.delivery.sent >= 20, context)

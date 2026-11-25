@@ -1,5 +1,9 @@
 package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.ssh.RawUsername
+
+/** Returns [text] as the bytes of a user name, as a test writes one. */
+internal fun username(text: String) = RawUsername(text.encodeToByteArray())
 
 /**
  * A client's session without libssh: a test decides what the client sends and whether the socket still

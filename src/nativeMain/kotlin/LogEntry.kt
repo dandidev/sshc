@@ -3,6 +3,7 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.ssh.AuthResult
 import io.github.dandidev.sshc.ssh.LoginEnd
+import io.github.dandidev.sshc.ssh.RawUsername
 import io.github.dandidev.sshc.ssh.RefusedRequest
 
 /** What can go into the server's log, as a closed list; [Log] is the one place that turns an entry into a line. */
@@ -14,7 +15,7 @@ internal sealed interface LogEntry {
      */
     data class Connected(
         val connection: Long,
-        val sshUsername: String,
+        val sshUsername: RawUsername,
         val fingerprint: String,
         val clientAddress: String,
         val admission: Admission,
@@ -29,7 +30,7 @@ internal sealed interface LogEntry {
      */
     data class Auth(
         val clientAddress: String,
-        val sshUsername: String,
+        val sshUsername: RawUsername,
         val keyFingerprint: String?,
         val result: AuthResult,
     ) : LogEntry
@@ -37,7 +38,7 @@ internal sealed interface LogEntry {
     /** The client at [clientAddress], authenticated as [sshUsername] with [keyFingerprint], was refused [request]. */
     data class RequestRefused(
         val clientAddress: String,
-        val sshUsername: String,
+        val sshUsername: RawUsername,
         val keyFingerprint: String,
         val request: RefusedRequest,
     ) : LogEntry

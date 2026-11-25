@@ -12,7 +12,7 @@ public interface ClientConnection {
     public val clientAddress: String
 
     /** The SSH username, as the client sent it, untrusted. */
-    public val sshUsername: String
+    public val sshUsername: RawUsername
 
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val keyFingerprint: String

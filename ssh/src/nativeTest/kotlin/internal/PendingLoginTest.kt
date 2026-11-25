@@ -28,13 +28,13 @@ class PendingLoginTest {
         session.requests += requests
     }
 
-    private fun signedBy(username: String) = SshRequest.PublicKeyAuth.SignedKey(username, FINGERPRINT)
+    private fun signedBy(name: String) = SshRequest.PublicKeyAuth.SignedKey(username(name), FINGERPRINT)
 
-    private fun auth(username: String, result: AuthResult, fingerprint: String? = null): LoginEvent =
-        LoginEvent.Auth(session.clientAddress, username, fingerprint, result)
+    private fun auth(name: String, result: AuthResult, fingerprint: String? = null): LoginEvent =
+        LoginEvent.Auth(session.clientAddress, username(name), fingerprint, result)
 
-    private fun refused(username: String, request: RefusedRequest): LoginEvent =
-        LoginEvent.RequestRefused(session.clientAddress, username, FINGERPRINT, request)
+    private fun refused(name: String, request: RefusedRequest): LoginEvent =
+        LoginEvent.RequestRefused(session.clientAddress, username(name), FINGERPRINT, request)
 
     // Advances as a reactor would, round after round, while the login has more to do right away.
     private fun advanceAll(): LoginProgress {
@@ -64,7 +64,7 @@ class PendingLoginTest {
 
     @Test
     fun `a probe is answered by asking for a signature and reported`() {
-        clientSends(SshRequest.PublicKeyAuth.KeyQuery("alice"))
+        clientSends(SshRequest.PublicKeyAuth.KeyQuery(username("alice")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.SIGNATURE_ASKED), session.answers)
         assertEquals(listOf(auth("alice", AuthResult.KEY_OFFERED)), events.events)
@@ -80,7 +80,7 @@ class PendingLoginTest {
 
     @Test
     fun `an unverified key is refused and reported`() {
-        clientSends(SshRequest.PublicKeyAuth.Unverified("alice"))
+        clientSends(SshRequest.PublicKeyAuth.Unverified(username("alice")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.REFUSED), session.answers)
         assertEquals(listOf(auth("alice", AuthResult.KEY_REFUSED)), events.events)
@@ -88,7 +88,7 @@ class PendingLoginTest {
 
     @Test
     fun `a password is refused and reported with the user name`() {
-        clientSends(SshRequest.PasswordAuth("root"), SshRequest.PasswordAuth("admin"))
+        clientSends(SshRequest.PasswordAuth(username("root")), SshRequest.PasswordAuth(username("admin")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.REFUSED, Answer.REFUSED), session.answers)
         assertEquals(listOf(auth("root", AuthResult.PASSWORD_REFUSED), auth("admin", AuthResult.PASSWORD_REFUSED)), events.events)
@@ -96,7 +96,7 @@ class PendingLoginTest {
 
     @Test
     fun `another way to authenticate is refused and reported`() {
-        clientSends(SshRequest.OtherAuthMethod("alice"))
+        clientSends(SshRequest.OtherAuthMethod(username("alice")))
         login.step()
         assertEquals(listOf(Answer.REFUSED), session.answers)
         assertEquals(listOf(auth("alice", AuthResult.METHOD_REFUSED)), events.events)
@@ -110,9 +110,9 @@ class PendingLoginTest {
 
     @Test
     fun `too many requests to authenticate of any kind drop the client`() {
-        repeat(MAX_AUTH_REQUESTS / 2) { clientSends(SshRequest.PasswordAuth("root"), SshRequest.OtherAuthMethod("root")) }
+        repeat(MAX_AUTH_REQUESTS / 2) { clientSends(SshRequest.PasswordAuth(username("root")), SshRequest.OtherAuthMethod(username("root"))) }
         assertEquals(LoginProgress.InProgress, advanceAll(), "at the limit")
-        clientSends(SshRequest.PasswordAuth("root"))
+        clientSends(SshRequest.PasswordAuth(username("root")))
         assertEquals(LoginProgress.Rejected(LoginRejection.TOO_MANY_AUTH_REQUESTS), advanceAll())
         assertEquals(MAX_AUTH_REQUESTS, events.events.size, "the request over the limit is not reported as an attempt")
     }
@@ -159,7 +159,7 @@ class PendingLoginTest {
         val status = login.step()
         assertTrue(status is LoginProgress.Completed, "$status")
         assertSame<SshChannel?>(session.channel, status.channel)
-        assertEquals("* alice", status.username)
+        assertEquals(username("* alice"), status.username)
         assertEquals(FINGERPRINT, status.fingerprint)
         assertEquals(Answer.SHELL_ACCEPTED, session.answers.last())
     }

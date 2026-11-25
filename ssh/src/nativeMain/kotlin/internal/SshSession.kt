@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.ssh.RawUsername
+
 
 /**
  * One client's SSH session as the login sees it, without libssh, so that tests can fake it. Each request from
@@ -72,7 +74,7 @@ internal sealed interface KeyExchangeStatus {
 
 /**
  * A request a client makes during the login, read out of libssh's message, so the login decides on plain values. An
- * authentication request carries the user name the client sent, untrusted, or "" if libssh gave none.
+ * authentication request carries the user name the client sent, untrusted, empty if libssh gave none.
  */
 internal sealed interface SshRequest {
     /** A request to authenticate, in any of the ways a client may try; each one counts towards the limit. */
@@ -81,23 +83,23 @@ internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts. */
     sealed interface PublicKeyAuth : Auth {
         /** A question whether a key may be used, asked before signing, so the client doesn't sign for nothing. */
-        data class KeyQuery(val username: String) : PublicKeyAuth
+        data class KeyQuery(val username: RawUsername) : PublicKeyAuth
 
         /** A key whose signature libssh has verified. */
-        data class SignedKey(val username: String, val fingerprint: String) : PublicKeyAuth
+        data class SignedKey(val username: RawUsername, val fingerprint: String) : PublicKeyAuth
 
         /** A verified key whose user name or fingerprint couldn't be read. */
         data object Unreadable : PublicKeyAuth
 
         /** A key whose signature libssh couldn't verify. */
-        data class Unverified(val username: String) : PublicKeyAuth
+        data class Unverified(val username: RawUsername) : PublicKeyAuth
     }
 
     /** Authentication with a password, which the server never accepts. */
-    data class PasswordAuth(val username: String) : Auth
+    data class PasswordAuth(val username: RawUsername) : Auth
 
     /** Any other way to authenticate, such as `none` or keyboard-interactive. */
-    data class OtherAuthMethod(val username: String) : Auth
+    data class OtherAuthMethod(val username: RawUsername) : Auth
 
     /** Opening a session channel, the one the chat runs on. */
     data object SessionChannel : SshRequest

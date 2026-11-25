@@ -73,12 +73,12 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## The log
 
-The `Log` is the one place that makes the server's log lines: every line is a `LogEntry`, and the fields, the replacement of `;` in what a client sent and the removal of control characters are done in one place. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go.
+The `Log` is the one place that makes the server's log lines: every line is a `LogEntry`, and the fields, the tabs between them and what may stand in a field are decided in one place. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go.
 
-Every line has the same nine columns, in the same order, and a column that means nothing for that line is empty:
+Every line has the same nine columns, in the same order, separated by tabs, and a column that means nothing for that line is empty:
 
 ```
-time ; event ; connection ; address ; fingerprint ; name ; nick ; result ; detail
+time → event → connection → address → fingerprint → name → nick → result → detail
 ```
 
 | Event | What it is | Columns it fills (besides the time) |
@@ -92,19 +92,23 @@ time ; event ; connection ; address ; fingerprint ; name ; nick ; result ; detai
 | `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason) or `LOST` (detail: libssh's explanation) |
 | `NOTE` | the server started or stopped, an error of ssh | detail: the text |
 
-Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Before the chat, the lines of one login are tied by the `ip:port` in the address column, which is the TCP connection itself, as a firewall or tcpdump sees it. A client that is gone before the server could read its address is logged as `unknown`. Message contents, passwords and keys are never logged; a user name is, as the client sent it.
+Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Before the chat, the lines of one login are tied by the `ip:port` in the address column, which is the TCP connection itself, as a firewall or tcpdump sees it. A client that is gone before the server could read its address is logged as `unknown`. Message contents, passwords and keys are never logged.
+
+**What a field may hold.** A tab can't be shown, so it never stays in a field, and nothing a client sent can add a column. A user name is logged byte for byte as the client sent it: `ssh` hands it over as a `RawUsername`, its bytes, unchecked, and the log keeps every character that shows as it is (letters of any script, digits, signs such as `;`, `@`, `.`, spaces, emoji) and writes every byte of one that is dangerous or invisible, of what isn't UTF-8, and of `\` as `\xNN`: `ali\x07ce`, `a\xe2\x80\x8bb` for a zero-width space. What shows, what is dangerous and what is invisible is the one rule of `DisplayText` (`isDisplayable`, `isInvisible`), the same that tidies a nick. Every other field only loses what can't be shown.
+
+(→ stands for a tab.)
 
 ```
-2026-11-24T10:00:00Z;AUTH;;203.0.113.7:50412;;alice;;METHOD_REFUSED;
-2026-11-24T10:00:00Z;AUTH;;203.0.113.7:50412;;alice;;KEY_OFFERED;
-2026-11-24T10:00:00Z;AUTH;;203.0.113.7:50412;SHA256:abc;alice;;KEY_ACCEPTED;
-2026-11-24T10:00:00Z;CONNECT;1;203.0.113.7:50412;SHA256:abc;alice;alice;ADMITTED;
-2026-11-24T10:05:00Z;NICK_CHANGE;1;;;;carol;CHANGED;alice
-2026-11-24T10:20:00Z;LEAVE;1;;;;;DROPPED;FLOODING
-2026-11-24T10:22:00Z;DROP;;203.0.113.5:40211;;;;TOO_MANY_CONNECTIONS;
-2026-11-24T10:25:00Z;AUTH;;198.51.100.4:61002;;root;;PASSWORD_REFUSED;
-2026-11-24T10:25:01Z;LOGIN_FAILED;;198.51.100.4:61002;;;;CLOSED_DURING_LOGIN;Socket error: disconnected
-2026-11-24T10:30:00Z;NOTE;;;;;;;Server stopped.
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→→alice→→METHOD_REFUSED→
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→→alice→→KEY_OFFERED→
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→SHA256:abc→alice→→KEY_ACCEPTED→
+2026-11-24T10:00:00Z→CONNECT→1→203.0.113.7:50412→SHA256:abc→alice→alice→ADMITTED→
+2026-11-24T10:05:00Z→NICK_CHANGE→1→→→→carol→CHANGED→alice
+2026-11-24T10:20:00Z→LEAVE→1→→→→→DROPPED→FLOODING
+2026-11-24T10:22:00Z→DROP→→203.0.113.5:40211→→→→TOO_MANY_CONNECTIONS→
+2026-11-24T10:25:00Z→AUTH→→198.51.100.4:61002→→root→→PASSWORD_REFUSED→
+2026-11-24T10:25:01Z→LOGIN_FAILED→→198.51.100.4:61002→→→→CLOSED_DURING_LOGIN→Socket error: disconnected
+2026-11-24T10:30:00Z→NOTE→→→→→→→Server stopped.
 ```
 
 ## The three limits

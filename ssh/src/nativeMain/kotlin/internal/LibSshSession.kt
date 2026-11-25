@@ -2,16 +2,20 @@
 
 package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.ssh.RawUsername
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.staticCFunction
@@ -181,7 +185,7 @@ private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
     when (ssh_message_auth_publickey_state(sshMessage)) {
         SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.KeyQuery(usernameOf(sshMessage))
         SSH_PUBLICKEY_STATE_VALID -> {
-            val username = ssh_message_auth_user(sshMessage)?.toKString()
+            val username = usernameOrNull(sshMessage)
             val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull)
             if (username == null || fingerprint == null) SshRequest.PublicKeyAuth.Unreadable
             else SshRequest.PublicKeyAuth.SignedKey(username, fingerprint)
@@ -189,8 +193,19 @@ private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
         else -> SshRequest.PublicKeyAuth.Unverified(usernameOf(sshMessage))
     }
 
-// "" if libssh gives no user name, so that a request without one still reaches the log.
-private fun usernameOf(sshMessage: ssh_message): String = ssh_message_auth_user(sshMessage)?.toKString().orEmpty()
+// Empty if libssh gives no user name, so that a request without one still reaches the log.
+private fun usernameOf(sshMessage: ssh_message): RawUsername = usernameOrNull(sshMessage) ?: RawUsername(ByteArray(0))
+
+// The bytes as the client sent them, not decoded, so that what isn't UTF-8 survives.
+private fun usernameOrNull(sshMessage: ssh_message): RawUsername? =
+    ssh_message_auth_user(sshMessage)?.let { RawUsername(bytesOf(it)) }
+
+// The bytes of a C string, up to its terminating zero; the posix strlen binding takes only a Kotlin String.
+private fun bytesOf(text: CPointer<ByteVar>): ByteArray {
+    var length = 0
+    while (text[length] != 0.toByte()) length++
+    return text.readBytes(length)
+}
 
 // libssh has verified the signature before this is called.
 private fun fingerprintOrNull(key: ssh_key): String? = memScoped {

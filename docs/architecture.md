@@ -126,7 +126,7 @@ sequenceDiagram
         A->>L: ssh_message_type(), ssh_message_subtype(), ssh_message_auth_publickey_state()
         L-->>A: SSH_REQUEST_AUTH, SSH_AUTH_METHOD_PUBLICKEY, SSH_PUBLICKEY_STATE_NONE
         A->>L: ssh_message_auth_user(message)
-        L-->>A: user name (char pointer, copied into a Kotlin String), for the log
+        L-->>A: user name (char pointer, its bytes copied up to the zero, not decoded), for the log
         A-->>G: SshRequest.PublicKeyAuth.KeyQuery(username)
         G->>A: requestSignature()
         A->>L: ssh_message_auth_reply_pk_ok_simple(message)
@@ -141,7 +141,7 @@ sequenceDiagram
     A->>L: ssh_message_type(), ssh_message_subtype(), ssh_message_auth_publickey_state()
     L-->>A: SSH_REQUEST_AUTH, SSH_AUTH_METHOD_PUBLICKEY, SSH_PUBLICKEY_STATE_VALID
     A->>L: ssh_message_auth_user(message)
-    L-->>A: user name (char pointer, copied into a Kotlin String)
+    L-->>A: user name (char pointer, its bytes copied up to the zero, not decoded)
     A->>L: ssh_message_auth_pubkey(message)
     L-->>A: ssh_key
     A->>L: ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256)

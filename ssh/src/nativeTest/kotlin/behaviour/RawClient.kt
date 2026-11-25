@@ -70,9 +70,10 @@ import kotlin.time.TimeSource
  * A libssh client for the behaviour tests that logs in step by step and then ends its connection in the way a test
  * asks: a reset, or a vanishing without a goodbye. It never blocks, so one test thread can take turns with the
  * server's session: each [step] does what can be done now. It owns its session, its channel and its key. It logs in
- * with a signed request at once, or with [probesKeyFirst] asks first whether the key would do, as OpenSSH does. Test thread only.
+ * with a signed request at once, or with [probesKeyFirst] asks first whether the key would do, as OpenSSH does. It logs
+ * in as [user], bytes that need not be UTF-8. Test thread only.
  */
-internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false) {
+internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false, user: ByteArray = USER.encodeToByteArray()) {
     private enum class Stage { CONNECTING, AUTHENTICATING, OPENING_CHANNEL, REQUESTING_SHELL, LOGGED_IN }
 
     private val session = ssh_new() ?: error("ssh_new failed")
@@ -96,7 +97,7 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
         memScoped {
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, "127.0.0.1".cstr.ptr)
             ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
-            ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, USER.cstr.ptr)
+            (user + 0).usePinned { ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, it.addressOf(0)) } // C string: bytes and a zero
         }
         ssh_set_blocking(session, 0)
     }
