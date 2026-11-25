@@ -89,8 +89,8 @@ class LibSshServerTest {
         val raw = RawClient(running.port)
         try {
             val client = running.logIn(raw)
-            assertEquals(RawClient.USER, client.sshUsername)
-            assertEquals("127.0.0.1", client.ipAddress)
+            assertEquals(RawClient.USER, client.sshUsername.toText())
+            assertTrue(client.clientAddress.matches(Regex("""127\.0\.0\.1:\d+""")), client.clientAddress)
             client.closeNow()
         } finally {
             raw.close()

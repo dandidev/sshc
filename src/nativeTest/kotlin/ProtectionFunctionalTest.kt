@@ -12,6 +12,9 @@ private const val RESETS_PER_SOURCE = 10
 
 private const val REFUSED_PASSWORD = "never-valid-password"
 
+// The server's limit on requests to authenticate in one login, of any kind.
+private const val MAX_AUTH_REQUESTS = 20
+
 // Keeping each request would grow the server by about 68 MB. Not keeping them still moves it by about 8 MB.
 private const val FLOODED_CHANNEL_OPENS = 200_000
 private const val MAX_FLOOD_GROWTH_KIB = 30 * 1024L
@@ -66,8 +69,8 @@ class ProtectionFunctionalTest {
     fun `connections over the given limit are dropped and those within it stay`() = withServer(maxConnections = 2) { server ->
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
-        server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("DROP;;127.0.3.7;;;;TOO_MANY_CONNECTIONS;")
+        val third = server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
+        server.awaitLog("DROP\t\t${localAddressOf(third)}\t\t\t\tTOO_MANY_CONNECTIONS\t")
         server.loginOver(first, user = "first").await("Welcome")
         server.loginOver(second, user = "second").await("Welcome")
     }
@@ -78,7 +81,8 @@ class ProtectionFunctionalTest {
         bob.await("Welcome")
         val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
         hostile.await("this name is not allowed")
-        val log = server.awaitLog(";NICK_NOT_ALLOWED;")
+        // The name reaches the log byte for byte, escaped, so that it shows and can't act on a terminal.
+        val log = server.awaitLog("\t\\x1b[2J\\x07evil\\x0d\\x0a* fake\t\tNICK_NOT_ALLOWED\t")
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
@@ -105,7 +109,7 @@ class ProtectionFunctionalTest {
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
         client.login()
         client.await("Welcome")
-        val log = server.awaitLog(";alice;alice;ADMITTED;")
+        val log = server.awaitLog("\talice\talice\tADMITTED\t")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -127,9 +131,54 @@ class ProtectionFunctionalTest {
     }
 
     @Test
+    fun `every password attempt is logged with the user name and the login's end too`() = withServer { server ->
+        val client = server.connectWithoutLogin("alice", source = "127.0.3.18")
+        assertFalse(client.tryPassword(REFUSED_PASSWORD))
+        server.awaitLog("\tAUTH\t\t${client.address}\t\talice\t\tPASSWORD_REFUSED\t")
+        client.close()
+        val log = server.awaitLog("\tLOGIN_FAILED\t\t${client.address}\t\t\t\tCLOSED_DURING_LOGIN\t")
+        assertFalse(REFUSED_PASSWORD in log, log)
+    }
+
+    @Test
+    fun `a refused exec is logged with the user name`() = withServer { server ->
+        val client = server.connectWithoutLogin("sneaky", source = "127.0.3.19")
+        client.authenticate()
+        client.openChannel()
+        assertFalse(client.tryExec("id"))
+        val log = server.awaitLog("\tsneaky\t\tEXEC_REFUSED\t")
+        assertTrue(log.lines().any { it.contains("\tREQUEST\t\t${client.address}\t") && it.endsWith("\tsneaky\t\tEXEC_REFUSED\t") }, log)
+    }
+
+    @Test
+    fun `a connection that closes before SSH is logged with its address`() = withServer { server ->
+        val socket = server.openSilentConnection("127.0.3.20")
+        val address = localAddressOf(socket)
+        server.closeConnection(socket)
+        // libssh tells a client gone before the key exchange as a failed key exchange.
+        server.awaitLog("\tLOGIN_FAILED\t\t$address\t\t\t\tKEX_FAILED\tSocket error: disconnected")
+    }
+
+    @Test
+    fun `a client that does not speak SSH is logged as a failed key exchange with libssh's explanation`() = withServer { server ->
+        val socket = server.openSilentConnection("127.0.3.21")
+        server.sendRaw(socket, "this is not an SSH client\r\n")
+        val log = server.awaitLog("\tLOGIN_FAILED\t\t${localAddressOf(socket)}\t\t\t\tKEX_FAILED\t")
+        val line = log.lines().single { "\tKEX_FAILED\t" in it }
+        assertTrue(line.substringAfter("\tKEX_FAILED\t").isNotBlank(), line)
+    }
+
+    @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
-        server.tryLoginsUntilRefused()
-        server.awaitLog("DROP;;127.0.0.1;;;;TOO_MANY_AUTH_REQUESTS;")
+        val address = server.tryLoginsUntilRefused()
+        server.awaitLog("DROP\t\t$address\t\t\t\tTOO_MANY_AUTH_REQUESTS\t")
+    }
+
+    @Test
+    fun `too many password attempts are thrown out too`() = withServer { server ->
+        val client = server.connectWithoutLogin("root", source = "127.0.3.22")
+        repeat(MAX_AUTH_REQUESTS + 1) { client.tryPassword(REFUSED_PASSWORD) }
+        server.awaitLog("DROP\t\t${client.address}\t\t\t\tTOO_MANY_AUTH_REQUESTS\t")
     }
 
     @Test
@@ -140,15 +189,21 @@ class ProtectionFunctionalTest {
         flooder.await("Welcome")
         flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
         flooder.await("disconnected: too many messages")
-        server.awaitLog(";DROPPED;FLOODING")
+        server.awaitLog("\tDROPPED\tFLOODING")
         bob.await("flooder")
         bob.await("left")
     }
 
     @Test
+    fun `an invisible character in a name shows escaped in the log and the nick goes without it`() = withServer { server ->
+        server.connect("a\u200Bb", source = "127.0.3.23").await("Welcome")
+        server.awaitLog("\ta\\xe2\\x80\\x8bb\tab\tADMITTED\t")
+    }
+
+    @Test
     fun `semicolons in a nick cannot add log fields`() = withServer { server ->
         server.connect("a;b;c")
-        server.awaitLog(";a_b_c;a_b_c;ADMITTED;")
+        server.awaitLog("\ta;b;c\ta;b;c\tADMITTED\t")
     }
 
     @Test

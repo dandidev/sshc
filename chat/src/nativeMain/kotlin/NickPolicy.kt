@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
+import io.github.dandidev.sshc.terminal.DisplayText.isInvisible
 
 internal const val MAX_NICK_LENGTH = 24
 
@@ -18,7 +19,8 @@ public object NickPolicy {
 
     /**
      * Turns an untrusted name, an SSH username or a `/nick` argument, into a safe nick: without control characters
-     * and without invisible ones, which would make two nicks look the same.
+     * and without invisible ones, which would make two nicks look the same; a message keeps them, a nick, which is how
+     * a person is told from another, doesn't.
      */
     public fun cleanNick(raw: String, fingerprint: String): String =
         raw.filter { isDisplayable(it) && !isInvisible(it) }.trim()
@@ -30,10 +32,6 @@ public object NickPolicy {
     public fun shortFingerprint(fingerprint: String): String =
         fingerprint.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 }
-
-// Zero-width characters, the soft hyphen, direction marks and the like: they show as nothing. Kept in messages, where a
-// zero-width joiner holds an emoji together, but not in a nick, which is how a person is told from another.
-private fun isInvisible(ch: Char): Boolean = ch.category == CharCategory.FORMAT
 
 // Cuts to at most maxLength chars without leaving half of a surrogate pair behind.
 private fun String.truncate(maxLength: Int): String {

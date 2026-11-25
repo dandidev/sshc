@@ -1,9 +1,10 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.Received
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.ssh.MAX_QUEUED_OUTPUT_BYTES
 import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.MAX_QUEUED_OUTPUT_BYTES
+import io.github.dandidev.sshc.ssh.RawUsername
+import io.github.dandidev.sshc.ssh.Received
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,8 +43,8 @@ internal class LibSshConnection(
     private var isEnded = false
     private var isEndSignalled = false
 
-    override val ipAddress: String get() = session.ipAddress
-    override val sshUsername: String = ready.username
+    override val clientAddress: String get() = session.clientAddress
+    override val sshUsername: RawUsername = ready.username
     override val keyFingerprint: String = ready.fingerprint
 
     override var overflowedBuffer: Buffer? = null

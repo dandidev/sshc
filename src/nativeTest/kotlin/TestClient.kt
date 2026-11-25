@@ -68,6 +68,9 @@ class TestClient(
         checkHostKey(hostKey)
     }
 
+    /** This client's `ip:port`, as the server logs it. */
+    val address: String = localAddressOf(ssh_get_fd(session))
+
     /** Finishes a login that was left at the point right after the key exchange. */
     fun login() {
         authenticate()

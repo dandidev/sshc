@@ -54,20 +54,20 @@ class EventLoopTest {
 
     @Test
     fun `a client with a name the chat refuses is told why and dropped`() {
-        val hostile = FakeClientConnection("ali\u0007ce", ipAddress = "203.0.113.9")
+        val hostile = FakeClientConnection("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         server.rounds += { server.loggedIn += hostile }
         run()
         assertTrue(hostile.takeSentText().contains(NICK_NOT_ALLOWED_NOTICE))
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { ";203.0.113.9;" in it && it.endsWith(";NICK_NOT_ALLOWED;") }, "$logLines")
+        assertTrue(logged().any { "\t203.0.113.9:50001\t" in it && it.endsWith("\tNICK_NOT_ALLOWED\t") }, "$logLines")
     }
 
     @Test
     fun `what a client sends is served in the round it arrives`() {
         val alice = FakeClientConnection("alice")
-        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
+        val bob = FakeClientConnection("bob", clientAddress = "203.0.113.8:50001")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.clientSends("hello\r") }
         server.rounds += { assertTrue("hello" in bob.takeSentText(), "bob sees it in the same round") }
@@ -77,12 +77,12 @@ class EventLoopTest {
     @Test
     fun `a client dropped while events are delivered to it is closed in that round`() {
         val alice = FakeClientConnection("alice")
-        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
+        val bob = FakeClientConnection("bob", clientAddress = "203.0.113.8:50001")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.overflowedBuffer = Buffer.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
-        assertTrue(logged().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, "$logLines")
+        assertTrue(logged().any { it.endsWith("\tLEAVE\t2\t\t\t\t\tDROPPED\tNOT_READING") }, "$logLines")
     }
 
     @Test
@@ -140,7 +140,7 @@ class EventLoopTest {
     @Test
     fun `the reactor does not look for a connection that ended without a sign`() {
         val alice = FakeClientConnection("alice")
-        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
+        val bob = FakeClientConnection("bob", clientAddress = "203.0.113.8:50001")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += TIME_FOR_A_CHECK }
         server.rounds += {}
@@ -151,7 +151,7 @@ class EventLoopTest {
     @Test
     fun `a person whose connection was lost leaves at once`() {
         val alice = FakeClientConnection("alice")
-        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
+        val bob = FakeClientConnection("bob", clientAddress = "203.0.113.8:50001")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.isDisconnected = true }
         server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the connection was lost") }

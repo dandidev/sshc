@@ -1,18 +1,23 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.RawUsername
 import io.github.dandidev.sshc.ssh.Received
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientConnection
+
+/** Returns [text] as the bytes of a user name, as a test writes one. */
+internal fun username(text: String) = RawUsername(text.encodeToByteArray())
 
 /**
  * A logged-in client without SSH: a test plays what the client sends and how its connection fares, and
  * reads what was sent to it, whether it was told to quit, and how it was closed.
  */
 internal class FakeClientConnection(
-    override val sshUsername: String = "alice",
-    override val ipAddress: String = "203.0.113.7",
+    name: String = "alice",
+    override val clientAddress: String = "203.0.113.7:50001",
 ) : ClientConnection {
-    override val keyFingerprint = "SHA256:$sshUsername"
+    override val sshUsername = username(name)
+    override val keyFingerprint = "SHA256:$name"
     override var overflowedBuffer: Buffer? = null
     override var disconnectReason: String? = null
     // Like the real client, it signals when its connection ends, as libssh gives the program no other sign.

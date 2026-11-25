@@ -22,7 +22,7 @@ class LibSshConnectionTest {
     private val wakes = mutableListOf<Duration>()
 
     private fun newClient() = LibSshConnection(
-        session, LoginProgress.Completed(channel, "alice", "SHA256:alice"), { now },
+        session, LoginProgress.Completed(channel, username("alice"), "SHA256:alice"), { now },
         wakeAt = { wakes += it },
         onClose = { isCountedAsClosed = true },
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxQueuedOutputBytes = TEST_MAX_UNSENT_BYTES,

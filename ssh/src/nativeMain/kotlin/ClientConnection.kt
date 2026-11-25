@@ -8,11 +8,11 @@ public const val MAX_QUEUED_OUTPUT_BYTES: Int = 256 * 1024
  * order and the steps of a graceful close stay behind it. The program must [closeNow] it. Reactor thread only.
  */
 public interface ClientConnection {
-    /** The client's numeric address, or "unknown". */
-    public val ipAddress: String
+    /** The client's numeric address and port, `ip:port`, or "unknown". */
+    public val clientAddress: String
 
     /** The SSH username, as the client sent it, untrusted. */
-    public val sshUsername: String
+    public val sshUsername: RawUsername
 
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val keyFingerprint: String

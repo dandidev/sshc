@@ -11,7 +11,7 @@ The contract is what the package `io.github.dandidev.sshc.terminal` declares `pu
 | `Terminal.kt` | `Terminal`: `read` the bytes a client sent into lines, `askWidth`, `trySetWidth`, `turnRlwrapOn` and `turnRlwrapOff` for the screen's settings, `showPrompt` after each Enter, and `show`, the one way other text reaches the screen. `TypedLines`: what one read gave. |
 | `Placement.kt` | `Placement`: where `show` puts its lines: `Reply` right after Enter, `Meanwhile` while the user may be typing (with the prompt that may follow), `Last` for the connection's last lines. |
 | `StyledText.kt` | `StyledText`, `Span` and `TextColor`: a line with colors but without terminal codes. |
-| `DisplayText.kt` | `DisplayText.isDisplayable`: the one rule for what may reach a terminal or the log. |
+| `DisplayText.kt` | `DisplayText.isDisplayable`: the one rule for what may reach a terminal or the log. `DisplayText.isInvisible`: the one rule for what shows as nothing. |
 
 ## How to use it
 

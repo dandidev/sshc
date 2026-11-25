@@ -127,6 +127,12 @@ class TestServer(maxConnections: Int? = null) {
     /** Waits until the server closes the connection [fd]. */
     fun awaitHangUp(fd: Int) = io.github.dandidev.sshc.awaitHangUp(fd) // the plain name would call this member
 
+    /** Ends the connection [fd] with a normal close. */
+    fun closeConnection(fd: Int) {
+        close(fd)
+        sockets.remove(fd)
+    }
+
     /** Ends the connection [fd] with a reset instead of a normal close. */
     fun resetConnection(fd: Int) = memScoped {
         val noLinger = alloc<linger> {
@@ -138,13 +144,14 @@ class TestServer(maxConnections: Int? = null) {
         sockets.remove(fd)
     }
 
-    /** Keeps asking whether a client key would do, until the server stops answering. */
-    fun tryLoginsUntilRefused() = memScoped {
+    /** Keeps asking whether a client key would do, until the server stops answering; returns the client's address. */
+    fun tryLoginsUntilRefused(): String = memScoped {
         val session = ssh_new() ?: error("ssh_new failed")
         ssh_options_set(session, ssh_options_e.SSH_OPTIONS_HOST, LOCALHOST.cstr.ptr)
         ssh_options_set(session, ssh_options_e.SSH_OPTIONS_PORT, alloc<IntVar> { value = port }.ptr)
         ssh_options_set(session, ssh_options_e.SSH_OPTIONS_USER, GUESSER.cstr.ptr)
         check(ssh_connect(session) == SSH_OK) { "connect failed" }
+        val address = localAddressOf(ssh_get_fd(session))
         val publicKey = alloc<ssh_keyVar>()
         check(ssh_pki_export_privkey_to_pubkey(clientKeyOf(GUESSER), publicKey.ptr) == SSH_OK) { "key export failed" }
         var attempts = 0
@@ -153,6 +160,7 @@ class TestServer(maxConnections: Int? = null) {
         }
         ssh_key_free(publicKey.value)
         ssh_free(session)
+        address
     }
 
     /** A TCP connection that never says anything, from [source]. */
@@ -259,6 +267,16 @@ private fun MemScope.addressOf(ip: String, port: Int): sockaddr_in = alloc {
     sin_family = AF_INET.convert()
     sin_addr.s_addr = ip.split('.').foldRight(0u) { octet, bytes -> (bytes shl 8) or octet.toUInt() } // little-endian
     sin_port = posix_htons(port.convert()).convert()
+}
+
+/** Returns the `ip:port` of this side of the socket [fd], as the server logs it for the client. */
+internal fun localAddressOf(fd: Int): String = memScoped {
+    val address = alloc<sockaddr_in>()
+    val length = alloc<socklen_tVar> { value = sizeOf<sockaddr_in>().convert() }
+    check(getsockname(fd, address.ptr.reinterpret(), length.ptr) == 0) { "getsockname failed" }
+    val bytes = address.sin_addr.s_addr // little-endian, as in addressOf
+    val ip = (0..3).joinToString(".") { ((bytes shr (8 * it)) and 0xffu).toString() }
+    "$ip:${posix_htons(address.sin_port.toShort()).toUShort()}" // htons swaps the bytes back, as ntohs would
 }
 
 // Bound to source, so that the server sees that address as the peer.

@@ -37,11 +37,11 @@ internal class VisitRegistry(
      * told why and closed. The answer of the chat is logged either way.
      */
     fun openOrNull(client: ClientConnection): Visit? {
-        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername, pickColor()))) {
+        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername.toText(), pickColor()))) {
             "a join is answered"
         }
         val connection = ++connectionsOpened
-        log.queue(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
+        log.queue(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.clientAddress, admission))
         when (admission) {
             is Admission.Admitted -> {}
             Admission.NickNotAllowed -> return refuse(client, Notice.NickNotAllowed)
@@ -49,7 +49,9 @@ internal class VisitRegistry(
             is Admission.NickTaken -> return refuse(client, Notice.NickTaken(admission.nick))
         }
         val user = checkNotNull(chat.userOrNull(client.keyFingerprint)) { "the local log applies a join at once" }
-        val visit = Visit(client, user, commandLog, floodGuard, pickColor)
+        val visit = Visit(client, user, commandLog, floodGuard, pickColor) { oldNick, nick, result ->
+            log.queue(LogEntry.NickChange(connection, oldNick, nick, result))
+        }
         visits[user] = visit
         connectionNumberOf[visit] = connection
         return visit

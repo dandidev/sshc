@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.ssh.internal
 import io.github.dandidev.sshc.ssh.LoginRejection
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.LoginListener
+import io.github.dandidev.sshc.ssh.LoginEvent
 import kotlin.time.Duration
 
 /**
@@ -38,11 +39,7 @@ internal class ConnectionTable(
             val login = logins.next()
             when (val status = login.step()) {
                 LoginProgress.InProgress -> continue
-                LoginProgress.Failed -> login.close()
-                is LoginProgress.Rejected -> {
-                    events.loginRejected(login.ipAddress, status.reason)
-                    login.close()
-                }
+                is LoginProgress.Failed, is LoginProgress.Rejected -> endUnfinished(login, status)
                 is LoginProgress.Completed -> finished += handOver(login, status)
             }
             logins.remove()
@@ -60,17 +57,29 @@ internal class ConnectionTable(
     private fun admitNewClient() {
         val session = acceptSessionOrNull() ?: return
         if (pending.size + handedOver.size >= maxConnections) {
-            events.loginRejected(session.ipAddress, LoginRejection.TOO_MANY_CONNECTIONS)
+            events.loginEvent(LoginEvent.Rejected(session.clientAddress, LoginRejection.TOO_MANY_CONNECTIONS))
             session.close()
             return
         }
         val login = PendingLogin(session, events, clock)
-        if (login.step() != LoginProgress.InProgress) {
-            login.close()
+        val status = login.step()
+        if (status != LoginProgress.InProgress) {
+            endUnfinished(login, status)
             return
         }
         pending += login
         wakeAt(login.deadline)
+    }
+
+    // A login that ends without handing over a client is reported once, and closed. A first step can't complete a
+    // login, as the client needs answers first; such a login would be closed unreported, as before.
+    private fun endUnfinished(login: PendingLogin, status: LoginProgress) {
+        when (status) {
+            is LoginProgress.Failed -> events.loginEvent(LoginEvent.Failed(login.clientAddress, status.end, status.error))
+            is LoginProgress.Rejected -> events.loginEvent(LoginEvent.Rejected(login.clientAddress, status.reason))
+            LoginProgress.InProgress, is LoginProgress.Completed -> {}
+        }
+        login.close()
     }
 
     // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,

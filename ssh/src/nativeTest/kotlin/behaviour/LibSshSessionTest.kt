@@ -6,11 +6,13 @@ import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
 import io.github.dandidev.sshc.ssh.internal.SshRequest
+import io.github.dandidev.sshc.ssh.internal.username
 import kotlinx.cinterop.ExperimentalForeignApi
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
 import libssh.SSH_ERROR
 import platform.posix.usleep
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -20,6 +22,9 @@ import kotlin.test.assertTrue
 
 private const val RETRIES = 100
 private const val PAUSE_MICROSECONDS = 1000u
+
+// A bell, a byte that is no UTF-8 and a field separator, each of which a log must keep.
+private val NOT_UTF8_USER = byteArrayOf('a'.code.toByte(), 0x07, 0xff.toByte(), ';'.code.toByte())
 
 /**
  * What `LibSshSession` makes of libssh's results, measured against a real loopback connection with libssh 0.12.2: the
@@ -52,24 +57,24 @@ class LibSshSessionTest {
     }
 
     @Test
-    fun `has no error and the loopback address for a session that is fine`() = withWrappedSession { wrapped ->
+    fun `has no error and the loopback address with the client's port for a session that is fine`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         assertNull(wrapped.session.lastError)
-        assertEquals("127.0.0.1", wrapped.session.ipAddress)
+        assertEquals("127.0.0.1:${wrapped.client.localPort}", wrapped.session.clientAddress)
     }
 
     @Test
-    fun `offers a client that asks only public key authentication and sees its request as another kind`() = withWrappedSession { wrapped ->
+    fun `offers a client that asks only public key authentication and sees its request as another kind with the user name`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         wrapped.session.allowOnlyPublicKeyAuth()
         var offered: Int? = null
-        var sawOtherAuth = false
+        var otherAuth: SshRequest.OtherAuthMethod? = null
         repeat(RETRIES) {
             if (offered == null) {
                 wrapped.client.stepConnecting()
-                when (wrapped.session.nextRequestOrNull()) {
-                    SshRequest.OtherAuthMethod -> {
-                        sawOtherAuth = true
+                when (val request = wrapped.session.nextRequestOrNull()) {
+                    is SshRequest.OtherAuthMethod -> {
+                        otherAuth = request
                         wrapped.session.rejectRequest()
                     }
                     null -> {}
@@ -79,8 +84,24 @@ class LibSshSessionTest {
                 usleep(PAUSE_MICROSECONDS)
             }
         }
-        assertTrue(sawOtherAuth, "no request of another kind of authentication")
+        assertEquals(SshRequest.OtherAuthMethod(username(RawClient.USER)), otherAuth)
         assertEquals(SSH_AUTH_METHOD_PUBLICKEY.toInt(), offered)
+    }
+
+    @Test
+    fun `gives a password authentication as its own kind with the user name`() = withWrappedSession { wrapped ->
+        wrapped.awaitKeyExchange()
+        wrapped.session.allowOnlyPublicKeyAuth()
+        var request: SshRequest? = null
+        repeat(RETRIES) {
+            if (request !is SshRequest.PasswordAuth) {
+                if (wrapped.client.stepConnecting()) wrapped.client.tryPasswordOrNull()
+                request = wrapped.session.nextRequestOrNull()
+                if (request != null) wrapped.session.rejectRequest()
+                usleep(PAUSE_MICROSECONDS)
+            }
+        }
+        assertEquals(SshRequest.PasswordAuth(username(RawClient.USER)), request)
     }
 
     @Test
@@ -90,8 +111,18 @@ class LibSshSessionTest {
         assertEquals(SshRequest.Other, wrapped.nextRequest())
         wrapped.session.rejectRequest()
         val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
-        assertEquals(RawClient.USER, signed.username)
+        assertEquals(RawClient.USER, signed.username.toText())
         assertEquals(fingerprintOf(wrapped.client.publicKey), signed.fingerprint)
+    }
+
+    @Test
+    fun `gives the user name byte for byte when it is not UTF-8`() = withWrappedSession(user = NOT_UTF8_USER) { wrapped ->
+        wrapped.awaitKeyExchange()
+        wrapped.session.allowOnlyPublicKeyAuth()
+        wrapped.nextRequest()
+        wrapped.session.rejectRequest()
+        val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
+        assertContentEquals(NOT_UTF8_USER, signed.username.toBytes())
     }
 
     @Test
@@ -100,7 +131,7 @@ class LibSshSessionTest {
         wrapped.session.allowOnlyPublicKeyAuth()
         wrapped.nextRequest()
         wrapped.session.rejectRequest()
-        assertEquals(SshRequest.PublicKeyAuth.KeyQuery, wrapped.nextRequest())
+        assertEquals(SshRequest.PublicKeyAuth.KeyQuery(username(RawClient.USER)), wrapped.nextRequest())
         wrapped.session.requestSignature()
         assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
     }
@@ -137,6 +168,13 @@ class LibSshSessionTest {
             }
         }
         assertEquals(SSH_ERROR, answer)
+    }
+
+    @Test
+    fun `gives a request to run a command as its own kind`() = withWrappedSession { wrapped ->
+        wrapped.logIn(discardFurtherRequests = false)
+        wrapped.client.askForExecOrNull()
+        assertEquals(SshRequest.ExecRequest, awaitRequestAfterPoll(wrapped))
     }
 
     @Test

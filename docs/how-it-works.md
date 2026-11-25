@@ -30,7 +30,7 @@ The word **client** means only the program on the other end, such as OpenSSH; th
 
 1. Alice runs `ssh -T -p 2222 alice@server`. The program's loop is waiting; the new connection wakes it.
 2. The firewall has already let Alice's connection through: it allows at most 16 from one address, and from one address 20 new ones at once, then one every 5 seconds ([nftables.md](nftables.md)). The module `ssh` lets her in if it holds fewer than 256 connections (or what the server was started with). Logins in progress count too: a client holds a socket before it has proved anything. The rate is there so that one address can't keep opening logins, nor flood the room with arrivals by reconnecting.
-3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 attempts with a key. Nothing is logged yet: the program hears of Alice when the login is done.
+3. The login runs inside `ssh`, over as many rounds as it takes: the key exchange, then authentication with a public key only (passwords are refused), then a session channel and a shell. A pty request is refused, so Alice's terminal stays in line mode and sends whole lines. The login has 60 seconds and at most 20 requests to authenticate, of any kind, as OpenSSH's `MaxAuthTries` counts them, so that a client can't try passwords for the whole minute. `ssh` reports every event of the login to the program, which logs each as a line of its own, with Alice's `ip:port`: each request to authenticate (`AUTH`, with the user name she sent), each request refused after it (`REQUEST`, such as an `exec` or a pty), and, if the login ends without her, how it ended (`LOGIN_FAILED`, or `DROP` for a broken rule). The program reports what happens and leaves scans and floods of attempts to the firewall: a client that is gone before its address can be read is logged as `unknown`.
 4. When the login is done, `ssh` hands over Alice's connection. If she typed something before this moment, it has kept it.
 5. The program proposes a `Join` command to the log, with her SSH user name, her key and a color it picked for her; today the log applies it at once. The chat alone decides who comes in, and answers with an `Admission`. Its rules, in this order: a name with anything a terminal could act on, or that could fake or reorder a line (control characters, line separators, bidi overrides), is no name (it only comes from a client that means harm, as OpenSSH itself refuses them); a key that is in the chat already is refused, as a person is in the chat once; a nick that is taken is refused. Her nick is the name, tidied: spaces around it go, a leading `*` goes, as it would pass for a server notice, it's cut to 24 characters, and an empty one becomes `guest-` and the start of her key's fingerprint. The invisible characters (a zero-width space, a soft hyphen, direction marks) go too: they would make `alice` and `alice` with one of them two nicks that look the same, and one in front of a `*` would hide it from the rule above. They stay in messages, where a zero-width joiner holds an emoji together. Letters that only look alike, such as a Cyrillic а for a Latin one, still get through: that's an open task. A `/nick` later goes through the same tidying and the same check of the nick.
 6. If the chat refuses, the program carries that out and decides nothing: Alice is told why, with exit status 1, and her connection is closed. Either way the log gets one `CONNECT` line with what she asked for and what the chat answered (see "The log" below). She never joined, so nobody else hears of it. The lines are "this name is not allowed, please connect with another one", "you are already logged in, please try again in a minute" and "name 'alice' is taken, please connect with another one".
@@ -73,29 +73,42 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## The log
 
-The `Log` is the one place that makes the server's log lines: every line is a `LogEntry`, and the fields, the replacement of `;` in what a client sent and the removal of control characters are done in one place. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go.
+The `Log` is the one place that makes the server's log lines: every line is a `LogEntry`, and the fields, the tabs between them and what may stand in a field are decided in one place. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go.
 
-Every line has the same nine columns, in the same order, and a column that means nothing for that line is empty:
+Every line has the same nine columns, in the same order, separated by tabs, and a column that means nothing for that line is empty:
 
 ```
-time ; event ; connection ; ip ; fingerprint ; name ; nick ; result ; detail
+time → event → connection → address → fingerprint → name → nick → result → detail
 ```
 
 | Event | What it is | Columns it fills (besides the time) |
 |---|---|---|
-| `CONNECT` | a person asked to come in, and the chat answered | connection, ip, fingerprint, name asked, nick, result: `ADMITTED`, `NICK_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
+| `AUTH` | a client asked during its login to authenticate | address, fingerprint (once a key is verified), name sent, result: `PASSWORD_REFUSED`, `METHOD_REFUSED`, `KEY_OFFERED`, `KEY_REFUSED` or `KEY_ACCEPTED` |
+| `REQUEST` | an authenticated client asked for something else than a session channel and a shell | address, fingerprint, name, result: `EXEC_REFUSED` or `REQUEST_REFUSED` |
+| `LOGIN_FAILED` | a login ended without a client and without a broken rule | address, result: `CLOSED_BEFORE_SSH`, `KEX_FAILED`, `CLOSED_DURING_LOGIN` or `LOGIN_ERROR`, detail: libssh's explanation |
+| `DROP` | a client was thrown out during its login | address, result: the reason |
+| `CONNECT` | a person asked to come in, and the chat answered | connection, address, fingerprint, name asked, nick, result: `ADMITTED`, `NICK_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
+| `NICK_CHANGE` | a person asked for another nick | connection, nick asked for, result: `CHANGED` or `NICK_TAKEN`, detail: the nick before |
 | `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason) or `LOST` (detail: libssh's explanation) |
-| `DROP` | a client was thrown out during its login | ip, result: the reason |
 | `NOTE` | the server started or stopped, an error of ssh | detail: the text |
 
-Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Message contents, passwords and keys are never logged.
+Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Before the chat, the lines of one login are tied by the `ip:port` in the address column, which is the TCP connection itself, as a firewall or tcpdump sees it. A client that is gone before the server could read its address is logged as `unknown`. Message contents, passwords and keys are never logged.
+
+**What a field may hold.** A tab can't be shown, so it never stays in a field, and nothing a client sent can add a column. A user name is logged byte for byte as the client sent it: `ssh` hands it over as a `RawUsername`, its bytes, unchecked, and the log keeps every character that shows as it is (letters of any script, digits, signs such as `;`, `@`, `.`, spaces, emoji) and writes every byte of one that is dangerous or invisible, of what isn't UTF-8, and of `\` as `\xNN`: `ali\x07ce`, `a\xe2\x80\x8bb` for a zero-width space. What shows, what is dangerous and what is invisible is the one rule of `DisplayText` (`isDisplayable`, `isInvisible`), the same that tidies a nick. Every other field only loses what can't be shown.
+
+(→ stands for a tab.)
 
 ```
-2026-11-24T10:00:00Z;CONNECT;1;203.0.113.7;SHA256:abc;alice;alice;ADMITTED;
-2026-11-24T10:00:05Z;CONNECT;2;203.0.113.8;SHA256:def;ALICE;ALICE;NICK_TAKEN;
-2026-11-24T10:20:00Z;LEAVE;1;;;;;DROPPED;FLOODING
-2026-11-24T10:22:00Z;DROP;;203.0.113.5;;;;TOO_MANY_CONNECTIONS;
-2026-11-24T10:30:00Z;NOTE;;;;;;;Server stopped.
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→→alice→→METHOD_REFUSED→
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→→alice→→KEY_OFFERED→
+2026-11-24T10:00:00Z→AUTH→→203.0.113.7:50412→SHA256:abc→alice→→KEY_ACCEPTED→
+2026-11-24T10:00:00Z→CONNECT→1→203.0.113.7:50412→SHA256:abc→alice→alice→ADMITTED→
+2026-11-24T10:05:00Z→NICK_CHANGE→1→→→→carol→CHANGED→alice
+2026-11-24T10:20:00Z→LEAVE→1→→→→→DROPPED→FLOODING
+2026-11-24T10:22:00Z→DROP→→203.0.113.5:40211→→→→TOO_MANY_CONNECTIONS→
+2026-11-24T10:25:00Z→AUTH→→198.51.100.4:61002→→root→→PASSWORD_REFUSED→
+2026-11-24T10:25:01Z→LOGIN_FAILED→→198.51.100.4:61002→→→→CLOSED_DURING_LOGIN→Socket error: disconnected
+2026-11-24T10:30:00Z→NOTE→→→→→→→Server stopped.
 ```
 
 ## The three limits

@@ -106,7 +106,7 @@ sequenceDiagram
     L-->>A: socket fd
     Note over A,L: the init also calls Poller.addFd(fd), which calls ssh_event_add_fd()
     S-->>N: LibSshSession / null
-    Note over N,A: if ConnectionTable already holds maxConnections, it tells LoginListener.loginRejected(TOO_MANY_CONNECTIONS) and LibSshSession.close() frees the session at once
+    Note over N,A: if ConnectionTable already holds maxConnections, it tells LoginListener.loginEvent(Rejected(TOO_MANY_CONNECTIONS)) and LibSshSession.close() frees the session at once
 
     N->>G: Login(session, events, clock)
     Note over N,G: step() runs once per loop round. Between rounds the EventLoop waits in the poll until the client's socket is readable, see Loop round
@@ -125,7 +125,9 @@ sequenceDiagram
         Note over A,L: native handle allocated: ssh_message
         A->>L: ssh_message_type(), ssh_message_subtype(), ssh_message_auth_publickey_state()
         L-->>A: SSH_REQUEST_AUTH, SSH_AUTH_METHOD_PUBLICKEY, SSH_PUBLICKEY_STATE_NONE
-        A-->>G: SshRequest.PublicKeyAuth.KeyQuery
+        A->>L: ssh_message_auth_user(message)
+        L-->>A: user name (char pointer, its bytes copied up to the zero, not decoded), for the log
+        A-->>G: SshRequest.PublicKeyAuth.KeyQuery(username)
         G->>A: requestSignature()
         A->>L: ssh_message_auth_reply_pk_ok_simple(message)
         A->>L: ssh_message_free(message)
@@ -139,7 +141,7 @@ sequenceDiagram
     A->>L: ssh_message_type(), ssh_message_subtype(), ssh_message_auth_publickey_state()
     L-->>A: SSH_REQUEST_AUTH, SSH_AUTH_METHOD_PUBLICKEY, SSH_PUBLICKEY_STATE_VALID
     A->>L: ssh_message_auth_user(message)
-    L-->>A: user name (char pointer, copied into a Kotlin String)
+    L-->>A: user name (char pointer, its bytes copied up to the zero, not decoded)
     A->>L: ssh_message_auth_pubkey(message)
     L-->>A: ssh_key
     A->>L: ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256)
