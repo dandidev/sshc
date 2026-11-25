@@ -34,30 +34,30 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeClientConnection(nick)
         val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
-        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
+        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
-            visit.processInput()
+            visit.processReceived()
         }
 
         fun endInput() {
             client.clientEndsInput()
-            visit.processInput()
+            visit.processReceived()
         }
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            visit.deliverEvents()
+            visit.showEvents()
             client.flush()
             return client.takeSentText()
         }
 
-        val isFlooding: Boolean get() = visit.ending == LeaveReason.Dropped(DropReason.FLOODING)
+        val isFlooding: Boolean get() = visit.leaveReason == LeaveReason.Dropped(DropReason.FLOODING)
 
         // A quit shows once the output is sent: the client is told its exit status.
         val isQuitting: Boolean get() {
-            visit.sendOutput()
+            visit.flush()
             return client.quitStatus == 0
         }
     }

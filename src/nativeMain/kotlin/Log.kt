@@ -16,7 +16,7 @@ private const val NO_ERROR = "no error"
  * The server's log: the one place that turns a [LogEntry] into a line, with the fields in one format and nothing
  * a client sent able to add a field or a control character, and that holds the lines in a bounded queue for the log
  * thread, as stdout can block and the reactor must not. When the queue is full, the oldest lines go. A line starts
- * with the time from [now]; the columns are the same in every line. [write] is called by the owner of what
+ * with the time from [now]; the columns are the same in every line. [queue] is called by the owner of what
  * happened, and [drain] runs on the log thread.
  */
 internal class Log(
@@ -26,7 +26,7 @@ internal class Log(
     private val lines = Channel<String>(QUEUE_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Queues the line for [entry], without control characters, as a line can quote what a client sent. */
-    fun write(entry: LogEntry) {
+    fun queue(entry: LogEntry) {
         lines.trySend(lineOf(entry).filter(::isDisplayable))
     }
 
@@ -46,11 +46,11 @@ internal class Log(
         is LogEntry.Connected -> {
             val (result, nick) = when (val admission = entry.admission) {
                 is Admission.Admitted -> "ADMITTED" to admission.nick
-                Admission.NickNotAllowed -> "NAME_NOT_ALLOWED" to ""
+                Admission.NickNotAllowed -> "NICK_NOT_ALLOWED" to ""
                 Admission.AlreadyIn -> "ALREADY_IN" to ""
                 is Admission.NickTaken -> "NICK_TAKEN" to admission.nick
             }
-            row("CONNECT", connection = entry.connection.toString(), ip = entry.ip, fingerprint = entry.fingerprint, name = entry.name, nick = nick, result = result)
+            row("CONNECT", connection = entry.connection.toString(), ip = entry.ipAddress, fingerprint = entry.fingerprint, name = entry.sshUsername, nick = nick, result = result)
         }
         is LogEntry.Left -> {
             val (result, detail) = when (val reason = entry.reason) {
@@ -60,7 +60,7 @@ internal class Log(
             }
             row("LEAVE", connection = entry.connection.toString(), result = result, detail = detail)
         }
-        is LogEntry.LoginDropped -> row("DROP", ip = entry.ip, result = entry.reason.name)
+        is LogEntry.LoginDropped -> row("DROP", ip = entry.ipAddress, result = entry.reason.name)
         is LogEntry.Note -> row("NOTE", detail = entry.text)
     }
 

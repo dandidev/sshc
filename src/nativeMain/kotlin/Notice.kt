@@ -45,12 +45,12 @@ internal sealed interface Notice {
     }
 
     /** The person's name holds what a terminal could act on; written before anything else. */
-    data object NameRefused : Notice {
+    data object NickNotAllowed : Notice {
         override val placement = Placement.Reply
     }
 
     /** The nick that the person's name makes is taken. */
-    data class NameTaken(val nick: String) : Notice {
+    data class NickTaken(val nick: String) : Notice {
         override val placement = Placement.Reply
     }
 

@@ -24,7 +24,7 @@ class LogTest {
         return lines
     }
 
-    private fun line(entry: LogEntry): String = written { it.write(entry) }.single()
+    private fun line(entry: LogEntry): String = written { it.queue(entry) }.single()
 
     @Test
     fun `a person who came in is logged with the name they asked for and the nick they got`() =
@@ -36,7 +36,7 @@ class LogTest {
     @Test
     fun `a name that is no name is logged as refused without a nick`() =
         assertEquals(
-            "$TIME;CONNECT;2;$IP;$KEY;evil;;NAME_NOT_ALLOWED;",
+            "$TIME;CONNECT;2;$IP;$KEY;evil;;NICK_NOT_ALLOWED;",
             line(LogEntry.Connected(2, "evil", KEY, IP, Admission.NickNotAllowed)),
         )
 
@@ -90,7 +90,7 @@ class LogTest {
             LogEntry.LoginDropped(IP, DropReason.LOGIN_TIMEOUT),
             LogEntry.Note("text"),
         )
-        assertEquals(setOf(COLUMNS), written { log -> entries.forEach(log::write) }.map { it.split(";").size }.toSet())
+        assertEquals(setOf(COLUMNS), written { log -> entries.forEach(log::queue) }.map { it.split(";").size }.toSet())
     }
 
     @Test
@@ -107,15 +107,15 @@ class LogTest {
     @Test
     fun `lines arrive in order`() {
         val lines = written {
-            it.write(LogEntry.Note("first"))
-            it.write(LogEntry.Note("second"))
+            it.queue(LogEntry.Note("first"))
+            it.queue(LogEntry.Note("second"))
         }
         assertEquals(listOf("first", "second"), lines.map { it.substringAfterLast(";") })
     }
 
     @Test
     fun `a stalled output loses the oldest lines only`() {
-        val lines = written { log -> (1..1500).forEach { log.write(LogEntry.Note("line$it")) } }
+        val lines = written { log -> (1..1500).forEach { log.queue(LogEntry.Note("line$it")) } }
         assertEquals(1024, lines.size)
         assertEquals("line477", lines.first().substringAfterLast(";"))
         assertEquals("line1500", lines.last().substringAfterLast(";"))

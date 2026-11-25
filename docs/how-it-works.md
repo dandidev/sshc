@@ -61,7 +61,7 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## A person leaves
 
-**A visit ends in one of three ways,** and `Visit.ending` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the closing `LEAVE` line to the log (`QUIT`, `DROPPED` with its reason, or `LOST` with libssh's explanation) and closes the visit.
+**A visit ends in one of three ways,** and `Visit.leaveReason` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the closing `LEAVE` line to the log (`QUIT`, `DROPPED` with its reason, or `LOST` with libssh's explanation) and closes the visit.
 
 **Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat, and `#main` tells everyone "alice left". Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
 
@@ -83,7 +83,7 @@ time ; event ; connection ; ip ; fingerprint ; name ; nick ; result ; detail
 
 | Event | What it is | Columns it fills (besides the time) |
 |---|---|---|
-| `CONNECT` | a person asked to come in, and the chat answered | connection, ip, fingerprint, name asked, nick, result: `ADMITTED`, `NAME_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
+| `CONNECT` | a person asked to come in, and the chat answered | connection, ip, fingerprint, name asked, nick, result: `ADMITTED`, `NICK_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
 | `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason) or `LOST` (detail: libssh's explanation) |
 | `DROP` | a client was thrown out during its login | ip, result: the reason |
 | `NOTE` | the server started or stopped, an error of ssh | detail: the text |

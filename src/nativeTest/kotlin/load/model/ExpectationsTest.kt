@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load.model
 
-import io.github.dandidev.sshc.TOO_MANY_MESSAGES
+import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.LeaveCause
@@ -73,7 +73,7 @@ class ExpectationsTest {
     fun `a message that the server refused for its limit is not expected any more`() {
         join("alice", "bob")
         said("alice", "too many")
-        expectations.onLine("alice", TOO_MANY_MESSAGES)
+        expectations.onLine("alice", TOO_MANY_MESSAGES_NOTICE)
         assertEquals(listOf(1L, 0L), listOf(ledger.stats().refused, ledger.stats().expected))
     }
 }

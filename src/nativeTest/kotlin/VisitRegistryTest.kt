@@ -51,7 +51,7 @@ class VisitRegistryTest {
 
     @Test
     fun `a client that logged in gets a visit`() {
-        val visit = visits.open(FakeClientConnection("alice"))
+        val visit = visits.openOrNull(FakeClientConnection("alice"))
         assertNotNull(visit)
         assertSame(visit, visits.visitOrNull(visit.user))
         assertEquals(listOf(visit), visits.all.toList())
@@ -59,25 +59,25 @@ class VisitRegistryTest {
 
     @Test
     fun `a person who came in is logged with the name they asked for and the nick they got`() {
-        visits.open(FakeClientConnection("alice", ipAddress = "203.0.113.7"))
+        visits.openOrNull(FakeClientConnection("alice", ipAddress = "203.0.113.7"))
         assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.7;SHA256:alice;alice;alice;ADMITTED;"))
     }
 
     @Test
     fun `a refused name is told why and closed with exit status 1 and logged`() {
         val hostile = FakeClientConnection("ali\u0007ce", ipAddress = "203.0.113.9")
-        assertNull(visits.open(hostile))
-        assertTrue(INVALID_NAME_NOTICE in hostile.takeSentText())
+        assertNull(visits.openOrNull(hostile))
+        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
         assertEquals(1, hostile.closeStatus)
-        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9;SHA256:alice;alice;;NAME_NOT_ALLOWED;"), logged().toString())
+        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9;SHA256:alice;alice;;NICK_NOT_ALLOWED;"), logged().toString())
     }
 
     @Test
     fun `a visit that broke a rule is closed and its leave is logged as a drop`() {
         val client = FakeClientConnection("alice", ipAddress = "203.0.113.7")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.overflowedBuffer = Buffer.OUTPUT
-        visit.sendOutput()
+        visit.flush()
         visits.closeIfOver(visit)
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
@@ -87,7 +87,7 @@ class VisitRegistryTest {
     @Test
     fun `a lost connection is logged with libssh's explanation`() {
         val client = FakeClientConnection("alice", ipAddress = "203.0.113.7")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.disconnectReason = "Socket error: disconnected"
         client.isDisconnected = true
         visits.closeIfOver(visit)
@@ -97,7 +97,7 @@ class VisitRegistryTest {
     @Test
     fun `a lost connection that libssh did not explain is logged as such`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.isDisconnected = true
         visits.closeIfOver(visit)
         assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;LOST;no error"))
@@ -106,7 +106,7 @@ class VisitRegistryTest {
     @Test
     fun `an explanation with a separator or a control character stays in its field`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.disconnectReason = "bad;text\nmore"
         client.isDisconnected = true
         visits.closeIfOver(visit)
@@ -118,16 +118,16 @@ class VisitRegistryTest {
     @Test
     fun `a quit and a drop are logged as what they are and not as lost`() {
         val quitting = FakeClientConnection("bob")
-        val quitter = visits.open(quitting)!!
+        val quitter = visits.openOrNull(quitting)!!
         quitting.clientSends("/quit\r")
-        quitter.processInput()
-        quitter.sendOutput()
+        quitter.processReceived()
+        quitter.flush()
         quitting.isDisconnected = true
         visits.closeIfOver(quitter)
         val dropped = FakeClientConnection("carol")
-        val drop = visits.open(dropped)!!
+        val drop = visits.openOrNull(dropped)!!
         dropped.overflowedBuffer = Buffer.OUTPUT
-        drop.sendOutput()
+        drop.flush()
         visits.closeIfOver(drop)
         assertTrue(logged().none { ";LOST;" in it }, logged().toString())
         assertTrue(leaves().any { it.endsWith(";LEAVE;1;;;;;QUIT;") }, leaves().toString())
@@ -138,7 +138,7 @@ class VisitRegistryTest {
 
     private fun lostVisit(name: String): Visit {
         val client = FakeClientConnection(name)
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.isDisconnected = true
         visits.closeIfOver(visit)
         return visit
@@ -155,10 +155,10 @@ class VisitRegistryTest {
     @Test
     fun `a quit leaves the chat before the client has closed the connection`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.clientSends("/quit\r")
-        visit.processInput()
-        visit.sendOutput()
+        visit.processReceived()
+        visit.flush()
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"), "the person is still in the chat")
         assertEquals(false, client.isClosed, "the client has not closed the connection yet")
@@ -168,10 +168,10 @@ class VisitRegistryTest {
     @Test
     fun `the leave is proposed once however many times the visit is seen`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.clientSends("/quit\r")
-        visit.processInput()
-        visit.sendOutput()
+        visit.processReceived()
+        visit.flush()
         repeat(3) { visits.closeIfOver(visit) } // while the client closes
         client.isDisconnected = true
         visits.closeIfOver(visit)
@@ -182,10 +182,10 @@ class VisitRegistryTest {
     @Test
     fun `a quit leaves the chat at once`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.clientSends("/quit\r")
-        visit.processInput()
-        visit.sendOutput()
+        visit.processReceived()
+        visit.flush()
         client.isDisconnected = true
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
@@ -195,9 +195,9 @@ class VisitRegistryTest {
     @Test
     fun `a drop leaves the chat at once`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         client.overflowedBuffer = Buffer.OUTPUT
-        visit.sendOutput()
+        visit.flush()
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
         assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
@@ -206,7 +206,7 @@ class VisitRegistryTest {
     @Test
     fun `a visit still going is left alone`() {
         val client = FakeClientConnection("alice")
-        val visit = visits.open(client)!!
+        val visit = visits.openOrNull(client)!!
         visits.closeIfOver(visit)
         assertEquals(false, client.isClosed)
         assertEquals(emptyList(), leaves())
@@ -215,7 +215,7 @@ class VisitRegistryTest {
     @Test
     fun `a shutdown tells everyone and closes every visit`() {
         val alice = FakeClientConnection("alice")
-        visits.open(alice)
+        visits.openOrNull(alice)
         visits.shutDownAll()
         assertTrue("server shutting down" in alice.takeSentText())
         assertTrue(alice.isClosed)
@@ -225,8 +225,8 @@ class VisitRegistryTest {
     @Test
     fun `a different key is a different person`() {
         val alice = FakeClientConnection("alice")
-        visits.open(alice)
-        visits.open(FakeClientConnection("bob"))
+        visits.openOrNull(alice)
+        visits.openOrNull(FakeClientConnection("bob"))
         assertEquals(false, alice.isClosed)
         assertEquals(2, visits.all.size)
     }
@@ -237,12 +237,12 @@ class VisitRegistryTest {
         val visits = registry(guard, log)
         val first = FakeClientConnection("alice")
         val second = FakeClientConnection("alice")
-        val firstVisit = visits.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
+        val firstVisit = visits.openOrNull(first)!!.also { first.clientSends("one\r"); it.processReceived() }
         first.isDisconnected = true
         visits.closeIfOver(firstVisit)
-        visits.open(second)!!.also { second.clientSends("two\r"); it.processInput() }
+        visits.openOrNull(second)!!.also { second.clientSends("two\r"); it.processReceived() }
         second.flush()
-        return TOO_MANY_MESSAGES in second.takeSentText()
+        return TOO_MANY_MESSAGES_NOTICE in second.takeSentText()
     }
 
     @Test
@@ -252,7 +252,7 @@ class VisitRegistryTest {
 
     @Test
     fun `a join is proposed with the picked color`() {
-        val first = visits.open(FakeClientConnection("alice"))!!
+        val first = visits.openOrNull(FakeClientConnection("alice"))!!
         val joins = proposed.filterIsInstance<ChatCommand.Join>()
         assertEquals(listOf(NickColor.CYAN), joins.map { it.color })
         assertEquals(NickColor.CYAN, first.user.profile.color)
@@ -260,9 +260,9 @@ class VisitRegistryTest {
 
     @Test
     fun `a nick that is taken is told with that nick and closed with exit status 1 and logged`() {
-        visits.open(FakeClientConnection("alice"))
+        visits.openOrNull(FakeClientConnection("alice"))
         val second = FakeClientConnection("ALICE", ipAddress = "203.0.113.7")
-        assertNull(visits.open(second))
+        assertNull(visits.openOrNull(second))
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
         assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:ALICE;ALICE;ALICE;NICK_TAKEN;"), logged().toString())
@@ -271,9 +271,9 @@ class VisitRegistryTest {
     @Test
     fun `a key that is in the chat already is told and closed with exit status 1 and logged and the old visit is left alone`() {
         val old = FakeClientConnection("alice")
-        val oldVisit = visits.open(old)!!
+        val oldVisit = visits.openOrNull(old)!!
         val again = FakeClientConnection("alice", ipAddress = "203.0.113.7")
-        assertNull(visits.open(again))
+        assertNull(visits.openOrNull(again))
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
         assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:alice;alice;;ALREADY_IN;"), logged().toString())
@@ -283,9 +283,9 @@ class VisitRegistryTest {
 
     @Test
     fun `a refused client gets no visit and does not come into the chat`() {
-        val bob = visits.open(FakeClientConnection("bob"))!!
+        val bob = visits.openOrNull(FakeClientConnection("bob"))!!
         bob.user.takeEvents()
-        visits.open(FakeClientConnection("ali\u0007ce"))
+        visits.openOrNull(FakeClientConnection("ali\u0007ce"))
         assertEquals(listOf(bob), visits.all.toList())
         assertTrue(bob.user.takeEvents().isEmpty())
     }
@@ -293,10 +293,10 @@ class VisitRegistryTest {
     @Test
     fun `a person whose first visit is over can come in again with the same key`() {
         val firstClient = FakeClientConnection("alice")
-        val first = visits.open(firstClient)!!
+        val first = visits.openOrNull(firstClient)!!
         firstClient.isDisconnected = true
         visits.closeIfOver(first)
-        val second = visits.open(FakeClientConnection("alice"))
+        val second = visits.openOrNull(FakeClientConnection("alice"))
         assertNotNull(second)
         assertEquals(listOf(second), visits.all.toList())
     }

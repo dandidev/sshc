@@ -8,9 +8,9 @@ import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
 
-internal const val TOO_MANY_MESSAGES = "* too many messages, this one was not sent"
+internal const val TOO_MANY_MESSAGES_NOTICE = "* too many messages, this one was not sent"
 internal const val FLOODING_NOTICE = "* disconnected: too many messages"
-internal const val INVALID_NAME_NOTICE = "* this name is not allowed, please connect with another one"
+internal const val NICK_NOT_ALLOWED_NOTICE = "* this name is not allowed, please connect with another one"
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
@@ -32,7 +32,7 @@ internal val HELP_LINES: List<String> = run {
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
     /** Returns the prompt: the nick in its color. */
-    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.user), Span(": "))
+    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.profile), Span(": "))
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
@@ -52,18 +52,18 @@ internal object ChatView {
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
         is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))
-        Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES))
+        Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
-        Notice.NameRefused -> listOf(plain(INVALID_NAME_NOTICE))
-        is Notice.NameTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
+        Notice.NickNotAllowed -> listOf(plain(NICK_NOT_ALLOWED_NOTICE))
+        is Notice.NickTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
         Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }
 
     private fun plain(text: String): StyledText = StyledText(Span(text))
 
-    private fun colored(user: Profile): Span = Span(user.nick, textColorOf(user.color))
+    private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
 
     private fun short(fingerprint: String): String = NickPolicy.shortFingerprint(fingerprint)
 

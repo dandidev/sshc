@@ -46,7 +46,7 @@ fun main(args: Array<String>) {
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
-        events = ServerEvents(log),
+        events = LoginLog(log),
         wakeAt = schedule::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.alsoWakeOn(ShutdownSignal.fd)
@@ -63,7 +63,7 @@ fun main(args: Array<String>) {
         reactorJob.join() // returns once signalled, with all connections closed
         server.stop() // with the logins still in progress, once the reactor no longer runs
 
-        log.write(LogEntry.Note("Server stopped."))
+        log.queue(LogEntry.Note("Server stopped."))
         log.close()
         withTimeoutOrNull(LOG_FLUSH_TIMEOUT) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write

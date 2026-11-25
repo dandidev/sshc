@@ -20,46 +20,46 @@ class UserCommandTest {
         user, Terminal { screen.append(it) },
         propose = { proposed += it; chat.apply(it) },
         pickColor = { NickColor.GREEN },
-        write = { notices += it },
+        show = { notices += it },
         requestQuit = { isQuitRequested = true },
     )
 
     private fun type(line: String) {
         when (val typed = parseLine(line)) {
-            is TypedLine.Command -> typed.command.run(typed.argument, context)
+            is ParsedLine.Command -> typed.command.run(typed.argument, context)
             else -> error("not a command: $typed")
         }
     }
 
     @Test
-    fun `plain text is a message`() = assertEquals(TypedLine.Message("hello /nick"), parseLine("hello /nick"))
+    fun `plain text is a message`() = assertEquals(ParsedLine.Message("hello /nick"), parseLine("hello /nick"))
 
     @Test
-    fun `a double slash sends a literal slash`() = assertEquals(TypedLine.Message("/etc/passwd"), parseLine("//etc/passwd"))
+    fun `a double slash sends a literal slash`() = assertEquals(ParsedLine.Message("/etc/passwd"), parseLine("//etc/passwd"))
 
     @Test
     fun `unknown commands never become messages`() {
-        assertEquals(TypedLine.Unknown("/foo"), parseLine("/foo secret"))
-        assertEquals(TypedLine.Unknown("/quitter"), parseLine("/quitter"))
-        assertEquals(TypedLine.Unknown("/"), parseLine("/"))
+        assertEquals(ParsedLine.Unknown("/foo"), parseLine("/foo secret"))
+        assertEquals(ParsedLine.Unknown("/quitter"), parseLine("/quitter"))
+        assertEquals(ParsedLine.Unknown("/"), parseLine("/"))
     }
 
     @Test
     fun `a command gets its trimmed argument`() {
-        assertEquals(TypedLine.Command(UserCommand.NICK, "Őry Béla"), parseLine("/nick   Őry Béla "))
-        assertEquals(TypedLine.Command(UserCommand.WIDTH, ""), parseLine("/width"))
+        assertEquals(ParsedLine.Command(UserCommand.NICK, "Őry Béla"), parseLine("/nick   Őry Béla "))
+        assertEquals(ParsedLine.Command(UserCommand.WIDTH, ""), parseLine("/width"))
     }
 
     @Test
     fun `a command without the argument it needs is misused`() {
-        assertEquals(TypedLine.Misused(UserCommand.NICK), parseLine("/nick"))
-        assertEquals(TypedLine.Misused(UserCommand.COLOR), parseLine("/color   "))
-        assertEquals(TypedLine.Misused(UserCommand.RLWRAP), parseLine("/rlwrap"))
+        assertEquals(ParsedLine.Misused(UserCommand.NICK), parseLine("/nick"))
+        assertEquals(ParsedLine.Misused(UserCommand.COLOR), parseLine("/color   "))
+        assertEquals(ParsedLine.Misused(UserCommand.RLWRAP), parseLine("/rlwrap"))
     }
 
     @Test
     fun `every command is found by its word`() {
-        for (command in UserCommand.entries) assertEquals(command, (parseLine(command.word + " x") as TypedLine.Command).command)
+        for (command in UserCommand.entries) assertEquals(command, (parseLine(command.word + " x") as ParsedLine.Command).command)
     }
 
     @Test
@@ -146,6 +146,6 @@ class UserCommandTest {
 
     @Test
     fun `a line with an at sign is a plain message now that there are no private messages`() {
-        assertEquals(TypedLine.Message("@bob szia"), parseLine("@bob szia"))
+        assertEquals(ParsedLine.Message("@bob szia"), parseLine("@bob szia"))
     }
 }
