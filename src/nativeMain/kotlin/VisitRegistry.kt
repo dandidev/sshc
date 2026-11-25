@@ -5,10 +5,13 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.terminal.Terminal
 
 private const val EXIT_STATUS_REFUSED = 1
+private const val NO_ERROR = "no error"
 
 /**
  * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
@@ -22,13 +25,10 @@ internal class VisitRegistry(
     private val chat: Chat,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
-    private val log: Log,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = mutableMapOf<User, Visit>()
     private val leaving = mutableSetOf<Visit>() // the visits whose person has left the chat, which happens once
-    private val connectionNumberOf = mutableMapOf<Visit, Long>() // the number each visit's lines in the log carry
-    private var connectionsOpened = 0L
 
     val all: Collection<Visit> get() = visits.values
 
@@ -37,11 +37,9 @@ internal class VisitRegistry(
      * told why and closed. The answer of the chat is logged either way.
      */
     fun openOrNull(client: ClientConnection): Visit? {
-        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername.toText(), pickColor()))) {
-            "a join is answered"
-        }
-        val connection = ++connectionsOpened
-        log.queue(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.clientAddress, admission))
+        val admission = commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername.toText(), pickColor()))
+        check(admission is Admission) { "a join is answered with an admission" }
+        logAdmission(client, admission)
         when (admission) {
             is Admission.Admitted -> {}
             Admission.NickNotAllowed -> return refuse(client, Notice.NickNotAllowed)
@@ -49,11 +47,8 @@ internal class VisitRegistry(
             is Admission.NickTaken -> return refuse(client, Notice.NickTaken(admission.nick))
         }
         val user = checkNotNull(chat.userOrNull(client.keyFingerprint)) { "the local log applies a join at once" }
-        val visit = Visit(client, user, commandLog, floodGuard, pickColor) { oldNick, nick, result ->
-            log.queue(LogEntry.NickChange(connection, oldNick, nick, result))
-        }
+        val visit = Visit(client, user, commandLog, floodGuard, pickColor)
         visits[user] = visit
-        connectionNumberOf[visit] = connection
         return visit
     }
 
@@ -70,11 +65,10 @@ internal class VisitRegistry(
         val leaveReason = visit.leaveReason ?: return
         if (leaving.add(visit)) commandLog.propose(ChatCommand.LeaveChat(visit.user.fingerprint))
         if (!visit.shouldClose) return
-        log.queue(LogEntry.Left(connectionNumberOf.getValue(visit), leaveReason))
+        logLeave(visit.user, leaveReason)
         visit.close()
         visits.remove(visit.user)
         leaving -= visit
-        connectionNumberOf -= visit
     }
 
     // Tells the client why it was refused, and closes it; there is no visit.
@@ -91,11 +85,32 @@ internal class VisitRegistry(
      */
     fun shutDownAll() {
         for (visit in visits.values) {
-            val leaveReason = visit.shutDown()
-            log.queue(LogEntry.Left(connectionNumberOf.getValue(visit), leaveReason))
+            logLeave(visit.user, visit.shutDown())
         }
         visits.clear()
         leaving.clear()
-        connectionNumberOf.clear()
+    }
+
+    private fun logAdmission(client: ClientConnection, admission: Admission) {
+        val person = "${quoted(client.sshUsername.toBytes())} ${client.keyFingerprint} from ${client.clientAddress}"
+        Log.info(
+            when (admission) {
+                is Admission.Admitted -> "Connected $person"
+                Admission.NickNotAllowed -> "Refused $person: nick not allowed"
+                Admission.AlreadyIn -> "Refused $person: already in"
+                is Admission.NickTaken -> "Refused $person: nick taken"
+            },
+        )
+    }
+
+    private fun logLeave(user: User, leaveReason: LeaveReason) {
+        val why = when (leaveReason) {
+            LeaveReason.Quit -> "quit"
+            is LeaveReason.Dropped -> "dropped, ${leaveReason.reason.words}"
+            // libssh can repeat what the client sent
+            is LeaveReason.Lost -> "connection lost (${leaveReason.error?.let { quoted(it) } ?: NO_ERROR})"
+            LeaveReason.Shutdown -> "server shutdown"
+        }
+        Log.info("Left ${quoted(user.profile.nick)} ${user.fingerprint}: $why")
     }
 }

@@ -1,10 +1,9 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginRejection
-import io.github.dandidev.sshc.ssh.LoginEnd
-import io.github.dandidev.sshc.ssh.LoginEvent
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
+import io.github.dandidev.sshc.ssh.takeLogged
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,9 +19,20 @@ private const val MAX_CONNECTIONS = 2
 class ConnectionTableTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
-    private val events = FakeLoginListener()
+    private val logLines = mutableListOf<String>()
     private val wakes = mutableListOf<Duration>()
-    private val connections = ConnectionTable({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now }, { wakes += it })
+    private val connections = ConnectionTable({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, { now }, { wakes += it })
+
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
+    }
+
+    // The lines logged since the test began that tell of a login ending without a client.
+    private fun endings(): List<String> {
+        logLines += takeLogged()
+        return logLines.filter { it.startsWith("INFO Dropped ") || it.startsWith("INFO Login from ") }
+    }
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
     // more than the round it's accepted in.
@@ -95,7 +105,7 @@ class ConnectionTableTest {
     }
 
     @Test
-    fun `a client beyond the limit is dropped and reported and gets no login`() {
+    fun `a client beyond the limit is dropped and logged and gets no login`() {
         logIn(loggingIn("alice", ALICE_ADDRESS))
         waiting += probing(BOB_ADDRESS)
         connections.processLogins()
@@ -104,7 +114,7 @@ class ConnectionTableTest {
         connections.processLogins()
         assertTrue(over.isClosed)
         assertEquals(emptyList(), over.answers)
-        assertEquals(listOf(LoginRejection.TOO_MANY_CONNECTIONS), events.drops)
+        assertEquals(listOf("INFO Dropped $BOB_ADDRESS during login: too many connections"), endings())
     }
 
     @Test
@@ -117,22 +127,22 @@ class ConnectionTableTest {
         waiting += next
         connections.processLogins()
         assertEquals(listOf(Answer.SIGNATURE_ASKED), next.answers)
-        assertEquals(emptyList(), events.drops)
+        assertEquals(emptyList(), endings())
     }
 
     @Test
-    fun `a login that breaks a rule is reported and closed`() {
+    fun `a login that breaks a rule is logged and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
         connections.processLogins()
         now = LOGIN_TIMEOUT
         connections.processLogins()
-        assertEquals(listOf(LoginRejection.LOGIN_TIMEOUT), events.drops)
+        assertEquals(listOf("INFO Dropped $ALICE_ADDRESS during login: login timeout"), endings())
         assertTrue(client.isClosed)
     }
 
     @Test
-    fun `a login the client leaves is reported with where it ended and closed`() {
+    fun `a login the client leaves is logged with where it ended and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
         connections.processLogins()
@@ -140,16 +150,23 @@ class ConnectionTableTest {
         client.isConnected = false
         connections.processLogins()
         assertTrue(client.isClosed)
-        assertEquals(listOf<LoginEvent>(LoginEvent.Failed(ALICE_ADDRESS, LoginEnd.CLOSED_DURING_LOGIN, null)), events.events)
+        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: closed during login"), endings())
     }
 
     @Test
-    fun `a login that fails at its first step is reported and closed`() {
+    fun `a login that fails at its first step is logged with libssh's explanation and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("no common algorithm") }
         waiting += client
         connections.processLogins()
         assertTrue(client.isClosed)
-        assertEquals(listOf<LoginEvent>(LoginEvent.Failed(ALICE_ADDRESS, LoginEnd.KEX_FAILED, "no common algorithm")), events.events)
+        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: key exchange failed ('no common algorithm')"), endings())
+    }
+
+    @Test
+    fun `an explanation that repeats the client cannot end its quotes`() {
+        waiting += FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("client [x')\n]") }
+        connections.processLogins()
+        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: key exchange failed ('client [x\\x27)\\x0a]')"), endings())
     }
 
     @Test

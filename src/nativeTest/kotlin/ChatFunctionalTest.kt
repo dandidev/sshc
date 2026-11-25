@@ -176,7 +176,8 @@ class ChatFunctionalTest {
     fun `a taken nick is refused on login and the others hear nothing of it`() = twoUsers { server, alice, bob ->
         val second = server.connect("BOB", source = "127.0.0.3")
         second.await("name 'BOB' is taken, please connect with another one")
-        server.awaitLog("\tBOB\tBOB\tNICK_TAKEN\t")
+        val log = server.awaitLog(": nick taken")
+        assertTrue(Regex("Refused 'BOB' SHA256:\\S+ from \\S+: nick taken").containsMatchIn(log), log)
         bob.send("marker\r")
         val seen = alice.await("marker")
         assertFalse("joined" in seen || "BOB-2" in seen, seen)
@@ -202,7 +203,8 @@ class ChatFunctionalTest {
     fun `a nick change to a name with an invisible character is refused with the rule and nobody else hears of it`() = twoUsers { server, alice, bob ->
         alice.send("/nick ali\u200Bce\r")
         alice.await("no * at the start)")
-        server.awaitLog("\tali\\xe2\\x80\\x8bce\tNICK_NOT_ALLOWED\talice")
+        val log = server.awaitLog("not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed")
+        assertTrue("Nickname 'alice' SHA256:" in log, log)
         alice.send("still alice\r")
         val seen = bob.await("still alice")
         assertFalse("is now" in seen, "the room heard of a change: $seen")

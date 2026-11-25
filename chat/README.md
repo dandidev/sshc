@@ -8,7 +8,9 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 
 | File | Part of the contract |
 |---|---|
-| `Chat.kt` | `Chat`: `apply` a command, which answers a `Join` with an `Admission`, and `userOrNull` to find a user by key. |
+| `Chat.kt` | `Chat`: `apply` a command, which answers what became of it, and `userOrNull` to find a user by key. |
+| `CommandOutcome.kt` | `CommandOutcome`: what `apply` answers: an `Admission`, a `Renaming`, `Applied` or `NotInChat`. |
+| `Renaming.kt` | `Renaming`: what the chat made of a wish for another nick: `Renamed(oldNick, newNick)`, `NickTaken`, `NickNotAllowed` or `Unchanged`, each with the nick the person had. |
 | `ChatCommand.kt` | `ChatCommand`: every change of the chat as data: `Join`, `Say`, `ChangeNick`, `ChangeColor`, `LeaveChat`. What is random comes in the command, and a color comes as a `NickColor`, never as a word. |
 | `Admission.kt` | `Admission`: what the chat made of a person who asked to come in: `Admitted(nick)`, `NickNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
@@ -23,6 +25,7 @@ val chat = Chat(onEvents = { user -> usersWithEvents += user })   // only signal
 when (val admission = chat.apply(ChatCommand.Join(fingerprint, wantedNick, color))) { // the chat alone decides who comes in
     is Admission.Admitted -> {}   // welcomed, and the room heard it: chat.userOrNull(fingerprint) has the user
     Admission.NickNotAllowed, Admission.AlreadyIn, is Admission.NickTaken -> refuse(admission)
+    else -> error("a join is answered with an admission")
 }
 
 chat.apply(ChatCommand.Say(fingerprint, text))     // the chat knows no "/" commands
@@ -34,6 +37,7 @@ chat.apply(ChatCommand.LeaveChat(fingerprint))
 
 - **One thread.** Every call comes from the same thread, the program's loop; nothing in here has locks.
 - **Callbacks only signal.** `onEvents` runs inside any `apply` that changes the room, such as another user's `Say`: it must only note that this user has events.
+- **The answer comes with the decision.** `apply` returns it at once, with what was true then, so whoever asked never has to read it out of events, which are for showing. The chat logs nothing itself: it will run on every node, and a node's log is that node's.
 - **The chat decides, the user holds.** A name and a color are the chat's rules for the whole chat; a user only holds them and its events. Limits such as how many messages someone may send are the program's.
 
 ## What it hides

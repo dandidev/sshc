@@ -18,18 +18,24 @@ public class Chat(private val onEvents: (User) -> Unit) {
     public fun userOrNull(fingerprint: String): User? = users[fingerprint]
 
     /**
-     * Applies [command] and returns the [Admission] if it is a join, otherwise null. A command about someone not in
-     * the chat, or a join that is refused, changes nothing.
+     * Applies [command] and returns what became of it: an [Admission] for a join, a [Renaming] for a wish for another
+     * nick, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
+     * changes nothing.
      */
-    public fun apply(command: ChatCommand): Admission? {
-        when (command) {
-            is ChatCommand.Join -> return admit(command)
-            is ChatCommand.Say -> users[command.fingerprint]?.let { mainRoom.say(it, command.text) }
-            is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wantedNick) }
-            is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.color) }
-            is ChatCommand.LeaveChat -> users[command.fingerprint]?.let(::leave)
-        }
-        return null
+    public fun apply(command: ChatCommand): CommandOutcome = when (command) {
+        is ChatCommand.Join -> admit(command)
+        is ChatCommand.Say -> forUserOf(command) { applied { mainRoom.say(it, command.text) } }
+        is ChatCommand.ChangeNick -> forUserOf(command) { changeNick(it, command.wantedNick) }
+        is ChatCommand.ChangeColor -> forUserOf(command) { applied { changeColor(it, command.color) } }
+        is ChatCommand.LeaveChat -> forUserOf(command) { applied { leave(it) } }
+    }
+
+    private inline fun forUserOf(command: ChatCommand, act: (User) -> CommandOutcome): CommandOutcome =
+        users[command.fingerprint]?.let(act) ?: CommandOutcome.NotInChat
+
+    private inline fun applied(change: () -> Unit): CommandOutcome {
+        change()
+        return CommandOutcome.Applied
     }
 
     // The one place that decides who comes in: a name that isn't a nick as it is, a key that is in the chat already, and
@@ -47,15 +53,22 @@ public class Chat(private val onEvents: (User) -> Unit) {
     }
 
     // The same rule as at login, then the same check that the nick is free.
-    private fun changeNick(user: User, wantedNick: String) {
+    private fun changeNick(user: User, wantedNick: String): Renaming {
         val old = user.profile.nick
-        when {
-            !NickPolicy.isAllowed(wantedNick) -> user.post(ChatEvent.NickNotAllowed(wantedNick))
-            wantedNick == old -> {}
-            isTaken(wantedNick, ignoring = user) -> user.post(ChatEvent.NickTaken(wantedNick))
+        return when {
+            !NickPolicy.isAllowed(wantedNick) -> {
+                user.post(ChatEvent.NickNotAllowed(wantedNick))
+                Renaming.NickNotAllowed(old)
+            }
+            wantedNick == old -> Renaming.Unchanged(old)
+            isTaken(wantedNick, ignoring = user) -> {
+                user.post(ChatEvent.NickTaken(wantedNick))
+                Renaming.NickTaken(old)
+            }
             else -> {
                 user.profile = user.profile.copy(nick = wantedNick)
                 mainRoom.announce(ChatEvent.NickChanged(old, user.fingerprint, user.profile))
+                Renaming.Renamed(old, wantedNick)
             }
         }
     }

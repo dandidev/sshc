@@ -2,13 +2,10 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.LoginRejection
-import io.github.dandidev.sshc.ssh.internal.FakeLoginListener
 import io.github.dandidev.sshc.ssh.internal.LOGIN_TIMEOUT
 import io.github.dandidev.sshc.ssh.startSshServer
-import kotlinx.cinterop.ExperimentalForeignApi
-import platform.posix.rmdir
-import platform.posix.unlink
+import io.github.dandidev.sshc.ssh.takeLogged
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,6 +14,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.rmdir
+import platform.posix.unlink
 
 private const val TIMEOUT_MS = 400
 private val SOON = 1000.milliseconds // well under the 2000 ms the tests wait for, so that a loaded machine still passes
@@ -28,6 +28,14 @@ private val NOT_BEFORE = 300.milliseconds
  * in which `close` lets go. Layer 2: its parts (`SshAcceptor`, `ConnectionTable`, `Poller`) have tests of their own.
  */
 class LibSshServerTest {
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
+    }
+
+    // Whether an error of listening was logged, with libssh's reason.
+    private fun listenErrorLogged() = takeLogged().any { it.startsWith("ERROR Listen error: ") }
+
     @Test
     fun `listens on its port so that a client can connect`() = withRunningServer { running ->
         val client = TcpProbe.startConnecting(running.port)
@@ -42,7 +50,8 @@ class LibSshServerTest {
     fun `is not opened when the host key file is missing`() {
         val directory = createTempDirectory()
         try {
-            assertNull(startSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }, FakeLoginListener(), {}))
+            assertNull(startSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }, {}))
+            assertTrue(listenErrorLogged())
         } finally {
             rmdir(directory)
         }
@@ -53,7 +62,9 @@ class LibSshServerTest {
         val directory = createTempDirectory()
         val hostKey = "$directory/hostkey".also { writeHostKey(it) }
         try {
-            assertNull(startSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }, FakeLoginListener(), {}))
+            takeLogged() // the running server's own lines
+            assertNull(startSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }, {}))
+            assertTrue(listenErrorLogged())
         } finally {
             unlink(hostKey)
             rmdir(directory)
@@ -123,7 +134,7 @@ class LibSshServerTest {
         try {
             running.server.waitForEvents(TIMEOUT_MS * 5)
             running.server.processLogins()
-            assertEquals(listOf(LoginRejection.TOO_MANY_CONNECTIONS), running.events.drops)
+            assertTrue(takeLogged().any { it.startsWith("INFO Dropped 127.0.0.1:") && it.endsWith(" during login: too many connections") })
             assertTrue(TcpProbe.hasEnded(second))
         } finally {
             TcpProbe.close(second)

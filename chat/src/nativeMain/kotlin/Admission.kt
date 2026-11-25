@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 /** What the chat made of a person who asked to come in: they are admitted, or refused for one of three reasons. */
-public sealed interface Admission {
+public sealed interface Admission : CommandOutcome {
     /** The person is in the chat, as [nick]: their name as it is. */
     public data class Admitted(val nick: String) : Admission
 

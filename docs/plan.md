@@ -50,7 +50,7 @@ What a user does and sees, one story a line; each part of the design must serve 
 33. Alice's client doesn't read and its output piles up: the server drops her, and `#main` shows "alice left".
 34. Alice joins with a name holding control characters: only she gets "this name is not allowed", and her connection closes.
 35. Alice joins with a name that is taken: only she gets "name 'alice' is taken, please connect with another one", and her connection closes.
-36. The server is full: Alice's connection closes before the login, and only the log gets a `DROP` line.
+36. The server is full: Alice's connection closes before the login, and only the log gets a line.
 37. The server shuts down: everyone gets "server shutting down".
 
 ## Rooms and private conversations
@@ -88,7 +88,7 @@ The server will run on three nodes kept in step by Raft. The chat already leaves
 
 ## Open for later
 - **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
-- **With Raft, a join is applied later:** `VisitRegistry.openOrNull` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join.
+- **With Raft, a join is applied later:** `VisitRegistry.openOrNull` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join. The same holds for the answer to `/nick`, which the command logs as soon as `propose` returns it.
 - **Command ids:** so that a command sent again after a leader change is applied once.
 - **Users on other nodes:** their events must not pile up in this node's users, which no visit takes from.
 - **With more rooms,** what differs between them is decided in `Chat`, so a later split finds every place.

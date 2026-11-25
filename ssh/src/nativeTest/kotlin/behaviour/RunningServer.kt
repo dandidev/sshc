@@ -3,23 +3,21 @@
 package io.github.dandidev.sshc.ssh.behaviour
 
 import io.github.dandidev.sshc.ssh.ClientConnection
-import io.github.dandidev.sshc.ssh.internal.FakeLoginListener
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.rmdir
 import platform.posix.unlink
 import platform.posix.usleep
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 private val LOGIN_STEP_TIMEOUT = 5.seconds
 private const val TURN_PAUSE_MICROSECONDS = 1000u
 
 /**
  * The program's own [LibSshServer] listening on a free loopback port with a host key of its own, for the tests of what
- * it joins and frees. Its clock stands still at [now] so that a test sees the times it is told, and what it
- * reports is in [events] and [wakes]. It closes the server and removes the host key on [close]; the clients that
+ * it joins and frees. Its clock stands still at [now] so that a test sees the times it is told, which are in [wakes]. It closes the server and removes the host key on [close]; the clients that
  * [logIn] handed over must be closed by the test before. Test thread only.
  */
 internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
@@ -29,9 +27,6 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     /** The port the server listens on. */
     val port: Int = freePort()
 
-    /** What the server told its program, in order. */
-    val events = FakeLoginListener()
-
     /** The times the server asked the program to wake at, in order. */
     val wakes = mutableListOf<Duration>()
 
@@ -39,7 +34,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     var now: Duration = Duration.ZERO
 
     /** The server under test, listening. */
-    val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now }, events, wakes::add)
+    val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now }, wakes::add)
 
     init {
         check(server.tryStartListening()) { "the server could not listen" }

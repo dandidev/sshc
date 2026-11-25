@@ -70,7 +70,7 @@ class ProtectionFunctionalTest {
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
         val third = server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("DROP\t\t${localAddressOf(third)}\t\t\t\tTOO_MANY_CONNECTIONS\t")
+        server.awaitLog("Dropped ${localAddressOf(third)} during login: too many connections")
         server.loginOver(first, user = "first").await("Welcome")
         server.loginOver(second, user = "second").await("Welcome")
     }
@@ -82,7 +82,8 @@ class ProtectionFunctionalTest {
         val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
         hostile.await("this name is not allowed")
         // The name reaches the log byte for byte, escaped, so that it shows and can't act on a terminal.
-        val log = server.awaitLog("\t\\x1b[2J\\x07evil\\x0d\\x0a* fake\t\tNICK_NOT_ALLOWED\t")
+        val log = server.awaitLog(": nick not allowed")
+        assertTrue("Refused '\\x1b[2J\\x07evil\\x0d\\x0a* fake' SHA256:" in log, log)
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
@@ -109,7 +110,7 @@ class ProtectionFunctionalTest {
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
         client.login()
         client.await("Welcome")
-        val log = server.awaitLog("\talice\talice\tADMITTED\t")
+        val log = server.awaitLog("Connected 'alice' ")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -134,9 +135,9 @@ class ProtectionFunctionalTest {
     fun `every password attempt is logged with the user name and the login's end too`() = withServer { server ->
         val client = server.connectWithoutLogin("alice", source = "127.0.3.18")
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
-        server.awaitLog("\tAUTH\t\t${client.address}\t\talice\t\tPASSWORD_REFUSED\t")
+        server.awaitLog("Auth 'alice' from ${client.address}: password refused")
         client.close()
-        val log = server.awaitLog("\tLOGIN_FAILED\t\t${client.address}\t\t\t\tCLOSED_DURING_LOGIN\t")
+        val log = server.awaitLog("Login from ${client.address} failed: closed during login")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -146,8 +147,8 @@ class ProtectionFunctionalTest {
         client.authenticate()
         client.openChannel()
         assertFalse(client.tryExec("id"))
-        val log = server.awaitLog("\tsneaky\t\tEXEC_REFUSED\t")
-        assertTrue(log.lines().any { it.contains("\tREQUEST\t\t${client.address}\t") && it.endsWith("\tsneaky\t\tEXEC_REFUSED\t") }, log)
+        val log = server.awaitLog("from ${client.address}\n")
+        assertTrue(Regex("Refused exec of 'sneaky' SHA256:\\S+ from ${client.address}").containsMatchIn(log), log)
     }
 
     @Test
@@ -156,29 +157,30 @@ class ProtectionFunctionalTest {
         val address = localAddressOf(socket)
         server.closeConnection(socket)
         // libssh tells a client gone before the key exchange as a failed key exchange.
-        server.awaitLog("\tLOGIN_FAILED\t\t$address\t\t\t\tKEX_FAILED\tSocket error: disconnected")
+        server.awaitLog("Login from $address failed: key exchange failed ('Socket error: disconnected')")
     }
 
     @Test
     fun `a client that does not speak SSH is logged as a failed key exchange with libssh's explanation`() = withServer { server ->
         val socket = server.openSilentConnection("127.0.3.21")
         server.sendRaw(socket, "this is not an SSH client\r\n")
-        val log = server.awaitLog("\tLOGIN_FAILED\t\t${localAddressOf(socket)}\t\t\t\tKEX_FAILED\t")
-        val line = log.lines().single { "\tKEX_FAILED\t" in it }
-        assertTrue(line.substringAfter("\tKEX_FAILED\t").isNotBlank(), line)
+        val start = "Login from ${localAddressOf(socket)} failed: key exchange failed ('"
+        val log = server.awaitLog(start)
+        val line = log.lines().single { start in it }
+        assertTrue(line.substringAfter(start).removeSuffix("')").isNotBlank(), line)
     }
 
     @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         val address = server.tryLoginsUntilRefused()
-        server.awaitLog("DROP\t\t$address\t\t\t\tTOO_MANY_AUTH_REQUESTS\t")
+        server.awaitLog("Dropped $address during login: too many auth requests")
     }
 
     @Test
     fun `too many password attempts are thrown out too`() = withServer { server ->
         val client = server.connectWithoutLogin("root", source = "127.0.3.22")
         repeat(MAX_AUTH_REQUESTS + 1) { client.tryPassword(REFUSED_PASSWORD) }
-        server.awaitLog("DROP\t\t${client.address}\t\t\t\tTOO_MANY_AUTH_REQUESTS\t")
+        server.awaitLog("Dropped ${client.address} during login: too many auth requests")
     }
 
     @Test
@@ -189,7 +191,7 @@ class ProtectionFunctionalTest {
         flooder.await("Welcome")
         flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
         flooder.await("disconnected: too many messages")
-        server.awaitLog("\tDROPPED\tFLOODING")
+        server.awaitLog(": dropped, flooding")
         bob.await("flooder")
         bob.await("left")
     }
@@ -197,13 +199,13 @@ class ProtectionFunctionalTest {
     @Test
     fun `a name with an invisible character is refused and shows escaped in the log`() = withServer { server ->
         server.connect("a\u200Bb", source = "127.0.3.23").await("this name is not allowed")
-        server.awaitLog("\ta\\xe2\\x80\\x8bb\t\tNICK_NOT_ALLOWED\t")
+        server.awaitLog("Refused 'a\\xe2\\x80\\x8bb' SHA256:")
     }
 
     @Test
-    fun `semicolons in a nick cannot add log fields`() = withServer { server ->
-        server.connect("a;b;c")
-        server.awaitLog("\ta;b;c\ta;b;c\tADMITTED\t")
+    fun `a quote in a nick cannot end its quotes in the log`() = withServer { server ->
+        server.connect("x' from nowhere")
+        server.awaitLog("Connected 'x\\x27 from nowhere' SHA256:")
     }
 
     @Test

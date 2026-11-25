@@ -108,5 +108,5 @@ Together these notice a vanished peer in about 90 seconds, whether the link is i
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `QUEUE_CAPACITY` (`Log.kt`) | 1024 lines | Most log lines waiting to be written. If stdout stalls and the queue is full, the oldest are dropped. | Logging: `Log.queue` | Enforced: none. Recommended (estimate): 256 – 8192 lines |
-| `LOG_FLUSH_TIMEOUT` (`Main.kt`) | 1 s | Time the log gets to finish writing at shutdown, so a stalled stdout can't block the exit. | Shutdown: `main` | Enforced: none. Recommended (estimate): 0.5 – 5 s |
+| `QUEUE_CAPACITY` (`LogQueue.kt`) | 1024 lines | Most log lines waiting to be written. If stdout stalls and the queue is full, the oldest are dropped. | Logging: `LogQueue.queue` | Enforced: none. Recommended (estimate): 256 – 8192 lines |
+| `LOG_FLUSH_TIMEOUT` (`LogOutput.kt`) | 1 s | Time the log gets to finish writing at shutdown, so a stalled stdout can't block the exit. | Shutdown: `LogOutput.stop` | Enforced: none. Recommended (estimate): 0.5 – 5 s |

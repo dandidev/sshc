@@ -1,11 +1,11 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.ssh.Buffer
-import kotlinx.coroutines.runBlocking
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,34 +20,31 @@ import kotlin.time.Duration.Companion.seconds
 /** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
-    private val log = Log(output = { logLines += it })
     private val proposed = mutableListOf<ChatCommand>()
     private val chat = Chat(onEvents = {})
 
-    private fun registry(
-        guard: FloodGuard,
-        log: Log,
-        chat: Chat = Chat(onEvents = {}),
-    ): VisitRegistry {
+    private fun registry(guard: FloodGuard, chat: Chat = Chat(onEvents = {})): VisitRegistry {
         val local = LocalCommandLog(chat)
         val recording = object : CommandLog {
-            override fun propose(command: ChatCommand): Admission? {
+            override fun propose(command: ChatCommand): CommandOutcome {
                 proposed += command
                 return local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, log, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, pickColor = { NickColor.CYAN })
     }
 
-    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), log, chat = chat)
+    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), chat = chat)
 
-    private fun logged(): List<String> {
-        log.close()
-        runBlocking { log.drain() }
-        return logLines
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
     }
 
-    private fun leaves() = logged().filter { "\tLEAVE\t" in it }
+    // Every line logged since the test began.
+    private fun logged(): List<String> = logLines.also { it += takeLogged() }
+
+    private fun leaves() = logged().filter { it.startsWith("INFO Left ") }
 
     @Test
     fun `a client that logged in gets a visit`() {
@@ -58,9 +55,9 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `a person who came in is logged with the name they asked for and the nick they got`() {
+    fun `a person who came in is logged with their nick and key and address`() {
         visits.openOrNull(FakeClientConnection("alice", clientAddress = "203.0.113.7:50001"))
-        assertTrue(logged().single().endsWith("\tCONNECT\t1\t203.0.113.7:50001\tSHA256:alice\talice\talice\tADMITTED\t"))
+        assertEquals(listOf("INFO Connected 'alice' SHA256:alice from 203.0.113.7:50001"), logged())
     }
 
     @Test
@@ -69,18 +66,21 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(hostile))
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
         assertEquals(1, hostile.closeStatus)
-        assertTrue(logged().single().endsWith("\tCONNECT\t1\t203.0.113.9:50001\tSHA256:alice\tali\\x07ce\t\tNICK_NOT_ALLOWED\t"), logged().toString())
+        assertEquals(
+            listOf("INFO Refused 'ali\\x07ce' SHA256:alice from 203.0.113.9:50001: nick not allowed"),
+            logged(),
+        )
     }
 
     @Test
-    fun `a person's nick change is logged under the number of their connection`() {
+    fun `a person's nick change is logged with their key`() {
         visits.openOrNull(FakeClientConnection("bob"))
         val client = FakeClientConnection("alice")
         val visit = visits.openOrNull(client)!!
         client.clientSends("/nick carol\n")
         visit.processReceived()
         visit.showEvents()
-        assertEquals(listOf("\tNICK_CHANGE\t2\t\t\t\tcarol\tCHANGED\talice"), logged().filter { "\tNICK_CHANGE\t" in it }.map { it.substringAfter("Z") })
+        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice changed to 'carol'"), logged().filter { " Nickname " in it })
     }
 
     @Test
@@ -92,7 +92,7 @@ class VisitRegistryTest {
         visits.closeIfOver(visit)
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
-        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tDROPPED\tNOT_READING"))
+        assertEquals("INFO Left 'alice' SHA256:alice: dropped, not reading", leaves().single())
     }
 
     @Test
@@ -102,7 +102,7 @@ class VisitRegistryTest {
         client.disconnectReason = "Socket error: disconnected"
         client.isDisconnected = true
         visits.closeIfOver(visit)
-        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tLOST\tSocket error: disconnected"))
+        assertEquals("INFO Left 'alice' SHA256:alice: connection lost ('Socket error: disconnected')", leaves().single())
     }
 
     @Test
@@ -111,19 +111,24 @@ class VisitRegistryTest {
         val visit = visits.openOrNull(client)!!
         client.isDisconnected = true
         visits.closeIfOver(visit)
-        assertTrue(leaves().single().endsWith("\tLEAVE\t1\t\t\t\t\tLOST\tno error"))
+        assertEquals("INFO Left 'alice' SHA256:alice: connection lost (no error)", leaves().single())
     }
 
     @Test
-    fun `an explanation with a separator or a control character stays in its field`() {
+    fun `an explanation with a quote or a line end or a control character stays in its quotes`() {
         val client = FakeClientConnection("alice")
         val visit = visits.openOrNull(client)!!
-        client.disconnectReason = "bad;text\nmore"
+        client.disconnectReason = "bad'\u001b[2J\nmore"
         client.isDisconnected = true
         visits.closeIfOver(visit)
-        val line = leaves().single()
-        assertEquals(9, line.split("\t").size, line)
-        assertFalse('\n' in line, line)
+        assertEquals("INFO Left 'alice' SHA256:alice: connection lost ('bad\\x27\\x1b[2J\\x0amore')", leaves().single())
+    }
+
+    @Test
+    fun `a nick cannot end its quotes in the leave line`() {
+        val visit = visits.openOrNull(FakeClientConnection("x': quit"))!!
+        visits.shutDownAll()
+        assertEquals("INFO Left 'x\\x27: quit' ${visit.user.fingerprint}: server shutdown", leaves().single())
     }
 
     @Test
@@ -140,9 +145,10 @@ class VisitRegistryTest {
         dropped.overflowedBuffer = Buffer.OUTPUT
         drop.flush()
         visits.closeIfOver(drop)
-        assertTrue(logged().none { "\tLOST\t" in it }, logged().toString())
-        assertTrue(leaves().any { it.endsWith("\tLEAVE\t1\t\t\t\t\tQUIT\t") }, leaves().toString())
-        assertTrue(leaves().any { it.endsWith("\tLEAVE\t2\t\t\t\t\tDROPPED\tNOT_READING") }, leaves().toString())
+        assertEquals(
+            listOf("INFO Left 'bob' SHA256:bob: quit", "INFO Left 'carol' SHA256:carol: dropped, not reading"),
+            leaves(),
+        )
     }
 
     private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()
@@ -239,8 +245,8 @@ class VisitRegistryTest {
         visits.openOrNull(FakeClientConnection("bob"))
         visits.shutDownAll()
         assertEquals(
-            listOf("\tLEAVE\t1\t\t\t\t\tSHUTDOWN\t", "\tLEAVE\t2\t\t\t\t\tSHUTDOWN\t"),
-            leaves().map { it.substringAfter("Z") },
+            listOf("INFO Left 'alice' SHA256:alice: server shutdown", "INFO Left 'bob' SHA256:bob: server shutdown"),
+            leaves(),
         )
     }
 
@@ -255,7 +261,26 @@ class VisitRegistryTest {
         assertEquals(0, client.quitStatus, "the client was not told to quit")
         assertFalse(client.isClosed, "the visit was over before the shutdown")
         visits.shutDownAll()
-        assertEquals(listOf("\tLEAVE\t1\t\t\t\t\tQUIT\t"), leaves().map { it.substringAfter("Z") })
+        assertEquals(listOf("INFO Left 'alice' SHA256:alice: quit"), leaves())
+    }
+
+    @Test
+    fun `a nick change in the round the connection ends is logged before the leave`() {
+        val client = FakeClientConnection("alice")
+        val visit = visits.openOrNull(client)!!
+        client.clientSends("/nick carol\r")
+        client.endWithoutSignal()
+        visit.processReceived()
+        visit.flush()
+        visits.closeIfOver(visit)
+        assertTrue(client.isClosed, "the visit was not over")
+        assertEquals(
+            listOf(
+                "INFO Nickname 'alice' SHA256:alice changed to 'carol'",
+                "INFO Left 'carol' SHA256:alice: connection lost (no error)",
+            ),
+            logged().drop(1),
+        )
     }
 
     @Test
@@ -270,7 +295,7 @@ class VisitRegistryTest {
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
     private fun newLoginIsRefused(): Boolean {
         val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
-        val visits = registry(guard, log)
+        val visits = registry(guard)
         val first = FakeClientConnection("alice")
         val second = FakeClientConnection("alice")
         val firstVisit = visits.openOrNull(first)!!.also { first.clientSends("one\r"); it.processReceived() }
@@ -301,7 +326,7 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(second))
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
-        assertTrue(logged().last().endsWith("\tCONNECT\t2\t203.0.113.7:50001\tSHA256:ALICE\tALICE\tALICE\tNICK_TAKEN\t"), logged().toString())
+        assertEquals("INFO Refused 'ALICE' SHA256:ALICE from 203.0.113.7:50001: nick taken", logged().last())
     }
 
     @Test
@@ -312,7 +337,7 @@ class VisitRegistryTest {
         assertNull(visits.openOrNull(again))
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
-        assertTrue(logged().last().endsWith("\tCONNECT\t2\t203.0.113.7:50001\tSHA256:alice\talice\t\tALREADY_IN\t"), logged().toString())
+        assertEquals("INFO Refused 'alice' SHA256:alice from 203.0.113.7:50001: already in", logged().last())
         assertEquals(false, old.isClosed)
         assertEquals(listOf(oldVisit), visits.all.toList())
     }
