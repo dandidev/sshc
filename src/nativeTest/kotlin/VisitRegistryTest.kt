@@ -59,22 +59,33 @@ class VisitRegistryTest {
 
     @Test
     fun `a person who came in is logged with the name they asked for and the nick they got`() {
-        visits.openOrNull(FakeClientConnection("alice", ipAddress = "203.0.113.7"))
-        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.7;SHA256:alice;alice;alice;ADMITTED;"))
+        visits.openOrNull(FakeClientConnection("alice", clientAddress = "203.0.113.7:50001"))
+        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.7:50001;SHA256:alice;alice;alice;ADMITTED;"))
     }
 
     @Test
     fun `a refused name is told why and closed with exit status 1 and logged`() {
-        val hostile = FakeClientConnection("ali\u0007ce", ipAddress = "203.0.113.9")
+        val hostile = FakeClientConnection("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         assertNull(visits.openOrNull(hostile))
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
         assertEquals(1, hostile.closeStatus)
-        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9;SHA256:alice;alice;;NICK_NOT_ALLOWED;"), logged().toString())
+        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9:50001;SHA256:alice;alice;;NICK_NOT_ALLOWED;"), logged().toString())
+    }
+
+    @Test
+    fun `a person's nick change is logged under the number of their connection`() {
+        visits.openOrNull(FakeClientConnection("bob"))
+        val client = FakeClientConnection("alice")
+        val visit = visits.openOrNull(client)!!
+        client.clientSends("/nick carol\n")
+        visit.processReceived()
+        visit.showEvents()
+        assertEquals(listOf(";NICK_CHANGE;2;;;;carol;CHANGED;alice"), logged().filter { ";NICK_CHANGE;" in it }.map { it.substringAfter("Z") })
     }
 
     @Test
     fun `a visit that broke a rule is closed and its leave is logged as a drop`() {
-        val client = FakeClientConnection("alice", ipAddress = "203.0.113.7")
+        val client = FakeClientConnection("alice", clientAddress = "203.0.113.7:50001")
         val visit = visits.openOrNull(client)!!
         client.overflowedBuffer = Buffer.OUTPUT
         visit.flush()
@@ -86,7 +97,7 @@ class VisitRegistryTest {
 
     @Test
     fun `a lost connection is logged with libssh's explanation`() {
-        val client = FakeClientConnection("alice", ipAddress = "203.0.113.7")
+        val client = FakeClientConnection("alice", clientAddress = "203.0.113.7:50001")
         val visit = visits.openOrNull(client)!!
         client.disconnectReason = "Socket error: disconnected"
         client.isDisconnected = true
@@ -261,22 +272,22 @@ class VisitRegistryTest {
     @Test
     fun `a nick that is taken is told with that nick and closed with exit status 1 and logged`() {
         visits.openOrNull(FakeClientConnection("alice"))
-        val second = FakeClientConnection("ALICE", ipAddress = "203.0.113.7")
+        val second = FakeClientConnection("ALICE", clientAddress = "203.0.113.7:50001")
         assertNull(visits.openOrNull(second))
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
-        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:ALICE;ALICE;ALICE;NICK_TAKEN;"), logged().toString())
+        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7:50001;SHA256:ALICE;ALICE;ALICE;NICK_TAKEN;"), logged().toString())
     }
 
     @Test
     fun `a key that is in the chat already is told and closed with exit status 1 and logged and the old visit is left alone`() {
         val old = FakeClientConnection("alice")
         val oldVisit = visits.openOrNull(old)!!
-        val again = FakeClientConnection("alice", ipAddress = "203.0.113.7")
+        val again = FakeClientConnection("alice", clientAddress = "203.0.113.7:50001")
         assertNull(visits.openOrNull(again))
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
-        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:alice;alice;;ALREADY_IN;"), logged().toString())
+        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7:50001;SHA256:alice;alice;;ALREADY_IN;"), logged().toString())
         assertEquals(false, old.isClosed)
         assertEquals(listOf(oldVisit), visits.all.toList())
     }

@@ -1,6 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.LoginEnd
+import io.github.dandidev.sshc.ssh.LoginEvent
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
@@ -10,8 +12,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private const val ALICE_IP = "203.0.113.7"
-private const val BOB_IP = "203.0.113.8"
+private const val ALICE_ADDRESS = "203.0.113.7:50001"
+private const val BOB_ADDRESS = "203.0.113.8:50002"
 private const val MAX_CONNECTIONS = 2
 
 /** The logins in progress, round by round, against fake sessions: what the program sees of them. */
@@ -24,7 +26,7 @@ class ConnectionTableTest {
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
     // more than the round it's accepted in.
-    private fun loggingIn(username: String, clientIp: String) = FakeSshSession(clientIp).apply {
+    private fun loggingIn(username: String, clientAddress: String) = FakeSshSession(clientAddress).apply {
         keyExchange = KeyExchangeStatus.Pending
         requests += SshRequest.PublicKeyAuth.SignedKey(username, "SHA256:$username")
         requests += SshRequest.SessionChannel
@@ -41,9 +43,9 @@ class ConnectionTableTest {
 
     @Test
     fun `a client whose connection ended is signalled and the others are not`() {
-        val aliceSession = loggingIn("alice", ALICE_IP)
+        val aliceSession = loggingIn("alice", ALICE_ADDRESS)
         val alice = logIn(aliceSession)
-        val bob = logIn(loggingIn("bob", BOB_IP))
+        val bob = logIn(loggingIn("bob", BOB_ADDRESS))
         var aliceSignals = 0
         var bobSignals = 0
         alice.notifyOnActivity { aliceSignals++ }
@@ -57,28 +59,28 @@ class ConnectionTableTest {
     @Test
     fun `a login in progress asks for a wake when its time limit runs out`() {
         now += 5.seconds
-        waiting += probing(ALICE_IP)
+        waiting += probing(ALICE_ADDRESS)
         connections.processLogins()
         assertEquals(listOf(now + LOGIN_TIMEOUT), wakes)
     }
 
     @Test
     fun `a client dropped for the limit asks for no wake`() {
-        logIn(loggingIn("alice", ALICE_IP))
-        waiting += probing(BOB_IP)
+        logIn(loggingIn("alice", ALICE_ADDRESS))
+        waiting += probing(BOB_ADDRESS)
         connections.processLogins()
         wakes.clear()
-        waiting += probing(BOB_IP)
+        waiting += probing(BOB_ADDRESS)
         connections.processLogins()
         assertEquals(emptyList(), wakes)
     }
 
     // A client that has only just started.
-    private fun probing(clientIp: String) = FakeSshSession(clientIp).apply { requests += SshRequest.PublicKeyAuth.KeyQuery }
+    private fun probing(clientAddress: String) = FakeSshSession(clientAddress).apply { requests += SshRequest.PublicKeyAuth.KeyQuery("alice") }
 
     @Test
     fun `a new client's login starts in the round it is accepted`() {
-        val client = probing(ALICE_IP)
+        val client = probing(ALICE_ADDRESS)
         waiting += client
         connections.processLogins()
         assertEquals(listOf(Answer.SIGNATURE_ASKED), client.answers)
@@ -86,18 +88,18 @@ class ConnectionTableTest {
 
     @Test
     fun `one client is accepted a round`() {
-        waiting += probing(ALICE_IP)
-        waiting += probing(BOB_IP)
+        waiting += probing(ALICE_ADDRESS)
+        waiting += probing(BOB_ADDRESS)
         connections.processLogins()
         assertEquals(1, waiting.size)
     }
 
     @Test
     fun `a client beyond the limit is dropped and reported and gets no login`() {
-        logIn(loggingIn("alice", ALICE_IP))
-        waiting += probing(BOB_IP)
+        logIn(loggingIn("alice", ALICE_ADDRESS))
+        waiting += probing(BOB_ADDRESS)
         connections.processLogins()
-        val over = probing(BOB_IP)
+        val over = probing(BOB_ADDRESS)
         waiting += over
         connections.processLogins()
         assertTrue(over.isClosed)
@@ -107,11 +109,11 @@ class ConnectionTableTest {
 
     @Test
     fun `a closed client frees its place`() {
-        val alice = logIn(loggingIn("alice", ALICE_IP))
-        waiting += probing(BOB_IP)
+        val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
+        waiting += probing(BOB_ADDRESS)
         connections.processLogins()
         alice.closeNow()
-        val next = probing(ALICE_IP)
+        val next = probing(ALICE_ADDRESS)
         waiting += next
         connections.processLogins()
         assertEquals(listOf(Answer.SIGNATURE_ASKED), next.answers)
@@ -120,7 +122,7 @@ class ConnectionTableTest {
 
     @Test
     fun `a login that breaks a rule is reported and closed`() {
-        val client = FakeSshSession(ALICE_IP)
+        val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
         connections.processLogins()
         now = LOGIN_TIMEOUT
@@ -130,30 +132,39 @@ class ConnectionTableTest {
     }
 
     @Test
-    fun `a failed login is closed without a report`() {
-        val client = FakeSshSession(ALICE_IP).apply { keyExchange = KeyExchangeStatus.Pending }
+    fun `a login the client leaves is reported with where it ended and closed`() {
+        val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
         connections.processLogins()
-        assertFalse(client.isClosed, "still exchanging keys")
+        assertFalse(client.isClosed, "still logging in")
         client.isConnected = false
         connections.processLogins()
         assertTrue(client.isClosed)
-        assertEquals(emptyList(), events.drops)
+        assertEquals(listOf<LoginEvent>(LoginEvent.Failed(ALICE_ADDRESS, LoginEnd.CLOSED_DURING_LOGIN, null)), events.events)
+    }
+
+    @Test
+    fun `a login that fails at its first step is reported and closed`() {
+        val client = FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("no common algorithm") }
+        waiting += client
+        connections.processLogins()
+        assertTrue(client.isClosed)
+        assertEquals(listOf<LoginEvent>(LoginEvent.Failed(ALICE_ADDRESS, LoginEnd.KEX_FAILED, "no common algorithm")), events.events)
     }
 
     @Test
     fun `a finished login is handed over with what it established`() {
-        val session = loggingIn("alice", ALICE_IP)
+        val session = loggingIn("alice", ALICE_ADDRESS)
         val client = logIn(session)
         assertEquals("alice", client.sshUsername)
         assertEquals("SHA256:alice", client.keyFingerprint)
-        assertEquals(ALICE_IP, client.ipAddress)
+        assertEquals(ALICE_ADDRESS, client.clientAddress)
         assertTrue(connections.processLogins().isEmpty(), "handed over once")
     }
 
     @Test
     fun `a handed-over client's waiting bytes are read before it joins the shared wait`() {
-        val session = loggingIn("alice", ALICE_IP)
+        val session = loggingIn("alice", ALICE_ADDRESS)
         val channel = session.channel!!
         channel.waiting += "hello\r".encodeToByteArray()
         var wasReadBeforeJoining = false
@@ -166,8 +177,8 @@ class ConnectionTableTest {
 
     @Test
     fun `more login work is reported after a burst`() {
-        val client = FakeSshSession(ALICE_IP)
-        repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.OtherAuthMethod }
+        val client = FakeSshSession(ALICE_ADDRESS)
+        repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
         waiting += client
         connections.processLogins()
         assertTrue(connections.hasMoreWork)
@@ -177,9 +188,9 @@ class ConnectionTableTest {
 
     @Test
     fun `closing closes the logins in progress and leaves the handed-over clients to the program`() {
-        val handedOver = loggingIn("alice", ALICE_IP)
+        val handedOver = loggingIn("alice", ALICE_ADDRESS)
         logIn(handedOver)
-        val inProgress = probing(BOB_IP)
+        val inProgress = probing(BOB_ADDRESS)
         waiting += inProgress
         connections.processLogins()
         connections.close()

@@ -34,7 +34,10 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeClientConnection(nick)
         val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
-        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
+        val nickChanges = mutableListOf<Triple<String, String, NickChangeResult>>()
+        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }) { oldNick, nick, result ->
+            nickChanges += Triple(oldNick, nick, result)
+        }.also { it.showEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
@@ -278,6 +281,26 @@ class VisitTest {
         assertTrue(seen.startsWith("$CLEAR\u001b[31mcarol\u001b[0m: "), seen)
         assertTrue("\u001b7\r\u001b[1L* alice (" in seen, seen)
         assertTrue(seen.endsWith("is now \u001b[31mcarol\u001b[0m\u001b8\u001b[1B"), seen)
+    }
+
+    @Test
+    fun `a person's own nick change is logged as changed and not by the others who see it`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        alice.send("/nick carol\n")
+        alice.read()
+        bob.read()
+        assertEquals(listOf(Triple("alice", "carol", NickChangeResult.CHANGED)), alice.nickChanges)
+        assertEquals(emptyList(), bob.nickChanges)
+    }
+
+    @Test
+    fun `a nick that is taken is logged as taken`() {
+        val alice = Client("alice")
+        Client("bob")
+        alice.send("/nick bob\n")
+        alice.read()
+        assertEquals(listOf(Triple("alice", "bob", NickChangeResult.NICK_TAKEN)), alice.nickChanges)
     }
 
     @Test

@@ -5,7 +5,7 @@ package io.github.dandidev.sshc.ssh.internal
  * A client's session without libssh: a test decides what the client sends and whether the socket still
  * works, and reads how the login answered.
  */
-internal class FakeSshSession(override val ipAddress: String = "203.0.113.7") : SshSession {
+internal class FakeSshSession(override val clientAddress: String = "203.0.113.7:50022") : SshSession {
     /** How the session answered a request. */
     enum class Answer { SIGNATURE_ASKED, AUTH_ACCEPTED, CHANNEL_ACCEPTED, SHELL_ACCEPTED, REFUSED }
 

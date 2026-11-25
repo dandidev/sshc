@@ -10,7 +10,7 @@ import io.github.dandidev.sshc.ssh.ClientConnection
  */
 internal class FakeClientConnection(
     override val sshUsername: String = "alice",
-    override val ipAddress: String = "203.0.113.7",
+    override val clientAddress: String = "203.0.113.7:50001",
 ) : ClientConnection {
     override val keyFingerprint = "SHA256:$sshUsername"
     override var overflowedBuffer: Buffer? = null

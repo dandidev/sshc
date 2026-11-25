@@ -12,6 +12,9 @@ private const val RESETS_PER_SOURCE = 10
 
 private const val REFUSED_PASSWORD = "never-valid-password"
 
+// The server's limit on requests to authenticate in one login, of any kind.
+private const val MAX_AUTH_REQUESTS = 20
+
 // Keeping each request would grow the server by about 68 MB. Not keeping them still moves it by about 8 MB.
 private const val FLOODED_CHANNEL_OPENS = 200_000
 private const val MAX_FLOOD_GROWTH_KIB = 30 * 1024L
@@ -66,8 +69,8 @@ class ProtectionFunctionalTest {
     fun `connections over the given limit are dropped and those within it stay`() = withServer(maxConnections = 2) { server ->
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
-        server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("DROP;;127.0.3.7;;;;TOO_MANY_CONNECTIONS;")
+        val third = server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
+        server.awaitLog("DROP;;${localAddressOf(third)};;;;TOO_MANY_CONNECTIONS;")
         server.loginOver(first, user = "first").await("Welcome")
         server.loginOver(second, user = "second").await("Welcome")
     }
@@ -127,9 +130,54 @@ class ProtectionFunctionalTest {
     }
 
     @Test
+    fun `every password attempt is logged with the user name and the login's end too`() = withServer { server ->
+        val client = server.connectWithoutLogin("alice", source = "127.0.3.18")
+        assertFalse(client.tryPassword(REFUSED_PASSWORD))
+        server.awaitLog(";AUTH;;${client.address};;alice;;PASSWORD_REFUSED;")
+        client.close()
+        val log = server.awaitLog(";LOGIN_FAILED;;${client.address};;;;CLOSED_DURING_LOGIN;")
+        assertFalse(REFUSED_PASSWORD in log, log)
+    }
+
+    @Test
+    fun `a refused exec is logged with the user name`() = withServer { server ->
+        val client = server.connectWithoutLogin("sneaky", source = "127.0.3.19")
+        client.authenticate()
+        client.openChannel()
+        assertFalse(client.tryExec("id"))
+        val log = server.awaitLog(";sneaky;;EXEC_REFUSED;")
+        assertTrue(log.lines().any { it.contains(";REQUEST;;${client.address};") && it.endsWith(";sneaky;;EXEC_REFUSED;") }, log)
+    }
+
+    @Test
+    fun `a connection that closes before SSH is logged with its address`() = withServer { server ->
+        val socket = server.openSilentConnection("127.0.3.20")
+        val address = localAddressOf(socket)
+        server.closeConnection(socket)
+        // libssh tells a client gone before the key exchange as a failed key exchange.
+        server.awaitLog(";LOGIN_FAILED;;$address;;;;KEX_FAILED;Socket error: disconnected")
+    }
+
+    @Test
+    fun `a client that does not speak SSH is logged as a failed key exchange with libssh's explanation`() = withServer { server ->
+        val socket = server.openSilentConnection("127.0.3.21")
+        server.sendRaw(socket, "this is not an SSH client\r\n")
+        val log = server.awaitLog(";LOGIN_FAILED;;${localAddressOf(socket)};;;;KEX_FAILED;")
+        val line = log.lines().single { ";KEX_FAILED;" in it }
+        assertTrue(line.substringAfter(";KEX_FAILED;").isNotBlank(), line)
+    }
+
+    @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
-        server.tryLoginsUntilRefused()
-        server.awaitLog("DROP;;127.0.0.1;;;;TOO_MANY_AUTH_REQUESTS;")
+        val address = server.tryLoginsUntilRefused()
+        server.awaitLog("DROP;;$address;;;;TOO_MANY_AUTH_REQUESTS;")
+    }
+
+    @Test
+    fun `too many password attempts are thrown out too`() = withServer { server ->
+        val client = server.connectWithoutLogin("root", source = "127.0.3.22")
+        repeat(MAX_AUTH_REQUESTS + 1) { client.tryPassword(REFUSED_PASSWORD) }
+        server.awaitLog("DROP;;${client.address};;;;TOO_MANY_AUTH_REQUESTS;")
     }
 
     @Test

@@ -76,7 +76,7 @@ internal class WrappedSession(
         var isShellAccepted = false
         while (!isShellAccepted) {
             when (nextRequest()) {
-                SshRequest.PublicKeyAuth.KeyQuery -> session.requestSignature()
+                is SshRequest.PublicKeyAuth.KeyQuery -> session.requestSignature()
                 is SshRequest.PublicKeyAuth.SignedKey -> session.acceptAuthentication()
                 SshRequest.SessionChannel -> channel = session.acceptChannelOrNull()
                 SshRequest.ShellRequest -> {

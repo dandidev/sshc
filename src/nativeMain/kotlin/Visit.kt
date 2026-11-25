@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.Buffer
@@ -13,7 +14,8 @@ private const val EXIT_STATUS_OK = 0
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
  * and why it ends, which [leaveReason] tells; what follows from it is for whoever holds the visit. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
- * so a new login doesn't start with a fresh allowance. Reactor thread only.
+ * so a new login doesn't start with a fresh allowance. The answer to the person's own `/nick` goes to [logNickChange].
+ * Reactor thread only.
  */
 internal class Visit(
     private val client: ClientConnection,
@@ -21,6 +23,7 @@ internal class Visit(
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
+    private val logNickChange: (oldNick: String, nick: String, result: NickChangeResult) -> Unit,
 ) {
     /** Where the visit stands, each phase allowing only what makes sense in it. */
     private sealed interface Phase {
@@ -48,7 +51,7 @@ internal class Visit(
     private var isQuitRequested = false
     private var isFlooding = false
 
-    val clientIp: String get() = client.ipAddress
+    val clientAddress: String get() = client.clientAddress
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
@@ -92,9 +95,21 @@ internal class Visit(
         if (received.isEndOfInput) handleInputEnd()
     }
 
-    /** Shows the person what happened to them, unless they have quit. */
+    /** Shows the person what happened to them, unless they have quit, and logs the answer to their own nick change. */
     fun showEvents() {
-        if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), Placement.Meanwhile(promptText()))
+        val events = user.takeEvents()
+        events.forEach(::logIfOwnNickChange)
+        if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
+    }
+
+    // The chat answers a nick change only with events: the room hears of a change, and only the person of a taken nick.
+    private fun logIfOwnNickChange(event: ChatEvent) {
+        when (event) {
+            is ChatEvent.NickChanged ->
+                if (event.fingerprint == user.fingerprint) logNickChange(event.oldNick, event.profile.nick, NickChangeResult.CHANGED)
+            is ChatEvent.NickTaken -> logNickChange(user.profile.nick, event.nick, NickChangeResult.NICK_TAKEN)
+            is ChatEvent.Welcome, is ChatEvent.Joined, is ChatEvent.Left, is ChatEvent.Said, is ChatEvent.ColorChanged -> {}
+        }
     }
 
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */

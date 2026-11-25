@@ -42,7 +42,7 @@ internal class LibSshConnection(
     private var isEnded = false
     private var isEndSignalled = false
 
-    override val ipAddress: String get() = session.ipAddress
+    override val clientAddress: String get() = session.clientAddress
     override val sshUsername: String = ready.username
     override val keyFingerprint: String = ready.fingerprint
 

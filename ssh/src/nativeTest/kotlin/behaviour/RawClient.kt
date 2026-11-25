@@ -11,6 +11,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
@@ -28,6 +29,7 @@ import libssh.ssh_channel_is_eof
 import libssh.ssh_channel_read_nonblocking
 import libssh.ssh_channel_send_eof
 import libssh.ssh_channel_new
+import libssh.ssh_channel_request_exec
 import libssh.ssh_channel_request_pty
 import libssh.ssh_channel_write
 import libssh.ssh_channel_open_session
@@ -47,6 +49,7 @@ import libssh.ssh_pki_generate_key
 import libssh.ssh_set_blocking
 import libssh.ssh_userauth_list
 import libssh.ssh_userauth_none
+import libssh.ssh_userauth_password
 import libssh.ssh_userauth_publickey
 import libssh.ssh_userauth_try_publickey
 import platform.posix.SHUT_RDWR
@@ -54,6 +57,10 @@ import platform.posix.SOL_SOCKET
 import platform.posix.SO_LINGER
 import platform.posix.linger
 import platform.posix.setsockopt
+import platform.posix.socklen_tVar
+import platform.posix.sockaddr_in
+import platform.posix.ntohs
+import platform.posix.getsockname
 import platform.posix.shutdown
 import platform.posix.usleep
 import kotlin.time.Duration.Companion.milliseconds
@@ -100,6 +107,14 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
         private const val READ_BYTES = 4096
         private const val ARRIVAL_WAIT_MS = 1000
         private const val ARRIVAL_PAUSE_MICROSECONDS = 5000u
+    }
+
+    /** The port this client's end of the connection has, as the server sees it. */
+    val localPort: Int get() = memScoped {
+        val address = alloc<sockaddr_in>()
+        val length = alloc<socklen_tVar> { value = sizeOf<sockaddr_in>().convert() }
+        check(getsockname(ssh_get_fd(session), address.ptr.reinterpret(), length.ptr) == 0) { "getsockname failed" }
+        ntohs(address.sin_port).toInt()
     }
 
     /** Whether the login is done, with the shell open. */
@@ -153,6 +168,24 @@ internal class RawClient(port: Int, private val probesKeyFirst: Boolean = false)
     fun offeredAuthMethodsOrNull(): Int? {
         if (ssh_userauth_none(session, null) == SSH_AUTH_AGAIN.toInt()) return null
         return ssh_userauth_list(session, null)
+    }
+
+    /**
+     * Tries to authenticate with a password; returns null while the answer is awaited, and libssh's result once it has
+     * come. Only after [stepConnecting] is done.
+     */
+    fun tryPasswordOrNull(): Int? {
+        val result = ssh_userauth_password(session, null, "not-a-real-password")
+        return if (result == SSH_AUTH_AGAIN.toInt()) null else result
+    }
+
+    /**
+     * Asks to run a command on the shell channel, as `ssh host command` does; returns null while the answer is awaited,
+     * and libssh's result once it is known. Only after the login.
+     */
+    fun askForExecOrNull(): Int? {
+        val result = ssh_channel_request_exec(checkNotNull(channel), "id")
+        return if (result == SSH_AGAIN) null else result
     }
 
     /**

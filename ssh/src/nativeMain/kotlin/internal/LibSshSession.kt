@@ -18,7 +18,9 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import libssh.SSH_AGAIN
+import libssh.SSH_AUTH_METHOD_PASSWORD
 import libssh.SSH_AUTH_METHOD_PUBLICKEY
+import libssh.SSH_CHANNEL_REQUEST_EXEC
 import libssh.SSH_CHANNEL_REQUEST_SHELL
 import libssh.SSH_CHANNEL_SESSION
 import libssh.SSH_OK
@@ -56,7 +58,9 @@ import libssh.ssh_set_auth_methods
 import libssh.ssh_set_message_callback
 import libssh.ssh_string_free_char
 import platform.posix.NI_MAXHOST
+import platform.posix.NI_MAXSERV
 import platform.posix.NI_NUMERICHOST
+import platform.posix.NI_NUMERICSERV
 import platform.posix.getnameinfo
 import platform.posix.getpeername
 import platform.posix.size_tVar
@@ -64,7 +68,7 @@ import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_tVar
 
-private const val UNKNOWN_CLIENT_IP = "unknown"
+private const val UNKNOWN_CLIENT_ADDRESS = "unknown"
 
 // What a libssh message callback returns when it has dealt with the message, so that no reply is sent.
 private const val SSH_MESSAGE_HANDLED = 0
@@ -84,7 +88,7 @@ internal class LibSshSession(
     private var channel: LibSshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet
 
-    override val ipAddress: String = clientIpOf(fd)
+    override val clientAddress: String = clientAddressOf(fd)
 
     override val isConnected: Boolean get() = ssh_is_connected(handle) != 0
 
@@ -164,24 +168,29 @@ private fun requestOf(sshMessage: ssh_message): SshRequest {
     val subtype = ssh_message_subtype(sshMessage)
     return when {
         type.toUInt() == SSH_REQUEST_AUTH && subtype == SSH_AUTH_METHOD_PUBLICKEY.toInt() -> publicKeyAuthOf(sshMessage)
-        type.toUInt() == SSH_REQUEST_AUTH -> SshRequest.OtherAuthMethod
+        type.toUInt() == SSH_REQUEST_AUTH && subtype == SSH_AUTH_METHOD_PASSWORD.toInt() -> SshRequest.PasswordAuth(usernameOf(sshMessage))
+        type.toUInt() == SSH_REQUEST_AUTH -> SshRequest.OtherAuthMethod(usernameOf(sshMessage))
         type == SSH_REQUEST_CHANNEL_OPEN.toInt() && subtype == SSH_CHANNEL_SESSION.toInt() -> SshRequest.SessionChannel
         type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> SshRequest.ShellRequest
+        type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_EXEC.toInt() -> SshRequest.ExecRequest
         else -> SshRequest.Other
     }
 }
 
 private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
     when (ssh_message_auth_publickey_state(sshMessage)) {
-        SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.KeyQuery
+        SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.KeyQuery(usernameOf(sshMessage))
         SSH_PUBLICKEY_STATE_VALID -> {
             val username = ssh_message_auth_user(sshMessage)?.toKString()
             val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull)
             if (username == null || fingerprint == null) SshRequest.PublicKeyAuth.Unreadable
             else SshRequest.PublicKeyAuth.SignedKey(username, fingerprint)
         }
-        else -> SshRequest.PublicKeyAuth.Unverified
+        else -> SshRequest.PublicKeyAuth.Unverified(usernameOf(sshMessage))
     }
+
+// "" if libssh gives no user name, so that a request without one still reaches the log.
+private fun usernameOf(sshMessage: ssh_message): String = ssh_message_auth_user(sshMessage)?.toKString().orEmpty()
 
 // libssh has verified the signature before this is called.
 private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
@@ -201,17 +210,19 @@ private fun fingerprintOrNull(key: ssh_key): String? = memScoped {
     result
 }
 
-// "unknown" if the address can't be read.
-private fun clientIpOf(fd: Int): String = memScoped {
+// `ip:port`, an IPv6 address in brackets, so that the port can't be read as part of it; "unknown" if it can't be read.
+private fun clientAddressOf(fd: Int): String = memScoped {
     val addr = alloc<sockaddr_storage>()
     val addrLen = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }
     val host = allocArray<ByteVar>(NI_MAXHOST)
+    val port = allocArray<ByteVar>(NI_MAXSERV)
     val sa = addr.ptr.reinterpret<sockaddr>()
     if (getpeername(fd, sa, addrLen.ptr) != 0 ||
-        getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), null, 0u, NI_NUMERICHOST) != 0) {
-        return@memScoped UNKNOWN_CLIENT_IP
+        getnameinfo(sa, addrLen.value, host, NI_MAXHOST.convert(), port, NI_MAXSERV.convert(), NI_NUMERICHOST or NI_NUMERICSERV) != 0) {
+        return@memScoped UNKNOWN_CLIENT_ADDRESS
     }
-    host.toKString()
+    val ip = host.toKString()
+    if (':' in ip) "[$ip]:${port.toKString()}" else "$ip:${port.toKString()}"
 }
 
 // Without a callback libssh keeps every request it gets after the login, such as opening another channel,

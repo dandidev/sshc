@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.ssh.RefusedRequest
 import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -50,7 +51,7 @@ internal class Log(
                 Admission.AlreadyIn -> "ALREADY_IN" to ""
                 is Admission.NickTaken -> "NICK_TAKEN" to admission.nick
             }
-            row("CONNECT", connection = entry.connection.toString(), ip = entry.ipAddress, fingerprint = entry.fingerprint, name = entry.sshUsername, nick = nick, result = result)
+            row("CONNECT", connection = entry.connection.toString(), address = entry.clientAddress, fingerprint = entry.fingerprint, name = entry.sshUsername, nick = nick, result = result)
         }
         is LogEntry.Left -> {
             val (result, detail) = when (val reason = entry.reason) {
@@ -60,19 +61,31 @@ internal class Log(
             }
             row("LEAVE", connection = entry.connection.toString(), result = result, detail = detail)
         }
-        is LogEntry.LoginDropped -> row("DROP", ip = entry.ipAddress, result = entry.reason.name)
+        is LogEntry.Auth ->
+            row("AUTH", address = entry.clientAddress, fingerprint = entry.keyFingerprint.orEmpty(), name = entry.sshUsername, result = entry.result.name)
+        is LogEntry.RequestRefused -> {
+            val result = when (entry.request) {
+                RefusedRequest.EXEC -> "EXEC_REFUSED"
+                RefusedRequest.OTHER -> "REQUEST_REFUSED"
+            }
+            row("REQUEST", address = entry.clientAddress, fingerprint = entry.keyFingerprint, name = entry.sshUsername, result = result)
+        }
+        is LogEntry.LoginFailed -> row("LOGIN_FAILED", address = entry.clientAddress, result = entry.end.name, detail = entry.error.orEmpty())
+        is LogEntry.LoginDropped -> row("DROP", address = entry.clientAddress, result = entry.reason.name)
+        is LogEntry.NickChange ->
+            row("NICK_CHANGE", connection = entry.connection.toString(), nick = entry.nick, result = entry.result.name, detail = entry.oldNick)
         is LogEntry.Note -> row("NOTE", detail = entry.text)
     }
 
     private fun row(
         event: String,
         connection: String = "",
-        ip: String = "",
+        address: String = "",
         fingerprint: String = "",
         name: String = "",
         nick: String = "",
         result: String = "",
         detail: String = "",
-    ): String = listOf(now().toString(), event, connection, ip, fingerprint, name, nick, result, detail)
+    ): String = listOf(now().toString(), event, connection, address, fingerprint, name, nick, result, detail)
         .joinToString(FIELD_SEPARATOR.toString()) { it.replace(FIELD_SEPARATOR, SEPARATOR_REPLACEMENT) }
 }

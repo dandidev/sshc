@@ -52,24 +52,24 @@ class LibSshSessionTest {
     }
 
     @Test
-    fun `has no error and the loopback address for a session that is fine`() = withWrappedSession { wrapped ->
+    fun `has no error and the loopback address with the client's port for a session that is fine`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         assertNull(wrapped.session.lastError)
-        assertEquals("127.0.0.1", wrapped.session.ipAddress)
+        assertEquals("127.0.0.1:${wrapped.client.localPort}", wrapped.session.clientAddress)
     }
 
     @Test
-    fun `offers a client that asks only public key authentication and sees its request as another kind`() = withWrappedSession { wrapped ->
+    fun `offers a client that asks only public key authentication and sees its request as another kind with the user name`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         wrapped.session.allowOnlyPublicKeyAuth()
         var offered: Int? = null
-        var sawOtherAuth = false
+        var otherAuth: SshRequest.OtherAuthMethod? = null
         repeat(RETRIES) {
             if (offered == null) {
                 wrapped.client.stepConnecting()
-                when (wrapped.session.nextRequestOrNull()) {
-                    SshRequest.OtherAuthMethod -> {
-                        sawOtherAuth = true
+                when (val request = wrapped.session.nextRequestOrNull()) {
+                    is SshRequest.OtherAuthMethod -> {
+                        otherAuth = request
                         wrapped.session.rejectRequest()
                     }
                     null -> {}
@@ -79,8 +79,24 @@ class LibSshSessionTest {
                 usleep(PAUSE_MICROSECONDS)
             }
         }
-        assertTrue(sawOtherAuth, "no request of another kind of authentication")
+        assertEquals(SshRequest.OtherAuthMethod(RawClient.USER), otherAuth)
         assertEquals(SSH_AUTH_METHOD_PUBLICKEY.toInt(), offered)
+    }
+
+    @Test
+    fun `gives a password authentication as its own kind with the user name`() = withWrappedSession { wrapped ->
+        wrapped.awaitKeyExchange()
+        wrapped.session.allowOnlyPublicKeyAuth()
+        var request: SshRequest? = null
+        repeat(RETRIES) {
+            if (request !is SshRequest.PasswordAuth) {
+                if (wrapped.client.stepConnecting()) wrapped.client.tryPasswordOrNull()
+                request = wrapped.session.nextRequestOrNull()
+                if (request != null) wrapped.session.rejectRequest()
+                usleep(PAUSE_MICROSECONDS)
+            }
+        }
+        assertEquals(SshRequest.PasswordAuth(RawClient.USER), request)
     }
 
     @Test
@@ -100,7 +116,7 @@ class LibSshSessionTest {
         wrapped.session.allowOnlyPublicKeyAuth()
         wrapped.nextRequest()
         wrapped.session.rejectRequest()
-        assertEquals(SshRequest.PublicKeyAuth.KeyQuery, wrapped.nextRequest())
+        assertEquals(SshRequest.PublicKeyAuth.KeyQuery(RawClient.USER), wrapped.nextRequest())
         wrapped.session.requestSignature()
         assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
     }
@@ -137,6 +153,13 @@ class LibSshSessionTest {
             }
         }
         assertEquals(SSH_ERROR, answer)
+    }
+
+    @Test
+    fun `gives a request to run a command as its own kind`() = withWrappedSession { wrapped ->
+        wrapped.logIn(discardFurtherRequests = false)
+        wrapped.client.askForExecOrNull()
+        assertEquals(SshRequest.ExecRequest, awaitRequestAfterPoll(wrapped))
     }
 
     @Test

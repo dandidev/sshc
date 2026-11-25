@@ -6,8 +6,8 @@ package io.github.dandidev.sshc.ssh.internal
  * [nextRequestOrNull] gets at most one answer; an unanswered one is dropped by the next call or by [close].
  */
 internal interface SshSession {
-    /** The client's numeric address, or "unknown". */
-    val ipAddress: String
+    /** The client's numeric address and port, `ip:port`, or "unknown". */
+    val clientAddress: String
 
     /** Whether the socket still works; a dropped socket gives no other signal. */
     val isConnected: Boolean
@@ -70,12 +70,18 @@ internal sealed interface KeyExchangeStatus {
     data class Failed(val error: String?) : KeyExchangeStatus
 }
 
-/** A request a client makes during the login, read out of libssh's message, so the login decides on plain values. */
+/**
+ * A request a client makes during the login, read out of libssh's message, so the login decides on plain values. An
+ * authentication request carries the user name the client sent, untrusted, or "" if libssh gave none.
+ */
 internal sealed interface SshRequest {
-    /** Public key authentication, the one kind the server accepts and counts. */
-    sealed interface PublicKeyAuth : SshRequest {
+    /** A request to authenticate, in any of the ways a client may try; each one counts towards the limit. */
+    sealed interface Auth : SshRequest
+
+    /** Public key authentication, the one kind the server accepts. */
+    sealed interface PublicKeyAuth : Auth {
         /** A question whether a key may be used, asked before signing, so the client doesn't sign for nothing. */
-        data object KeyQuery : PublicKeyAuth
+        data class KeyQuery(val username: String) : PublicKeyAuth
 
         /** A key whose signature libssh has verified. */
         data class SignedKey(val username: String, val fingerprint: String) : PublicKeyAuth
@@ -84,11 +90,14 @@ internal sealed interface SshRequest {
         data object Unreadable : PublicKeyAuth
 
         /** A key whose signature libssh couldn't verify. */
-        data object Unverified : PublicKeyAuth
+        data class Unverified(val username: String) : PublicKeyAuth
     }
 
-    /** Any other way to authenticate, such as a password. */
-    data object OtherAuthMethod : SshRequest
+    /** Authentication with a password, which the server never accepts. */
+    data class PasswordAuth(val username: String) : Auth
+
+    /** Any other way to authenticate, such as `none` or keyboard-interactive. */
+    data class OtherAuthMethod(val username: String) : Auth
 
     /** Opening a session channel, the one the chat runs on. */
     data object SessionChannel : SshRequest
@@ -96,6 +105,9 @@ internal sealed interface SshRequest {
     /** Starting a shell on the channel. */
     data object ShellRequest : SshRequest
 
-    /** Anything else, such as a pty, `exec` or another kind of channel. */
+    /** Running a command on the channel instead of a shell, which the server never allows. */
+    data object ExecRequest : SshRequest
+
+    /** Anything else, such as a pty or another kind of channel. */
     data object Other : SshRequest
 }

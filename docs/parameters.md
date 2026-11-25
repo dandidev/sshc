@@ -67,7 +67,7 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
 | `LOGIN_TIMEOUT` (`PendingLogin.kt`) | 60 s | Time allowed to finish logging in, including typing a key passphrase. After this, the client is dropped with `LOGIN_TIMEOUT`. | Login: `PendingLogin.step` | Enforced: none. Recommended (estimate): 20 – 120 s |
-| `MAX_AUTH_REQUESTS` (`PendingLogin.kt`) | 20 | Public key requests allowed in one login. Above this, the client is dropped with `TOO_MANY_AUTH_REQUESTS`. Each signed request costs a signature check on the reactor thread. | Login: `PendingLogin.handleAuth` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
+| `MAX_AUTH_REQUESTS` (`PendingLogin.kt`) | 20 | Requests to authenticate allowed in one login, of any kind (public key, password, `none`), as OpenSSH's `MaxAuthTries` counts them. Above this, the client is dropped with `TOO_MANY_AUTH_REQUESTS`. Each signed request costs a signature check on the reactor thread. | Login: `PendingLogin.authenticate` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
 | `MAX_REQUESTS_PER_STEP` (`PendingLogin.kt`) | 16 | Requests handled for one login in one step, once each reactor round, so that one client can't hold up the reactor. The rest wait for the next round. | Login: `PendingLogin.step` | Enforced: none. Recommended (estimate): 4 – 64 |
 
 ## Chat
