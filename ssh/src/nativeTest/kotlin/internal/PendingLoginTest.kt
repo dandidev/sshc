@@ -1,11 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginRejection
-import io.github.dandidev.sshc.ssh.AuthResult
-import io.github.dandidev.sshc.ssh.LoginEnd
-import io.github.dandidev.sshc.ssh.LoginEvent
-import io.github.dandidev.sshc.ssh.RefusedRequest
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
+import io.github.dandidev.sshc.ssh.takeLogged
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,8 +18,16 @@ private const val FINGERPRINT = "SHA256:abcdefghijk"
 class PendingLoginTest {
     private var now = Duration.ZERO
     private val session = FakeSshSession()
-    private val events = FakeLoginListener()
-    private val login = PendingLogin(session, events, { now })
+    private val login = PendingLogin(session, { now })
+    private val logLines = mutableListOf<String>()
+
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
+    }
+
+    // Every line logged since the test began.
+    private fun logged(): List<String> = logLines.also { it += takeLogged() }
 
     private fun clientSends(vararg requests: SshRequest) {
         session.requests += requests
@@ -30,11 +35,9 @@ class PendingLoginTest {
 
     private fun signedBy(name: String) = SshRequest.PublicKeyAuth.SignedKey(username(name), FINGERPRINT)
 
-    private fun auth(name: String, result: AuthResult, fingerprint: String? = null): LoginEvent =
-        LoginEvent.Auth(session.clientAddress, username(name), fingerprint, result)
+    private fun auth(name: String, result: String) = "INFO Auth '$name' from ${session.clientAddress}: $result"
 
-    private fun refused(name: String, request: RefusedRequest): LoginEvent =
-        LoginEvent.RequestRefused(session.clientAddress, username(name), FINGERPRINT, request)
+    private fun refused(name: String, what: String) = "INFO Refused $what of '$name' $FINGERPRINT from ${session.clientAddress}"
 
     // Advances as a reactor would, round after round, while the login has more to do right away.
     private fun advanceAll(): LoginProgress {
@@ -63,43 +66,43 @@ class PendingLoginTest {
     }
 
     @Test
-    fun `a probe is answered by asking for a signature and reported`() {
+    fun `a probe is answered by asking for a signature and logged`() {
         clientSends(SshRequest.PublicKeyAuth.KeyQuery(username("alice")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.SIGNATURE_ASKED), session.answers)
-        assertEquals(listOf(auth("alice", AuthResult.KEY_OFFERED)), events.events)
+        assertEquals(listOf(auth("alice", "key offered")), logged())
     }
 
     @Test
-    fun `a signed key authenticates the user and is reported with its fingerprint`() {
+    fun `a signed key authenticates the user and is logged with its fingerprint`() {
         clientSends(signedBy("* alice"))
         login.step()
         assertEquals(listOf(Answer.AUTH_ACCEPTED), session.answers)
-        assertEquals(listOf(auth("* alice", AuthResult.KEY_ACCEPTED, FINGERPRINT)), events.events)
+        assertEquals(listOf(auth("* alice", "key accepted $FINGERPRINT")), logged())
     }
 
     @Test
-    fun `an unverified key is refused and reported`() {
+    fun `an unverified key is refused and logged`() {
         clientSends(SshRequest.PublicKeyAuth.Unverified(username("alice")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.REFUSED), session.answers)
-        assertEquals(listOf(auth("alice", AuthResult.KEY_REFUSED)), events.events)
+        assertEquals(listOf(auth("alice", "key refused")), logged())
     }
 
     @Test
-    fun `a password is refused and reported with the user name`() {
+    fun `a password is refused and logged with the user name`() {
         clientSends(SshRequest.PasswordAuth(username("root")), SshRequest.PasswordAuth(username("admin")))
         assertEquals(LoginProgress.InProgress, login.step())
         assertEquals(listOf(Answer.REFUSED, Answer.REFUSED), session.answers)
-        assertEquals(listOf(auth("root", AuthResult.PASSWORD_REFUSED), auth("admin", AuthResult.PASSWORD_REFUSED)), events.events)
+        assertEquals(listOf(auth("root", "password refused"), auth("admin", "password refused")), logged())
     }
 
     @Test
-    fun `another way to authenticate is refused and reported`() {
+    fun `another way to authenticate is refused and logged`() {
         clientSends(SshRequest.OtherAuthMethod(username("alice")))
         login.step()
         assertEquals(listOf(Answer.REFUSED), session.answers)
-        assertEquals(listOf(auth("alice", AuthResult.METHOD_REFUSED)), events.events)
+        assertEquals(listOf(auth("alice", "method refused")), logged())
     }
 
     @Test
@@ -114,31 +117,31 @@ class PendingLoginTest {
         assertEquals(LoginProgress.InProgress, advanceAll(), "at the limit")
         clientSends(SshRequest.PasswordAuth(username("root")))
         assertEquals(LoginProgress.Rejected(LoginRejection.TOO_MANY_AUTH_REQUESTS), advanceAll())
-        assertEquals(MAX_AUTH_REQUESTS, events.events.size, "the request over the limit is not reported as an attempt")
+        assertEquals(MAX_AUTH_REQUESTS, logged().size, "the request over the limit is not logged as an attempt")
     }
 
     @Test
-    fun `a request that is not to authenticate does not count towards the limit and is not reported`() {
+    fun `a request that is not to authenticate does not count towards the limit and is not logged`() {
         repeat(MAX_AUTH_REQUESTS + 1) { clientSends(SshRequest.Other) }
         clientSends(signedBy("alice"))
         assertEquals(LoginProgress.InProgress, advanceAll())
         assertEquals(List(MAX_AUTH_REQUESTS + 1) { Answer.REFUSED } + Answer.AUTH_ACCEPTED, session.answers)
-        assertEquals(listOf(auth("alice", AuthResult.KEY_ACCEPTED, FINGERPRINT)), events.events)
+        assertEquals(listOf(auth("alice", "key accepted $FINGERPRINT")), logged())
     }
 
     @Test
-    fun `an exec is refused and reported and the shell still finishes the login`() {
+    fun `an exec is refused and logged and the shell still finishes the login`() {
         clientSends(signedBy("alice"), SshRequest.SessionChannel, SshRequest.ExecRequest, SshRequest.ShellRequest)
         assertIs<LoginProgress.Completed>(advanceAll())
         assertEquals(Answer.REFUSED, session.answers[2])
-        assertEquals(refused("alice", RefusedRequest.EXEC), events.events.last())
+        assertEquals(refused("alice", "exec"), logged().last())
     }
 
     @Test
-    fun `another request after the authentication is refused and reported`() {
+    fun `another request after the authentication is refused and logged`() {
         clientSends(signedBy("alice"), SshRequest.Other, SshRequest.SessionChannel, SshRequest.Other)
         login.step()
-        assertEquals(listOf(refused("alice", RefusedRequest.OTHER), refused("alice", RefusedRequest.OTHER)), events.events.drop(1))
+        assertEquals(listOf(refused("alice", "request"), refused("alice", "request")), logged().drop(1))
     }
 
     @Test
@@ -211,6 +214,13 @@ class PendingLoginTest {
         session.keyExchange = KeyExchangeStatus.Pending
         session.isConnected = false
         assertEquals(LoginProgress.Failed(LoginEnd.CLOSED_BEFORE_SSH, null), login.step())
+    }
+
+    @Test
+    fun `a user name cannot end its quotes or start another line`() {
+        clientSends(SshRequest.PasswordAuth(username("x' from\n")))
+        login.step()
+        assertEquals(listOf(auth("x\\x27 from\\x0a", "password refused")), logged())
     }
 
     @Test

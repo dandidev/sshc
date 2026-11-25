@@ -30,12 +30,19 @@ private fun exitWithUsage(): Nothing {
     exitProcess(EXIT_BAD_USAGE)
 }
 
+// Ends the process once the log is written, which says why it ends.
+private fun exitAfterLog(status: Int): Nothing {
+    LogOutput.stop()
+    exitProcess(status)
+}
+
 fun main(args: Array<String>) {
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
         ?: DEFAULT_MAX_CONNECTIONS
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
+    LogOutput.start() // first, as the server logs from its start
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
@@ -45,9 +52,8 @@ fun main(args: Array<String>) {
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
-        events = LoginLog(),
         wakeAt = schedule::wakeAt,
-    ) ?: exitProcess(EXIT_STARTUP_FAILED)
+    ) ?: exitAfterLog(EXIT_STARTUP_FAILED)
     server.alsoWakeOn(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(

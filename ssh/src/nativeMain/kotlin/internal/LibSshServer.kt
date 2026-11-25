@@ -2,7 +2,6 @@ package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.ssh.LoginListener
 import kotlin.time.Duration
 
 /**
@@ -14,12 +13,11 @@ internal class LibSshServer(
     hostkey: String,
     maxConnections: Int,
     clock: () -> Duration,
-    events: LoginListener,
     wakeAt: (Duration) -> Unit,
 ) : SshServer {
     private val poller = Poller()
-    private val acceptor = SshAcceptor(port, hostkey, poller, events::error)
-    private val connections = ConnectionTable(acceptor::acceptSessionOrNull, maxConnections, events, clock, wakeAt)
+    private val acceptor = SshAcceptor(port, hostkey, poller)
+    private val connections = ConnectionTable(acceptor::acceptSessionOrNull, maxConnections, clock, wakeAt)
     private val watchedFds = mutableListOf<Int>()
 
     /** Starts listening; returns false if the server can't run. */

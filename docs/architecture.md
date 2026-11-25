@@ -12,7 +12,6 @@ flowchart LR
         UserCommand
         Protections["FloodGuard"]
         ChatView
-        LoginLog
     end
     subgraph logApi["module log: contract"]
         Log
@@ -29,7 +28,6 @@ flowchart LR
     end
     subgraph api["module ssh: public API"]
         SshServer
-        LoginListener
         ClientConnection
     end
     subgraph impl["module ssh: internal"]
@@ -59,8 +57,6 @@ flowchart LR
     Visit --> ChatView
     Chat --> Room
     Room --> User
-    LoginLog -.->|implements| LoginListener
-    LoginLog --> Log
     VisitRegistry --> Log
     Visit --> Log
     EventLoop --> Log
@@ -71,7 +67,8 @@ flowchart LR
     LibSshConnection --> SshChannel
     LibSshServer -.->|implements| SshServer
     LibSshServer --> ConnectionTable
-    ConnectionTable --> LoginListener
+    ConnectionTable --> Log
+    LibSshServer --> Log
     ConnectionTable --> SshSession
     LibSshSession -.->|implements| SshSession
     LibSshChannel -.->|implements| SshChannel
@@ -111,7 +108,7 @@ sequenceDiagram
     L-->>A: socket fd
     Note over A,L: the init also calls Poller.addFd(fd), which calls ssh_event_add_fd()
     S-->>N: LibSshSession / null
-    Note over N,A: if ConnectionTable already holds maxConnections, it tells LoginListener.loginEvent(Rejected(TOO_MANY_CONNECTIONS)) and LibSshSession.close() frees the session at once
+    Note over N,A: if ConnectionTable already holds maxConnections, it logs the drop and LibSshSession.close() frees the session at once
 
     N->>G: Login(session, events, clock)
     Note over N,G: step() runs once per loop round. Between rounds the EventLoop waits in the poll until the client's socket is readable, see Loop round

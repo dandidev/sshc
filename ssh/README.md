@@ -1,6 +1,6 @@
 # ssh
 
-Everything SSH, starting with the Kotlin binding of libssh: the only module that sees libssh. It listens, accepts clients, runs their logins with the rules a public server needs, and hands over the clients that have logged in. From then on a client is bytes in, output out, a graceful close and an end: the window, the order libssh reports things in and the steps of a graceful close stay inside. It knows nothing about the chat: whoever runs it, the program in the root project, decides what a client may do.
+Everything SSH, starting with the Kotlin binding of libssh: the only module that sees libssh. It listens, accepts clients, runs their logins with the rules a public server needs, and hands over the clients that have logged in. From then on a client is bytes in, output out, a graceful close and an end: the window, the order libssh reports things in and the steps of a graceful close stay inside. It logs the logins and what it can't do itself, through the module `log`. It knows nothing about the chat: whoever runs it, the program in the root project, decides what a client may do.
 
 ## What it offers
 
@@ -9,14 +9,13 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 | File | Part of the contract |
 |---|---|
 | `SshServer.kt` | `SshServer`, started by `startSshServer`: the one place to wait, and the logins, which `processLogins` runs and whose finished clients it returns; it also signals the clients that have ended. |
-| `LoginListener.kt` | `LoginListener`: what the server tells the program: each `LoginEvent` of a login as it happens (`Auth`, `RequestRefused`, and one `Failed` or `Rejected` for a login that hands over no client), and `error`. `AuthResult`, `RefusedRequest`, `LoginEnd`, `LoginRejection`: what each event says. |
 | `RawUsername.kt` | `RawUsername`: a user name as the bytes the client sent, compared by its bytes; `toText()` decodes it as UTF-8 for whoever needs text. |
 | `ClientConnection.kt` | `ClientConnection`: a client that has logged in. `Received`: what it sent. `Buffer`: which of its buffers ran full. `MAX_QUEUED_OUTPUT_BYTES`, for tests that measure against it. |
 
 ## How to use it
 
 ```kotlin
-val server = startSshServer(port, hostkey, maxConnections, clock, events, wakeAt = timing::wakeAt) ?: exitProcess(1)
+val server = startSshServer(port, hostkey, maxConnections, clock, wakeAt = timing::wakeAt) ?: exitProcess(1)
 server.alsoWakeOn(shutdownFd)
 
 while (running) {
@@ -53,10 +52,11 @@ Who calls what, and when:
 | `closeGracefully(exitStatus)` | when the user is done | the end the client expects, which it finishes itself |
 | `closeNow(exitStatus)` | once per client, at the very end | frees it, and the server stops counting it |
 
-- **One thread.** Every call comes from the same thread, the program's reactor, and so do the calls to `LoginListener` and to `onActivity`. `server.stop` may come from another thread once that one has stopped.
+- **One thread.** Every call comes from the same thread, the program's reactor, and so do the calls to `onActivity`. `server.stop` may come from another thread once that one has stopped.
 - **Callbacks only signal.** `onActivity` runs inside libssh's poll, which `waitForEvents` and `flush` can run: it must only note that the client needs a look.
 - **The program owns what it gets.** Every client `processLogins` returns must be closed by the program; `server.stop` closes only the logins still in progress.
-- **The program decides only what is its own.** It gives the server its connection limit; what to do about an `overflowedBuffer` or an end is the program's too. The events only tell, for the log.
+- **The program decides only what is its own.** It gives the server its connection limit; what to do about an `overflowedBuffer` or an end is the program's too.
+- **`ssh` logs its own part:** each request to authenticate, each refused request, each login that ends without handing over a client, that it is listening, and, as errors, that it can't listen or accept. Whoever runs it starts the log thread (`LogOutput.start`) before the server.
 
 ## What it hides
 

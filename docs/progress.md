@@ -1,6 +1,6 @@
 # Progress
 
-State: 2026-11-25, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60) and every module renamed (#61 to #63). What was done before is in the git log and the pull requests.
+State: 2026-11-25, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60), every module renamed (#61 to #63) and the log given a module of its own, which `ssh` and the program call where something happens. What was done before is in the git log and the pull requests.
 
 This file holds the only task list. A finished task leaves it; a new item goes in only after the user has decided on it.
 

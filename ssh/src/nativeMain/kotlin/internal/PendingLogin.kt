@@ -1,12 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.AuthResult
-import io.github.dandidev.sshc.ssh.LoginEnd
-import io.github.dandidev.sshc.ssh.LoginEvent
-import io.github.dandidev.sshc.ssh.LoginListener
-import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.ssh.RawUsername
-import io.github.dandidev.sshc.ssh.RefusedRequest
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,6 +19,28 @@ internal const val MAX_REQUESTS_PER_STEP = 16
 private const val UNREADABLE_KEY = "a verified key without a readable user name or fingerprint"
 private const val CHANNEL_NOT_OPENED = "the session channel could not be opened"
 
+/** Where a login ended that broke no rule and handed over no client, with the [words] the log says it in. */
+internal enum class LoginEnd(val words: String) {
+    /** The client went away before the key exchange was done, as a port scan does. */
+    CLOSED_BEFORE_SSH("closed before SSH"),
+
+    /** The key exchange failed, as with a client that doesn't speak SSH or shares no algorithm. */
+    KEX_FAILED("key exchange failed"),
+
+    /** The client went away after the key exchange. */
+    CLOSED_DURING_LOGIN("closed during login"),
+
+    /** The server couldn't go on: a verified key it couldn't read, or a channel it couldn't open. */
+    LOGIN_ERROR("login error"),
+}
+
+/** Why the server threw a client out during its login, with the [words] the log says it in. */
+internal enum class LoginRejection(val words: String) {
+    TOO_MANY_CONNECTIONS("too many connections"),
+    LOGIN_TIMEOUT("login timeout"),
+    TOO_MANY_AUTH_REQUESTS("too many auth requests"),
+}
+
 /** Where a [PendingLogin] stands after a step; [Failed] and [Rejected] end it without a client. */
 internal sealed interface LoginProgress {
     data object InProgress : LoginProgress
@@ -37,12 +55,11 @@ internal sealed interface LoginProgress {
 
 /**
  * The login of one connection, a non-blocking state machine so that a slow client holds up nobody. It enforces
- * public keys only, a deadline and limits on requests, and reports to [events] every request to authenticate and
- * every request it refuses after that. Reactor thread only.
+ * public keys only, a deadline and limits on requests, and logs every request to authenticate and every request it
+ * refuses after that. Reactor thread only.
  */
 internal class PendingLogin(
     val session: SshSession,
-    private val events: LoginListener,
     private val clock: () -> Duration,
 ) {
     /** What the login has established, each step holding exactly what it needs. */
@@ -127,25 +144,25 @@ internal class PendingLogin(
         when (request) {
             is SshRequest.PasswordAuth -> {
                 session.rejectRequest()
-                reportAuth(request.username, AuthResult.PASSWORD_REFUSED)
+                logAuth(request.username, "password refused")
             }
             is SshRequest.OtherAuthMethod -> {
                 session.rejectRequest()
-                reportAuth(request.username, AuthResult.METHOD_REFUSED)
+                logAuth(request.username, "method refused")
             }
             is SshRequest.PublicKeyAuth.KeyQuery -> {
                 session.requestSignature()
-                reportAuth(request.username, AuthResult.KEY_OFFERED)
+                logAuth(request.username, "key offered")
             }
             is SshRequest.PublicKeyAuth.SignedKey -> {
                 session.acceptAuthentication()
-                reportAuth(request.username, AuthResult.KEY_ACCEPTED, request.fingerprint)
+                logAuth(request.username, "key accepted ${request.fingerprint}")
                 phase = Phase.AwaitingChannel(request.username, request.fingerprint)
             }
             SshRequest.PublicKeyAuth.Unreadable -> finish(LoginProgress.Failed(LoginEnd.LOGIN_ERROR, UNREADABLE_KEY))
             is SshRequest.PublicKeyAuth.Unverified -> {
                 session.rejectRequest()
-                reportAuth(request.username, AuthResult.KEY_REFUSED)
+                logAuth(request.username, "key refused")
             }
         }
     }
@@ -172,11 +189,11 @@ internal class PendingLogin(
 
     private fun refuse(request: SshRequest, username: RawUsername, fingerprint: String) {
         session.rejectRequest()
-        val refused = if (request == SshRequest.ExecRequest) RefusedRequest.EXEC else RefusedRequest.OTHER
-        events.loginEvent(LoginEvent.RequestRefused(clientAddress, username, fingerprint, refused))
+        val refused = if (request == SshRequest.ExecRequest) "exec" else "request"
+        Log.info("Refused $refused of ${quoted(username.toBytes())} $fingerprint from $clientAddress")
     }
 
-    private fun reportAuth(username: RawUsername, result: AuthResult, fingerprint: String? = null) {
-        events.loginEvent(LoginEvent.Auth(clientAddress, username, fingerprint, result))
+    private fun logAuth(username: RawUsername, result: String) {
+        Log.info("Auth ${quoted(username.toBytes())} from $clientAddress: $result")
     }
 }

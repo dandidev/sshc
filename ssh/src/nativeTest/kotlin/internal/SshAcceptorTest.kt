@@ -2,6 +2,10 @@
 
 package io.github.dandidev.sshc.ssh.internal
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.MemScope
@@ -40,11 +44,6 @@ import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import platform.posix.unlink
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.fail
 
 private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu // 127.0.0.1
 
@@ -86,7 +85,7 @@ class SshAcceptorTest {
         writeHostKey(hostKey)
         val port = freePort()
         val poller = Poller()
-        val listener = SshAcceptor(port.toString(), hostKey, poller, onError = { fail(it) })
+        val listener = SshAcceptor(port.toString(), hostKey, poller)
         var client = -1
         var session: LibSshSession? = null
         try {

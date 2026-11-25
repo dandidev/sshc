@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.internal
 
+import io.github.dandidev.sshc.log.Log
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -36,12 +37,10 @@ import platform.posix.TCP_KEEPIDLE
 import platform.posix.TCP_KEEPINTVL
 import platform.posix.TCP_USER_TIMEOUT
 import platform.posix.fcntl
-import platform.posix.fputs
 import platform.posix.listen
 import platform.posix.poll
 import platform.posix.pollfd
 import platform.posix.setsockopt
-import platform.posix.stderr
 
 // libssh asks for only 10, and connections wait here whenever the reactor is busy with something else.
 private const val LISTEN_BACKLOG = 512
@@ -57,7 +56,6 @@ internal class SshAcceptor(
     private val port: String,
     private val hostkey: String,
     private val poller: Poller,
-    private val onError: (String) -> Unit,
 ) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
 
@@ -70,12 +68,12 @@ internal class SshAcceptor(
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
         }
         if (ssh_bind_listen(bind) != SSH_OK) {
-            fputs("listen error: ${ssh_get_error(bind)?.toKString()}\n", stderr)
+            Log.error("Listen error: ${ssh_get_error(bind)?.toKString()}")
             return false
         }
         fcntl(fd, F_SETFL, O_NONBLOCK) // a connection can vanish between the poll and the accept
         listen(fd, LISTEN_BACKLOG)
-        println("Listening on :$port")
+        Log.info("Listening on :$port")
         return true
     }
 
@@ -84,11 +82,11 @@ internal class SshAcceptor(
         if (!hasPendingConnection()) return null
         val session = ssh_new()
         if (session == null) {
-            onError("accept error: ssh_new failed")
+            Log.error("Accept error: ssh_new failed")
             return null
         }
         if (ssh_bind_accept(bind, session) != SSH_OK) {
-            onError("accept error: ${ssh_get_error(bind)?.toKString()}")
+            Log.error("Accept error: ${ssh_get_error(bind)?.toKString()}")
             ssh_free(session)
             return null
         }

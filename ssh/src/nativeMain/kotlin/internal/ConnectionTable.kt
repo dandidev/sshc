@@ -1,9 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.ssh.ClientConnection
-import io.github.dandidev.sshc.ssh.LoginListener
-import io.github.dandidev.sshc.ssh.LoginEvent
 import kotlin.time.Duration
 
 /**
@@ -15,7 +14,6 @@ import kotlin.time.Duration
 internal class ConnectionTable(
     private val acceptSessionOrNull: () -> SshSession?,
     private val maxConnections: Int,
-    private val events: LoginListener,
     private val clock: () -> Duration,
     private val wakeAt: (Duration) -> Unit,
 ) {
@@ -57,11 +55,11 @@ internal class ConnectionTable(
     private fun admitNewClient() {
         val session = acceptSessionOrNull() ?: return
         if (pending.size + handedOver.size >= maxConnections) {
-            events.loginEvent(LoginEvent.Rejected(session.clientAddress, LoginRejection.TOO_MANY_CONNECTIONS))
+            logRejected(session.clientAddress, LoginRejection.TOO_MANY_CONNECTIONS)
             session.close()
             return
         }
-        val login = PendingLogin(session, events, clock)
+        val login = PendingLogin(session, clock)
         val status = login.step()
         if (status != LoginProgress.InProgress) {
             endUnfinished(login, status)
@@ -71,15 +69,24 @@ internal class ConnectionTable(
         wakeAt(login.deadline)
     }
 
-    // A login that ends without handing over a client is reported once, and closed. A first step can't complete a
+    // A login that ends without handing over a client is logged once, and closed. A first step can't complete a
     // login, as the client needs answers first; such a login would be closed unreported, as before.
     private fun endUnfinished(login: PendingLogin, status: LoginProgress) {
         when (status) {
-            is LoginProgress.Failed -> events.loginEvent(LoginEvent.Failed(login.clientAddress, status.end, status.error))
-            is LoginProgress.Rejected -> events.loginEvent(LoginEvent.Rejected(login.clientAddress, status.reason))
+            is LoginProgress.Failed -> logFailed(login.clientAddress, status)
+            is LoginProgress.Rejected -> logRejected(login.clientAddress, status.reason)
             LoginProgress.InProgress, is LoginProgress.Completed -> {}
         }
         login.close()
+    }
+
+    private fun logFailed(clientAddress: String, failed: LoginProgress.Failed) {
+        val error = failed.error?.let { " (${quoted(it)})" }.orEmpty() // libssh can repeat what the client sent
+        Log.info("Login from $clientAddress failed: ${failed.end.words}$error")
+    }
+
+    private fun logRejected(clientAddress: String, reason: LoginRejection) {
+        Log.info("Dropped $clientAddress during login: ${reason.words}")
     }
 
     // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,
