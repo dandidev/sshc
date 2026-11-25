@@ -15,6 +15,7 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 ### Later
 - **A better way of testing (to be planned):** the layers grew task by task (1 logic, 2 libssh behaviour, 3 the real binary, 4 repetition and load); the user wants them redesigned from what is expected of them today. It starts with a plan from `CLAUDE.md` (Tests) and [testing.md](testing.md), with an "open for later" part; nothing is started.
 - **Rooms and Raft:** the target is in [plan.md](plan.md); the design talk is paused.
+- **A time limit for the test tasks:** Gradle waits with no limit for a test run that hangs; a limit on `functionalTest`, `screenTest` and the unit tests would end such a run with a failure. Put off on 2026-11-25; first to be checked is whether Gradle's limit ends a run whose leftover process still holds its output.
 
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
