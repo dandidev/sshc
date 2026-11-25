@@ -80,7 +80,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 **The local side**
 - `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.
 - `VisitRegistry` (class, program, was `Sessions`): the node's visits by user; begins them by carrying out the chat's `Admission`, and ends them: the one home of what follows an end (the leave, the log line, the close). It hands the events of `apply` to the visit on this node.
-- `LeaveReason` (sealed, program): why a visit ends: `Quit`, `Dropped(reason)` or `Lost(error)`. `Visit.ending` gives it, from the moment the end is decided.
+- `LeaveReason` (sealed, program): why a visit ends: `Quit`, `Dropped(reason)` or `Lost(error)`. `Visit.leaveReason` gives it, from the moment the end is decided.
 - `FloodGuard` and `EventLoop`: unchanged.
 - `ssh`: unchanged; with `ClientSession` gone, "session" means only the SSH session.
 
@@ -98,6 +98,6 @@ Each step is one pull request that passes `fullCheck`:
 - **Archive:** `#main` messages saved daily, compressed, and searchable.
 - **Logging:** rethink once the threads are reconsidered.
 - **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
-- **With Raft, a join is applied later:** `VisitRegistry.open` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join and its answer.
+- **With Raft, a join is applied later:** `VisitRegistry.openOrNull` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join and its answer.
 - **Command ids:** so that a command sent again after a leader change is applied once.
 - **Users on other nodes:** their events must not pile up in this node's users, which no visit takes from.

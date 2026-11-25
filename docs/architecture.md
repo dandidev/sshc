@@ -12,7 +12,7 @@ flowchart LR
         UserCommand
         Protections["FloodGuard"]
         ChatView
-        ServerEvents
+        LoginLog
         Log
     end
     subgraph chatApi["module chat: contract"]
@@ -57,8 +57,8 @@ flowchart LR
     Visit --> ChatView
     Chat --> Room
     Room --> User
-    ServerEvents -.->|implements| LoginListener
-    ServerEvents --> Log
+    LoginLog -.->|implements| LoginListener
+    LoginLog --> Log
     VisitRegistry --> Log
     LibSshConnection -.->|implements| ClientConnection
     ConnectionTable --> LibSshConnection
@@ -204,7 +204,7 @@ sequenceDiagram
     K->>A: joinPoller()
     A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through Poller
     N-->>R: the LibSshConnection, as a ClientConnection
-    Note over R: VisitRegistry.open() asks Chat.join(): a refused name is told why and closed with exit status 1
+    Note over R: VisitRegistry.openOrNull() asks Chat.join(): a refused name is told why and closed with exit status 1
 
     R->>C: Visit(client, user, ...), with a new Terminal
     R->>K: notifyOnActivity(onActivity), which signals at once if input is already waiting
@@ -256,11 +256,11 @@ sequenceDiagram
         R->>N: processLogins(), through SshServer: first signals each handed-over client whose connection has ended or whose quit has run out (notifyIfDisconnected, which calls onActivity once), then accepts one waiting client if the program allows, and calls advance() on every login
         Note over R,N: a poll of the listener without waiting tells whether a client is waiting; what happens to a new session is in Connection sequence
         N-->>R: the clients whose login is done, and hasPendingLoginWork
-        Note over R: each client becomes a user with a visit, through VisitRegistry.open(), unless the chat refuses its name
-        R->>C: serveInputs(): processInput(), sendOutput(), then VisitRegistry.closeIfOver(), for each visit in visitsWithActivity
+        Note over R: each client becomes a user with a visit, through VisitRegistry.openOrNull(), unless the chat refuses its name
+        R->>C: serveActivity(): processReceived(), flush(), then VisitRegistry.closeIfOver(), for each visit in visitsWithActivity
         Note over R,C: during the round the room posts events to users (a join, a message, a departure), which adds them to usersWithEvents
-        R->>C: serveEvents(): deliverEvents(), sendOutput(), then VisitRegistry.closeIfOver(), for the visit of each user in usersWithEvents
-        Note over C,L: sendOutput() calls ClientConnection.flush(), which first polls without waiting (ssh_event_dopoll with timeout 0) so that another connection's end is read before the write, and then writes; ssh_channel_write() can run the poll and the callbacks again, so work can be waiting at the next round
+        R->>C: serveEvents(): showEvents(), flush(), then VisitRegistry.closeIfOver(), for the visit of each user in usersWithEvents
+        Note over C,L: Visit.flush() calls ClientConnection.flush(), which first polls without waiting (ssh_event_dopoll with timeout 0) so that another connection's end is read before the write, and then writes; ssh_channel_write() can run the poll and the callbacks again, so work can be waiting at the next round
     end
 ```
 
