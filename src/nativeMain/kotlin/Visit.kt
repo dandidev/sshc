@@ -102,12 +102,13 @@ internal class Visit(
         if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
     }
 
-    // The chat answers a nick change only with events: the room hears of a change, and only the person of a taken nick.
+    // The chat answers a nick change only with events: the room hears of a change, only the person of a refused one.
     private fun logIfOwnNickChange(event: ChatEvent) {
         when (event) {
             is ChatEvent.NickChanged ->
                 if (event.fingerprint == user.fingerprint) logNickChange(event.oldNick, event.profile.nick, NickChangeResult.CHANGED)
             is ChatEvent.NickTaken -> logNickChange(user.profile.nick, event.nick, NickChangeResult.NICK_TAKEN)
+            is ChatEvent.NickNotAllowed -> logNickChange(user.profile.nick, event.nick, NickChangeResult.NICK_NOT_ALLOWED)
             is ChatEvent.Welcome, is ChatEvent.Joined, is ChatEvent.Left, is ChatEvent.Said, is ChatEvent.ColorChanged -> {}
         }
     }

@@ -56,8 +56,9 @@ internal sealed interface LogEntry {
     data class Note(val text: String) : LogEntry
 }
 
-/** What the chat made of a request to change a nick: it changed, or someone else has that nick. */
+/** What the chat made of a request to change a nick: it changed, someone else has it, or it is no nick as it is. */
 internal enum class NickChangeResult {
     CHANGED,
     NICK_TAKEN,
+    NICK_NOT_ALLOWED,
 }

@@ -1,41 +1,35 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
-import io.github.dandidev.sshc.terminal.DisplayText.isInvisible
+import io.github.dandidev.sshc.terminal.DisplayText.isVisible
 
-internal const val MAX_NICK_LENGTH = 24
-
-private const val GUEST_PREFIX = "guest-"
 private const val FINGERPRINT_PREFIX = "SHA256:"
 private const val SHORT_FINGERPRINT_LENGTH = 8
 private const val NOTICE_MARK = '*'
+private const val REPLACEMENT_CHARACTER = '�' // what a byte that isn't UTF-8 became
 
 /**
- * The chat's rules for names: what a name may hold and how a nick is tidied, at login and at each `/nick`.
+ * The chat's one rule for names, at login and at each `/nick` alike: a name is a nick as it is, or it is refused;
+ * nothing is tidied.
  */
 public object NickPolicy {
-    /** Whether [raw] holds no control characters, which OpenSSH refuses itself, so only a hostile client sends them. */
-    internal fun isAllowed(raw: String): Boolean = raw.all(::isDisplayable)
+    /** The most characters a nick may have, each code point counted once, so that an emoji is one. */
+    public const val MAX_NICK_LENGTH: Int = 24
 
     /**
-     * Turns an untrusted name, an SSH username or a `/nick` argument, into a safe nick: without control characters
-     * and without invisible ones, which would make two nicks look the same; a message keeps them, a nick, which is how
-     * a person is told from another, doesn't.
+     * Whether [nick] may be a nick as it is: it shows whole, by the rule of `DisplayText`, so that two nicks can't
+     * look the same and none can act on a terminal; it holds no byte that wasn't UTF-8; it has 1 to [MAX_NICK_LENGTH]
+     * characters; it neither starts nor ends with a space; and it doesn't start with `*`, which would pass for a
+     * server notice.
      */
-    public fun cleanNick(raw: String, fingerprint: String): String =
-        raw.filter { isDisplayable(it) && !isInvisible(it) }.trim()
-            .trimStart(NOTICE_MARK, ' ') // it would pass for a server notice, and an invisible character would hide it
-            .truncate(MAX_NICK_LENGTH).trimEnd()
-            .ifEmpty { "$GUEST_PREFIX${shortFingerprint(fingerprint)}" }
+    public fun isAllowed(nick: String): Boolean =
+        nick.isNotEmpty() && isVisible(nick) && REPLACEMENT_CHARACTER !in nick &&
+            codePointCount(nick) <= MAX_NICK_LENGTH &&
+            !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != NOTICE_MARK
 
     /** Returns the part of [fingerprint] that's short enough to show next to a name. */
     public fun shortFingerprint(fingerprint: String): String =
         fingerprint.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 }
 
-// Cuts to at most maxLength chars without leaving half of a surrogate pair behind.
-private fun String.truncate(maxLength: Int): String {
-    if (length <= maxLength) return this
-    val end = if (this[maxLength - 1].isHighSurrogate()) maxLength - 1 else maxLength
-    return substring(0, end)
-}
+// A visible text has whole surrogate pairs only, so each low surrogate ends one character above U+FFFF.
+private fun codePointCount(text: String): Int = text.length - text.count { it.isLowSurrogate() }

@@ -48,10 +48,10 @@ Changes your nick. Everyone in the room sees `* oldname (abcd1234) is now newnam
 |---|---|
 | No name | `* usage: /nick <name>` |
 | Someone else has it, in any case | `* name 'bob' is taken`, as at login |
+| Not a nick as it is | `* this name is not allowed (only visible characters, at most 24, no space at either end and no * at the start)`; your nick stays |
 | Same as now | Nothing |
 
-- **Cleaning the name:** control characters are removed, as are a leading `*` and spaces, so a nick can't look like a server notice. A name longer than 24 characters is cut.
-- **Nothing left after cleaning:** you become `guest-` followed by the start of your fingerprint.
+- **The name is taken as it is or refused,** by the same rule as at login: nothing is removed or cut. Only characters that show are allowed, so that two nicks can't look the same; at most 24 of them, an emoji counting as one; no space at either end, and no `*` at the start, so a nick can't look like a server notice.
 
 ### `/color <name>`
 Changes the color of your nick: `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `orange`, `pink`, or `random`. Upper or lower case doesn't matter.

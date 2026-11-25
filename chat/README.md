@@ -13,7 +13,7 @@ The contract is what the package `io.github.dandidev.sshc.chat` declares `public
 | `Admission.kt` | `Admission`: what the chat made of a person who asked to come in: `Admitted(nick)`, `NickNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. |
 | `User.kt` | `User`: one person in the chat, the same object wherever they are: `fingerprint`, `profile`, `takeEvents`. |
 | `ChatEvents.kt` | `ChatEvent`: everything a user sees. `Profile` and `NickColor`: how a user appears. |
-| `NickPolicy.kt` | `NickPolicy`: the rules for names; `cleanNick` drops control characters and invisible ones, by the rule of `DisplayText`, so that two nicks cannot look the same. `cleanNick` and `shortFingerprint` are public, as the program's log and screen need them; whether a name may join is the chat's own decision. |
+| `NickPolicy.kt` | `NickPolicy`: the one rule for names, `isAllowed`: a name is a nick as it is, or it is refused, at login and at `/nick` alike; only characters that show, by the rule of `DisplayText`, at most `MAX_NICK_LENGTH`. `MAX_NICK_LENGTH` and `shortFingerprint` are public, as the program's screen needs them; whether a name may join is the chat's own decision. |
 
 ## How to use it
 

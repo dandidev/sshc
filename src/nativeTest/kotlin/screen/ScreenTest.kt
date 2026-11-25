@@ -81,6 +81,17 @@ class ScreenTest {
     }
 
     @Test
+    fun `with rlwrap off a refused nick is told with the rule under the sent line and the nick stays`() = chat(ClientKind.PLAIN) {
+        bob.say("/nick *bob")
+        bobSees(
+            "bob: /nick *bob",
+            "* this name is not allowed (only visible characters, at most 24, no space at",
+            "either end and no * at the start)",
+            "bob:",
+        )
+    }
+
+    @Test
     fun `a person who joins sees the last messages of the room under the welcome`() = withServer { server ->
         val tmux = Tmux()
         try {

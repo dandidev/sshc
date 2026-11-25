@@ -44,7 +44,7 @@ internal sealed interface Notice {
         override val placement = Placement.Reply
     }
 
-    /** The person's name holds what a terminal could act on; written before anything else. */
+    /** The person's name is no nick as it is, by the chat's rule; written before anything else. */
     data object NickNotAllowed : Notice {
         override val placement = Placement.Reply
     }
