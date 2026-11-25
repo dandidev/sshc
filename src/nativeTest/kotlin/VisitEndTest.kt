@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.Buffer
@@ -19,7 +19,7 @@ class VisitEndTest {
     private val chat = Chat(onEvents = {})
     private val proposed = mutableListOf<ChatCommand>()
     private val commandLog = object : CommandLog {
-        override fun propose(command: ChatCommand): Admission? {
+        override fun propose(command: ChatCommand): CommandOutcome {
             proposed += command
             return chat.apply(command)
         }

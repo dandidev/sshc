@@ -1,11 +1,11 @@
 package io.github.dandidev.sshc
 
-import kotlin.test.BeforeTest
-import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.ssh.Buffer
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,7 +26,7 @@ class VisitRegistryTest {
     private fun registry(guard: FloodGuard, chat: Chat = Chat(onEvents = {})): VisitRegistry {
         val local = LocalCommandLog(chat)
         val recording = object : CommandLog {
-            override fun propose(command: ChatCommand): Admission? {
+            override fun propose(command: ChatCommand): CommandOutcome {
                 proposed += command
                 return local.propose(command)
             }
@@ -262,6 +262,25 @@ class VisitRegistryTest {
         assertFalse(client.isClosed, "the visit was over before the shutdown")
         visits.shutDownAll()
         assertEquals(listOf("INFO Left 'alice' SHA256:alice: quit"), leaves())
+    }
+
+    @Test
+    fun `a nick change in the round the connection ends is logged before the leave`() {
+        val client = FakeClientConnection("alice")
+        val visit = visits.openOrNull(client)!!
+        client.clientSends("/nick carol\r")
+        client.endWithoutSignal()
+        visit.processReceived()
+        visit.flush()
+        visits.closeIfOver(visit)
+        assertTrue(client.isClosed, "the visit was not over")
+        assertEquals(
+            listOf(
+                "INFO Nickname 'alice' SHA256:alice changed to 'carol'",
+                "INFO Left 'carol' SHA256:alice: connection lost (no error)",
+            ),
+            logged().drop(1),
+        )
     }
 
     @Test

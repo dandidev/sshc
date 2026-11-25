@@ -8,8 +8,8 @@ abstract class ChatTestBase {
     protected val chat = Chat(onEvents = { signals[it] = (signals[it] ?: 0) + 1 })
 
     /** Asks the chat to let [wantedNick] in with the key [fingerprint], and returns what it made of that. */
-    protected fun tryJoin(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): Admission? =
-        chat.apply(ChatCommand.Join(fingerprint, wantedNick, NickColor.RED))
+    protected fun tryJoin(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): Admission =
+        chat.apply(ChatCommand.Join(fingerprint, wantedNick, NickColor.RED)) as Admission
 
     protected fun join(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): User {
         tryJoin(wantedNick, fingerprint)

@@ -1,8 +1,13 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Renaming
 import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.terminal.Terminal
 
 private const val COMMAND_PREFIX = "/"
@@ -13,11 +18,14 @@ private const val RLWRAP_ON = "on"
 private const val RLWRAP_OFF = "off"
 private const val RANDOM_COLOR = "random"
 
-/** Everything a command may act on during one visit; what changes the chat is proposed, with [pickColor] for chance. */
+/**
+ * Everything a command may act on during one visit; what changes the chat is proposed, which returns what became of
+ * it, with [pickColor] for chance.
+ */
 internal class CommandContext(
     val user: User,
     val terminal: Terminal,
-    val propose: (ChatCommand) -> Unit,
+    val propose: (ChatCommand) -> CommandOutcome,
     val pickColor: () -> NickColor,
     val show: (Notice) -> Unit,
     val requestQuit: () -> Unit,
@@ -34,8 +42,10 @@ internal enum class UserCommand(
     val needsArgument: Boolean,
 ) {
     NICK("/nick", "<name>", "change your name", needsArgument = true) {
-        override fun run(argument: String, context: CommandContext) =
-            context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
+        override fun run(argument: String, context: CommandContext) {
+            val outcome = context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
+            logRenaming(context.user, argument, outcome)
+        }
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
@@ -70,6 +80,20 @@ internal enum class UserCommand(
 
     /** Returns the notice that tells how to use the command. */
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())
+}
+
+// Every answer a wish for another nick gets is logged, with the nick the person had when the chat decided.
+private fun logRenaming(user: User, wantedNick: String, outcome: CommandOutcome) {
+    fun line(oldNick: String, what: String) = Log.info("Nickname ${quoted(oldNick)} ${user.fingerprint} $what")
+    fun refused(oldNick: String, why: String) = line(oldNick, "not changed to ${quoted(wantedNick)}: $why")
+    when (outcome) {
+        is Renaming.Renamed -> line(outcome.oldNick, "changed to ${quoted(outcome.newNick)}")
+        is Renaming.NickTaken -> refused(outcome.oldNick, "nick taken")
+        is Renaming.NickNotAllowed -> refused(outcome.oldNick, "nick not allowed")
+        is Renaming.Unchanged -> refused(outcome.oldNick, "unchanged")
+        CommandOutcome.NotInChat -> refused(user.profile.nick, "not in chat")
+        is Admission, CommandOutcome.Applied -> error("a wish for another nick is answered with a renaming")
+    }
 }
 
 /** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */

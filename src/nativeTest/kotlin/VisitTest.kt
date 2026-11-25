@@ -321,6 +321,34 @@ class VisitTest {
     }
 
     @Test
+    fun `two nick changes that arrive together are each logged with the nick the person had then`() {
+        val alice = Client("alice")
+        Client("bob")
+        alice.send("/nick bob\n/nick carol\n")
+        assertEquals(
+            listOf(
+                "INFO Nickname 'alice' SHA256:alice not changed to 'bob': nick taken",
+                "INFO Nickname 'alice' SHA256:alice changed to 'carol'",
+            ),
+            takeLogged(),
+        )
+    }
+
+    @Test
+    fun `a wish for the nick the person has is logged as unchanged`() {
+        Client("alice").send("/nick alice\n")
+        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'alice': unchanged"), takeLogged())
+    }
+
+    @Test
+    fun `a nick change of someone who is not in the chat any more is logged as such`() {
+        val alice = Client("alice")
+        commandLog.propose(ChatCommand.LeaveChat("SHA256:alice"))
+        alice.send("/nick carol\n")
+        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'carol': not in chat"), takeLogged())
+    }
+
+    @Test
     fun `a new color changes the prompt`() {
         val alice = Client("alice")
         alice.read()

@@ -213,6 +213,47 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
+    fun `a nick that changes is answered with the old nick and the new one`() {
+        assertEquals(Renaming.Renamed("alice", "carol"), changeNick(joined("alice"), "carol"))
+    }
+
+    @Test
+    fun `a wanted nick that is taken is answered with the nick the person keeps`() {
+        val alice = joined("alice")
+        joined("bob")
+        assertEquals(Renaming.NickTaken("alice"), changeNick(alice, "BOB"))
+    }
+
+    @Test
+    fun `a wanted nick that is no nick is answered with the nick the person keeps`() {
+        assertEquals(Renaming.NickNotAllowed("alice"), changeNick(joined("alice"), "* alice"))
+    }
+
+    @Test
+    fun `a wish for the nick the person has is answered as unchanged`() {
+        assertEquals(Renaming.Unchanged("alice"), changeNick(joined("alice"), "alice"))
+    }
+
+    @Test
+    fun `a message and a color and a leave are answered as applied`() {
+        val alice = joined("alice")
+        assertEquals(CommandOutcome.Applied, say(alice, "hi"))
+        assertEquals(CommandOutcome.Applied, changeColor(alice, NickColor.BLUE))
+        assertEquals(CommandOutcome.Applied, leave(alice))
+    }
+
+    @Test
+    fun `commands about someone not in the chat are answered as such`() {
+        val commands = listOf(
+            ChatCommand.Say("SHA256:ghost", "hi"),
+            ChatCommand.ChangeNick("SHA256:ghost", "carol"),
+            ChatCommand.ChangeColor("SHA256:ghost", NickColor.RED),
+            ChatCommand.LeaveChat("SHA256:ghost"),
+        )
+        assertEquals(List(commands.size) { CommandOutcome.NotInChat }, commands.map(chat::apply))
+    }
+
+    @Test
     fun `commands about someone not in the chat change nothing`() {
         val bob = joined("bob")
         for (command in listOf(

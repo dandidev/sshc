@@ -83,7 +83,7 @@ Whoever has something to tell calls the `Log` of the module `log` where it happe
 | a login ended without a client and without a broken rule | `Login from ip:port failed:` and `closed before SSH`, `key exchange failed`, `closed during login` or `login error`, with libssh's explanation, quoted, in parentheses if it gave one |
 | a client was thrown out during its login | `Dropped ip:port during login:` and `too many connections`, `login timeout` or `too many auth requests` |
 | a person asked to come in, and the chat answered | `Connected 'name' SHA256:… from ip:port`, or `Refused 'name' SHA256:… from ip:port:` and `nick not allowed`, `already in` or `nick taken` |
-| a person asked for another nick | `Nickname 'old' SHA256:… changed to 'new'`, or `… not changed to 'new':` and `nick taken` or `nick not allowed` |
+| a person asked for another nick | `Nickname 'old' SHA256:… changed to 'new'`, or `… not changed to 'new':` and `nick taken`, `nick not allowed`, `unchanged` or `not in chat`. The chat answers the command with what it decided, and the line is written then |
 | a person who was in left the chat | `Left 'nick' SHA256:…:` and `quit`, `dropped, flooding` (or `too much input`, `not reading`), `connection lost` with libssh's explanation, quoted, in parentheses, or `server shutdown` |
 | the server stops, or `ssh` can't go on with something | `Reactor stopped.`, `Server stopped.`, and as `ERROR` what `ssh` says |
 

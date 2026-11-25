@@ -88,7 +88,7 @@ The server will run on three nodes kept in step by Raft. The chat already leaves
 
 ## Open for later
 - **Raft itself:** a library or our own, the link between nodes, snapshots and log compaction.
-- **With Raft, a join is applied later:** `VisitRegistry.openOrNull` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join.
+- **With Raft, a join is applied later:** `VisitRegistry.openOrNull` takes the `Admission` from the answer of `propose` and reads the user right after, which only the local log allows; the visit must then wait for the applied join. The same holds for the answer to `/nick`, which the command logs as soon as `propose` returns it.
 - **Command ids:** so that a command sent again after a leader change is applied once.
 - **Users on other nodes:** their events must not pile up in this node's users, which no visit takes from.
 - **With more rooms,** what differs between them is decided in `Chat`, so a later split finds every place.
