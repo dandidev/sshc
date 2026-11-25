@@ -200,6 +200,17 @@ class LogTest {
     }
 
     @Test
+    fun `an invisible character above U+FFFF is escaped as its four bytes`() =
+        assertEquals("a\\xf3\\xa0\\x81\\x81", nameLogged("a\uDB40\uDC41"), "the tag character U+E0041")
+
+    @Test
+    fun `a refused nick change is logged with the nick asked for escaped`() =
+        assertEquals(
+            "$TIME\tNICK_CHANGE\t1\t\t\t\tali\\xe2\\x80\\x8bce\tNICK_NOT_ALLOWED\talice",
+            line(LogEntry.NickChange(1, "alice", "ali\u200Bce", NickChangeResult.NICK_NOT_ALLOWED)),
+        )
+
+    @Test
     fun `direction overrides and line separators are escaped`() {
         assertEquals("\\xe2\\x80\\xaeevil", nameLogged("‮evil"), "right-to-left override")
         assertEquals("\\xe2\\x81\\xa6a", nameLogged("⁦a"), "left-to-right isolate")

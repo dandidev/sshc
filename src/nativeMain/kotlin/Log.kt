@@ -73,7 +73,8 @@ internal class Log(
         is LogEntry.LoginFailed -> row("LOGIN_FAILED", address = entry.clientAddress, result = entry.end.name, detail = entry.error.orEmpty())
         is LogEntry.LoginDropped -> row("DROP", address = entry.clientAddress, result = entry.reason.name)
         is LogEntry.NickChange ->
-            row("NICK_CHANGE", connection = entry.connection.toString(), nick = entry.nick, result = entry.result.name, detail = entry.oldNick)
+            // the nick asked for is as the person typed it, so it is escaped as a name is
+            row("NICK_CHANGE", connection = entry.connection.toString(), nick = escapedForLog(entry.nick.encodeToByteArray()), result = entry.result.name, detail = entry.oldNick)
         is LogEntry.Note -> row("NOTE", detail = entry.text)
     }
 

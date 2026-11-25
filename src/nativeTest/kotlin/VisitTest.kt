@@ -304,6 +304,18 @@ class VisitTest {
     }
 
     @Test
+    fun `a nick that is no nick as it is is told with the rule and logged as not allowed`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send("/nick ali\u200Bce\n")
+        val seen = alice.read()
+        // the notice is wrapped to the width of the screen, so its start and its end are looked for
+        assertTrue("* this name is not allowed (" in seen && "no * at the start)" in seen, seen)
+        assertEquals(listOf(Triple("alice", "ali\u200Bce", NickChangeResult.NICK_NOT_ALLOWED)), alice.nickChanges)
+        assertEquals("alice", alice.user.profile.nick)
+    }
+
+    @Test
     fun `a new color changes the prompt`() {
         val alice = Client("alice")
         alice.read()

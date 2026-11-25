@@ -10,7 +10,10 @@ import io.github.dandidev.sshc.terminal.TextColor
 
 internal const val TOO_MANY_MESSAGES_NOTICE = "* too many messages, this one was not sent"
 internal const val FLOODING_NOTICE = "* disconnected: too many messages"
-internal const val NICK_NOT_ALLOWED_NOTICE = "* this name is not allowed, please connect with another one"
+// The rule of NickPolicy in words, so that a person whose name is refused knows what to change.
+private val NICK_RULE = "only visible characters, at most ${NickPolicy.MAX_NICK_LENGTH}, no space at either end and no * at the start"
+internal val NICK_NOT_ALLOWED_NOTICE = "* this name is not allowed ($NICK_RULE), please connect with another one"
+internal val NICK_CHANGE_NOT_ALLOWED_NOTICE = "* this name is not allowed ($NICK_RULE)"
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
@@ -43,6 +46,8 @@ internal object ChatView {
         // the fingerprint shows it's the same person
         is ChatEvent.NickChanged -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.profile))
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
+        // the name isn't shown back: what makes it no nick may be what can't be seen
+        is ChatEvent.NickNotAllowed -> StyledText(Span(NICK_CHANGE_NOT_ALLOWED_NOTICE))
         is ChatEvent.ColorChanged -> StyledText(Span("* color set to ${event.color.label}"))
     }
 

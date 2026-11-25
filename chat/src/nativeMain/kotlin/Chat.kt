@@ -32,12 +32,12 @@ public class Chat(private val onEvents: (User) -> Unit) {
         return null
     }
 
-    // The one place that decides who comes in: a name a terminal could act on, a key that is in the chat already, and
+    // The one place that decides who comes in: a name that isn't a nick as it is, a key that is in the chat already, and
     // a nick that is taken are refused, in that order; anyone else is a new user, welcomed, and announced to the others.
     private fun admit(command: ChatCommand.Join): Admission {
-        if (!NickPolicy.isAllowed(command.wantedNick)) return Admission.NickNotAllowed
+        val nick = command.wantedNick
+        if (!NickPolicy.isAllowed(nick)) return Admission.NickNotAllowed
         if (command.fingerprint in users) return Admission.AlreadyIn
-        val nick = NickPolicy.cleanNick(command.wantedNick, command.fingerprint)
         if (isTaken(nick)) return Admission.NickTaken(nick)
         val user = User(command.fingerprint, Profile(nick, command.color), onEvents)
         users[command.fingerprint] = user
@@ -46,14 +46,15 @@ public class Chat(private val onEvents: (User) -> Unit) {
         return Admission.Admitted(nick)
     }
 
+    // The same rule as at login, then the same check that the nick is free.
     private fun changeNick(user: User, wantedNick: String) {
         val old = user.profile.nick
-        val clean = NickPolicy.cleanNick(wantedNick, user.fingerprint)
         when {
-            clean == old -> {}
-            isTaken(clean, ignoring = user) -> user.post(ChatEvent.NickTaken(clean))
+            !NickPolicy.isAllowed(wantedNick) -> user.post(ChatEvent.NickNotAllowed(wantedNick))
+            wantedNick == old -> {}
+            isTaken(wantedNick, ignoring = user) -> user.post(ChatEvent.NickTaken(wantedNick))
             else -> {
-                user.profile = user.profile.copy(nick = clean)
+                user.profile = user.profile.copy(nick = wantedNick)
                 mainRoom.announce(ChatEvent.NickChanged(old, user.fingerprint, user.profile))
             }
         }

@@ -1,83 +1,80 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
+import io.github.dandidev.sshc.chat.NickPolicy.MAX_NICK_LENGTH
+import io.github.dandidev.sshc.chat.NickPolicy.isAllowed
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What untrusted names are allowed to contain. */
+// Zero-width and other format characters show as nothing, so they could make two nicks look the same.
+private val INVISIBLE = listOf('­', '​', '‌', '‍', '‎', '‏', '⁠', '﻿', '؜')
+
+// Characters a terminal could act on, or that could fake or reorder a line.
+private val DANGEROUS = listOf('\u0000', '\u0007', '\t', '\n', '\r', '\u001b', '\u007f', '\u0085', '\u009b', ' ', '‮', '⁦')
+
+/** The one rule for a nick: a name is a nick as it is, or it is refused; nothing is tidied. */
 class NickPolicyTest {
-    private val fp = "SHA256:atfHV/yeRd+dZg8NnZ"
-
     @Test
-    fun `hostile username loses its control chars`() {
-        val nick = NickPolicy.cleanNick("\u001b[2J\u001b]0;PWNED\u0007evil\r\n* admin", fp)
-        assertTrue(nick.all(::isDisplayable))
-        assertTrue(nick.length <= MAX_NICK_LENGTH)
-    }
-
-    @Test
-    fun `names with control chars are invalid`() {
-        assertFalse(NickPolicy.isAllowed("\u001b[2Jevil"))
-        assertFalse(NickPolicy.isAllowed("a\nb"))
-        assertTrue(NickPolicy.isAllowed("Őry Béla"))
-        assertTrue(NickPolicy.isAllowed("a;b"))
-        assertTrue(NickPolicy.isAllowed(""))
-    }
-
-    @Test
-    fun `keeps accented nick`() = assertEquals("Őry Béla", NickPolicy.cleanNick("  Őry Béla ", fp))
-
-    @Test
-    fun `truncates to limit without trailing space`() {
-        assertEquals("a".repeat(MAX_NICK_LENGTH), NickPolicy.cleanNick("a".repeat(100), fp))
-        assertEquals("a".repeat(MAX_NICK_LENGTH - 1), NickPolicy.cleanNick("a".repeat(MAX_NICK_LENGTH - 1) + " b", fp))
-    }
-
-    @Test
-    fun `truncation does not split surrogate pair`() {
-        val nick = NickPolicy.cleanNick("a".repeat(MAX_NICK_LENGTH - 1) + "😀", fp)
-        assertEquals("a".repeat(MAX_NICK_LENGTH - 1), nick)
-    }
-
-    @Test
-    fun `empty nick falls back to fingerprint`() {
-        assertEquals("guest-atfHV/ye", NickPolicy.cleanNick("\u001b\u0007  ", fp))
-    }
-
-    @Test
-    fun `nick cannot pass for server notice`() = assertEquals("root joined", NickPolicy.cleanNick("* root joined", fp))
-
-    // Zero-width and other format characters show as nothing, so they could make two nicks look the same, or hide
-    // the star that marks a server notice behind a character that is not a space.
-    private val invisible = listOf('\u00AD', '\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u2060', '\uFEFF')
-
-    @Test
-    fun `invisible characters are dropped from a nick`() {
-        for (ch in invisible) {
-            assertEquals("alice", NickPolicy.cleanNick("ali${ch}ce", fp), "U+${ch.code.toString(16)}")
+    fun `a name of visible characters is a nick as it is`() {
+        for (nick in listOf("alice", "Őry Béla", "a;b,c.d_e@f-g", "张伟", "Δημήτρης", "é", "👍", "a b")) {
+            assertTrue(isAllowed(nick), nick)
         }
     }
 
     @Test
-    fun `a nick with an invisible character is the same nick as without it`() {
-        for (ch in invisible) {
-            assertEquals(NickPolicy.cleanNick("alice", fp), NickPolicy.cleanNick("alice$ch", fp), "U+${ch.code.toString(16)}")
+    fun `an empty name is refused`() = assertFalse(isAllowed(""))
+
+    @Test
+    fun `a name with a character a terminal could act on is refused`() {
+        for (ch in DANGEROUS) assertFalse(isAllowed("ali${ch}ce"), "U+${ch.code.toString(16)}")
+    }
+
+    @Test
+    fun `a name with an invisible character is refused`() {
+        for (ch in INVISIBLE) {
+            assertFalse(isAllowed("ali${ch}ce"), "U+${ch.code.toString(16)} inside")
+            assertFalse(isAllowed("alice$ch"), "U+${ch.code.toString(16)} at the end")
         }
     }
 
     @Test
-    fun `invisible characters before a star do not hide the notice mark`() {
-        for (ch in invisible) {
-            assertEquals("root joined", NickPolicy.cleanNick("$ch* root joined", fp), "U+${ch.code.toString(16)}")
-        }
+    fun `a name with an invisible character above U+FFFF is refused`() {
+        assertFalse(isAllowed("alice󠁁"), "the tag character U+E0041")
+        assertFalse(isAllowed("alice󠀁"), "the language tag U+E0001")
     }
 
     @Test
-    fun `a nick of invisible characters only falls back to the fingerprint`() =
-        assertEquals("guest-atfHV/ye", NickPolicy.cleanNick(invisible.joinToString(""), fp))
+    fun `a name with half of a surrogate pair is refused`() {
+        assertFalse(isAllowed("alice\uD83D"), "a high surrogate alone")
+        assertFalse(isAllowed("\uDE00alice"), "a low surrogate alone")
+    }
 
     @Test
-    fun `only stars fall back to fingerprint`() = assertEquals("guest-atfHV/ye", NickPolicy.cleanNick("***", fp))
+    fun `a name that held a byte that is no UTF-8 is refused`() = assertFalse(isAllowed("ali�ce"))
+
+    @Test
+    fun `a name of the most characters is a nick and one more is refused`() {
+        assertTrue(isAllowed("a".repeat(MAX_NICK_LENGTH)))
+        assertFalse(isAllowed("a".repeat(MAX_NICK_LENGTH + 1)))
+    }
+
+    @Test
+    fun `an emoji counts as one character`() {
+        assertTrue(isAllowed("a".repeat(MAX_NICK_LENGTH - 1) + "😀"))
+        assertFalse(isAllowed("a".repeat(MAX_NICK_LENGTH) + "😀"))
+    }
+
+    @Test
+    fun `a name that starts or ends with a space is refused`() {
+        assertFalse(isAllowed(" alice"))
+        assertFalse(isAllowed("alice "))
+        assertFalse(isAllowed(" alice"), "a no-break space")
+    }
+
+    @Test
+    fun `a name that starts with a star is refused as it would pass for a server notice`() {
+        assertFalse(isAllowed("* root joined"))
+        assertFalse(isAllowed("*alice"))
+        assertTrue(isAllowed("alice*"))
+    }
 }

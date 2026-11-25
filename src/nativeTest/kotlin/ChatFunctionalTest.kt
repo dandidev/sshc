@@ -183,18 +183,29 @@ class ChatFunctionalTest {
     }
 
     @Test
-    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, _ ->
+    fun `a name with an invisible character is refused with the rule so it can't look like another nick`() = twoUsers { server, _, _ ->
         val second = server.connect("BOB\u200B", source = "127.0.0.3")
-        val seen = second.await("name 'BOB' is taken")
+        val seen = second.await("no * at the start), please connect with another one")
         assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
     }
 
     @Test
-    fun `a nick cannot pass for a server notice behind an invisible character`() = twoUsers { server, _, bob ->
-        server.connect("\u200B* admin left", source = "127.0.0.3").await("Welcome")
-        val seen = bob.await("admin left")
-        assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
-        assertFalse("* admin left" in seen, "it passes for a notice: $seen")
+    fun `a name that would pass for a server notice behind an invisible character is refused and reaches nobody`() = twoUsers { server, _, bob ->
+        server.connect("\u200B* admin left", source = "127.0.0.3").await("this name is not allowed")
+        // Carol comes after the refusal, so seeing her shows what the refusal led to.
+        server.connect("carol", source = "127.0.0.4").await("Welcome")
+        val seen = bob.await("carol")
+        assertFalse("admin left" in seen, "the refused name reached the room: $seen")
+    }
+
+    @Test
+    fun `a nick change to a name with an invisible character is refused with the rule and nobody else hears of it`() = twoUsers { server, alice, bob ->
+        alice.send("/nick ali\u200Bce\r")
+        alice.await("no * at the start)")
+        server.awaitLog("\tali\\xe2\\x80\\x8bce\tNICK_NOT_ALLOWED\talice")
+        alice.send("still alice\r")
+        val seen = bob.await("still alice")
+        assertFalse("is now" in seen, "the room heard of a change: $seen")
     }
 
     @Test

@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
-import io.github.dandidev.sshc.terminal.DisplayText.isInvisible
+import io.github.dandidev.sshc.terminal.DisplayText.isVisible
 
 private const val ESCAPE = '\\'
 private const val BYTE_MASK = 0xff
@@ -17,13 +16,14 @@ internal fun escapedForLog(bytes: ByteArray): String = buildString {
     while (start < bytes.size) {
         val length = utf8LengthAt(bytes, start)
         val text = if (length > 0) bytes.decodeToString(start, start + length) else null
-        if (text != null && text.all(::isShown)) append(text)
+        if (text != null && isShown(text)) append(text)
         else for (index in start until start + maxOf(length, 1)) append("\\x${hex(bytes[index])}")
         start += maxOf(length, 1)
     }
 }
 
-private fun isShown(ch: Char): Boolean = isDisplayable(ch) && !isInvisible(ch) && ch != ESCAPE
+// One character, decoded from one UTF-8 sequence.
+private fun isShown(character: String): Boolean = isVisible(character) && character != ESCAPE.toString()
 
 private fun hex(byte: Byte): String = (byte.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(2, '0')
 

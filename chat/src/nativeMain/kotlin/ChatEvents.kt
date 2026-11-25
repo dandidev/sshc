@@ -28,5 +28,8 @@ public sealed interface ChatEvent {
     public data class Said(val profile: Profile, val text: String) : ChatEvent
     public data class NickChanged(val oldNick: String, val fingerprint: String, val profile: Profile) : ChatEvent
     public data class NickTaken(val nick: String) : ChatEvent
+
+    /** The person asked for [nick], which isn't a nick as it is, so their nick stays. */
+    public data class NickNotAllowed(val nick: String) : ChatEvent
     public data class ColorChanged(val color: NickColor) : ChatEvent
 }

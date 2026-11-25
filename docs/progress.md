@@ -8,7 +8,6 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 
 ### 0.2
 - **Missing tests:** functional tests for the drops of a client that does not read (`NOT_READING`, in the log too) and of a login that takes too long (`LOGIN_TIMEOUT`); put off on 2026-11-25, as they would add about 1.5 minutes to `fullCheck` (the login limit is 60 s, and filling a reader's window takes 100 to 200 senders).
-- **Nick rule as an allow-list:** a nick may hold only letters, digits and a few chosen characters, instead of refusing a list of bad ones; together with the open problem of letters that only look alike (a Cyrillic а for a Latin a). Decided 2026-11-25 to be a task of its own; what counts as a letter (Unicode letters, so that `éva` stays) is to be agreed first. It also settles where the nick rule went two ways (found with the log's escaping): one rule in the chat for the login and `/nick` alike, a name with a dangerous character or a byte that isn't UTF-8 refused (today `/nick` drops it and a bad byte becomes `�`), invisible characters dropped once, and no second check of what was refused; and the gap that `DisplayText` judges one `Char`, so an invisible character outside the 16-bit range (a Unicode tag character) passes in the log and the nick alike.
 - **Ban command:** what it bans and how it is given are still to be decided.
 - **README:** comes after the log task and is talked through before the Raft work starts; in English and short, linking to the other documents: what the program is and its state (not for production), quick start (libssh, build, host key, start), connecting (`ssh -T`, a public key, the commands), development (tests, `docs/`, `CLAUDE.md`), security (public, any key, hostile clients, what is logged), license.
 - **LICENSE**
@@ -19,6 +18,7 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 
 ### Not decided yet
 These stay here so they don't get lost. They aren't tasks until the user decides on them.
+- **Letters that only look alike:** a Cyrillic а passes for a Latin a, so two nicks can look the same; the nick rule (2026-11-25) takes a name as it is or refuses it, and doesn't judge this.
 - **What the poll before each write costs:** the fix for a write that failed an innocent session (see [architecture.md](architecture.md#what-libssh-tells-of-a-lost-connection)) cost about 5 points of CPU and a few milliseconds at 300 bots (measured 2026-11-21, three runs before and after). A cheaper way that keeps the safety, such as one poll before the sends of a round, is to be measured with the layer 2 tests first.
 - **A real network in the load run:** loopback has no delay, loss or slow readers; `tc netem` with network namespaces (root needed) could give them, and could measure a connection lost by keepalive.
 - **Silent client:** a client that is alive but says nothing; the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial.

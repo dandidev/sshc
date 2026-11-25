@@ -18,9 +18,9 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a person who is let in is told so with the nick the name makes`() {
-        assertEquals(Admission.Admitted("alice"), tryJoin("* alice "))
-        assertEquals("alice", chat.userOrNull("SHA256:* alice ")?.profile?.nick)
+    fun `a person who is let in is told so with their name as the nick`() {
+        assertEquals(Admission.Admitted("Őry Béla"), tryJoin("Őry Béla"))
+        assertEquals("Őry Béla", chat.userOrNull("SHA256:Őry Béla")?.profile?.nick)
     }
 
     @Test
@@ -82,9 +82,9 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a taken nick is told as the tidied name makes it`() {
+    fun `a taken nick is told as the name asked for it`() {
         joined("bob")
-        assertEquals(Admission.NickTaken("bob"), tryJoin("* bob ", "SHA256:other"))
+        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", "SHA256:other"))
     }
 
     @Test
@@ -95,8 +95,11 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `the nick is the name tidied`() {
-        assertEquals("alice", join("* alice ").profile.nick)
+    fun `a name that is no nick as it is is refused and not tidied`() {
+        for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(NickPolicy.MAX_NICK_LENGTH + 1), "")) {
+            assertEquals(Admission.NickNotAllowed, tryJoin(name, "SHA256:x"), name)
+        }
+        assertNull(chat.userOrNull("SHA256:x"))
     }
 
     @Test
@@ -136,6 +139,27 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         changeNick(alice, "Alice")
         assertEquals("Alice", alice.profile.nick)
+    }
+
+    @Test
+    fun `a nick that is no nick as it is is refused and only the person is told`() {
+        val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
+        changeNick(alice, "ali\u200Bce")
+        assertEquals("alice", alice.profile.nick)
+        assertEquals(listOf<ChatEvent>(ChatEvent.NickNotAllowed("ali\u200Bce")), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a nick change is refused by the same rule as a join`() {
+        val alice = joined("alice")
+        for (name in listOf("* alice", " alice", "alice ", "a".repeat(NickPolicy.MAX_NICK_LENGTH + 1))) {
+            changeNick(alice, name)
+            assertEquals(listOf<ChatEvent>(ChatEvent.NickNotAllowed(name)), alice.takeEvents(), name)
+        }
+        assertEquals("alice", alice.profile.nick)
     }
 
     @Test

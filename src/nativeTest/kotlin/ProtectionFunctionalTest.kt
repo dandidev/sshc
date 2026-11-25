@@ -195,9 +195,9 @@ class ProtectionFunctionalTest {
     }
 
     @Test
-    fun `an invisible character in a name shows escaped in the log and the nick goes without it`() = withServer { server ->
-        server.connect("a\u200Bb", source = "127.0.3.23").await("Welcome")
-        server.awaitLog("\ta\\xe2\\x80\\x8bb\tab\tADMITTED\t")
+    fun `a name with an invisible character is refused and shows escaped in the log`() = withServer { server ->
+        server.connect("a\u200Bb", source = "127.0.3.23").await("this name is not allowed")
+        server.awaitLog("\ta\\xe2\\x80\\x8bb\t\tNICK_NOT_ALLOWED\t")
     }
 
     @Test
