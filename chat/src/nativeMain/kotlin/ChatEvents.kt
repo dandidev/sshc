@@ -21,12 +21,12 @@ public data class Profile(val nick: String, val color: NickColor)
  * Whoever shows it decides how it looks.
  */
 public sealed interface ChatEvent {
-    public data class Welcome(val user: Profile) : ChatEvent
-    public data class Joined(val user: Profile, val fingerprint: String) : ChatEvent
-    public data class Left(val user: Profile, val fingerprint: String) : ChatEvent
-    /** [user] said [text] in the room. */
-    public data class Said(val user: Profile, val text: String) : ChatEvent
-    public data class Renamed(val oldNick: String, val fingerprint: String, val user: Profile) : ChatEvent
+    public data class Welcome(val profile: Profile) : ChatEvent
+    public data class Joined(val profile: Profile, val fingerprint: String) : ChatEvent
+    public data class Left(val profile: Profile, val fingerprint: String) : ChatEvent
+    /** The message [text] in the room, from the sender who looked like [profile] then. */
+    public data class Said(val profile: Profile, val text: String) : ChatEvent
+    public data class NickChanged(val oldNick: String, val fingerprint: String, val profile: Profile) : ChatEvent
     public data class NickTaken(val nick: String) : ChatEvent
-    public data class ColorSet(val color: NickColor) : ChatEvent
+    public data class ColorChanged(val color: NickColor) : ChatEvent
 }

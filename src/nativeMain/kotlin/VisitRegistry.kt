@@ -44,7 +44,7 @@ internal class VisitRegistry(
         log.write(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
         when (admission) {
             is Admission.Admitted -> {}
-            Admission.NameNotAllowed -> return refuse(client, Notice.NameRefused)
+            Admission.NickNotAllowed -> return refuse(client, Notice.NameRefused)
             Admission.AlreadyIn -> return refuse(client, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client, Notice.NameTaken(admission.nick))
         }

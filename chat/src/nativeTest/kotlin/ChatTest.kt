@@ -57,7 +57,7 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a name a terminal could act on is refused and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NameNotAllowed, tryJoin("ali\u0007ce", "SHA256:evil"))
+        assertEquals(Admission.NickNotAllowed, tryJoin("ali\u0007ce", "SHA256:evil"))
         assertNull(chat.userOrNull("SHA256:evil"))
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -90,7 +90,7 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a name that is no name is refused before a key that is in or a nick that is taken`() {
         val alice = joined("alice")
-        assertEquals(Admission.NameNotAllowed, tryJoin("ali\u0007ce", alice.fingerprint))
+        assertEquals(Admission.NickNotAllowed, tryJoin("ali\u0007ce", alice.fingerprint))
         assertEquals(Admission.AlreadyIn, tryJoin("alice", alice.fingerprint), "the key before the nick")
     }
 
@@ -115,7 +115,7 @@ class ChatTest : ChatTestBase() {
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "carol")
-        val expected = listOf<ChatEvent>(ChatEvent.Renamed("alice", alice.fingerprint, Profile("carol", alice.profile.color)))
+        val expected = listOf<ChatEvent>(ChatEvent.NickChanged("alice", alice.fingerprint, Profile("carol", alice.profile.color)))
         assertEquals(expected, alice.takeEvents())
         assertEquals(expected, bob.takeEvents())
     }
@@ -152,7 +152,7 @@ class ChatTest : ChatTestBase() {
         alice.takeEvents() // bob's join
         changeColor(alice, NickColor.GREEN)
         assertEquals(NickColor.GREEN, alice.profile.color)
-        assertEquals(listOf<ChatEvent>(ChatEvent.ColorSet(NickColor.GREEN)), alice.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.ColorChanged(NickColor.GREEN)), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 

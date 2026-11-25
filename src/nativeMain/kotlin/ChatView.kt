@@ -36,14 +36,14 @@ internal object ChatView {
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
-        is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.user), Span("! Type /help for commands."))
-        is ChatEvent.Joined -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) joined"))
-        is ChatEvent.Left -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) left"))
-        is ChatEvent.Said -> StyledText(colored(event.user), Span(": ${event.text}"))
+        is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.profile), Span("! Type /help for commands."))
+        is ChatEvent.Joined -> StyledText(Span("* "), colored(event.profile), Span(" (${short(event.fingerprint)}) joined"))
+        is ChatEvent.Left -> StyledText(Span("* "), colored(event.profile), Span(" (${short(event.fingerprint)}) left"))
+        is ChatEvent.Said -> StyledText(colored(event.profile), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
-        is ChatEvent.Renamed -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.user))
+        is ChatEvent.NickChanged -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.profile))
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
-        is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.color.label}"))
+        is ChatEvent.ColorChanged -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
