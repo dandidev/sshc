@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
@@ -19,36 +20,34 @@ import kotlin.time.Duration.Companion.seconds
 /** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
-    private val logQueue = LogQueue(output = { logLines += it })
+    private val log = Log(output = { logLines += it })
     private val proposed = mutableListOf<ChatCommand>()
     private val chat = Chat(onEvents = {})
-    private var now = Duration.ZERO
-    private val grace = 30.seconds
-    private val wakes = mutableListOf<Duration>()
 
     private fun registry(
         guard: FloodGuard,
-        logQueue: LogQueue,
-        counting: FloodCounting = FloodCounting.PER_KEY,
+        log: Log,
         chat: Chat = Chat(onEvents = {}),
     ): VisitRegistry {
         val local = LocalCommandLog(chat)
         val recording = object : CommandLog {
-            override fun propose(command: ChatCommand) {
+            override fun propose(command: ChatCommand): Admission? {
                 proposed += command
-                local.propose(command)
+                return local.propose(command)
             }
         }
-        return VisitRegistry(chat, recording, guard, logQueue, { now }, grace, { wakes += it }, counting, pickColor = { NickColor.CYAN })
+        return VisitRegistry(chat, recording, guard, log, pickColor = { NickColor.CYAN })
     }
 
-    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), logQueue, chat = chat)
+    private val visits = registry(FloodGuard(clock = { Duration.ZERO }), log, chat = chat)
 
     private fun logged(): List<String> {
-        logQueue.close()
-        runBlocking { logQueue.drain() }
+        log.close()
+        runBlocking { log.drain() }
         return logLines
     }
+
+    private fun leaves() = logged().filter { ";LEAVE;" in it }
 
     @Test
     fun `a client that logged in gets a visit`() {
@@ -59,16 +58,22 @@ class VisitRegistryTest {
     }
 
     @Test
+    fun `a person who came in is logged with the name they asked for and the nick they got`() {
+        visits.open(FakeSshClient("alice", clientIp = "203.0.113.7"))
+        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.7;SHA256:alice;alice;alice;ADMITTED;"))
+    }
+
+    @Test
     fun `a refused name is told why and closed with exit status 1 and logged`() {
         val hostile = FakeSshClient("ali\u0007ce", clientIp = "203.0.113.9")
         assertNull(visits.open(hostile))
         assertTrue(INVALID_NAME_NOTICE in hostile.takeSentText())
         assertEquals(1, hostile.closeStatus)
-        assertTrue(logged().single().endsWith(";Drop;INVALID_NAME;203.0.113.9"))
+        assertTrue(logged().single().endsWith(";CONNECT;1;203.0.113.9;SHA256:alice;alice;;NAME_NOT_ALLOWED;"), logged().toString())
     }
 
     @Test
-    fun `a visit that broke a rule is logged and closed`() {
+    fun `a visit that broke a rule is closed and its leave is logged as a drop`() {
         val client = FakeSshClient("alice", clientIp = "203.0.113.7")
         val visit = visits.open(client)!!
         client.overflow = ClientOverflow.OUTPUT
@@ -76,7 +81,7 @@ class VisitRegistryTest {
         visits.closeIfOver(visit)
         assertTrue(client.isClosed)
         assertNull(visits.visitOrNull(visit.user))
-        assertTrue(logged().single().endsWith(";Drop;NOT_READING;203.0.113.7"))
+        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;DROPPED;NOT_READING"))
     }
 
     @Test
@@ -86,7 +91,7 @@ class VisitRegistryTest {
         client.endError = "Socket error: disconnected"
         client.hasEnded = true
         visits.closeIfOver(visit)
-        assertTrue(logged().single().endsWith(";Lost;203.0.113.7;Socket error: disconnected"))
+        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;LOST;Socket error: disconnected"))
     }
 
     @Test
@@ -95,7 +100,7 @@ class VisitRegistryTest {
         val visit = visits.open(client)!!
         client.hasEnded = true
         visits.closeIfOver(visit)
-        assertTrue(logged().single().endsWith(";Lost;203.0.113.7;no error"))
+        assertTrue(leaves().single().endsWith(";LEAVE;1;;;;;LOST;no error"))
     }
 
     @Test
@@ -105,13 +110,13 @@ class VisitRegistryTest {
         client.endError = "bad;text\nmore"
         client.hasEnded = true
         visits.closeIfOver(visit)
-        val line = logged().single()
-        assertEquals(4, line.split(";").size, line)
+        val line = leaves().single()
+        assertEquals(9, line.split(";").size, line)
         assertFalse('\n' in line, line)
     }
 
     @Test
-    fun `a quit and a drop are not logged as lost`() {
+    fun `a quit and a drop are logged as what they are and not as lost`() {
         val quitting = FakeSshClient("bob")
         val quitter = visits.open(quitting)!!
         quitting.clientSends("/quit\r")
@@ -124,7 +129,9 @@ class VisitRegistryTest {
         dropped.overflow = ClientOverflow.OUTPUT
         drop.sendOutput()
         visits.closeIfOver(drop)
-        assertTrue(logged().none { ";Lost;" in it }, logged().toString())
+        assertTrue(logged().none { ";LOST;" in it }, logged().toString())
+        assertTrue(leaves().any { it.endsWith(";LEAVE;1;;;;;QUIT;") }, leaves().toString())
+        assertTrue(leaves().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, leaves().toString())
     }
 
     private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()
@@ -138,62 +145,38 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `a lost connection closes the visit but leaves the person in the chat for the grace`() {
+    fun `a lost connection closes the visit and the person leaves the chat at once`() {
         val visit = lostVisit("alice")
         assertNull(visits.visitOrNull(visit.user))
-        assertNotNull(chat.userOrNull("SHA256:alice"), "the person left at once")
-        assertTrue(leavesProposed().isEmpty())
-        now += grace - 1.milliseconds
-        visits.proposeDueLeaves()
-        assertTrue(leavesProposed().isEmpty(), "proposed before the grace was over")
-    }
-
-    @Test
-    fun `when the grace is over the leave is proposed once with the visit's own join id`() {
-        val visit = lostVisit("alice")
-        now += grace
-        visits.proposeDueLeaves()
-        visits.proposeDueLeaves()
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", visit.joinId)), leavesProposed())
         assertNull(chat.userOrNull("SHA256:alice"))
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), leavesProposed())
     }
 
     @Test
-    fun `a login with the same key within the grace keeps the person and the late leave does no harm`() {
-        val lost = lostVisit("alice")
-        now += 10.seconds
-        val back = visits.open(FakeSshClient("alice"))!!
-        assertSame(lost.user, back.user)
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "the old leave is still proposed")
-        assertSame(back.user, chat.userOrNull("SHA256:alice"), "the person who is back was let go")
+    fun `a quit leaves the chat before the client has closed the connection`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.clientSends("/quit\r")
+        visit.processInput()
+        visit.sendOutput()
+        visits.closeIfOver(visit)
+        assertNull(chat.userOrNull("SHA256:alice"), "the person is still in the chat")
+        assertEquals(false, client.isClosed, "the client has not closed the connection yet")
+        assertEquals(listOf(visit), visits.all.toList())
     }
 
     @Test
-    fun `a lost connection asks for a wake when its grace is over`() {
-        now += 7.seconds
-        lostVisit("alice")
-        assertEquals(listOf(now + grace), wakes)
-    }
-
-    @Test
-    fun `a visit that is open asks for no wake`() {
-        visits.open(FakeSshClient("alice"))
-        assertEquals(emptyList(), wakes)
-    }
-
-    @Test
-    fun `leaves fall due in the order the connections were lost`() {
-        lostVisit("alice")
-        now += 10.seconds
-        lostVisit("bob")
-        now += grace - 5.seconds
-        visits.proposeDueLeaves()
-        assertEquals(listOf("SHA256:alice"), leavesProposed().map { it.fingerprint })
-        now += 5.seconds
-        visits.proposeDueLeaves()
-        assertEquals(listOf("SHA256:alice", "SHA256:bob"), leavesProposed().map { it.fingerprint })
+    fun `the leave is proposed once however many times the visit is seen`() {
+        val client = FakeSshClient("alice")
+        val visit = visits.open(client)!!
+        client.clientSends("/quit\r")
+        visit.processInput()
+        visit.sendOutput()
+        repeat(3) { visits.closeIfOver(visit) } // while the client closes
+        client.hasEnded = true
+        visits.closeIfOver(visit)
+        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), leavesProposed())
+        assertTrue(visits.all.isEmpty())
     }
 
     @Test
@@ -206,9 +189,7 @@ class VisitRegistryTest {
         client.hasEnded = true
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
+        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 
     @Test
@@ -219,9 +200,7 @@ class VisitRegistryTest {
         visit.sendOutput()
         visits.closeIfOver(visit)
         assertNull(chat.userOrNull("SHA256:alice"))
-        now += grace
-        visits.proposeDueLeaves()
-        assertEquals(1, leavesProposed().size, "a leave was proposed again when the grace was over")
+        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 
     @Test
@@ -230,7 +209,7 @@ class VisitRegistryTest {
         val visit = visits.open(client)!!
         visits.closeIfOver(visit)
         assertEquals(false, client.isClosed)
-        assertEquals(emptyList(), logged())
+        assertEquals(emptyList(), leaves())
     }
 
     @Test
@@ -244,41 +223,6 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `a new login with the same key tells the old visit and closes it`() {
-        val old = FakeSshClient("alice")
-        visits.open(old)
-        visits.open(FakeSshClient("alice"))
-        assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in old.takeSentText())
-        assertTrue(old.isClosed)
-    }
-
-    @Test
-    fun `a new login with the same key carries on as the same user with a new visit`() {
-        val oldVisit = visits.open(FakeSshClient("alice"))!!
-        val newVisit = visits.open(FakeSshClient("alice"))!!
-        assertSame(oldVisit.user, newVisit.user)
-        assertSame(newVisit, visits.visitOrNull(newVisit.user))
-        assertEquals(listOf(newVisit), visits.all.toList())
-    }
-
-    @Test
-    fun `a new login with the same key is not seen by the others`() {
-        val bob = FakeSshClient("bob")
-        val bobVisit = visits.open(bob)!!
-        visits.open(FakeSshClient("alice"))
-        bobVisit.user.takeEvents()
-        visits.open(FakeSshClient("alice"))
-        assertTrue(bobVisit.user.takeEvents().isEmpty())
-    }
-
-    @Test
-    fun `a new login is not logged as a drop`() {
-        visits.open(FakeSshClient("alice"))
-        visits.open(FakeSshClient("alice"))
-        assertEquals(emptyList(), logged())
-    }
-
-    @Test
     fun `a different key is a different person`() {
         val alice = FakeSshClient("alice")
         visits.open(alice)
@@ -287,46 +231,74 @@ class VisitRegistryTest {
         assertEquals(2, visits.all.size)
     }
 
-    // A login and a new login with the same key, under a guard that lets one message through: does the second one get through?
-    private fun newLoginIsRefused(counting: FloodCounting? = null): Boolean {
+    // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
+    private fun newLoginIsRefused(): Boolean {
         val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
-        val visits = if (counting == null) registry(guard, logQueue) else registry(guard, logQueue, counting)
+        val visits = registry(guard, log)
         val first = FakeSshClient("alice")
         val second = FakeSshClient("alice")
-        visits.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
+        val firstVisit = visits.open(first)!!.also { first.clientSends("one\r"); it.processInput() }
+        first.hasEnded = true
+        visits.closeIfOver(firstVisit)
         visits.open(second)!!.also { second.clientSends("two\r"); it.processInput() }
         second.send()
         return TOO_MANY_MESSAGES in second.takeSentText()
     }
 
     @Test
-    fun `counting per visit gives a new login a fresh allowance`() {
-        assertEquals(false, newLoginIsRefused(FloodCounting.PER_VISIT))
-    }
-
-    @Test
-    fun `counting per key carries the allowance over to a new login`() {
-        assertEquals(true, newLoginIsRefused(FloodCounting.PER_KEY))
-    }
-
-    @Test
-    fun `by default the allowance is counted per key`() {
+    fun `the allowance is counted per key so a new login does not start afresh`() {
         assertEquals(true, newLoginIsRefused())
     }
 
     @Test
-    fun `a join is proposed with the picked color and a join id of its own`() {
+    fun `a join is proposed with the picked color`() {
         val first = visits.open(FakeSshClient("alice"))!!
-        visits.open(FakeSshClient("alice"))
         val joins = proposed.filterIsInstance<ChatCommand.Join>()
-        assertEquals(listOf(NickColor.CYAN, NickColor.CYAN), joins.map { it.color })
-        assertEquals(2, joins.map { it.joinId }.toSet().size)
+        assertEquals(listOf(NickColor.CYAN), joins.map { it.color })
         assertEquals(NickColor.CYAN, first.user.profile.color)
     }
 
     @Test
-    fun `a refused name proposes nothing`() {
-        runCatching { visits.open(FakeSshClient("ali\u0007ce")) } // only so that a join proposed by mistake shows below
-        assertTrue(proposed.isEmpty(), "proposed: $proposed")
+    fun `a nick that is taken is told with that nick and closed with exit status 1 and logged`() {
+        visits.open(FakeSshClient("alice"))
+        val second = FakeSshClient("ALICE", clientIp = "203.0.113.7")
+        assertNull(visits.open(second))
+        assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
+        assertEquals(1, second.closeStatus)
+        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:ALICE;ALICE;ALICE;NICK_TAKEN;"), logged().toString())
     }
+
+    @Test
+    fun `a key that is in the chat already is told and closed with exit status 1 and logged and the old visit is left alone`() {
+        val old = FakeSshClient("alice")
+        val oldVisit = visits.open(old)!!
+        val again = FakeSshClient("alice", clientIp = "203.0.113.7")
+        assertNull(visits.open(again))
+        assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
+        assertEquals(1, again.closeStatus)
+        assertTrue(logged().last().endsWith(";CONNECT;2;203.0.113.7;SHA256:alice;alice;;ALREADY_IN;"), logged().toString())
+        assertEquals(false, old.isClosed)
+        assertEquals(listOf(oldVisit), visits.all.toList())
+    }
+
+    @Test
+    fun `a refused client gets no visit and does not come into the chat`() {
+        val bob = visits.open(FakeSshClient("bob"))!!
+        bob.user.takeEvents()
+        visits.open(FakeSshClient("ali\u0007ce"))
+        assertEquals(listOf(bob), visits.all.toList())
+        assertTrue(bob.user.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a person whose first visit is over can come in again with the same key`() {
+        val firstClient = FakeSshClient("alice")
+        val first = visits.open(firstClient)!!
+        firstClient.hasEnded = true
+        visits.closeIfOver(first)
+        val second = visits.open(FakeSshClient("alice"))
+        assertNotNull(second)
+        assertEquals(listOf(second), visits.all.toList())
+    }
+
 }

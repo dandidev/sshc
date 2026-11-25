@@ -12,16 +12,14 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
- * and why it ends. What changes the chat goes to [commandLog]; [joinId] names this visit's join, so that its leave
- * can't let a later visit's user go. Messages pass the [floodGuard] under [floodKey]. Reactor thread only.
+ * and why it ends, which [ending] tells; what follows from it is for whoever holds the visit. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
+ * so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     private val client: SshClient,
     val user: User,
-    val joinId: String,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
-    private val floodKey: String,
     pickColor: () -> NickColor,
 ) {
     /** Where the visit stands, each phase allowing only what makes sense in it. */
@@ -49,23 +47,28 @@ internal class Visit(
     private var phase: Phase = Phase.Open
     private var isQuitRequested = false
     private var isFlooding = false
-    private var hasLeft = false
 
     val clientIp: String get() = client.clientIp
-
-    /** libssh's explanation of why the connection ended, or null if it has none. */
-    val endError: String? get() = client.endError
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
 
-    val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
+    private val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
 
     /**
-     * Whether the connection was lost, as opposed to ended by a quit or a drop, so that the person may come back
-     * before they leave the chat.
+     * Why the visit ends, once that is decided, or null while it goes on. A quit is decided when the person asks to
+     * go, a drop when the server throws them out, and a lost connection when it is found ended.
      */
-    val isLost: Boolean get() = phase is Phase.Ending && dropReason == null && !isQuitRequested
+    val ending: LeaveReason?
+        get() {
+            val dropped = dropReason
+            return when {
+                dropped != null -> LeaveReason.Dropped(dropped)
+                isQuitRequested -> LeaveReason.Quit
+                phase is Phase.Ending -> LeaveReason.Lost(client.endError)
+                else -> null
+            }
+        }
 
     /** Whether [close] has freed the client; nothing else may be called after it. */
     val isClosed: Boolean get() = phase == Phase.Closed
@@ -104,14 +107,9 @@ internal class Visit(
         }
     }
 
-    /**
-     * Brings the state up to date after the visit was signalled or something was sent to it. The person leaves the
-     * chat once the visit is over, unless the connection was lost: then it is for whoever holds the visit to
-     * decide when.
-     */
+    /** Brings the state up to date after the visit was signalled or something was sent to it. */
     fun refresh() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
-        if ((shouldClose || isQuitRequested) && !isLost && !hasLeft) leave()
     }
 
     /** Sends what it can of the output, then frees the client. */
@@ -122,12 +120,6 @@ internal class Visit(
 
     /** Tells the person the server is shutting down, and closes. */
     fun shutDown() = closeWithNotice(Notice.ShuttingDown)
-
-    /**
-     * Tells the person they logged in from elsewhere, and closes. The user stays in the chat, so nobody sees them
-     * leave.
-     */
-    fun closeForNewLogin() = closeWithNotice(Notice.LoggedInElsewhere)
 
     private fun closeWithNotice(notice: Notice) {
         write(notice)
@@ -141,27 +133,23 @@ internal class Visit(
         val input = terminal.read(bytes)
         for (line in input.lines) {
             if (isQuitRequested || isFlooding) break
-            handle(parseLine(line))
+            withinMessageLimit { handle(parseLine(line)) }
         }
         if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(promptText())
     }
 
     private fun handle(line: TypedLine) {
         when (line) {
-            is TypedLine.Message -> withinMessageLimit { commandLog.propose(ChatCommand.Say(user.fingerprint, line.text)) }
-            is TypedLine.Command -> run(line.command, line.argument)
+            is TypedLine.Message -> commandLog.propose(ChatCommand.Say(user.fingerprint, line.text))
+            is TypedLine.Command -> line.command.run(line.argument, commandContext)
             is TypedLine.Misused -> write(line.command.usage())
             is TypedLine.Unknown -> write(Notice.UnknownCommand(line.word))
         }
     }
 
-    private fun run(command: UserCommand, argument: String) {
-        if (command.countsAsMessage) withinMessageLimit { command.run(argument, commandContext) } else command.run(argument, commandContext)
-    }
-
-    // Replies that concern only the sender stay outside the limit; whatever reaches the chat counts.
+    // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private inline fun withinMessageLimit(action: () -> Unit) {
-        when (floodGuard.check(floodKey)) {
+        when (floodGuard.check(user.fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()
             FloodGuard.Verdict.Refused -> write(Notice.TooManyMessages)
             FloodGuard.Verdict.Flooding -> {
@@ -194,15 +182,9 @@ internal class Visit(
         if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
 
-    // Once: the log would otherwise get the same leave every round.
-    private fun leave() {
-        hasLeft = true
-        commandLog.propose(ChatCommand.LeaveChat(user.fingerprint, joinId))
-    }
-
     private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)
 
-    private fun promptText() = ChatView.show(Prompt(user.profile, user.currentRoom))
+    private fun promptText() = ChatView.show(Prompt(user.profile))
 
     private fun beginQuit() {
         client.quit(EXIT_STATUS_OK)

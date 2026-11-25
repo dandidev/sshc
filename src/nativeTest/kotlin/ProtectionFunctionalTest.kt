@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.MAX_UNSENT_BYTES
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,35 +11,6 @@ private const val RESET_SOURCES = 16
 private const val RESETS_PER_SOURCE = 10
 
 private const val REFUSED_PASSWORD = "never-valid-password"
-
-// A /help reply is outside the message limit and much longer than the request, so one client can
-// fill its own SSH window by not reading. A libssh client takes in exactly its initial window, 2 MiB
-// (64 packets of 32 KiB): with replies of 557 bytes the server threw the client out at 4236 requests,
-// where 4236 * 557 = 2 MiB + MAX_UNSENT_BYTES, to within one reply.
-private const val CLIENT_WINDOW_BYTES = 2 * 1024 * 1024
-
-// The prompt that follows the replies comes once for each packet of requests, not for each reply, so the
-// replies alone make up the output.
-private val HELP_REPLY_BYTES = HELP_TEXT.encodeToByteArray().size
-
-// More replies than the window holds: by half of what the server keeps for a client, which it keeps, or by
-// more than it keeps, which it doesn't. Counted from the bytes, so that a longer /help doesn't turn the first
-// into the second.
-private val HELP_REQUESTS_OVER_WINDOW = (CLIENT_WINDOW_BYTES + MAX_UNSENT_BYTES / 2) / HELP_REPLY_BYTES
-
-// The server drops a client when more than MAX_UNSENT_BYTES waits beyond what the window took (measured: after
-// the window and 256 KiB). So the test sends that limit and the same again as a margin, which keeps a small change
-// in the size of a reply or in what the window takes from turning the drop into a wait. No more than that: each
-// reply is work for the server, and a loaded machine waits for all of it.
-private const val UNSENT_LIMITS_PAST_THE_WINDOW = 2
-private val HELP_REQUESTS_PAST_THE_LIMIT = (CLIENT_WINDOW_BYTES + UNSENT_LIMITS_PAST_THE_WINDOW * MAX_UNSENT_BYTES) / HELP_REPLY_BYTES
-
-// A client that reads each round before asking for the next is sent more than twice the window and the
-// queue in all: it keeps taking the output in, so the server never has to keep much for it.
-private val HELP_REQUESTS_PER_ROUND = (MAX_UNSENT_BYTES / 2) / HELP_REPLY_BYTES
-private const val HELP_ROUNDS_WHILE_READING = 40
-private const val HELP_LAST_LINE = "send text starting with a slash"
-private val LARGE_OUTPUT_TIMEOUT = 30.seconds
 
 // Keeping each request would grow the server by about 68 MB. Not keeping them still moves it by about 8 MB.
 private const val FLOODED_CHANNEL_OPENS = 200_000
@@ -93,44 +63,13 @@ class ProtectionFunctionalTest {
     }
 
     @Test
-    fun `output beyond the window waits and arrives complete`() = withServer { server ->
-        val bob = server.connect("bob")
-        bob.await("Welcome")
-        val client = server.connect("reader", source = "127.0.6.202")
-        // The message comes after the requests, so seeing it means they've all been handled.
-        client.send("/help\r".repeat(HELP_REQUESTS_OVER_WINDOW) + "all handled\r")
-        bob.await("all handled", LARGE_OUTPUT_TIMEOUT)
-        client.awaitCount(HELP_LAST_LINE, HELP_REQUESTS_OVER_WINDOW, LARGE_OUTPUT_TIMEOUT)
-    }
-
-    @Test
-    fun `a client that keeps reading stays however much is sent to it`() = withServer { server ->
-        val client = server.connect("reader", source = "127.0.6.203")
-        client.await("Welcome")
-        repeat(HELP_ROUNDS_WHILE_READING) {
-            client.send("/help\r".repeat(HELP_REQUESTS_PER_ROUND))
-            client.awaitCount(HELP_LAST_LINE, HELP_REQUESTS_PER_ROUND, LARGE_OUTPUT_TIMEOUT)
-        }
-    }
-
-    @Test
-    fun `a client that lets too much output pile up is thrown out`() = withServer { server ->
-        val bob = server.connect("bob")
-        bob.await("Welcome")
-        val client = server.connect("notreading", source = "127.0.6.201")
-        client.send("/help\r".repeat(HELP_REQUESTS_PAST_THE_LIMIT))
-        server.awaitLog("Drop;NOT_READING;127.0.6.201", LARGE_OUTPUT_TIMEOUT)
-        bob.await("left", LARGE_OUTPUT_TIMEOUT)
-    }
-
-    @Test
     fun `connections over the given limit are dropped and those within it stay`() = withServer(maxConnections = 2) { server ->
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
         server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("Drop;TOO_MANY_CONNECTIONS;127.0.3.7")
-        server.loginOver(first).await("Welcome")
-        server.loginOver(second).await("Welcome")
+        server.awaitLog("DROP;;127.0.3.7;;;;TOO_MANY_CONNECTIONS;")
+        server.loginOver(first, user = "first").await("Welcome")
+        server.loginOver(second, user = "second").await("Welcome")
     }
 
     @Test
@@ -139,7 +78,7 @@ class ProtectionFunctionalTest {
         bob.await("Welcome")
         val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
         hostile.await("this name is not allowed")
-        val log = server.awaitLog("Drop;INVALID_NAME;127.0.3.8")
+        val log = server.awaitLog(";NAME_NOT_ALLOWED;")
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
@@ -166,7 +105,7 @@ class ProtectionFunctionalTest {
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
         client.login()
         client.await("Welcome")
-        val log = server.awaitLog("Connect;alice")
+        val log = server.awaitLog(";alice;alice;ADMITTED;")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -190,7 +129,7 @@ class ProtectionFunctionalTest {
     @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         server.tryLoginsUntilRefused()
-        server.awaitLog("Drop;TOO_MANY_AUTH_REQUESTS;127.0.0.1")
+        server.awaitLog("DROP;;127.0.0.1;;;;TOO_MANY_AUTH_REQUESTS;")
     }
 
     @Test
@@ -201,7 +140,7 @@ class ProtectionFunctionalTest {
         flooder.await("Welcome")
         flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
         flooder.await("disconnected: too many messages")
-        server.awaitLog("Drop;FLOODING;127.0.3.12")
+        server.awaitLog(";DROPPED;FLOODING")
         bob.await("flooder")
         bob.await("left")
     }
@@ -209,7 +148,7 @@ class ProtectionFunctionalTest {
     @Test
     fun `semicolons in a nick cannot add log fields`() = withServer { server ->
         server.connect("a;b;c")
-        server.awaitLog("Connect;a_b_c;SHA256:")
+        server.awaitLog(";a_b_c;a_b_c;ADMITTED;")
     }
 
     @Test

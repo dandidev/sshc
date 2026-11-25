@@ -4,16 +4,17 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.chat.RoomId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The room's one rule: who gets which event. */
-class RoomTest {
-    private val room = Room(RoomId.Main)
+private const val HISTORY_MESSAGES = 5
 
-    private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), joinId = "$nick#1", onEvents = {})
+/** The room's one rule: who gets which event, and what it keeps to show to whoever joins. */
+class RoomTest {
+    private val room = Room(historyMessages = HISTORY_MESSAGES)
+
+    private fun user(nick: String) = User("SHA256:$nick", Profile(nick, NickColor.RED), onEvents = {})
 
     private fun added(nick: String) = user(nick).also { room.add(it); it.takeEvents() }
 
@@ -71,10 +72,10 @@ class RoomTest {
     @Test
     fun `the room keeps only its last messages`() {
         val alice = added("alice")
-        repeat(ROOM_HISTORY_MESSAGES + 5) { room.say(alice, "m$it") }
-        assertEquals(ROOM_HISTORY_MESSAGES, room.history.size)
+        repeat(HISTORY_MESSAGES + 5) { room.say(alice, "m$it") }
+        assertEquals(HISTORY_MESSAGES, room.history.size)
         assertEquals("m5", room.history.first().text)
-        assertEquals("m${ROOM_HISTORY_MESSAGES + 4}", room.history.last().text)
+        assertEquals("m${HISTORY_MESSAGES + 4}", room.history.last().text)
     }
 
     @Test
@@ -82,5 +83,42 @@ class RoomTest {
         val alice = user("alice")
         room.say(alice, "alone")
         assertEquals(listOf("alone"), room.history.map { it.text })
+    }
+
+    @Test
+    fun `a newcomer is shown the last messages as they were said and nobody else is`() {
+        val alice = added("alice")
+        room.say(alice, "one")
+        room.say(alice, "two")
+        val bob = user("bob")
+        room.add(bob)
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "one"), ChatEvent.Said(alice.profile, "two")), bob.takeEvents())
+        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
+    }
+
+    @Test
+    fun `a newcomer to a room with no messages is shown nothing`() {
+        val alice = user("alice")
+        room.add(alice)
+        assertTrue(alice.takeEvents().isEmpty())
+    }
+
+    @Test
+    fun `a newcomer is shown only as many messages as the room keeps`() {
+        val alice = added("alice")
+        repeat(HISTORY_MESSAGES + 3) { room.say(alice, "m$it") }
+        val bob = user("bob")
+        room.add(bob)
+        assertEquals((3..<HISTORY_MESSAGES + 3).map { "m$it" }, bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text })
+    }
+
+    @Test
+    fun `a message is shown with the nick its sender had when it was said`() {
+        val alice = added("alice")
+        room.say(alice, "before")
+        alice.profile = alice.profile.copy(nick = "carol")
+        val bob = user("bob")
+        room.add(bob)
+        assertEquals(listOf<ChatEvent>(ChatEvent.Said(Profile("alice", NickColor.RED), "before")), bob.takeEvents())
     }
 }

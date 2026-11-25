@@ -17,7 +17,7 @@ import kotlin.time.TimeSource
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
-private const val MAX_ARGUMENTS = 4
+private const val MAX_ARGUMENTS = 3
 // Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MIN_CONNECTION_LIMIT = 1
@@ -25,14 +25,8 @@ private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private val LOG_FLUSH_TIMEOUT = 1.seconds
 
-// How long a person whose connection was lost stays in the chat for a new login, before they leave.
-private val DEFAULT_LOST_GRACE = 30.seconds
-
-// How the event loop is timed. Changed here and rebuilt, not by an argument; see docs/load-run.md for comparing the two.
-private val REACTOR_MODE = ReactorMode.SCHEDULED
-
 private fun exitWithUsage(): Nothing {
-    fputs("usage: sshc [port] [hostkey-file] [max-connections] [grace-seconds]\n", stderr)
+    fputs("usage: sshc [port] [hostkey-file] [max-connections]\n", stderr)
     exitProcess(EXIT_BAD_USAGE)
 }
 
@@ -40,39 +34,37 @@ fun main(args: Array<String>) {
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
         ?: DEFAULT_MAX_CONNECTIONS
-    val lostGrace = args.getOrNull(3)?.let { it.toIntOrNull()?.takeIf { seconds -> seconds >= 0 }?.seconds ?: exitWithUsage() }
-        ?: DEFAULT_LOST_GRACE
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
-    val logQueue = LogQueue()
+    val log = Log()
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    val timing = timingFor(REACTOR_MODE, clock)
+    val schedule = WakeSchedule()
     val server = openSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
         clock = clock,
-        events = ServerEvents(logQueue),
-        wakeAt = timing::wakeAt,
+        events = ServerEvents(log),
+        wakeAt = schedule::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
     server.wakeWhenReadable(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
-        server, logQueue, clock, lostGrace = lostGrace, timing = timing,
+        server, log, clock, schedule = schedule,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
     runBlocking {
-        val logJob = launch(newSingleThreadContext("log")) { logQueue.drain() }
+        val logJob = launch(newSingleThreadContext("log")) { log.drain() }
         val reactorJob = launch(newSingleThreadContext("reactor")) { eventLoop.run() }
 
         reactorJob.join() // returns once signalled, with all connections closed
         server.close() // with the logins still in progress, once the reactor no longer runs
 
-        logQueue.enqueue("Server stopped.")
-        logQueue.close()
+        log.write(LogEntry.Note("Server stopped."))
+        log.close()
         withTimeoutOrNull(LOG_FLUSH_TIMEOUT) { logJob.join() } // flush, but a stalled stdout can't block exit
         exitProcess(0)   // the log thread may still be stuck in that stalled write
     }

@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
@@ -18,9 +19,9 @@ class VisitEndTest {
     private val chat = Chat(onEvents = {})
     private val proposed = mutableListOf<ChatCommand>()
     private val commandLog = object : CommandLog {
-        override fun propose(command: ChatCommand) {
+        override fun propose(command: ChatCommand): Admission? {
             proposed += command
-            chat.apply(command)
+            return chat.apply(command)
         }
     }
     private val client = FakeSshClient("alice")
@@ -29,14 +30,14 @@ class VisitEndTest {
     private val bob = join("bob").also { it.takeEvents() }
 
     private fun join(username: String): User {
-        commandLog.propose(ChatCommand.Join("SHA256:$username", username, "$username#1", NickColor.RED))
+        commandLog.propose(ChatCommand.Join("SHA256:$username", username, NickColor.RED))
         return chat.userOrNull("SHA256:$username")!!
     }
 
     private fun say(user: User, text: String) = commandLog.propose(ChatCommand.Say(user.fingerprint, text))
 
     private fun connect() =
-        Visit(client, join("alice"), "alice#1", commandLog, FloodGuard(clock = { Duration.ZERO }), floodKey = "alice", pickColor = { NickColor.RED })
+        Visit(client, join("alice"), commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
 
     // The messages bob was shown since the last call.
     private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
@@ -84,7 +85,7 @@ class VisitEndTest {
         val visit = connect()
         client.overflow = ClientOverflow.OUTPUT
         visit.sendOutput()
-        assertEquals(DropReason.NOT_READING, visit.dropReason)
+        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.ending)
         assertTrue(visit.shouldClose)
     }
 
@@ -95,7 +96,7 @@ class VisitEndTest {
         client.clientSends("lost\r")
         visit.processInput()
         visit.processInput()
-        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
+        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.ending)
         assertEquals(emptyList(), bobHeard(), "nothing after the overflow reaches the chat")
         visit.close()
         val sent = client.takeSentText()
@@ -107,60 +108,62 @@ class VisitEndTest {
         val visit = quitting()
         visit.refresh()
         assertFalse(visit.shouldClose, "while the client closes")
+        assertEquals(LeaveReason.Quit, visit.ending, "decided at once")
         client.hasEnded = true
         visit.refresh()
         assertTrue(visit.shouldClose)
-        assertNull(visit.dropReason)
+        assertEquals(LeaveReason.Quit, visit.ending)
     }
 
     @Test
-    fun `a client that has ended closes the visit and the person stays for now`() {
+    fun `a client that has ended closes the visit and is a lost connection`() {
         val visit = connect()
-        bob.takeEvents()
+        client.endError = "Socket error: disconnected"
         client.hasEnded = true
         visit.refresh()
         assertTrue(visit.shouldClose)
-        assertNull(visit.dropReason)
-        assertTrue(visit.isLost)
-        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "the others heard of a leave")
-        assertTrue(proposed.none { it is ChatCommand.LeaveChat })
+        assertEquals(LeaveReason.Lost("Socket error: disconnected"), visit.ending)
     }
 
     @Test
-    fun `a visit still going is not lost`() {
+    fun `a lost connection that libssh did not explain has no explanation`() {
+        val visit = connect()
+        client.hasEnded = true
+        visit.refresh()
+        assertEquals(LeaveReason.Lost(null), visit.ending)
+    }
+
+    @Test
+    fun `a visit still going has no ending`() {
         val visit = connect()
         visit.refresh()
-        assertFalse(visit.isLost)
+        assertNull(visit.ending)
     }
 
     @Test
-    fun `a quit leaves at once and is not a lost connection`() {
+    fun `a quit is a quit and not a lost connection even when the client then ends`() {
         val visit = quitting()
-        bob.takeEvents()
         client.hasEnded = true
         visit.refresh()
-        assertFalse(visit.isLost)
-        assertTrue(bob.takeEvents().any { it is ChatEvent.Left })
+        assertEquals(LeaveReason.Quit, visit.ending)
     }
 
     @Test
-    fun `a drop leaves at once and is not a lost connection`() {
+    fun `the end of input is a quit`() {
+        val visit = connect()
+        client.clientEndsInput()
+        visit.processInput()
+        assertEquals(LeaveReason.Quit, visit.ending)
+    }
+
+    @Test
+    fun `a drop stays a drop when the client then ends`() {
         val visit = connect()
         client.overflow = ClientOverflow.INPUT
         visit.processInput()
-        bob.takeEvents()
         client.hasEnded = true
         visit.refresh()
-        assertFalse(visit.isLost)
-        assertTrue(bob.takeEvents().any { it is ChatEvent.Left })
-    }
-
-    @Test
-    fun `the leave of a quit is proposed once with the visit's own join id however many rounds follow`() {
-        val visit = quitting()
-        client.hasEnded = true
-        repeat(3) { visit.refresh() }
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice", "alice#1")), proposed.filterIsInstance<ChatCommand.LeaveChat>())
+        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.ending)
     }
 
     @Test
@@ -215,21 +218,10 @@ class VisitEndTest {
         val visit = connect()
         client.overflow = ClientOverflow.INPUT
         visit.processInput()
-        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
+        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.ending)
         client.overflow = ClientOverflow.OUTPUT
         visit.sendOutput()
-        assertEquals(DropReason.NOT_READING, visit.dropReason)
-    }
-
-    @Test
-    fun `a client that ends keeps the drop reason`() {
-        val visit = connect()
-        client.overflow = ClientOverflow.INPUT
-        visit.processInput()
-        client.hasEnded = true
-        visit.refresh()
-        assertTrue(visit.shouldClose)
-        assertEquals(DropReason.INPUT_OVERFLOW, visit.dropReason)
+        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.ending)
     }
 
     @Test
@@ -245,23 +237,5 @@ class VisitEndTest {
         visit.shutDown()
         assertTrue("server shutting down" in client.takeSentText())
         assertTrue(client.isClosed)
-    }
-
-    @Test
-    fun `a new login elsewhere tells the person and closes the client`() {
-        val visit = connect()
-        visit.closeForNewLogin()
-        assertTrue(LOGGED_IN_ELSEWHERE_NOTICE in client.takeSentText())
-        assertTrue(client.isClosed)
-    }
-
-    @Test
-    fun `a new login elsewhere keeps the user in the chat`() {
-        val visit = connect()
-        visit.user.takeEvents()
-        visit.closeForNewLogin()
-        assertTrue(bob.takeEvents().none { it is ChatEvent.Left }, "bob saw alice leave")
-        say(bob, "still there?")
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(bob.profile, "still there?")), visit.user.takeEvents())
     }
 }

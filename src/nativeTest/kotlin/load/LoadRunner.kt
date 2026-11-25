@@ -10,7 +10,6 @@ import io.github.dandidev.sshc.load.client.SimulatedClient
 import io.github.dandidev.sshc.load.client.WritePacer
 import io.github.dandidev.sshc.load.model.Expectations
 import io.github.dandidev.sshc.load.persona.chatScenario
-import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.script.Scenario
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
@@ -62,7 +61,7 @@ internal class LoadRunner(
     private val connector = Connector(connect)
     private val ledger = DeliveryLedger(names.size)
     private val expectations = Expectations(
-        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock, lostGrace = config.serverLostGrace,
+        names, nickOf = { loadClients[numberOf.getValue(it)]?.nick }, ledger = ledger, clock = ::clock,
     )
     private val simulated = scenario.scripts.mapIndexed { number, script ->
         SimulatedClient(
@@ -104,7 +103,6 @@ internal class LoadRunner(
                 break
             }
             val now = clock()
-            expectations.advance(now) // before what arrives is read, so that the history of a room that closes finds it done
             takeOutcomes()
             receiveFromReadable()
             for (client in simulated) if (!client.isDone) client.advance(now)
@@ -154,7 +152,6 @@ internal class LoadRunner(
                 visits++
             }
             is ClientEvent.Said -> minuteSent[second % SECONDS_IN_A_MINUTE]++
-            is ClientEvent.SaidPrivately -> if (event.text != OPENING_LINE) minuteSent[second % SECONDS_IN_A_MINUTE]++
             is ClientEvent.Failed -> when (event.kind) {
                 FailureKind.LOGIN, FailureKind.WELCOME -> {
                     failedLogins++
@@ -165,7 +162,7 @@ internal class LoadRunner(
                     if (firstLostConnection == null) firstLostConnection = "${event.client} at ${clock().inWholeSeconds} s: ${event.reason}"
                 }
             }
-            is ClientEvent.WentTo, is ClientEvent.Left, is ClientEvent.Closed -> {}
+            is ClientEvent.Left, is ClientEvent.Closed -> {}
         }
     }
 
@@ -206,8 +203,7 @@ internal class LoadRunner(
         readable.forEach(handle)
     }
 
-    // What arrives while the bots quit is no longer the chat's: when one of a pair has quit its room is closed, and the
-    // other is sent back to the room with its last messages, which the ledger would count again.
+    // What arrives while the bots quit is no longer the chat's: it is left unread.
     private fun discardLines(client: LoadClient) = client.receiveAvailable {}
 
     private fun receiveFrom(client: LoadClient) {
@@ -235,7 +231,6 @@ internal class LoadRunner(
                 latency = lastMinute.summarize(),
                 server = server,
                 generator = generatorSampler?.sampleOrNull(now),
-                conversations = expectations.openRoomCount,
             ),
         )
         minuteSent[second % SECONDS_IN_A_MINUTE] = 0

@@ -41,7 +41,6 @@ internal data class StatusRow(
     val latency: LatencySummary,
     val server: ProcessSample?,
     val generator: ProcessSample?,
-    val conversations: Int = 0,
 )
 
 /** All that a finished run found. */
@@ -74,7 +73,7 @@ internal data class RunSummary(
 }
 
 internal const val STATUS_HEADER =
-    "time   bots     msgs  msg/min  rooms  p50 ms  p95 ms  CPU %  thread %  RSS MiB  files  threads  wake/s  generator CPU %"
+    "time   bots     msgs  msg/min  p50 ms  p95 ms  CPU %  thread %  RSS MiB  files  threads  wake/s  generator CPU %"
 
 /** This second as a line under [STATUS_HEADER]. */
 internal fun StatusRow.toStatusLine(): String = listOf(
@@ -82,7 +81,6 @@ internal fun StatusRow.toStatusLine(): String = listOf(
     "$botsPresent/$bots" to 9,
     "$messages" to 6,
     "$messagesPerMinute" to 9,
-    "$conversations" to 7,
     millisOf(latency.p50) to 8,
     millisOf(latency.p95) to 8,
     tenthsOf(server?.cpuPercent) to 7,
@@ -108,7 +106,6 @@ internal fun RunSummary.toSummaryText(): String = buildString {
         val left = if (leftBeforeArrival > 0) ", not arrived because the bot left $leftBeforeArrival" else ""
         appendLine("messages: sent $sent, deliveries expected $expected, delivered $delivered, missing $missing$left")
         if (refused > 0) appendLine("refused by the server for its message limit: $refused")
-        if (config.privates > 0) appendLine("private lines sent, not checked: $privateSent")
         appendLine("duplicates $duplicates, reordered $reordered")
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
@@ -153,7 +150,6 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "talkers" to json(config.talkers),
             "occasionals" to json(config.occasionals),
             "readers" to json(config.readers),
-            "privates" to json(config.privates),
             "seed" to json(config.seed),
             "scenario" to json(scenario),
             "joined" to json(joined),
@@ -166,7 +162,6 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "missing" to json(delivery.missing),
             "duplicates" to json(delivery.duplicates),
             "reordered" to json(delivery.reordered),
-            "privateSent" to json(delivery.privateSent),
             "refused" to json(delivery.refused),
             "lostToAll" to json(missingBreakdown.lostToAll),
             "lostToSome" to json(missingBreakdown.lostToSome),
@@ -198,7 +193,6 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             json(row.latency.p95?.toDouble(DurationUnit.MILLISECONDS)),
             json(row.server?.cpuPercent), json(row.server?.busiestThreadCpuPercent),
             json(row.server?.residentKib?.let { it / KIB_PER_MIB }), json(row.generator?.cpuPercent),
-            json(row.conversations),
             json(row.server?.openFiles), json(row.server?.threads),
             json(row.server?.voluntarySwitchesPerSecond), json(row.server?.involuntarySwitchesPerSecond),
         ).joinToString(",", "[", "]")
@@ -209,7 +203,7 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
 /** The columns of each row in the report data, in order. */
 internal val REPORT_ROW_COLUMNS = listOf(
     "second", "botsPresent", "messages", "messagesPerMinute", "p50Ms", "p95Ms",
-    "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu", "conversations",
+    "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu",
     "serverOpenFiles", "serverThreads", "serverWakeups", "serverPreemptions",
 )
 

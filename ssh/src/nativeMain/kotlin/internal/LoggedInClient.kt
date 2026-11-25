@@ -15,25 +15,10 @@ internal const val MAX_INPUT_BYTES = 64 * 1024
 internal val QUIT_GRACE = 2.seconds
 
 /**
- * What a client sent: bytes, or the end of its input. libssh can report the end before bytes it still holds, so
- * [LoggedInClient.takeInput] puts it after them.
- */
-private sealed interface Received {
-    val weight: Int
-
-    class Bytes(val bytes: ByteArray) : Received {
-        override val weight: Int get() = bytes.size
-    }
-
-    data object InputEnd : Received {
-        override val weight = 0
-    }
-}
-
-/**
  * The [SshClient] of a finished login, so that the program sees bytes in, output out, a quit and an end, and none
- * of libssh's ways. Its callbacks only store and signal; [wakeAt] has the program wake when a quit runs out, and [onClose] stops the server counting it. Reactor thread
- * only.
+ * of libssh's ways. What came in and what waits to go out are held here, each bounded: the input by [maxInputBytes],
+ * the output by [maxUnsentBytes]. Its callbacks only store and signal; [wakeAt] has the program wake when a quit
+ * runs out, and [onClose] stops the server counting it. Reactor thread only.
  */
 internal class LoggedInClient(
     private val session: SshSession,
@@ -41,13 +26,18 @@ internal class LoggedInClient(
     private val clock: () -> Duration,
     private val wakeAt: (Duration) -> Unit,
     private val onClose: () -> Unit,
-    maxInputBytes: Int = MAX_INPUT_BYTES,
+    private val maxInputBytes: Int = MAX_INPUT_BYTES,
     private val maxUnsentBytes: Int = MAX_UNSENT_BYTES,
 ) : SshClient, SshChannelEvents {
     private val channel = ready.channel
     private var onActivity: () -> Unit = {}
-    private val input = Inbox<Received>({ onActivity() }, maxWeight = maxInputBytes, weight = Received::weight)
-    private val output = OutputQueue()
+    // What the client sent, oldest first, and whether its input has ended; libssh can report the end before bytes it
+    // still holds, so the end is kept apart and [takeInput] gives it after them. The end weighs nothing, so it always fits.
+    private val input = ArrayDeque<ByteArray>()
+    private var inputBytes = 0
+    private var isInputEnded = false
+    private val hasInput: Boolean get() = input.isNotEmpty() || isInputEnded
+    private var unsent = ByteArray(0) // output waiting for room in the client's window
     private var quitDeadline: Duration? = null
     private var isEnded = false
     private var isEndSignalled = false
@@ -93,21 +83,25 @@ internal class LoggedInClient(
 
     override fun listen(onActivity: () -> Unit) {
         this.onActivity = onActivity
-        if (!input.isEmpty || isEnded) onActivity()
+        if (hasInput || isEnded) onActivity()
     }
 
     override fun takeInput(): ClientInput {
-        val received = input.takeAll()
-        val bytes = received.filterIsInstance<Received.Bytes>().map { it.bytes }
-        return ClientInput(bytes, hasEnded = Received.InputEnd in received)
+        val taken = ClientInput(input.toList(), hasEnded = isInputEnded)
+        input.clear()
+        inputBytes = 0
+        isInputEnded = false
+        return taken
     }
 
-    override fun enqueue(bytes: ByteArray) = output.enqueue(bytes)
+    override fun enqueue(bytes: ByteArray) {
+        unsent += bytes
+    }
 
     override fun send() {
         if (quitDeadline != null || isEnded) return
         sendWhatFits()
-        if (output.unsentBytes > maxUnsentBytes) overflow = ClientOverflow.OUTPUT
+        if (unsent.size > maxUnsentBytes) overflow = ClientOverflow.OUTPUT
     }
 
     // Lets the client finish in its own time: closing the connection first would make ssh report an
@@ -129,13 +123,21 @@ internal class LoggedInClient(
     }
 
     override fun store(bytes: ByteArray) {
-        if (input.tryPut(Received.Bytes(bytes))) return
-        overflow = ClientOverflow.INPUT
-        onActivity()
+        if (bytes.size > maxInputBytes - inputBytes) {
+            overflow = ClientOverflow.INPUT
+            onActivity()
+            return
+        }
+        val wasEmpty = !hasInput
+        input.addLast(bytes)
+        inputBytes += bytes.size
+        if (wasEmpty) onActivity()
     }
 
     override fun handleInputEnd() {
-        input.tryPut(Received.InputEnd) // weighs nothing, so it always fits
+        val wasEmpty = !hasInput
+        isInputEnded = true
+        if (wasEmpty) onActivity()
     }
 
     // While quitting, the client closes the connection itself.
@@ -146,15 +148,25 @@ internal class LoggedInClient(
 
     // libssh also reports it at the start of every channel, with nothing waiting, so only waiting output counts.
     override fun handleWindowOpen() {
-        if (output.unsentBytes > 0) onActivity()
+        if (unsent.isNotEmpty()) onActivity()
     }
 
     // What doesn't fit the client's window waits for a later send.
     private fun sendWhatFits() {
-        if (output.unsentBytes == 0) return
+        if (unsent.isEmpty()) return
         // A write fails an innocent session if another connection has ended and no poll has read that: see SshSession.
         session.pollWithoutWaiting()
-        if (!output.trySendTo(channel)) isEnded = true
+        if (!trySendUnsent()) isEnded = true
+    }
+
+    // Returns false if the channel failed. The poll a send runs can queue more output, which goes out too if there's room.
+    private fun trySendUnsent(): Boolean {
+        while (unsent.isNotEmpty()) {
+            val written = channel.sendSomeOrNull(unsent) ?: return false
+            if (written == 0) return true
+            unsent = unsent.copyOfRange(written, unsent.size)
+        }
+        return true
     }
 
     private fun isQuitOver(): Boolean = quitDeadline?.let { clock() >= it } ?: false

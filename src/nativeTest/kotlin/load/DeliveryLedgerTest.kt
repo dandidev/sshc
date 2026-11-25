@@ -254,40 +254,10 @@ class DeliveryLedgerTest {
     }
 
     @Test
-    fun `a line said in a private room is counted and nothing is expected of it`() {
-        ledger.recordPrivateSent()
-        val stats = ledger.stats()
-        assertEquals(listOf(1L, 0L, 0L), listOf(stats.privateSent, stats.expected, stats.sent))
-        assertTrue(ledger.isSettled)
-    }
-
-    @Test
     fun `a message with no recipients is sent but expects nothing`() {
         send(0, recipients = emptySet())
         assertTrue(ledger.isSettled)
         assertEquals(0, ledger.stats().expected)
     }
 
-    @Test
-    fun `the history shown on coming back is not a duplicate`() {
-        send(0)
-        receive(BOB, 0)
-        send(1, recipients = setOf(CAROL)) // sent while Bob was away
-
-        ledger.recordBackInMain(BOB)
-        assertNull(receive(BOB, 0), "a message he had got")
-        assertNull(receive(BOB, 1), "a message he missed while away")
-
-        assertEquals(0, ledger.stats().duplicates)
-    }
-
-    @Test
-    fun `a message sent after coming back is counted as usual`() {
-        send(0)
-        ledger.recordBackInMain(BOB)
-        send(1)
-
-        assertEquals(3.milliseconds, receive(BOB, 1))
-        assertEquals(1, ledger.stats().delivered)
-    }
 }

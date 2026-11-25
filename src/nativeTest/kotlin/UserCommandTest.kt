@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class UserCommandTest {
     private val chat = Chat(onEvents = {})
     private val proposed = mutableListOf<ChatCommand>()
-    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", "alice#1", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
+    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
     private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
     private var isQuitRequested = false
@@ -69,11 +69,6 @@ class UserCommandTest {
     }
 
     @Test
-    fun `only the commands that reach the chat count as messages`() {
-        assertEquals(setOf(UserCommand.NICK, UserCommand.COLOR, UserCommand.MSG, UserCommand.GO, UserCommand.LEAVE, UserCommand.DELETE), UserCommand.entries.filter { it.countsAsMessage }.toSet())
-    }
-
-    @Test
     fun `help lists every command that has a help text in aligned columns`() {
         val helpColumns = UserCommand.entries.mapNotNull { command ->
             val help = command.help ?: return@mapNotNull null
@@ -91,11 +86,35 @@ class UserCommandTest {
         type("/color random")
         val expected = listOf<ChatCommand>(
             ChatCommand.ChangeNick("SHA256:alice", "ali"),
-            ChatCommand.ChangeColor("SHA256:alice", "random", NickColor.GREEN),
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN),
         )
         assertEquals(expected, proposed)
         assertEquals("ali", user.profile.nick)
         assertEquals(NickColor.GREEN, user.profile.color)
+    }
+
+    @Test
+    fun `a color is found by its name in any letter case`() {
+        type("/color Blue")
+        type("/color PINK")
+        val expected = listOf<ChatCommand>(
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.BLUE),
+            ChatCommand.ChangeColor("SHA256:alice", NickColor.PINK),
+        )
+        assertEquals(expected, proposed)
+    }
+
+    @Test
+    fun `random is the color that was picked`() {
+        type("/color RANDOM")
+        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN)), proposed)
+    }
+
+    @Test
+    fun `a word that is no color gets the list of colors and proposes nothing`() {
+        type("/color purple")
+        assertEquals(listOf<Notice>(Notice.UnknownColor(NickColor.entries.map { it.label })), notices)
+        assertTrue(proposed.isEmpty())
     }
 
     @Test
@@ -126,85 +145,7 @@ class UserCommandTest {
     }
 
     @Test
-    fun `an at sign starts a private message`() {
-        assertEquals(TypedLine.Command(UserCommand.MSG, "bob szia te"), parseLine("@bob szia te "))
-        assertEquals(TypedLine.Misused(UserCommand.MSG), parseLine("@ "))
-    }
-
-    @Test
-    fun `a private message is proposed with its nick and text`() {
-        type("/msg bob   szia te")
-        assertEquals(listOf<ChatCommand>(ChatCommand.SayTo("SHA256:alice", "bob", "szia te")), proposed)
-    }
-
-    @Test
-    fun `go takes the room it names`() {
-        assertEquals(TypedLine.Command(UserCommand.GO, "@bob"), parseLine("/go   @bob "))
-        assertEquals(TypedLine.Misused(UserCommand.GO), parseLine("/go"))
-    }
-
-    @Test
-    fun `go proposes the main room or the private room of a nick`() {
-        type("/go #main")
-        type("/go #MAIN")
-        type("/go @bob")
-        type("/go bob")
-        type("/go @Őry Béla")
-        val expected = listOf<ChatCommand>(
-            ChatCommand.GoToMain("SHA256:alice"),
-            ChatCommand.GoToMain("SHA256:alice"),
-            ChatCommand.GoToPrivate("SHA256:alice", "bob"),
-            ChatCommand.GoToPrivate("SHA256:alice", "bob"),
-            ChatCommand.GoToPrivate("SHA256:alice", "Őry Béla"),
-        )
-        assertEquals(expected, proposed)
-    }
-
-    @Test
-    fun `leave and delete take a private room and rooms takes nothing`() {
-        assertEquals(TypedLine.Command(UserCommand.LEAVE, "@bob"), parseLine("/leave  @bob "))
-        assertEquals(TypedLine.Command(UserCommand.DELETE, "bob"), parseLine("/delete bob"))
-        assertEquals(TypedLine.Misused(UserCommand.LEAVE), parseLine("/leave"))
-        assertEquals(TypedLine.Misused(UserCommand.DELETE), parseLine("/delete  "))
-        assertEquals(TypedLine.Command(UserCommand.ROOMS, ""), parseLine("/rooms"))
-    }
-
-    @Test
-    fun `leave delete and rooms propose their commands`() {
-        type("/leave @bob")
-        type("/leave bob")
-        type("/delete @Őry Béla")
-        type("/rooms")
-        val expected = listOf<ChatCommand>(
-            ChatCommand.LeaveRoom("SHA256:alice", "bob"),
-            ChatCommand.LeaveRoom("SHA256:alice", "bob"),
-            ChatCommand.DeleteRoom("SHA256:alice", "Őry Béla"),
-            ChatCommand.ListRooms("SHA256:alice"),
-        )
-        assertEquals(expected, proposed)
-    }
-
-    @Test
-    fun `leave or delete of the main room or of nobody shows the usage and proposes nothing`() {
-        type("/leave #main")
-        type("/leave @")
-        type("/delete #lobby")
-        assertEquals(listOf(UserCommand.LEAVE.usage(), UserCommand.LEAVE.usage(), UserCommand.DELETE.usage()), notices)
-        assertTrue(proposed.isEmpty())
-    }
-
-    @Test
-    fun `go to any other room or to nobody shows the usage and proposes nothing`() {
-        type("/go #lobby")
-        type("/go @")
-        assertEquals(List(2) { UserCommand.GO.usage() }, notices)
-        assertTrue(proposed.isEmpty())
-    }
-
-    @Test
-    fun `a private message without text shows the usage and proposes nothing`() {
-        type("/msg bob")
-        assertEquals(listOf(UserCommand.MSG.usage()), notices)
-        assertTrue(proposed.isEmpty())
+    fun `a line with an at sign is a plain message now that there are no private messages`() {
+        assertEquals(TypedLine.Message("@bob szia"), parseLine("@bob szia"))
     }
 }

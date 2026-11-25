@@ -13,9 +13,6 @@ class ScriptDslTest {
             waitUntil(300.seconds)
             connect()
             say("Hortyog, mintha legjobb rendin menne dolga;")
-            sayPrivately("bob", "hello")
-            goToPrivate("bob")
-            goToMain()
             quit()
         }
         assertEquals("alice", script.name)
@@ -25,9 +22,6 @@ class ScriptDslTest {
                 Step.WaitUntil(300.seconds),
                 Step.Connect,
                 Step.Say("Hortyog, mintha legjobb rendin menne dolga;"),
-                Step.SayPrivately("bob", "hello"),
-                Step.GoTo(Destination.Private("bob")),
-                Step.GoTo(Destination.Main),
                 Step.Quit,
             ),
             script.steps,

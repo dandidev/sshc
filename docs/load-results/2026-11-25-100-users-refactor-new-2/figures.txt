@@ -1,0 +1,17 @@
+clean 1.0
+missing 0.0
+p50Ms 9.741985
+p95Ms 27.554494
+p99Ms 35.733757
+messagesPerMinuteMean 572.9128630705394
+serverCpuMean 10.520136249015591
+serverCpuMax 20.16442426439051
+serverThreadCpuMean 10.250047315321787
+serverThreadCpuMax 17.139760624731938
+serverWakeupsMean 30.804179578546467
+serverPreemptionsMean 9.055003457208194
+serverRssMibMax 27.38671875
+serverOpenFilesMax 106.0
+serverThreadsMax 6.0
+generatorCpuMean 20.28746151567944
+resourcesReleased 1.0

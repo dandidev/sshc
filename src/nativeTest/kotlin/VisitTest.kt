@@ -33,9 +33,8 @@ class VisitTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeSshClient(nick)
-        val joinId = "$nick#1"
-        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, joinId, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
-        val visit = Visit(client, user, joinId, commandLog, guard, floodKey = nick, pickColor = { NickColor.RED }).also { it.deliverEvents() }
+        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
+        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
@@ -54,7 +53,7 @@ class VisitTest {
             return client.takeSentText()
         }
 
-        val isFlooding: Boolean get() = visit.dropReason == DropReason.FLOODING
+        val isFlooding: Boolean get() = visit.ending == LeaveReason.Dropped(DropReason.FLOODING)
 
         // A quit shows once the output is sent: the client is told its exit status.
         val isQuitting: Boolean get() {
@@ -216,11 +215,19 @@ class VisitTest {
     }
 
     @Test
-    fun `rlwrap is outside the message limit`() {
+    fun `every typed line counts against the message limit a command too`() {
         val alice = Client("alice")
         alice.read()
         alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/rlwrap on\n" })
-        assertTrue("too many messages" !in alice.read())
+        assertTrue("too many messages" in alice.read())
+    }
+
+    @Test
+    fun `a misused or unknown command counts against the message limit too`() {
+        val alice = Client("alice")
+        alice.read()
+        alice.send((1..MESSAGE_BURST + 1).joinToString("") { "/nick\n/foo\n" })
+        assertTrue("too many messages" in alice.read())
     }
 
     @Test

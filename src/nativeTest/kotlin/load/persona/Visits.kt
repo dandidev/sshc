@@ -34,7 +34,7 @@ internal fun visitsOf(config: LoadConfig, random: Random, firstJoin: Duration, c
             return visits
         }
         val leave = if (random.nextDouble() < config.abrupt) listOf(Leave.VANISH, Leave.RESET).random(random) else Leave.QUIT
-        val away = config.away * (1 - SPREAD + 2 * SPREAD * random.nextDouble()) + if (leave == Leave.QUIT) Duration.ZERO else config.serverLostGrace
+        val away = config.away * (1 - SPREAD + 2 * SPREAD * random.nextDouble())
         visits += Visit(start, end, leave)
         start = end + away
         if (start + SHORTEST_VISIT >= chatEnd) {

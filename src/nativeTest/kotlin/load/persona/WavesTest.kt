@@ -106,11 +106,6 @@ class WavesTest {
     }
 
     @Test
-    fun `it has no private rooms and no notes`() {
-        assertFailsWith<IllegalArgumentException> { waves(config.copy(privateShare = 0.2), Random(1)) }
-    }
-
-    @Test
     fun `it needs a duration in which two waves fit`() {
         assertFailsWith<IllegalArgumentException> { waves(config.copy(duration = 120.seconds), Random(1)) }
         waves(config.copy(duration = 130.seconds), Random(1))

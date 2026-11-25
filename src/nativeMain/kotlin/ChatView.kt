@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.CurrentRoom
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -14,9 +13,7 @@ internal const val FLOODING_NOTICE = "* disconnected: too many messages"
 internal const val INVALID_NAME_NOTICE = "* this name is not allowed, please connect with another one"
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
-internal const val LOGGED_IN_ELSEWHERE_NOTICE = "* logged in from elsewhere"
-
-private const val HERE_MARK = " (here)"
+internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
 
 // What /help shows besides the commands: keys and forms that aren't commands.
 private val HELP_EXTRAS = listOf(
@@ -32,43 +29,21 @@ internal val HELP_LINES: List<String> = run {
     entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
 }
 
-/** The `/help` text as it reaches the client, for tests that measure against it. */
-internal val HELP_TEXT = HELP_LINES.joinToString("") { "$it\r\n" }
-
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
-    /** Returns the prompt: the nick in its color, and in a private room `@` and the other's nick before it, as on every line. */
-    fun show(prompt: Prompt): StyledText = when (val room = prompt.room) {
-        CurrentRoom.Main -> StyledText(colored(prompt.user), Span(": "))
-        is CurrentRoom.Private -> StyledText(Span(PRIVATE_PREFIX), colored(room.other), Span(" "), colored(prompt.user), Span(": "))
-    }
+    /** Returns the prompt: the nick in its color. */
+    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.user), Span(": "))
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
         is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.user), Span("! Type /help for commands."))
         is ChatEvent.Joined -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) joined"))
         is ChatEvent.Left -> StyledText(Span("* "), colored(event.user), Span(" (${short(event.fingerprint)}) left"))
-        // A private line starts as the prompt of whoever it is shown to does: the other person, then who said it.
-        is ChatEvent.Said -> event.partner?.let { StyledText(Span(PRIVATE_PREFIX), colored(it), Span(" "), colored(event.user), Span(": ${event.text}")) }
-            ?: StyledText(colored(event.user), Span(": ${event.text}"))
+        is ChatEvent.Said -> StyledText(colored(event.user), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
         is ChatEvent.Renamed -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.user))
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
-        is ChatEvent.UnknownColor -> StyledText(Span("* unknown color — try: ${event.known.joinToString(", ")}"))
-        is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.name}"))
-        // the room's mark, the same the person types to answer
-        is ChatEvent.PrivateNotice -> StyledText(Span("* $PRIVATE_PREFIX"), colored(event.user), Span(" wrote to you"))
-        is ChatEvent.WentTo -> StyledText(listOf(Span("* you are in ")) + roomSpans(event.room))
-        is ChatEvent.ConversationLeft -> StyledText(Span("* "), colored(event.user), Span(" left the conversation"))
-        is ChatEvent.YouLeftConversation -> StyledText(Span("* you left the conversation with "), colored(event.other))
-        is ChatEvent.ConversationDeleted -> StyledText(Span("* "), colored(event.user), Span(" deleted the conversation"))
-        is ChatEvent.YouDeletedConversation -> StyledText(Span("* you deleted the conversation with "), colored(event.other))
-        is ChatEvent.Rooms -> StyledText(roomListSpans(event))
-        ChatEvent.TooManyConversations -> StyledText(Span("* too many conversations, leave or delete one first"))
-        is ChatEvent.ConversationClosed -> StyledText(Span("* "), colored(event.user), Span(" left the chat, so the conversation is closed"))
-        is ChatEvent.NoConversation -> StyledText(Span("* no conversation with ${event.nick}"))
-        is ChatEvent.NotHere -> StyledText(Span("* ${event.nick} is not here"))
-        ChatEvent.NotToYourself -> StyledText(Span("* you can't write to yourself"))
+        is ChatEvent.ColorSet -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
@@ -76,30 +51,14 @@ internal object ChatView {
         Notice.Help -> HELP_LINES.map(::plain)
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
+        is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))
         Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
         Notice.NameRefused -> listOf(plain(INVALID_NAME_NOTICE))
+        is Notice.NameTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
+        Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
-        Notice.LoggedInElsewhere -> listOf(plain(LOGGED_IN_ELSEWHERE_NOTICE))
-    }
-
-    private fun roomListSpans(rooms: ChatEvent.Rooms): List<Span> {
-        val spans = mutableListOf(Span("* rooms: $MAIN_ROOM_NAME${hereMark(rooms.isMainCurrent)}"))
-        for (conversation in rooms.conversations) {
-            spans += Span(", $PRIVATE_PREFIX")
-            spans += colored(conversation.other)
-            if (conversation.isCurrent) spans += Span(HERE_MARK)
-        }
-        return spans
-    }
-
-    private fun hereMark(isHere: Boolean) = if (isHere) HERE_MARK else ""
-
-    // The name of a room as people type it: #main, or @ and the other's nick in their color.
-    private fun roomSpans(room: CurrentRoom): List<Span> = when (room) {
-        CurrentRoom.Main -> listOf(Span(MAIN_ROOM_NAME))
-        is CurrentRoom.Private -> listOf(Span(PRIVATE_PREFIX), colored(room.other))
     }
 
     private fun plain(text: String): StyledText = StyledText(Span(text))

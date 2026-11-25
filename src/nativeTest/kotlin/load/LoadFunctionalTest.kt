@@ -68,39 +68,6 @@ class LoadFunctionalTest {
             person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
         }
 
-    // Fifty bots, ten of them in five pairs that talk only to each other. Fast, within the server's limit of one
-    // message a second per user: with fifty users no one writes more than about 0.6 a second.
-    private val withPairs = LoadConfig(
-        users = 50, privateShare = 0.2, duration = 14.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 100.milliseconds, maxGap = 150.milliseconds,
-    )
-
-    @Test
-    fun `bots in pairs talk privately and the others get the room`() =
-        withServer(maxConnections = withPairs.maxConnections) { server ->
-            val person = server.connect("person")
-            person.await("Welcome")
-            val rows = mutableListOf<StatusRow>()
-
-            val summary = LoadRunner(
-                config = withPairs,
-                connect = { name, source -> server.connect(name, source) },
-                serverSampler = null,
-                generatorSampler = null,
-                isStopRequested = { false },
-                onRow = { rows += it },
-            ).run()
-
-            assertEquals(withPairs.users, summary.joined, summary.toSummaryText())
-            // Enough was said, in the room and privately, for a clean result to mean something.
-            assertTrue(summary.delivery.sent - summary.delivery.privateSent >= 20, summary.toSummaryText())
-            assertTrue(summary.delivery.privateSent >= 3, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
-            assertTrue(summary.isClean, summary.toSummaryText())
-            val mostRooms = rows.maxOf { it.conversations } // the rooms close when the bots quit
-            assertTrue(mostRooms in 1..withPairs.privates / 2, "$mostRooms conversations")
-        }
-
     // A hundred bots joining within six seconds at one message every 50 ms: the tempo is within the server's limit
     // for a full room (0.8 a second for a talker), but at first few are present, and the first talkers would have to
     // write several a second, which the server refuses after its burst of eight.
@@ -148,63 +115,11 @@ class LoadFunctionalTest {
             person.awaitCount("left", times = summary.joined, timeout = 5.seconds)
         }
 
-    // Fifty bots, twenty of them private, and a third of the occasional bots' messages are notes to them: the sender
-    // goes into the other's room and back at once, and is not expected to hear the room while away.
-    private val withNotes = LoadConfig(
-        users = 50, privateShare = 0.4, notes = 0.3, duration = 14.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 100.milliseconds, maxGap = 150.milliseconds,
-    )
-
-    @Test
-    fun `the senders of notes come back and the room's messages still reach everyone`() =
-        withServer(maxConnections = withNotes.maxConnections) { server ->
-            val summary = LoadRunner(
-                config = withNotes,
-                connect = { name, source -> server.connect(name, source) },
-                serverSampler = null,
-                generatorSampler = null,
-                isStopRequested = { false },
-                onRow = {},
-            ).run()
-
-            assertEquals(withNotes.users, summary.joined, summary.toSummaryText())
-            assertTrue(summary.delivery.privateSent >= 3, summary.toSummaryText()) // enough notes for a clean result to mean something
-            assertTrue(summary.delivery.sent - summary.delivery.privateSent >= 20, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
-            assertEquals(0, summary.delivery.duplicates, summary.toSummaryText()) // the history on coming back is not counted again
-            assertTrue(summary.isClean, summary.toSummaryText())
-        }
-
-    // Nearly everyone is in a pair. At the end the bots quit; when one of a pair has quit, the room is closed and the
-    // other is sent back to `#main` with its last messages, which must not be counted as anything it was to get.
-    private val mostlyPairs = LoadConfig(
-        users = 50, privateShare = 0.9, duration = 10.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 100.milliseconds, maxGap = 150.milliseconds,
-    )
-
-    @Test
-    fun `pairs quitting at the end leave the run clean`() =
-        withServer(maxConnections = mostlyPairs.maxConnections) { server ->
-            val summary = LoadRunner(
-                config = mostlyPairs,
-                connect = { name, source -> server.connect(name, source) },
-                serverSampler = null,
-                generatorSampler = null,
-                isStopRequested = { false },
-                onRow = {},
-            ).run()
-
-            assertEquals(mostlyPairs.users, summary.joined, summary.toSummaryText())
-            assertTrue(summary.delivery.privateSent >= 10, summary.toSummaryText()) // enough was said in the pairs
-            assertEquals(0, summary.delivery.duplicates, summary.toSummaryText())
-            assertTrue(summary.isClean, summary.toSummaryText())
-        }
-
     // Bots of every kind leave and come back by a quit. With `abrupt = 0.4`, crashes and resets in between, this fails in 7 of 10
     // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see progress.md, the task about it).
     private val churning = LoadConfig(
-        users = 40, privateShare = 0.2, notes = 0.3, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds, serverLostGrace = Duration.ZERO,
+        users = 40, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
+        minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds,
     )
 
     @Test
@@ -219,7 +134,7 @@ class LoadFunctionalTest {
                 onRow = {},
             ).run()
 
-            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";Drop;" in it || ";Lost;" in it }.joinToString("\n")
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";DROPPED;" in it || ";LOST;" in it || ";DROP;" in it }.joinToString("\n")
             assertEquals(churning.users, summary.joined, context)
             assertTrue(summary.visits >= churning.users * 2, "most bots came back: $context")
             assertTrue(summary.delivery.sent >= 20, context)
@@ -246,7 +161,7 @@ class LoadFunctionalTest {
                 onRow = {},
             ).run()
 
-            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";Drop;" in it }.joinToString("\n")
+            val context = summary.toSummaryText() + "\nSERVERLOG\n" + server.logSoFar.lines().filter { ";DROP;" in it || ";DROPPED;" in it }.joinToString("\n")
             assertEquals(churningWithCrashes.users, summary.joined, context)
             assertTrue(summary.visits >= churningWithCrashes.users * 2, "most bots came back: $context")
             assertTrue(summary.delivery.sent >= 20, context)
@@ -296,7 +211,7 @@ class LoadFunctionalTest {
     // Forty bots in a crowd of at most 15 at a time, for 90 s: it fills, a surge comes, it empties; a share of the leaves crash or reset.
     private val inACrowd = LoadConfig(
         users = 40, duration = 90.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
-        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 25.seconds, away = 3.seconds, abrupt = 0.3, maxPresent = 15, serverLostGrace = Duration.ZERO,
+        minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 25.seconds, away = 3.seconds, abrupt = 0.3, maxPresent = 15,
     )
 
     @Test

@@ -139,18 +139,29 @@ class ChatFunctionalTest {
     }
 
     @Test
-    fun `a taken nick gets a suffix on join`() = twoUsers { server, _, bob ->
-        val second = server.connect("BOB", source = "127.0.0.3")
-        second.await("BOB-2")
-        bob.await("BOB-2")
+    fun `a person who joins is shown the last messages of the room after the welcome`() = twoUsers { server, alice, bob ->
+        alice.send("before\r")
+        bob.await("before")
+        val carol = server.connect("carol", source = "127.0.0.3")
+        val seen = carol.await("before")
+        assertTrue(seen.indexOf("Welcome") in 0..<seen.indexOf("before"), seen)
     }
 
     @Test
-    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, bob ->
+    fun `a taken nick is refused on login and the others hear nothing of it`() = twoUsers { server, alice, bob ->
+        val second = server.connect("BOB", source = "127.0.0.3")
+        second.await("name 'BOB' is taken, please connect with another one")
+        server.awaitLog(";BOB;BOB;NICK_TAKEN;")
+        bob.send("marker\r")
+        val seen = alice.await("marker")
+        assertFalse("joined" in seen || "BOB-2" in seen, seen)
+    }
+
+    @Test
+    fun `a nick with an invisible character is not another nick that looks the same`() = twoUsers { server, _, _ ->
         val second = server.connect("BOB\u200B", source = "127.0.0.3")
-        val seen = second.await("BOB-2")
+        val seen = second.await("name 'BOB' is taken")
         assertFalse("\u200B" in seen, "the invisible character reached the screen: $seen")
-        bob.await("BOB-2")
     }
 
     @Test
@@ -180,118 +191,5 @@ class ChatFunctionalTest {
         alice.await("too many messages")
         carol.send("marker\r")
         assertEquals(MESSAGE_BURST, Regex("flood").findAll(bob.await("marker")).count())
-    }
-
-    @Test
-    fun `a private message brings only its recipient a notice and nobody its text`() = twoUsers { server, alice, bob ->
-        val carol = server.connect("carol", source = "127.0.0.3")
-        carol.await("Welcome")
-        bob.await("joined")
-        alice.await("joined")
-        alice.send("@bob titok\r")
-        assertFalse("titok" in bob.await("wrote to you"))
-        alice.send("/go #main\rmarker\r")
-        val carolSaw = carol.await("marker")
-        assertFalse("titok" in carolSaw || "wrote to you" in carolSaw, carolSaw)
-    }
-
-    @Test
-    fun `a private message to someone not logged in tells only the sender`() = twoUsers { _, alice, bob ->
-        alice.send("/msg carol hi\r")
-        alice.await("carol is not here")
-        alice.send("marker\r")
-        assertFalse("not here" in bob.await("marker"))
-    }
-
-    @Test
-    fun `going to a private room shows its messages and the prompt and going back returns to the main room`() = twoUsers { _, alice, bob ->
-        alice.send("@bob titok\r")
-        alice.await("you are in")
-        bob.await("wrote to you")
-        bob.send("/go @alice\r")
-        val seen = bob.await("titok")
-        assertTrue("you are in" in seen && "@alice bob: " in plain(seen), seen)
-        bob.send("/go #main\r")
-        assertTrue("you are in #main" in bob.await("you are in #main"))
-    }
-
-    @Test
-    fun `a line in a private room reaches only the other who sees it as a message`() = twoUsers { server, alice, bob ->
-        val carol = server.connect("carol", source = "127.0.0.3")
-        carol.await("Welcome")
-        bob.await("joined")
-        alice.await("joined")
-        alice.send("@bob szia\r")
-        bob.await("wrote to you")
-        bob.send("/go @alice\r")
-        alice.send("/go @bob\r")
-        alice.await("you are in")
-        bob.await("you are in")
-        alice.send("ketten\r")
-        val bobSaw = bob.await("ketten")
-        assertFalse("wrote to you" in bobSaw, bobSaw)
-        bob.send("/go #main\r")
-        val carolSaw = carol.await("joined")
-        assertFalse("ketten" in carolSaw, carolSaw)
-    }
-
-    // The text without its colors.
-    private fun plain(text: String) = text.replace(Regex("\u001b\\[[0-9;]*m"), "")
-
-    @Test
-    fun `a private line starts with the other person on each screen as the prompt does`() = twoUsers { _, alice, bob ->
-        alice.send("@bob szia\r")
-        bob.await("wrote to you")
-        bob.send("/go @alice\r")
-        val bobSaw = plain(bob.await("szia"))
-        assertTrue("@alice alice: szia" in bobSaw, bobSaw)
-        bob.send("hello\r")
-        val aliceSaw = plain(alice.await("hello"))
-        assertTrue("@bob bob: hello" in aliceSaw, aliceSaw)
-    }
-
-    @Test
-    fun `leaving a private room tells the other and a message from the other opens it again`() = twoUsers { _, alice, bob ->
-        alice.send("@bob first\r")
-        bob.await("wrote to you")
-        alice.send("/leave @bob\r")
-        alice.await("you left the conversation with")
-        bob.await("left the conversation")
-        bob.send("@alice back\r")
-        alice.await("wrote to you")
-    }
-
-    @Test
-    fun `deleting a private room tells the other and the room is gone`() = twoUsers { _, alice, bob ->
-        alice.send("@bob secret\r")
-        bob.await("wrote to you")
-        alice.send("/delete @bob\r")
-        alice.await("you deleted the conversation with")
-        bob.await("deleted the conversation")
-        bob.send("/go @alice\r")
-        bob.await("no conversation with alice")
-    }
-
-    @Test
-    fun `rooms lists the main room and the private rooms of the user`() = twoUsers { _, alice, bob ->
-        alice.send("@bob hi\r")
-        bob.await("wrote to you")
-        alice.send("/rooms\r")
-        val aliceSaw = alice.await("(here)")
-        assertTrue("rooms: #main, @" in aliceSaw && "#main (here)" !in aliceSaw, aliceSaw)
-        bob.send("/rooms\r")
-        bob.await("rooms: #main (here)")
-        bob.await("alice")
-    }
-
-    @Test
-    fun `when the other quits the private room closes and the user in it is back in the main room`() = twoUsers { _, alice, bob ->
-        alice.send("@bob hi\r")
-        bob.await("wrote to you")
-        alice.send("/go @bob\r")
-        alice.await("you are in")
-        bob.send("/quit\r")
-        alice.await("so the conversation is closed")
-        alice.await("you are in #main")
     }
 }

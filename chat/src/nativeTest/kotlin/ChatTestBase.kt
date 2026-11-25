@@ -6,10 +6,13 @@ import kotlin.test.assertNotNull
 abstract class ChatTestBase {
     protected val signals = mutableMapOf<User, Int>()
     protected val chat = Chat(onEvents = { signals[it] = (signals[it] ?: 0) + 1 })
-    private var joins = 0
+
+    /** Asks the chat to let [username] in with the key [fingerprint], and returns what it made of that. */
+    protected fun tryJoin(username: String, fingerprint: String = "SHA256:$username"): Admission? =
+        chat.apply(ChatCommand.Join(fingerprint, username, NickColor.RED))
 
     protected fun join(username: String, fingerprint: String = "SHA256:$username"): User {
-        chat.apply(ChatCommand.Join(fingerprint, username, "join#${++joins}", NickColor.RED))
+        tryJoin(username, fingerprint)
         return assertNotNull(chat.userOrNull(fingerprint), username)
     }
 
@@ -17,9 +20,9 @@ abstract class ChatTestBase {
 
     protected fun say(user: User, text: String) = chat.apply(ChatCommand.Say(user.fingerprint, text))
 
-    protected fun leave(user: User, joinId: String = user.joinId) = chat.apply(ChatCommand.LeaveChat(user.fingerprint, joinId))
+    protected fun leave(user: User) = chat.apply(ChatCommand.LeaveChat(user.fingerprint))
 
     protected fun changeNick(user: User, wanted: String) = chat.apply(ChatCommand.ChangeNick(user.fingerprint, wanted))
 
-    protected fun changeColor(user: User, name: String) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, name, NickColor.PINK))
+    protected fun changeColor(user: User, color: NickColor) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, color))
 }

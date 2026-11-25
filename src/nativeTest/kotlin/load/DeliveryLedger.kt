@@ -13,7 +13,6 @@ internal data class DeliveryStats(
     val missing: Long,
     val duplicates: Long,
     val reordered: Long,
-    val privateSent: Long = 0,
     val refused: Long = 0,
     val leftBeforeArrival: Long = 0,
 ) {
@@ -57,8 +56,7 @@ internal data class MissingBreakdown(
 }
 
 /**
- * Keeps track of each message of the main room until everyone who should get it has got it. What is said in private
- * rooms is only counted as sent: it is no one's to get, as no model of the private rooms is kept.
+ * Keeps track of each message of the room until everyone who should get it has got it.
  *
  * The messages carry no marker, so the chat reads like a real one: a received line is known by its
  * sender and its text, and stands for the newest message with both. A text comes back only after the
@@ -94,12 +92,11 @@ internal class DeliveryLedger(users: Int) {
     private var duplicates = 0L
     private var leftBeforeArrival = 0L
     private var reordered = 0L
-    private var privateSent = 0L
     private var refused = 0L
     private val duplicateSamples = mutableListOf<LineSample>()
     private var newestSent = -1
-    // For each receiver, the messages before this sequence number are not new to it when they are shown again as the
-    // history of a room it came back to.
+    // For each receiver, the messages before this sequence number are not new to it: they are shown as the history of
+    // the room it joined.
     private val historyBefore = IntArray(users) { NOTHING_RECEIVED }
 
     /** Notes that [sender] said [text] at [sentAt] as the room's message numbered [sequence], which each of [recipients] should get. */
@@ -111,11 +108,6 @@ internal class DeliveryLedger(users: Int) {
         newestOfSender[sender] = sequence
         messages[sequence] = SentMessage(sender, text, sentAt, recipients, recipients.toMutableSet())
         outstanding += recipients.size
-    }
-
-    /** Notes that someone said a line in a private room, which nobody is expected to get. */
-    fun recordPrivateSent() {
-        privateSent++
     }
 
     /**
@@ -167,14 +159,6 @@ internal class DeliveryLedger(users: Int) {
     }
 
     /**
-     * Notes that [receiver] is back in the room, which shows it the room's last messages again: of the messages
-     * sent so far, none counts as new to it any more, whether it got them before or missed them while away.
-     */
-    fun recordBackInMain(receiver: Int) {
-        historyBefore[receiver] = newestSent + 1
-    }
-
-    /**
      * Notes that [receiver] has joined, which shows it the room's last messages: of the messages sent so far, none
      * counts as new to it, whether it got them on an earlier visit or missed them while away.
      */
@@ -183,9 +167,9 @@ internal class DeliveryLedger(users: Int) {
     }
 
     /**
-     * Notes that [receiver] is gone from the room the messages were said in, by leaving the chat or going to a private
-     * room: what was still on its way to it is counted apart, as it left before it arrived, which is how the chat
-     * works and no loss. One that arrives after all is counted as delivered then.
+     * Notes that [receiver] is gone from the room the messages were said in, by leaving the chat: what was still on
+     * its way to it is counted apart, as it left before it arrived, which is how the chat works and no loss. One that
+     * arrives after all is counted as delivered then.
      */
     fun recordLeft(receiver: Int) {
         for (message in messages.values) {
@@ -205,7 +189,6 @@ internal class DeliveryLedger(users: Int) {
         missing = outstanding,
         duplicates = duplicates,
         reordered = reordered,
-        privateSent = privateSent,
         refused = refused,
         leftBeforeArrival = leftBeforeArrival,
     )

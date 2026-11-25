@@ -33,7 +33,7 @@ val RAMP_UP = 2.seconds
  * user name logs in with a key of its own, as each person has their own: the server takes the same key
  * for the same person, and a new login with it closes the old one.
  */
-class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
+class TestServer(maxConnections: Int? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKeys = mutableMapOf<String, ssh_key>()
@@ -50,7 +50,7 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
     init {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
-        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString(), lostGraceSeconds.toString()))
+        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()))
         process.awaitOutput("Listening on")
     }
 
@@ -97,10 +97,13 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
     fun connectWithoutLogin(user: String, source: String): TestClient =
         newClient(user, source).also { clients += it }
 
-    /** Carries on with a real login on [fd], a connection so far silent, to show the server hasn't given up on it. */
-    fun loginOver(fd: Int): TestClient {
+    /**
+     * Carries on with a real login as [user] on [fd], a connection so far silent, to show the server hasn't given up
+     * on it. Two logins at once need two names, as a key is in the chat once.
+     */
+    fun loginOver(fd: Int, user: String = "survivor"): TestClient {
         sockets.remove(fd) // the client owns it from here on
-        return newClient("survivor", DEFAULT_SOURCE, existingSocket = fd).also {
+        return newClient(user, DEFAULT_SOURCE, existingSocket = fd).also {
             it.login()
             clients += it
         }
@@ -225,11 +228,10 @@ class TestServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0) {
 }
 
 /**
- * Runs [test] against a fresh server, limited to [maxConnections] if given, whose lost connections leave the chat
- * after [lostGraceSeconds] (at once by default, so that a test needs no waiting), and always cleans up.
+ * Runs [test] against a fresh server, limited to [maxConnections] if given, and always cleans up.
  */
-fun withServer(maxConnections: Int? = null, lostGraceSeconds: Int = 0, test: (TestServer) -> Unit) {
-    val server = TestServer(maxConnections, lostGraceSeconds)
+fun withServer(maxConnections: Int? = null, test: (TestServer) -> Unit) {
+    val server = TestServer(maxConnections)
     try {
         test(server)
     } finally {

@@ -37,14 +37,7 @@ class LifecycleFunctionalTest {
 
     @Test
     fun `too many arguments are refused`() {
-        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3", "4", "5"))
-    }
-
-    @Test
-    fun `a grace that is not a number of seconds from zero is refused`() {
-        listOf("-1", "many", "99999999999").forEach { grace ->
-            assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", "10", grace), grace)
-        }
+        assertEquals(EXIT_BAD_USAGE, exitCodeOf("1", "2", "3", "4"))
     }
 
     @Test
@@ -55,23 +48,45 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `a new login with the same key closes the old one and carries on unseen by the others`() = withServer { server ->
+    fun `a new login with the same key is refused while the old one is open and the old one carries on`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val old = server.connect("alice", source = "127.0.5.4")
         old.await("Welcome")
         bob.await("joined")
         val new = server.connect("alice", source = "127.0.5.5")
-        old.await("logged in from elsewhere")
-        old.awaitServerHangUp()
-        val welcome = new.await("Type /help")
-        assertTrue("alice" in welcome && "alice-2" !in welcome, welcome) // the same user, not a second alice
+        new.await("you are already logged in, please try again in a minute")
+        new.awaitServerHangUp()
         bob.send("still here?\r")
-        new.await("still here?")
+        old.await("still here?")
         bob.send("/nick bob2\r")
         val bobSaw = bob.await("is now")
         assertFalse("left" in bobSaw, bobSaw)
         assertFalse("joined" in bobSaw, bobSaw)
+    }
+
+    @Test
+    fun `a person who quit can log in again with the same key`() = withServer { server ->
+        val bob = server.connect("bob")
+        bob.await("Welcome")
+        val first = server.connect("alice", source = "127.0.5.4")
+        first.await("Welcome")
+        bob.await("joined")
+        first.send("/quit\r")
+        bob.await("left")
+        val second = server.connect("alice", source = "127.0.5.5")
+        second.await("Welcome")
+        bob.await("joined")
+    }
+
+    @Test
+    fun `the log tells how a person came in and how they left`() = withServer { server ->
+        val alice = server.connect("alice", source = "127.0.5.6")
+        alice.await("Welcome")
+        server.awaitLog(";127.0.5.6;")
+        server.awaitLog(";alice;alice;ADMITTED;")
+        alice.send("/quit\r")
+        server.awaitLog(";LEAVE;1;;;;;QUIT;")
     }
 
     @Test
@@ -176,7 +191,7 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `with a grace a vanished client leaves when it is over and frees its nick`() = withServer(lostGraceSeconds = 1) { server ->
+    fun `a vanished client leaves at once and frees its nick`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val ghost = server.connect("ghost", source = "127.0.5.1")

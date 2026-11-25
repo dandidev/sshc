@@ -80,20 +80,4 @@ class NickPolicyTest {
 
     @Test
     fun `only stars fall back to fingerprint`() = assertEquals("guest-atfHV/ye", NickPolicy.cleanNick("***", fp))
-
-    @Test
-    fun `unique nick keeps free name`() = assertEquals("alice", NickPolicy.uniqueNick("alice") { false })
-
-    @Test
-    fun `unique nick adds first free suffix`() {
-        val taken = setOf("alice", "alice-2")
-        assertEquals("alice-3", NickPolicy.uniqueNick("alice") { it in taken })
-    }
-
-    @Test
-    fun `unique nick stays within limit`() {
-        val long = "a".repeat(MAX_NICK_LENGTH)
-        val nick = NickPolicy.uniqueNick(long) { it == long }
-        assertEquals("a".repeat(MAX_NICK_LENGTH - 2) + "-2", nick)
-    }
 }

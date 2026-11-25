@@ -25,24 +25,9 @@ internal class ScriptBuilder {
         steps += Step.Connect
     }
 
-    /** Says [text] in the room the client is in. */
+    /** Says [text] in the room. */
     fun say(text: String) {
         steps += Step.Say(text)
-    }
-
-    /** Says [text] to the user whose nick is [nick]. */
-    fun sayPrivately(nick: String, text: String) {
-        steps += Step.SayPrivately(nick, text)
-    }
-
-    /** Goes to the main room. */
-    fun goToMain() {
-        steps += Step.GoTo(Destination.Main)
-    }
-
-    /** Goes to the private room with the user whose nick is [nick]. */
-    fun goToPrivate(nick: String) {
-        steps += Step.GoTo(Destination.Private(nick))
     }
 
     /** Asks to leave. */

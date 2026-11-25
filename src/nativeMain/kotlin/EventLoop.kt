@@ -10,22 +10,21 @@ private const val POLL_WITHOUT_WAITING = 0
 
 /**
  * The event loop of the one thread that owns all libssh and chat state, so that nothing needs locks. It only
- * decides when: it sleeps until a client signals or the [timing] says to wake, and serves input before
+ * decides when: it sleeps until a client signals or the [schedule] says to wake, and serves input before
  * events, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
     private val server: SshServer,
-    private val logQueue: LogQueue,
+    private val log: Log,
     private val clock: () -> Duration,
-    lostGrace: Duration,
-    private val timing: LoopTiming,
+    private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val visitsWithActivity = ArrayDeque<Visit>()
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), logQueue, clock, lostGrace, timing::wakeAt)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), log)
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -33,25 +32,19 @@ internal class EventLoop(
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
-            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else timing.timeoutMs(clock()))
+            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
             if (tryConsumeShutdownRequest()) break
             // Read before anyone looks at a deadline, so that what is forgotten here is due for whoever looks.
-            timing.afterPoll(clock())
+            schedule.dropPassed(clock())
 
             server.advanceLogins().forEach(::letIn)
             hasMoreWork = server.hasMoreLoginWork
             serveInputs()                  // before events, so the others see a departure at once
-            visits.proposeDueLeaves()      // before events too, so that the others see this one at once
             serveEvents()
-            val now = clock()
-            if (timing.isCheckDue(now)) {
-                timing.afterCheck(now)
-                checkAllVisits()
-            }
         }
 
         visits.shutDownAll()
-        logQueue.enqueue("Reactor stopped.")
+        log.write(LogEntry.Note("Reactor stopped."))
     }
 
     private fun letIn(client: SshClient) {
@@ -82,14 +75,6 @@ internal class EventLoop(
                 visit.sendOutput()
                 visits.closeIfOver(visit) // sending can end it, as when the client isn't reading
             }
-        }
-    }
-
-    // For what nobody signalled: output that had no room, a connection that ended, a quit that ran out.
-    private fun checkAllVisits() {
-        for (visit in visits.all.toList()) {
-            visit.sendOutput()
-            visits.closeIfOver(visit)
         }
     }
 }

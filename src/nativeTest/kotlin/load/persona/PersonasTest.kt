@@ -4,9 +4,6 @@ import io.github.dandidev.sshc.load.LoadConfig
 import io.github.dandidev.sshc.load.MIN_WRITE_INTERVAL
 import io.github.dandidev.sshc.load.Role
 import io.github.dandidev.sshc.load.script.ClientScript
-import io.github.dandidev.sshc.load.script.Destination
-import io.github.dandidev.sshc.load.script.NOTE_LINE
-import io.github.dandidev.sshc.load.script.OPENING_LINE
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.random.Random
@@ -17,13 +14,13 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class PersonasTest {
-    private val config = LoadConfig(users = 40, duration = 600.seconds, joinWindow = 60.seconds, settleBefore = 30.seconds, settleAfter = 30.seconds, privateShare = 0.2, notes = 0.3)
+    private val config = LoadConfig(users = 40, duration = 600.seconds, joinWindow = 60.seconds, settleBefore = 30.seconds, settleAfter = 30.seconds)
     private val scenario: Scenario = chatScenario(config, Random(1))
     private val chatEnd = config.settleBefore + config.duration
 
     private fun scriptOf(bot: Int): ClientScript = scenario.scripts.single { it.name == botName(bot) }
     private fun botsWith(role: Role) = (0 until config.users).filter { config.roleOf(it) == role }
-    private fun List<Step>.writes() = filter { it is Step.Say || it is Step.SayPrivately || it is Step.GoTo }
+    private fun List<Step>.writes() = filter { it is Step.Say }
 
     @Test
     fun `every bot has a script of its own named for it`() {
@@ -47,44 +44,12 @@ class PersonasTest {
     }
 
     @Test
-    fun `talkers and occasional users say lines in the room and some occasional ones write notes`() {
+    fun `talkers and occasional users say lines in the room`() {
         for (bot in botsWith(Role.TALKER)) {
             val steps = scriptOf(bot).steps
             assertTrue(steps.any { it is Step.Say }, botName(bot))
-            assertTrue(steps.none { it is Step.SayPrivately || it is Step.GoTo }, botName(bot))
         }
-        val occasional = botsWith(Role.OCCASIONAL).flatMap { scriptOf(it).steps }
-        assertTrue(occasional.any { it is Step.Say })
-        val notes = occasional.filterIsInstance<Step.SayPrivately>()
-        assertTrue(notes.isNotEmpty())
-        assertTrue(notes.all { it.text == NOTE_LINE && it.nick in botsWith(Role.PRIVATE).map(::botName) })
-    }
-
-    @Test
-    fun `a note is followed by going back to the main room and a client writes notes to at most ten others`() {
-        for (bot in botsWith(Role.OCCASIONAL)) {
-            val steps = scriptOf(bot).steps.writes()
-            steps.forEachIndexed { index, step ->
-                if (step is Step.SayPrivately) assertEquals(Step.GoTo(Destination.Main), steps[index + 1], botName(bot))
-            }
-            assertTrue(steps.filterIsInstance<Step.SayPrivately>().map { it.nick }.toSet().size <= 10)
-        }
-    }
-
-    @Test
-    fun `private bots write only to their partner and both open the room at the same time after both have joined`() {
-        for (bot in botsWith(Role.PRIVATE)) {
-            val partner = config.partnerOf(bot)!!
-            val steps = scriptOf(bot).steps
-            assertTrue(steps.none { it is Step.Say }, botName(bot))
-            assertTrue(steps.filterIsInstance<Step.SayPrivately>().all { it.nick == botName(partner) })
-            val opening = steps.indexOf(Step.SayPrivately(botName(partner), OPENING_LINE))
-            assertTrue(opening > 1, "the opening line comes after the join")
-            val openAt = (steps[opening - 1] as Step.WaitUntil).at
-            val partnerSteps = scriptOf(partner).steps
-            assertEquals(openAt, (partnerSteps[partnerSteps.indexOf(Step.SayPrivately(botName(bot), OPENING_LINE)) - 1] as Step.WaitUntil).at)
-            assertTrue(openAt > (steps.first() as Step.WaitUntil).at && openAt > (partnerSteps.first() as Step.WaitUntil).at)
-        }
+        assertTrue(botsWith(Role.OCCASIONAL).flatMap { scriptOf(it).steps }.any { it is Step.Say })
     }
 
     @Test
@@ -97,8 +62,7 @@ class PersonasTest {
 
     @Test
     fun `together the bots write about as many lines as the config asks for`() {
-        val noNotes = chatScenario(config.copy(notes = 0.0), Random(1))
-        val lines = noNotes.scripts.sumOf { script -> script.steps.count { (it is Step.Say) || (it is Step.SayPrivately && it.text != OPENING_LINE) } }
+        val lines = scenario.scripts.sumOf { script -> script.steps.count { it is Step.Say } }
         val expected = config.messagesPerSecond * config.duration.inWholeSeconds
         assertTrue(lines > expected * 0.7 && lines < expected * 1.3, "$lines lines, expected about $expected")
     }
@@ -148,16 +112,6 @@ class PersonasTest {
         val leaves = churnScenario.scripts.flatMap { script -> script.steps.filter { it == Step.Quit || it == Step.Vanish || it == Step.Reset } }
         assertTrue(Step.Vanish in leaves && Step.Reset in leaves && Step.Quit in leaves)
         assertEquals(churning.users, churnScenario.scripts.count { it.steps.last() == Step.Quit })
-    }
-
-    @Test
-    fun `a private bot opens its room again in each visit that is long enough`() {
-        for (bot in botsWith(Role.PRIVATE)) {
-            val steps = churnScriptOf(bot).steps
-            val openings = steps.count { it == Step.SayPrivately(botName(config.partnerOf(bot)!!), OPENING_LINE) }
-            assertTrue(openings in 1..steps.count { it == Step.Connect }, "${botName(bot)}: $openings")
-            assertTrue(steps.none { it is Step.Say })
-        }
     }
 
     @Test

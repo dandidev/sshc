@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.load.client
 
 import io.github.dandidev.sshc.load.script.ClientScript
-import io.github.dandidev.sshc.load.script.Destination
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -129,8 +128,6 @@ internal class SimulatedClient(
                 requestLogin()
             }
             is Step.Say -> write(now) { keyboard!!.say(step.text); ClientEvent.Said(name, step.text) }
-            is Step.SayPrivately -> write(now) { keyboard!!.sayPrivately(step.nick, step.text); ClientEvent.SaidPrivately(name, step.nick, step.text) }
-            is Step.GoTo -> write(now) { goTo(keyboard!!, step); ClientEvent.WentTo(name, step.destination) }
             Step.Quit -> {
                 pacer.wrote(now)
                 keyboard!!.quit()
@@ -141,11 +138,6 @@ internal class SimulatedClient(
             Step.Reset -> end(now, LeaveCause.RESET) { link!!.reset() }
         }
         return true
-    }
-
-    private fun goTo(keyboard: Keyboard, step: Step.GoTo) = when (val destination = step.destination) {
-        Destination.Main -> keyboard.goToMain()
-        is Destination.Private -> keyboard.goToPrivate(destination.nick)
     }
 
     private fun write(now: Duration, send: () -> ClientEvent) {
@@ -184,5 +176,5 @@ internal class SimulatedClient(
         return false
     }
 
-    private val Step.isWrite: Boolean get() = this is Step.Say || this is Step.SayPrivately || this is Step.GoTo || this == Step.Quit
+    private val Step.isWrite: Boolean get() = this is Step.Say || this == Step.Quit
 }

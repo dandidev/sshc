@@ -97,8 +97,7 @@ class CrowdVisitsTest {
         for ((bot, visits) in plan.withIndex()) {
             for ((before, after) in visits.zipWithNext()) {
                 val gap = after.start - before.end
-                val needed = config.away + if (before.leave == Leave.QUIT) 0.seconds else config.serverLostGrace
-                assertTrue(gap >= needed, "bot $bot: $gap between a visit that left by ${before.leave} and the next, needed $needed")
+                assertTrue(gap >= config.away, "bot $bot: $gap between a visit that left by ${before.leave} and the next, needed ${config.away}")
             }
         }
     }

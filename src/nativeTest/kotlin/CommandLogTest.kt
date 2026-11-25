@@ -11,7 +11,7 @@ class CommandLogTest {
     @Test
     fun `the local log applies a command at once`() {
         val chat = Chat(onEvents = {})
-        LocalCommandLog(chat).propose(ChatCommand.Join("SHA256:alice", "alice", "alice#1", NickColor.RED))
+        LocalCommandLog(chat).propose(ChatCommand.Join("SHA256:alice", "alice", NickColor.RED))
         assertNotNull(chat.userOrNull("SHA256:alice"))
     }
 }
