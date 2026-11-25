@@ -75,15 +75,15 @@ internal class LoopbackServer {
     }
 
     /** Returns the next waiting connection as a non-blocking session, or null if none waits. */
-    fun acceptOrNull(): ssh_session? {
-        if (!hasWaitingConnection()) return null
+    fun acceptSessionOrNull(): ssh_session? {
+        if (!hasPendingConnection()) return null
         val session = ssh_new() ?: error("ssh_new failed")
         check(ssh_bind_accept(bind, session) == SSH_OK) { "accept failed" }
         ssh_set_blocking(session, 0)
         return session
     }
 
-    /** Frees a session that [acceptOrNull] gave, which closes its socket. */
+    /** Frees a session that [acceptSessionOrNull] gave, which closes its socket. */
     fun freeSession(session: ssh_session) = ssh_free(session)
 
     /** Frees the bind and removes the host key. */
@@ -93,7 +93,7 @@ internal class LoopbackServer {
         rmdir(directory)
     }
 
-    private fun hasWaitingConnection(): Boolean = memScoped {
+    private fun hasPendingConnection(): Boolean = memScoped {
         val listening = alloc<pollfd>()
         listening.fd = ssh_bind_get_fd(bind)
         listening.events = POLLIN.toShort()

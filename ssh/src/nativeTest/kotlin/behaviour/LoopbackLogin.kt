@@ -48,7 +48,7 @@ internal fun LoopbackServer.logIn(client: RawClient): LoggedInSession {
     var login: ServerLogin? = null
     while (true) {
         client.step()
-        login = login ?: acceptOrNull()?.let(::ServerLogin)
+        login = login ?: acceptSessionOrNull()?.let(::ServerLogin)
         val done = login?.step()
         if (client.isLoggedIn && done != null) return done
         check(start.elapsedNow() < LOGIN_TIMEOUT) { "the login did not finish within $LOGIN_TIMEOUT" }

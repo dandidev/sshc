@@ -42,7 +42,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now }, events, wakes::add)
 
     init {
-        check(server.tryListen()) { "the server could not listen" }
+        check(server.tryStartListening()) { "the server could not listen" }
     }
 
     /** Takes turns with [client] and the server until the login is done, and returns the client the server handed over. */

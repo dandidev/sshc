@@ -28,7 +28,7 @@ private const val ROUNDS = 700
 private const val ROUNDS_BEFORE_ENDING = 3
 private const val POLL_MS = 5
 
-// What the program registers for a session that is still logging in: only the wake, as ActivityWatcher.watch(fd) does.
+// What the program registers for a session that is still logging in: only the wake, as Poller.addFd(fd) does.
 private val onReadable = staticCFunction { _: Int, _: Int, _: COpaquePointer? -> 0 }
 
 /**
@@ -77,7 +77,7 @@ class SshEventChurnTest {
             polled++
 
             // As the program does after the poll: take in the next waiting client, then see to the ended ones.
-            server.acceptOrNull()?.let { handle ->
+            server.acceptSessionOrNull()?.let { handle ->
                 val churner = waitingToBeAccepted.removeFirst()
                 churner.fd = ssh_get_fd(handle)
                 ssh_event_add_fd(event, churner.fd, POLLIN.toShort(), onReadable, null)

@@ -19,26 +19,26 @@ import platform.posix.POLLIN
  * The one place the reactor waits, and the owner of libssh's shared `ssh_event`. A watched session also runs its
  * callbacks while waiting; a watched socket only wakes the loop. Reactor thread only.
  */
-internal class ActivityWatcher {
+internal class Poller {
     private val event = ssh_event_new() ?: error("ssh_event_new failed")
 
     /** Wakes [waitForEvents] when [fd] becomes readable. */
-    fun watch(fd: Int) {
+    fun addFd(fd: Int) {
         ssh_event_add_fd(event, fd, POLLIN.toShort(), onReadable, null)
     }
 
     /** Stops watching [fd]. */
-    fun unwatch(fd: Int) {
+    fun removeFd(fd: Int) {
         ssh_event_remove_fd(event, fd)
     }
 
     /** Serves [session] while waiting, running its callbacks. */
-    internal fun watch(session: ssh_session) {
+    internal fun addSession(session: ssh_session) {
         ssh_event_add_session(event, session)
     }
 
     /** Stops serving [session]. */
-    internal fun unwatch(session: ssh_session) {
+    internal fun removeSession(session: ssh_session) {
         ssh_event_remove_session(event, session)
     }
 

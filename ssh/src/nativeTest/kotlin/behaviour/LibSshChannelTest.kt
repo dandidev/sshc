@@ -3,7 +3,7 @@
 package io.github.dandidev.sshc.ssh.behaviour
 
 import io.github.dandidev.sshc.ssh.internal.SshChannel
-import io.github.dandidev.sshc.ssh.internal.SshChannelEvents
+import io.github.dandidev.sshc.ssh.internal.ChannelListener
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.usleep
 import kotlin.test.Test
@@ -20,7 +20,7 @@ private const val MAX_CHUNKS = 200
 private const val EXIT_STATUS = 3
 
 /** The listener of a channel in a test, writing down what libssh's callbacks told it, and whether a store happened inside a send. */
-private class RecordingEvents : SshChannelEvents {
+private class RecordingEvents : ChannelListener {
     val stored = mutableListOf<String>()
     var inputEnds = 0
     var channelEnds = 0
@@ -28,20 +28,20 @@ private class RecordingEvents : SshChannelEvents {
     var isSending = false
     var storedDuringSend = false
 
-    override fun store(bytes: ByteArray) {
+    override fun onData(bytes: ByteArray) {
         stored += bytes.decodeToString()
         if (isSending) storedDuringSend = true
     }
 
-    override fun handleInputEnd() {
+    override fun onEof() {
         inputEnds++
     }
 
-    override fun handleChannelEnd() {
+    override fun onChannelClose() {
         channelEnds++
     }
 
-    override fun handleWindowOpen() {
+    override fun onWindowOpen() {
         windowOpens++
     }
 }
@@ -54,7 +54,7 @@ private class RecordingEvents : SshChannelEvents {
 class LibSshChannelTest {
     @Test
     fun `has not seen the input end while the client's input goes on`() = withChannel { _, channel ->
-        assertFalse(channel.hasInputEnded)
+        assertFalse(channel.isEof)
     }
 
     @Test
@@ -69,7 +69,7 @@ class LibSshChannelTest {
         wrapped.client.sendEof()
         pollUntil(wrapped) { events.inputEnds > 0 }
         assertEquals(1, events.inputEnds)
-        assertTrue(channel.hasInputEnded)
+        assertTrue(channel.isEof)
     }
 
     @Test
@@ -88,25 +88,25 @@ class LibSshChannelTest {
     @Test
     fun `gives the bytes that arrived before there was a listener`() = withChannel { wrapped, channel ->
         wrapped.client.send("early\n")
-        repeat(RETRIES) { wrapped.session.pollWithoutWaiting(); usleep(PAUSE_MICROSECONDS) }
-        assertEquals("early\n", channel.readWaitingOrNull()?.decodeToString())
+        repeat(RETRIES) { wrapped.session.pollNow(); usleep(PAUSE_MICROSECONDS) }
+        assertEquals("early\n", channel.readAvailableOrNull()?.decodeToString())
     }
 
     @Test
     fun `gives nothing to read when nothing waits`() = withChannel { _, channel ->
-        assertNull(channel.readWaitingOrNull())
+        assertNull(channel.readAvailableOrNull())
     }
 
     @Test
     fun `gives nothing to read once a listener has taken what came`() = withListenedChannel { wrapped, channel, events ->
         wrapped.client.send("hello\n")
         pollUntil(wrapped) { events.stored.isNotEmpty() }
-        assertNull(channel.readWaitingOrNull())
+        assertNull(channel.readAvailableOrNull())
     }
 
     @Test
     fun `sends a small text whole and the client reads it`() = withChannel { wrapped, channel ->
-        assertEquals(TEXT.length, channel.sendSomeOrNull(TEXT.encodeToByteArray()))
+        assertEquals(TEXT.length, channel.writeSomeOrNull(TEXT.encodeToByteArray()))
         assertEquals(TEXT, readFromServer(wrapped, TEXT.length))
     }
 
@@ -116,21 +116,21 @@ class LibSshChannelTest {
         var result = chunk.size
         var chunks = 0
         while (result == chunk.size && chunks < MAX_CHUNKS) {
-            result = checkNotNull(channel.sendSomeOrNull(chunk))
+            result = checkNotNull(channel.writeSomeOrNull(chunk))
             chunks++
         }
         assertTrue(result < chunk.size, "all $chunks chunks fitted")
-        assertEquals(0, channel.sendSomeOrNull(chunk), "the full window still took bytes")
+        assertEquals(0, channel.writeSomeOrNull(chunk), "the full window still took bytes")
     }
 
     @Test
     fun `tells the listener that the window has room again once the client has read`() = withListenedChannel { wrapped, channel, events ->
         val chunk = ByteArray(CHUNK_BYTES) { 'x'.code.toByte() }
-        repeat(MAX_CHUNKS) { channel.sendSomeOrNull(chunk) }
+        repeat(MAX_CHUNKS) { channel.writeSomeOrNull(chunk) }
         val opensBefore = events.windowOpens
         repeat(RETRIES) {
             wrapped.client.readServerBytes()
-            wrapped.session.pollWithoutWaiting()
+            wrapped.session.pollNow()
             usleep(PAUSE_MICROSECONDS)
         }
         assertTrue(events.windowOpens > opensBefore, "no window callback after the client read")
@@ -139,15 +139,15 @@ class LibSshChannelTest {
     @Test
     fun `fails a send with null after the peer has reset and a poll has read it`() = withChannel { wrapped, channel ->
         wrapped.client.reset()
-        wrapped.session.pollWithoutWaiting()
-        assertNull(channel.sendSomeOrNull(TEXT.encodeToByteArray()))
+        wrapped.session.pollNow()
+        assertNull(channel.writeSomeOrNull(TEXT.encodeToByteArray()))
     }
 
     @Test
     fun `can call the listener back while it sends`() = withListenedChannel { wrapped, channel, events ->
         wrapped.client.send("input\n")
         events.isSending = true
-        channel.sendSomeOrNull(TEXT.encodeToByteArray())
+        channel.writeSomeOrNull(TEXT.encodeToByteArray())
         events.isSending = false
         assertTrue(events.storedDuringSend, "the listener was not called during the send; stored: ${events.stored}")
     }
@@ -163,15 +163,15 @@ class LibSshChannelTest {
     }
 
     @Test
-    fun `fails the first send of a session when another client's end was not read yet and not after pollWithoutWaiting`() {
+    fun `fails the first send of a session when another client's end was not read yet and not after pollNow`() {
         val first = WrappedSession()
-        val second = WrappedSession(first.server, first.watcher, ownsShared = false)
+        val second = WrappedSession(first.server, first.poller, ownsShared = false)
         try {
             val firstChannel = first.logIn()
             val secondChannel = second.logIn()
             assertNotNull(firstChannel)
             first.client.reset()
-            val withoutPoll = List(2) { secondChannel.sendSomeOrNull(TEXT.encodeToByteArray()) }
+            val withoutPoll = List(2) { secondChannel.writeSomeOrNull(TEXT.encodeToByteArray()) }
             assertTrue(withoutPoll.any { it == null }, "no send failed without the poll: $withoutPoll")
         } finally {
             second.close()
@@ -182,13 +182,13 @@ class LibSshChannelTest {
     @Test
     fun `keeps the sends of a session working when another client's end was read first`() {
         val first = WrappedSession()
-        val second = WrappedSession(first.server, first.watcher, ownsShared = false)
+        val second = WrappedSession(first.server, first.poller, ownsShared = false)
         try {
             first.logIn()
             val secondChannel = second.logIn()
             first.client.reset()
-            second.session.pollWithoutWaiting()
-            val results = List(3) { secondChannel.sendSomeOrNull(TEXT.encodeToByteArray()) }
+            second.session.pollNow()
+            val results = List(3) { secondChannel.writeSomeOrNull(TEXT.encodeToByteArray()) }
             assertEquals(List(3) { TEXT.length }, results)
         } finally {
             second.close()
@@ -199,7 +199,7 @@ class LibSshChannelTest {
     private fun pollUntil(wrapped: WrappedSession, done: () -> Boolean) {
         repeat(RETRIES) {
             if (done()) return
-            wrapped.session.pollWithoutWaiting()
+            wrapped.session.pollNow()
             usleep(PAUSE_MICROSECONDS)
         }
     }
@@ -222,7 +222,7 @@ class LibSshChannelTest {
     private inline fun withListenedChannel(test: (WrappedSession, SshChannel, RecordingEvents) -> Unit) = withWrappedSession { wrapped ->
         val channel = wrapped.logIn()
         val events = RecordingEvents()
-        channel.listen(events)
+        channel.setListener(events)
         test(wrapped, channel, events)
     }
 

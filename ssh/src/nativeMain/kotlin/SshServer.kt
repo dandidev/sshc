@@ -45,7 +45,7 @@ public fun startSshServer(
     wakeAt: (Duration) -> Unit,
 ): SshServer? {
     val server = LibSshServer(port, hostkey, maxConnections, clock, events, wakeAt)
-    if (server.tryListen()) return server
+    if (server.tryStartListening()) return server
     server.stop()
     return null
 }

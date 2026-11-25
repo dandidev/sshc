@@ -20,15 +20,15 @@ internal val QUIT_GRACE = 2.seconds
  * the output by [maxQueuedOutputBytes]. Its callbacks only store and signal; [wakeAt] has the program wake when a quit
  * runs out, and [onClose] stops the server counting it. Reactor thread only.
  */
-internal class LoggedInClient(
+internal class LibSshConnection(
     private val session: SshSession,
-    ready: LoginStatus.Ready,
+    ready: LoginProgress.Completed,
     private val clock: () -> Duration,
     private val wakeAt: (Duration) -> Unit,
     private val onClose: () -> Unit,
     private val maxInputBytes: Int = MAX_INPUT_BYTES,
     private val maxQueuedOutputBytes: Int = MAX_QUEUED_OUTPUT_BYTES,
-) : ClientConnection, SshChannelEvents {
+) : ClientConnection, ChannelListener {
     private val channel = ready.channel
     private var onActivity: () -> Unit = {}
     // What the client sent, oldest first, and whether its input has ended; libssh can report the end before bytes it
@@ -42,7 +42,7 @@ internal class LoggedInClient(
     private var isEnded = false
     private var isEndSignalled = false
 
-    override val ipAddress: String get() = session.clientIp
+    override val ipAddress: String get() = session.ipAddress
     override val sshUsername: String = ready.username
     override val keyFingerprint: String = ready.fingerprint
 
@@ -53,7 +53,7 @@ internal class LoggedInClient(
 
     override val isDisconnected: Boolean
         get() {
-            if (!session.isConnected || isQuitOver()) isEnded = true
+            if (!session.isConnected || isGracePeriodOver()) isEnded = true
             return isEnded
         }
 
@@ -61,21 +61,21 @@ internal class LoggedInClient(
      * Starts listening and picks up what came right after the shell request before joining the shared wait:
      * reading can poll, and only before that is the poll this session's own.
      */
-    fun start() {
-        channel.listen(this)
+    fun startReading() {
+        channel.setListener(this)
         while (true) {
-            val bytes = channel.readWaitingOrNull() ?: break
-            store(bytes)
+            val bytes = channel.readAvailableOrNull() ?: break
+            onData(bytes)
         }
-        if (channel.hasInputEnded) handleInputEnd()
-        session.joinWatcher()
+        if (channel.isEof) onEof()
+        session.joinPoller()
     }
 
     /**
      * Signals once, when the connection has ended without anything else telling the program: a socket libssh
      * failed while polling gives no callback, and a quit that went unanswered only runs out of time.
      */
-    fun signalIfEnded() {
+    fun notifyIfDisconnected() {
         if (isEndSignalled || !isDisconnected) return
         isEndSignalled = true
         onActivity()
@@ -100,7 +100,7 @@ internal class LoggedInClient(
 
     override fun flush() {
         if (quitDeadline != null || isEnded) return
-        sendWhatFits()
+        writeWhatFits()
         if (unsent.size > maxQueuedOutputBytes) overflowedBuffer = Buffer.OUTPUT
     }
 
@@ -116,13 +116,13 @@ internal class LoggedInClient(
     }
 
     override fun closeNow(exitStatus: Int?) {
-        sendWhatFits()
+        writeWhatFits()
         exitStatus?.let(channel::sendExitStatus)
         session.close()
         onClose()
     }
 
-    override fun store(bytes: ByteArray) {
+    override fun onData(bytes: ByteArray) {
         if (bytes.size > maxInputBytes - inputBytes) {
             overflowedBuffer = Buffer.INPUT
             onActivity()
@@ -134,40 +134,40 @@ internal class LoggedInClient(
         if (wasEmpty) onActivity()
     }
 
-    override fun handleInputEnd() {
+    override fun onEof() {
         val wasEmpty = !hasInput
         isInputEnded = true
         if (wasEmpty) onActivity()
     }
 
     // While quitting, the client closes the connection itself.
-    override fun handleChannelEnd() {
+    override fun onChannelClose() {
         if (quitDeadline == null) isEnded = true
         onActivity()
     }
 
     // libssh also reports it at the start of every channel, with nothing waiting, so only waiting output counts.
-    override fun handleWindowOpen() {
+    override fun onWindowOpen() {
         if (unsent.isNotEmpty()) onActivity()
     }
 
     // What doesn't fit the client's window waits for a later send.
-    private fun sendWhatFits() {
+    private fun writeWhatFits() {
         if (unsent.isEmpty()) return
         // A write fails an innocent session if another connection has ended and no poll has read that: see SshSession.
-        session.pollWithoutWaiting()
+        session.pollNow()
         if (!trySendUnsent()) isEnded = true
     }
 
     // Returns false if the channel failed. The poll a send runs can queue more output, which goes out too if there's room.
     private fun trySendUnsent(): Boolean {
         while (unsent.isNotEmpty()) {
-            val written = channel.sendSomeOrNull(unsent) ?: return false
+            val written = channel.writeSomeOrNull(unsent) ?: return false
             if (written == 0) return true
             unsent = unsent.copyOfRange(written, unsent.size)
         }
         return true
     }
 
-    private fun isQuitOver(): Boolean = quitDeadline?.let { clock() >= it } ?: false
+    private fun isGracePeriodOver(): Boolean = quitDeadline?.let { clock() >= it } ?: false
 }

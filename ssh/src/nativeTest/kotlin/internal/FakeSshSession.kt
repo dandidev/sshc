@@ -5,7 +5,7 @@ package io.github.dandidev.sshc.ssh.internal
  * A client's session without libssh: a test decides what the client sends and whether the socket still
  * works, and reads how the login answered.
  */
-internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : SshSession {
+internal class FakeSshSession(override val ipAddress: String = "203.0.113.7") : SshSession {
     /** How the session answered a request. */
     enum class Answer { SIGNATURE_ASKED, AUTH_ACCEPTED, CHANNEL_ACCEPTED, SHELL_ACCEPTED, REFUSED }
 
@@ -44,11 +44,11 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
 
     override fun nextRequestOrNull(): SshRequest? = requests.removeFirstOrNull()
 
-    override fun askForSignature() {
+    override fun requestSignature() {
         answers += Answer.SIGNATURE_ASKED
     }
 
-    override fun acceptAuth() {
+    override fun acceptAuthentication() {
         answers += Answer.AUTH_ACCEPTED
     }
 
@@ -61,22 +61,22 @@ internal class FakeSshSession(override val clientIp: String = "203.0.113.7") : S
         answers += Answer.SHELL_ACCEPTED
     }
 
-    override fun refuse() {
+    override fun rejectRequest() {
         answers += Answer.REFUSED
     }
 
-    override fun discardRequests() {
+    override fun discardFurtherRequests() {
         isDiscardingRequests = true
     }
 
     var hasJoinedWatcher = false
         private set
 
-    override fun joinWatcher() {
+    override fun joinPoller() {
         hasJoinedWatcher = true
     }
 
-    override fun pollWithoutWaiting() {
+    override fun pollNow() {
         pollCount++
     }
 

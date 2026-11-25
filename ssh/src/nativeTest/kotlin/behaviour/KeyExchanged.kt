@@ -24,7 +24,7 @@ internal fun LoopbackServer.keyExchanged(client: RawClient): ssh_session {
     var isServerDone = false
     while (true) {
         val isClientDone = client.stepConnecting()
-        session = session ?: acceptOrNull()
+        session = session ?: acceptSessionOrNull()
         if (session != null && !isServerDone) isServerDone = ssh_handle_key_exchange(session) == SSH_OK
         if (isClientDone && isServerDone) return checkNotNull(session)
         check(start.elapsedNow() < KEY_EXCHANGE_TIMEOUT) { "the key exchange did not finish within $KEY_EXCHANGE_TIMEOUT" }
@@ -33,4 +33,4 @@ internal fun LoopbackServer.keyExchanged(client: RawClient): ssh_session {
 }
 
 /** Accepts the connection a [TcpProbe] client has started, and returns the server's session for it, which the caller frees; fails if none waits. */
-internal fun LoopbackServer.acceptProbe(): ssh_session = checkNotNull(acceptOrNull()) { "no connection was waiting" }
+internal fun LoopbackServer.acceptProbe(): ssh_session = checkNotNull(acceptSessionOrNull()) { "no connection was waiting" }

@@ -71,27 +71,27 @@ private const val SSH_MESSAGE_HANDLED = 0
 
 /**
  * The libssh [SshSession], the only owner of one client's `ssh_session`. It turns libssh messages into
- * [SshRequest]s, and frees everything in order: out of the [watcher], the channel, then the session. Reactor
+ * [SshRequest]s, and frees everything in order: out of the [poller], the channel, then the session. Reactor
  * thread only.
  */
 internal class LibSshSession(
     private val handle: ssh_session,
-    private val watcher: ActivityWatcher,
+    private val poller: Poller,
 ) : SshSession {
-    /** The client's socket, whose options [SshListener] sets. Kept from the start: libssh forgets it once the socket fails, yet the watcher still holds it. */
+    /** The client's socket, whose options [SshAcceptor] sets. Kept from the start: libssh forgets it once the socket fails, yet the poller still holds it. */
     internal val fd = ssh_get_fd(handle)
-    private var isInWatcher = false
+    private var isInPoller = false
     private var channel: LibSshChannel? = null
     private var request: ssh_message? = null // the one taken last and not answered yet
 
-    override val clientIp: String = clientIpOf(fd)
+    override val ipAddress: String = clientIpOf(fd)
 
     override val isConnected: Boolean get() = ssh_is_connected(handle) != 0
 
     override val lastError: String? get() = ssh_get_error(handle)?.toKString()?.takeIf { it.isNotBlank() }
 
     init {
-        watcher.watch(fd)
+        poller.addFd(fd)
     }
 
     override fun continueKeyExchange(): KeyExchangeStatus = when (ssh_handle_key_exchange(handle)) {
@@ -111,9 +111,9 @@ internal class LibSshSession(
         return requestOf(sshMessage)
     }
 
-    override fun askForSignature() = answer { ssh_message_auth_reply_pk_ok_simple(it) }
+    override fun requestSignature() = answer { ssh_message_auth_reply_pk_ok_simple(it) }
 
-    override fun acceptAuth() = answer { ssh_message_auth_reply_success(it, 0) }
+    override fun acceptAuthentication() = answer { ssh_message_auth_reply_success(it, 0) }
 
     override fun acceptChannelOrNull(): SshChannel? {
         val accepted = ssh_message_channel_request_open_reply_accept(unansweredRequest())
@@ -124,23 +124,23 @@ internal class LibSshSession(
 
     override fun acceptShell() = answer { ssh_message_channel_request_reply_success(it) }
 
-    override fun refuse() = answer { ssh_message_reply_default(it) }
+    override fun rejectRequest() = answer { ssh_message_reply_default(it) }
 
-    override fun discardRequests() {
+    override fun discardFurtherRequests() {
         ssh_set_message_callback(handle, discardSshMessage, null)
     }
 
-    override fun joinWatcher() {
-        watcher.unwatch(fd)
-        watcher.watch(handle)
-        isInWatcher = true
+    override fun joinPoller() {
+        poller.removeFd(fd)
+        poller.addSession(handle)
+        isInPoller = true
     }
 
-    override fun pollWithoutWaiting() = watcher.waitForEvents(0)
+    override fun pollNow() = poller.waitForEvents(0)
 
     override fun close() {
         freeRequest()
-        if (isInWatcher) watcher.unwatch(handle) else watcher.unwatch(fd)
+        if (isInPoller) poller.removeSession(handle) else poller.removeFd(fd)
         channel?.close()
         ssh_disconnect(handle)
         ssh_free(handle)
@@ -164,21 +164,21 @@ private fun requestOf(sshMessage: ssh_message): SshRequest {
     val subtype = ssh_message_subtype(sshMessage)
     return when {
         type.toUInt() == SSH_REQUEST_AUTH && subtype == SSH_AUTH_METHOD_PUBLICKEY.toInt() -> publicKeyAuthOf(sshMessage)
-        type.toUInt() == SSH_REQUEST_AUTH -> SshRequest.OtherAuth
+        type.toUInt() == SSH_REQUEST_AUTH -> SshRequest.OtherAuthMethod
         type == SSH_REQUEST_CHANNEL_OPEN.toInt() && subtype == SSH_CHANNEL_SESSION.toInt() -> SshRequest.SessionChannel
-        type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> SshRequest.Shell
+        type == SSH_REQUEST_CHANNEL.toInt() && subtype == SSH_CHANNEL_REQUEST_SHELL.toInt() -> SshRequest.ShellRequest
         else -> SshRequest.Other
     }
 }
 
 private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
     when (ssh_message_auth_publickey_state(sshMessage)) {
-        SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.Probe
+        SSH_PUBLICKEY_STATE_NONE -> SshRequest.PublicKeyAuth.KeyQuery
         SSH_PUBLICKEY_STATE_VALID -> {
             val username = ssh_message_auth_user(sshMessage)?.toKString()
             val fingerprint = ssh_message_auth_pubkey(sshMessage)?.let(::fingerprintOrNull)
             if (username == null || fingerprint == null) SshRequest.PublicKeyAuth.Unreadable
-            else SshRequest.PublicKeyAuth.Signed(username, fingerprint)
+            else SshRequest.PublicKeyAuth.SignedKey(username, fingerprint)
         }
         else -> SshRequest.PublicKeyAuth.Unverified
     }

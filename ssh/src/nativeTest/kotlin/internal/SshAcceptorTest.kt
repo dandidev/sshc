@@ -49,11 +49,11 @@ import kotlin.test.fail
 private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu // 127.0.0.1
 
 /**
- * What the kernel says of a connection that [SshListener] has accepted, over a real listening socket and a real
+ * What the kernel says of a connection that [SshAcceptor] has accepted, over a real listening socket and a real
  * libssh session, no handshake needed: that the options which let it notice a vanished peer are set, and to what.
  * The values are those of `docs/parameters.md`, pinned here.
  */
-class SshListenerTest {
+class SshAcceptorTest {
     @Test
     fun `an accepted connection has keepalive on`() = withAcceptedConnection { fd ->
         assertNotEquals(0, optionOf(fd, SOL_SOCKET, SO_KEEPALIVE))
@@ -85,14 +85,14 @@ class SshListenerTest {
         val hostKey = "$directory/hostkey"
         writeHostKey(hostKey)
         val port = freePort()
-        val watcher = ActivityWatcher()
-        val listener = SshListener(port.toString(), hostKey, watcher, onError = { fail(it) })
+        val poller = Poller()
+        val listener = SshAcceptor(port.toString(), hostKey, poller, onError = { fail(it) })
         var client = -1
         var session: LibSshSession? = null
         try {
-            check(listener.tryListen()) { "the test listener could not listen" }
+            check(listener.tryStartListening()) { "the test listener could not listen" }
             client = connectTo(port)
-            session = assertNotNull(listener.acceptOrNull() as? LibSshSession, "the connection was not accepted")
+            session = assertNotNull(listener.acceptSessionOrNull() as? LibSshSession, "the connection was not accepted")
             test(session.fd)
         } finally {
             session?.close()

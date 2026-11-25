@@ -13,7 +13,7 @@ private const val TEST_MAX_INPUT_BYTES = 8
 private const val TEST_MAX_UNSENT_BYTES = 10
 
 /** One logged-in client against a fake session and channel: what the program gets of libssh's ways. */
-class LoggedInClientTest {
+class LibSshConnectionTest {
     private var now = Duration.ZERO
     private val session = FakeSshSession()
     private val channel = session.channel!!
@@ -21,19 +21,19 @@ class LoggedInClientTest {
     private var signals = 0
     private val wakes = mutableListOf<Duration>()
 
-    private fun newClient() = LoggedInClient(
-        session, LoginStatus.Ready(channel, "alice", "SHA256:alice"), { now },
+    private fun newClient() = LibSshConnection(
+        session, LoginProgress.Completed(channel, "alice", "SHA256:alice"), { now },
         wakeAt = { wakes += it },
         onClose = { isCountedAsClosed = true },
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxQueuedOutputBytes = TEST_MAX_UNSENT_BYTES,
     )
 
     // A client as the program gets it: started, and listened to.
-    private fun handedOver() = newClient().also { it.start(); it.notifyOnActivity { signals++ } }
+    private fun handedOver() = newClient().also { it.startReading(); it.notifyOnActivity { signals++ } }
 
-    private fun clientSends(text: String) = channel.events.store(text.encodeToByteArray())
+    private fun clientSends(text: String) = channel.events.onData(text.encodeToByteArray())
 
-    private fun LoggedInClient.takeText(): String = takeReceived().chunks.joinToString("") { it.decodeToString() }
+    private fun LibSshConnection.takeText(): String = takeReceived().chunks.joinToString("") { it.decodeToString() }
 
     @Test
     fun `bytes that arrived before the hand-over are picked up and signalled at once`() {
@@ -45,7 +45,7 @@ class LoggedInClientTest {
 
     @Test
     fun `an end of input before the hand-over is picked up`() {
-        channel.hasInputEnded = true
+        channel.isEof = true
         val client = handedOver()
         assertTrue(client.takeReceived().isEndOfInput)
     }
@@ -65,7 +65,7 @@ class LoggedInClientTest {
     fun `what the client sent before its end of input comes before the end`() {
         val client = handedOver()
         clientSends("hello\r")
-        channel.events.handleInputEnd()
+        channel.events.onEof()
         val input = client.takeReceived()
         assertEquals("hello\r", input.chunks.single().decodeToString())
         assertTrue(input.isEndOfInput)
@@ -76,7 +76,7 @@ class LoggedInClientTest {
         channel.waiting += "hello\r".encodeToByteArray()
         var isEndReported = false
         channel.onRead = {
-            if (!isEndReported) channel.events.handleInputEnd()
+            if (!isEndReported) channel.events.onEof()
             isEndReported = true
         }
         val client = handedOver()
@@ -140,7 +140,7 @@ class LoggedInClientTest {
     fun `an end of input gets through even when the input is full`() {
         val client = handedOver()
         clientSends("12345678")
-        channel.events.handleInputEnd()
+        channel.events.onEof()
         assertNull(client.overflowedBuffer)
         assertTrue(client.takeReceived().isEndOfInput)
     }
@@ -222,14 +222,14 @@ class LoggedInClientTest {
         client.queue("abcdef".encodeToByteArray())
         client.flush()
         assertEquals(0, signals)
-        channel.events.handleWindowOpen()
+        channel.events.onWindowOpen()
         assertEquals(1, signals)
     }
 
     @Test
     fun `a window that opens with no output waiting is not signalled`() {
         handedOver()
-        channel.events.handleWindowOpen()
+        channel.events.onWindowOpen()
         assertEquals(0, signals)
     }
 
@@ -274,11 +274,11 @@ class LoggedInClientTest {
     @Test
     fun `a lost socket is signalled once`() {
         val client = handedOver()
-        client.signalIfEnded()
+        client.notifyIfDisconnected()
         assertEquals(0, signals, "still connected")
         session.isConnected = false
-        client.signalIfEnded()
-        client.signalIfEnded()
+        client.notifyIfDisconnected()
+        client.notifyIfDisconnected()
         assertEquals(1, signals)
     }
 
@@ -287,17 +287,17 @@ class LoggedInClientTest {
         val client = handedOver()
         client.closeGracefully(0)
         now += 1.seconds
-        client.signalIfEnded()
+        client.notifyIfDisconnected()
         assertEquals(0, signals, "within the grace period")
         now += QUIT_GRACE
-        client.signalIfEnded()
+        client.notifyIfDisconnected()
         assertEquals(1, signals)
     }
 
     @Test
     fun `the end of the channel ends the client and is signalled`() {
         val client = handedOver()
-        channel.events.handleChannelEnd()
+        channel.events.onChannelClose()
         assertTrue(client.isDisconnected)
         assertEquals(1, signals)
     }
@@ -335,7 +335,7 @@ class LoggedInClientTest {
     fun `the end of the channel during a quit leaves closing to the client`() {
         val client = handedOver()
         client.closeGracefully(0)
-        channel.events.handleChannelEnd()
+        channel.events.onChannelClose()
         assertFalse(client.isDisconnected)
     }
 
