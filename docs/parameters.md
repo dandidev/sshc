@@ -15,9 +15,9 @@ A bad `max-connections` value, or too many arguments, print the usage and exit w
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshListener.tryListen` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
-| `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshListener.tryListen` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
-| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Main.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | `openSshServer` → `Connections` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
+| `port` (`Main.kt`) | Default: 2222 | TCP port the server listens on. | Startup: `SshAcceptor.tryStartListening` | Enforced: not checked by the server; if binding fails, it exits with 1. Recommended (estimate): 1024 – 65535, because lower ports need extra privileges |
+| `hostkey-file` (`Main.kt`) | Default: `hostkey` | Path of the server's private host key, which clients use to verify the server. | Startup: `SshAcceptor.tryStartListening` | Enforced: a key that can't be loaded makes the server exit with 1. Must be an existing, readable key file |
+| `max-connections` (`Main.kt`) | Default: 256 (`DEFAULT_MAX_CONNECTIONS`, `Main.kt`) | Most connections on the server, logins in progress included. Above this, new ones are dropped with `TOO_MANY_CONNECTIONS`. | `startSshServer` → `ConnectionTable` | Enforced: must be an integer of at least 1. Recommended (estimate): 16 – 1024, and below the process's open file limit |
 
 ## Gradle
 `./gradlew repeatFunctionalTest -Pruns=<count> '-Pfilter=<pattern>'`
@@ -50,7 +50,7 @@ Each run starts a fresh server with `max-connections` set to the bots and 5 spar
 | `SSHC_LOAD_PORT` (`scripts/load.sh`) | Default: 22222 | Port of the server in the run. | `scripts/load.sh` | Enforced: not checked; if binding fails, the script stops |
 | `SSHC_SERVER_BINARY` (`scripts/load.sh`) | Default: the release build | A server built earlier, to run instead of building one. | `scripts/load.sh` | Enforced: not checked |
 | `SSHC_SERVER_CPUS`, `SSHC_GENERATOR_CPUS` (`scripts/load.sh`) | Default: none | The CPUs to keep the server and the bots on, as `taskset -c` takes them, so that the bots don't take the server's CPU. | `scripts/load.sh` | Enforced: `taskset` refuses a bad list. Recommended: the server on a CPU whose hyperthreading twin stays free |
-| `SPARE_CONNECTIONS` (`LoadConfig.kt`) | 5 | Connections left for people besides the bots. | `LoadConfig.maxConnections` | Enforced: none |
+| `SPARE_CONNECTIONS` (`LoadConfig.kt`) | 5 | ConnectionTable left for people besides the bots. | `LoadConfig.maxConnections` | Enforced: none |
 | `DRAIN` (`LoadRunner.kt`) | 5 s | How long after the end of the chat the bots wait, before they quit, for the messages still on their way: they quit as soon as everything has arrived. What arrives after they have quit is counted apart (`not arrived because the bot left`), not as missing. | `LoadRunner.mayQuit` | Enforced: none. Recommended (estimate): above the highest latency measured |
 | `QUIT_WAIT` (`client/SimulatedClient.kt`) | 3 s | Time a bot gets to see the connection close after its quit before the generator gives up on it. | `SimulatedClient`, `LoadRunner.quitAll` | Enforced: none. Must be above the server's `QUIT_GRACE` |
 
@@ -60,15 +60,15 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `LISTEN_BACKLOG` (`SshListener.kt`) | 512 | Connections that can wait for the reactor to accept them. | Startup: `SshListener.tryListen` | Enforced: the kernel caps it at `net.core.somaxconn`. Recommended (estimate): 128 – 4096 |
+| `LISTEN_BACKLOG` (`SshAcceptor.kt`) | 512 | ConnectionTable that can wait for the reactor to accept them. | Startup: `SshAcceptor.tryStartListening` | Enforced: the kernel caps it at `net.core.somaxconn`. Recommended (estimate): 128 – 4096 |
 
 ## Login
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `LOGIN_TIMEOUT` (`Login.kt`) | 60 s | Time allowed to finish logging in, including typing a key passphrase. After this, the client is dropped with `LOGIN_TIMEOUT`. | Login: `Login.advance` | Enforced: none. Recommended (estimate): 20 – 120 s |
-| `MAX_AUTH_REQUESTS` (`Login.kt`) | 20 | Public key requests allowed in one login. Above this, the client is dropped with `TOO_MANY_AUTH_REQUESTS`. Each signed request costs a signature check on the reactor thread. | Login: `Login.handleAuth` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
-| `MAX_SSH_MESSAGES_PER_ROUND` (`Login.kt`) | 16 | SSH messages handled for one login per reactor round, so that one client can't hold up the reactor. The rest wait for the next round. | Login: `Login.advance` | Enforced: none. Recommended (estimate): 4 – 64 |
+| `LOGIN_TIMEOUT` (`PendingLogin.kt`) | 60 s | Time allowed to finish logging in, including typing a key passphrase. After this, the client is dropped with `LOGIN_TIMEOUT`. | Login: `PendingLogin.step` | Enforced: none. Recommended (estimate): 20 – 120 s |
+| `MAX_AUTH_REQUESTS` (`PendingLogin.kt`) | 20 | Public key requests allowed in one login. Above this, the client is dropped with `TOO_MANY_AUTH_REQUESTS`. Each signed request costs a signature check on the reactor thread. | Login: `PendingLogin.handleAuth` | Enforced: none. Recommended (estimate): 6 – 50; a client with many keys tries each one |
+| `MAX_REQUESTS_PER_STEP` (`PendingLogin.kt`) | 16 | Requests handled for one login in one step, once each reactor round, so that one client can't hold up the reactor. The rest wait for the next round. | Login: `PendingLogin.step` | Enforced: none. Recommended (estimate): 4 – 64 |
 
 ## Chat
 
@@ -89,20 +89,20 @@ The limits per IP address are the firewall's: [nftables.md](nftables.md).
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `MAX_UNSENT_BYTES` (`SshClient.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. The client's own window, which it chooses (2 MiB for the libssh test client), fills first and isn't counted, so such a client is dropped only after about the window plus this. Counting the window too would drop healthy clients, see [progress.md](progress.md). | Sending output: `LoggedInClient.send`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections (`max-connections`), this can reach about 256 MiB in total |
-| `MAX_INPUT_BYTES` (`LoggedInClient.kt`) | 64 KiB | Most client input waiting for the reactor. Above this, the client is dropped with `INPUT_OVERFLOW`. | Receiving input: `LoggedInClient.store` | Enforced: none. Recommended (estimate): 16 – 256 KiB |
-| `QUIT_GRACE` (`LoggedInClient.kt`) | 2 s | Time a client that quit gets to close the connection itself, before the server closes it. | Closing: `LoggedInClient.quit`, `LoggedInClient.hasEnded` | Enforced: none. Recommended (estimate): 1 – 10 s |
+| `MAX_QUEUED_OUTPUT_BYTES` (`ClientConnection.kt`) | 256 KiB | Most output kept for a client that isn't reading. Above this, the client is dropped with `NOT_READING`. The client's own window, which it chooses (2 MiB for the libssh test client), fills first and isn't counted, so such a client is dropped only after about the window plus this. Counting the window too would drop healthy clients, see [progress.md](progress.md). | Sending output: `LibSshConnection.send`, every reactor round the client is served | Enforced: none. Recommended (estimate): 64 KiB – 1 MiB; at 1 MiB and 256 connections (`max-connections`), this can reach about 256 MiB in total |
+| `MAX_INPUT_BYTES` (`LibSshConnection.kt`) | 64 KiB | Most client input waiting for the reactor. Above this, the client is dropped with `INPUT_OVERFLOW`. | Receiving input: `LibSshConnection.onData` | Enforced: none. Recommended (estimate): 16 – 256 KiB |
+| `QUIT_GRACE` (`LibSshConnection.kt`) | 2 s | Time a client that quit gets to close the connection itself, before the server closes it. | Closing: `LibSshConnection.closeGracefully`, `LibSshConnection.isDisconnected` | Enforced: none. Recommended (estimate): 1 – 10 s |
 | `WAKE_SLACK` (`WakeSchedule.kt`) | 250 ms | How much later than its time a scheduled wake may come: the loop wakes this long after the earliest scheduled time, and times within it of one another share the wake, so a login's limit and a quit's grace may be handled up to this late, never early. Larger means fewer wakes when many deadlines are close; smaller means they are handled nearer their time. | Event loop: `WakeSchedule.wakeAt`, `untilNextWake`, `dropPassed` | Enforced: none. Recommended (estimate): 50 – 1000 ms |
 
 ## Noticing a vanished client
-Together these notice a vanished peer in about 90 seconds, whether the link is idle or not: 60 + 3 × 10 s, and the same limit for unacknowledged data. Change them together. If setting one fails, the session still works, but detection is slower. `SshListenerTest` reads all five from a real accepted connection, so a change of a value or of the call fails a test; what the kernel then does to a peer that is really gone can't be tried without cutting a network.
+Together these notice a vanished peer in about 90 seconds, whether the link is idle or not: 60 + 3 × 10 s, and the same limit for unacknowledged data. Change them together. If setting one fails, the session still works, but detection is slower. `SshAcceptorTest` reads all five from a real accepted connection, so a change of a value or of the call fails a test; what the kernel then does to a peer that is really gone can't be tried without cutting a network.
 
 | Parameter | Value | Meaning | Used in | Range |
 |---|---|---|---|---|
-| `KEEPALIVE_IDLE_SECONDS` (`SshListener.kt`) | 60 s | Idle time before the kernel starts checking the peer (`TCP_KEEPIDLE`). | Accepting: `SshListener.enableDeadPeerDetection` | Enforced: the kernel's limits. Recommended (estimate): 30 – 300 s |
-| `KEEPALIVE_INTERVAL_SECONDS` (`SshListener.kt`) | 10 s | Time between checks (`TCP_KEEPINTVL`). | Accepting: `SshListener.enableDeadPeerDetection` | Enforced: the kernel's limits. Recommended (estimate): 5 – 30 s |
-| `KEEPALIVE_PROBES` (`SshListener.kt`) | 3 | Unanswered checks before the socket fails (`TCP_KEEPCNT`). | Accepting: `SshListener.enableDeadPeerDetection` | Enforced: the kernel's limits. Recommended (estimate): 3 – 9 |
-| `UNACKED_DATA_TIMEOUT_MS` (`SshListener.kt`) | 90 000 ms | How long sent data can stay unacknowledged before the socket fails (`TCP_USER_TIMEOUT`). | Accepting: `SshListener.enableDeadPeerDetection` | Enforced: none. Recommended (estimate): 30 000 – 300 000 ms |
+| `KEEPALIVE_IDLE_SECONDS` (`SshAcceptor.kt`) | 60 s | Idle time before the kernel starts checking the peer (`TCP_KEEPIDLE`). | Accepting: `SshAcceptor.enableKeepalive` | Enforced: the kernel's limits. Recommended (estimate): 30 – 300 s |
+| `KEEPALIVE_INTERVAL_SECONDS` (`SshAcceptor.kt`) | 10 s | Time between checks (`TCP_KEEPINTVL`). | Accepting: `SshAcceptor.enableKeepalive` | Enforced: the kernel's limits. Recommended (estimate): 5 – 30 s |
+| `KEEPALIVE_PROBES` (`SshAcceptor.kt`) | 3 | Unanswered checks before the socket fails (`TCP_KEEPCNT`). | Accepting: `SshAcceptor.enableKeepalive` | Enforced: the kernel's limits. Recommended (estimate): 3 – 9 |
+| `UNACKED_DATA_TIMEOUT_MS` (`SshAcceptor.kt`) | 90 000 ms | How long sent data can stay unacknowledged before the socket fails (`TCP_USER_TIMEOUT`). | Accepting: `SshAcceptor.enableKeepalive` | Enforced: none. Recommended (estimate): 30 000 – 300 000 ms |
 
 ## Log
 
