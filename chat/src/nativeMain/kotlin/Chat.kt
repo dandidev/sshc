@@ -25,7 +25,7 @@ public class Chat(private val onEvents: (User) -> Unit) {
         when (command) {
             is ChatCommand.Join -> return admit(command)
             is ChatCommand.Say -> users[command.fingerprint]?.let { mainRoom.say(it, command.text) }
-            is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wanted) }
+            is ChatCommand.ChangeNick -> users[command.fingerprint]?.let { changeNick(it, command.wantedNick) }
             is ChatCommand.ChangeColor -> users[command.fingerprint]?.let { changeColor(it, command.color) }
             is ChatCommand.LeaveChat -> users[command.fingerprint]?.let(::leave)
         }
@@ -35,38 +35,38 @@ public class Chat(private val onEvents: (User) -> Unit) {
     // The one place that decides who comes in: a name a terminal could act on, a key that is in the chat already, and
     // a nick that is taken are refused, in that order; anyone else is a new user, welcomed, and announced to the others.
     private fun admit(command: ChatCommand.Join): Admission {
-        if (!NickPolicy.isValidName(command.username)) return Admission.NameNotAllowed
+        if (!NickPolicy.isAllowed(command.wantedNick)) return Admission.NickNotAllowed
         if (command.fingerprint in users) return Admission.AlreadyIn
-        val nick = NickPolicy.cleanNick(command.username, command.fingerprint)
+        val nick = NickPolicy.cleanNick(command.wantedNick, command.fingerprint)
         if (isTaken(nick)) return Admission.NickTaken(nick)
         val user = User(command.fingerprint, Profile(nick, command.color), onEvents)
         users[command.fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
-        mainRoom.add(user)
+        mainRoom.join(user)
         return Admission.Admitted(nick)
     }
 
-    private fun changeNick(user: User, wanted: String) {
+    private fun changeNick(user: User, wantedNick: String) {
         val old = user.profile.nick
-        val clean = NickPolicy.cleanNick(wanted, user.fingerprint)
+        val clean = NickPolicy.cleanNick(wantedNick, user.fingerprint)
         when {
             clean == old -> {}
             isTaken(clean, ignoring = user) -> user.post(ChatEvent.NickTaken(clean))
             else -> {
                 user.profile = user.profile.copy(nick = clean)
-                mainRoom.announce(ChatEvent.Renamed(old, user.fingerprint, user.profile))
+                mainRoom.announce(ChatEvent.NickChanged(old, user.fingerprint, user.profile))
             }
         }
     }
 
     private fun changeColor(user: User, color: NickColor) {
         user.profile = user.profile.copy(color = color)
-        user.post(ChatEvent.ColorSet(color))
+        user.post(ChatEvent.ColorChanged(color))
     }
 
     private fun leave(user: User) {
         users.remove(user.fingerprint)
-        mainRoom.remove(user)
+        mainRoom.leave(user)
     }
 
     private fun isTaken(nick: String, ignoring: User? = null) =

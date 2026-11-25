@@ -17,7 +17,7 @@ class EscapeFilterTest {
     fun `a cursor position report is swallowed and kept for the reader`() {
         val f = EscapeFilter()
         assertEquals("ab", filter("a\u001b[40;120Rb", f))
-        assertEquals(InputEvent.CursorPosition(40, 120), f.takeCursorPositionOrNull())
+        assertEquals(ReadEvent.CursorPosition(40, 120), f.takeCursorPositionOrNull())
         assertEquals(null, f.takeCursorPositionOrNull())
     }
 
@@ -36,7 +36,7 @@ class EscapeFilterTest {
         assertEquals("", filter("\u001b[24;", f))
         assertEquals(null, f.takeCursorPositionOrNull())
         assertEquals("", filter("80R", f))
-        assertEquals(InputEvent.CursorPosition(24, 80), f.takeCursorPositionOrNull())
+        assertEquals(ReadEvent.CursorPosition(24, 80), f.takeCursorPositionOrNull())
     }
 
     @Test

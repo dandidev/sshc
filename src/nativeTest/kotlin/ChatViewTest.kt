@@ -22,9 +22,9 @@ class ChatViewTest {
         assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) joined")), ChatView.show(ChatEvent.Joined(alice, fingerprint)))
         assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) left")), ChatView.show(ChatEvent.Left(alice, fingerprint)))
         assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
-        assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.Renamed("old", fingerprint, alice)))
+        assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.NickChanged("old", fingerprint, alice)))
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
-        assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorSet(NickColor.RED)))
+        assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorChanged(NickColor.RED)))
     }
 
     @Test

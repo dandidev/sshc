@@ -11,10 +11,10 @@ internal class EscapeFilter {
     private var state = State.TEXT
     private val parameters = StringBuilder()
     private var isTooLong = false
-    private var cursorPosition: InputEvent.CursorPosition? = null
+    private var cursorPosition: ReadEvent.CursorPosition? = null
 
     /** Returns the report that ended the last swallowed sequence, only once, or null. */
-    fun takeCursorPositionOrNull(): InputEvent.CursorPosition? = cursorPosition.also { cursorPosition = null }
+    fun takeCursorPositionOrNull(): ReadEvent.CursorPosition? = cursorPosition.also { cursorPosition = null }
 
     /** Passes [ch] on as input; returns false if it belongs to an escape sequence. */
     fun tryPassChar(ch: Char): Boolean {
@@ -48,11 +48,11 @@ internal class EscapeFilter {
         return false
     }
 
-    private fun cursorPositionOrNull(parameters: CharSequence): InputEvent.CursorPosition? {
+    private fun cursorPositionOrNull(parameters: CharSequence): ReadEvent.CursorPosition? {
         val numbers = CURSOR_POSITION_PARAMETERS.matchEntire(parameters)?.groupValues ?: return null
         val row = numbers[1].toIntOrNull() ?: return null
         val column = numbers[2].toIntOrNull() ?: return null
-        return InputEvent.CursorPosition(row, column)
+        return ReadEvent.CursorPosition(row, column)
     }
 
     private companion object {

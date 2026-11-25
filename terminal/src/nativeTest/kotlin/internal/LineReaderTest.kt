@@ -11,7 +11,7 @@ class LineReaderTest {
 
     private fun read(text: String) = textsOf(reader.read(text.encodeToByteArray()))
 
-    private fun textsOf(events: List<InputEvent>) = events.map { (it as InputEvent.Line).text }
+    private fun textsOf(events: List<ReadEvent>) = events.map { (it as ReadEvent.Line).text }
 
     @Test
     fun `a line ends at a newline or a carriage return`() {
@@ -52,7 +52,7 @@ class LineReaderTest {
     @Test
     fun `a cursor position report comes in order with the lines`() {
         val events = reader.read("a\n\u001b[3;80Rb\n".encodeToByteArray())
-        assertEquals(listOf(InputEvent.Line("a"), InputEvent.CursorPosition(3, 80), InputEvent.Line("b")), events)
+        assertEquals(listOf(ReadEvent.Line("a"), ReadEvent.CursorPosition(3, 80), ReadEvent.Line("b")), events)
     }
 
     @Test

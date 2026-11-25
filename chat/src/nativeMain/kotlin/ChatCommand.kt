@@ -8,18 +8,18 @@ public sealed interface ChatCommand {
     /** The fingerprint of the key of the user the command is about. */
     public val fingerprint: String
 
-    /** A person logged in as [username], and asks to come in with the color [color]; see [Admission]. */
+    /** A person asks to come in as [wantedNick] with the color [color]; see [Admission]. */
     public data class Join(
         override val fingerprint: String,
-        val username: String,
+        val wantedNick: String,
         val color: NickColor,
     ) : ChatCommand
 
     /** A message for the room. */
     public data class Say(override val fingerprint: String, val text: String) : ChatCommand
 
-    /** A wish to be called [wanted]. */
-    public data class ChangeNick(override val fingerprint: String, val wanted: String) : ChatCommand
+    /** A wish to be called [wantedNick]. */
+    public data class ChangeNick(override val fingerprint: String, val wantedNick: String) : ChatCommand
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
     public data class ChangeColor(override val fingerprint: String, val color: NickColor) : ChatCommand

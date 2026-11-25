@@ -7,22 +7,22 @@ abstract class ChatTestBase {
     protected val signals = mutableMapOf<User, Int>()
     protected val chat = Chat(onEvents = { signals[it] = (signals[it] ?: 0) + 1 })
 
-    /** Asks the chat to let [username] in with the key [fingerprint], and returns what it made of that. */
-    protected fun tryJoin(username: String, fingerprint: String = "SHA256:$username"): Admission? =
-        chat.apply(ChatCommand.Join(fingerprint, username, NickColor.RED))
+    /** Asks the chat to let [wantedNick] in with the key [fingerprint], and returns what it made of that. */
+    protected fun tryJoin(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): Admission? =
+        chat.apply(ChatCommand.Join(fingerprint, wantedNick, NickColor.RED))
 
-    protected fun join(username: String, fingerprint: String = "SHA256:$username"): User {
-        tryJoin(username, fingerprint)
-        return assertNotNull(chat.userOrNull(fingerprint), username)
+    protected fun join(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): User {
+        tryJoin(wantedNick, fingerprint)
+        return assertNotNull(chat.userOrNull(fingerprint), wantedNick)
     }
 
-    protected fun joined(username: String) = join(username).also { it.takeEvents() }
+    protected fun joined(wantedNick: String) = join(wantedNick).also { it.takeEvents() }
 
     protected fun say(user: User, text: String) = chat.apply(ChatCommand.Say(user.fingerprint, text))
 
     protected fun leave(user: User) = chat.apply(ChatCommand.LeaveChat(user.fingerprint))
 
-    protected fun changeNick(user: User, wanted: String) = chat.apply(ChatCommand.ChangeNick(user.fingerprint, wanted))
+    protected fun changeNick(user: User, wantedNick: String) = chat.apply(ChatCommand.ChangeNick(user.fingerprint, wantedNick))
 
     protected fun changeColor(user: User, color: NickColor) = chat.apply(ChatCommand.ChangeColor(user.fingerprint, color))
 }

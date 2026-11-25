@@ -46,7 +46,7 @@ internal class Log(
         is LogEntry.Connected -> {
             val (result, nick) = when (val admission = entry.admission) {
                 is Admission.Admitted -> "ADMITTED" to admission.nick
-                Admission.NameNotAllowed -> "NAME_NOT_ALLOWED" to ""
+                Admission.NickNotAllowed -> "NAME_NOT_ALLOWED" to ""
                 Admission.AlreadyIn -> "ALREADY_IN" to ""
                 is Admission.NickTaken -> "NICK_TAKEN" to admission.nick
             }

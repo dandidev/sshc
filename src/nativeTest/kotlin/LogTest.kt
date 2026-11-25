@@ -37,7 +37,7 @@ class LogTest {
     fun `a name that is no name is logged as refused without a nick`() =
         assertEquals(
             "$TIME;CONNECT;2;$IP;$KEY;evil;;NAME_NOT_ALLOWED;",
-            line(LogEntry.Connected(2, "evil", KEY, IP, Admission.NameNotAllowed)),
+            line(LogEntry.Connected(2, "evil", KEY, IP, Admission.NickNotAllowed)),
         )
 
     @Test

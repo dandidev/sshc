@@ -3,7 +3,7 @@ package io.github.dandidev.sshc.terminal
 import io.github.dandidev.sshc.terminal.internal.CLEAR_LINE
 import io.github.dandidev.sshc.terminal.internal.CRLF
 import io.github.dandidev.sshc.terminal.internal.CURSOR_POSITION_QUERY
-import io.github.dandidev.sshc.terminal.internal.InputEvent
+import io.github.dandidev.sshc.terminal.internal.ReadEvent
 import io.github.dandidev.sshc.terminal.internal.LineReader
 import io.github.dandidev.sshc.terminal.internal.RESET
 import io.github.dandidev.sshc.terminal.internal.containsLineEnd
@@ -22,7 +22,7 @@ private const val RLWRAP_OFF = "* rlwrap off"
 private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>"
 
 /** The lines one read finished; [hasLineEnd] is true even for an empty line. */
-public class TerminalInput(public val lines: List<String>, public val hasLineEnd: Boolean)
+public class TypedLines(public val lines: List<String>, public val hasLineEnd: Boolean)
 
 /**
  * One person's screen and keyboard for one connection, so that nobody else knows how a terminal in line mode
@@ -39,15 +39,15 @@ public class Terminal(private val output: (String) -> Unit) {
     private var isRlwrapOn = false
 
     /** Returns the lines [bytes] finish; a width answer among them counts only if it was asked for. */
-    public fun read(bytes: ByteArray): TerminalInput {
+    public fun read(bytes: ByteArray): TypedLines {
         val lines = mutableListOf<String>()
         for (event in reader.read(bytes)) {
             when (event) {
-                is InputEvent.Line -> lines += event.text
-                is InputEvent.CursorPosition -> acceptWidthAnswer(event.column)
+                is ReadEvent.Line -> lines += event.text
+                is ReadEvent.CursorPosition -> acceptWidthAnswer(event.column)
             }
         }
-        return TerminalInput(lines, containsLineEnd(bytes))
+        return TypedLines(lines, containsLineEnd(bytes))
     }
 
     /** Asks the terminal for its width after the next prompt; the next Enter reports the answer, or that none came. */
@@ -77,8 +77,8 @@ public class Terminal(private val output: (String) -> Unit) {
         reply(RLWRAP_OFF)
     }
 
-    /** Writes [prompt] after each Enter, the only moment the typed line is known to be empty. */
-    public fun prompt(prompt: StyledText) {
+    /** Shows [prompt] after each Enter, the only moment the typed line is known to be empty. */
+    public fun showPrompt(prompt: StyledText) {
         reportWidthAnswer()
         output(CLEAR_LINE + ansiOf(prompt))
         isPromptShown = true
@@ -90,20 +90,20 @@ public class Terminal(private val output: (String) -> Unit) {
     }
 
     /**
-     * Writes [lines] where [placement] says: the one way text other than the prompt reaches the screen. An empty
-     * [lines] writes nothing, except that [Placement.Last] still ends the cursor's line.
+     * Shows [lines] where [placement] says: the one way text other than the prompt reaches the screen. An empty
+     * [lines] shows nothing, except that [Placement.Last] still ends the cursor's line.
      */
-    public fun write(lines: List<StyledText>, placement: Placement) {
+    public fun show(lines: List<StyledText>, placement: Placement) {
         when (placement) {
             Placement.Reply -> if (lines.isNotEmpty()) output(asLines(lines))
-            is Placement.Event -> if (lines.isNotEmpty()) writeEvent(lines, placement.prompt)
+            is Placement.Meanwhile -> if (lines.isNotEmpty()) showMeanwhile(lines, placement.prompt)
             Placement.Last -> output(CRLF + asLines(lines))
         }
     }
 
     // Before the first prompt, as with the welcome, the lines are followed by it. After that they go above the
     // typed line, or with rlwrap on they replace it, followed by a new prompt.
-    private fun writeEvent(lines: List<StyledText>, prompt: StyledText) {
+    private fun showMeanwhile(lines: List<StyledText>, prompt: StyledText) {
         when {
             !isPromptShown -> {
                 output(asLines(lines) + ansiOf(prompt))
@@ -132,7 +132,7 @@ public class Terminal(private val output: (String) -> Unit) {
 
     private fun widthSetText() = "* width set to $width"
 
-    private fun reply(text: String) = write(listOf(StyledText(Span(text))), Placement.Reply)
+    private fun reply(text: String) = show(listOf(StyledText(Span(text))), Placement.Reply)
 }
 
 private fun asLines(lines: List<StyledText>): String = lines.joinToString("") { ansiOf(it) + CRLF }

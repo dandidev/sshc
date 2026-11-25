@@ -4,13 +4,13 @@ The parts the [user stories](stories.md) need, and who owns what, agreed before 
 
 ## 1. What is stored where
 - **User:** nick, color and the events not shown yet (4, 30).
-- **Room:** its members, a bounded list of its last messages, and its rule for who gets an event (2, 21). It doesn't know where its members are.
+- **Room:** its users, a bounded list of its last messages, and its rule for who gets an event (2, 21). It doesn't know where its users are.
 - **Chat:** every user and the room, and the name rules (3, 14).
 - **Connection:** the screen's state (width, rlwrap mode) and the bytes in and out (25, 27, 33).
 
 ## 2. Who decides what
 - **Chat:** whether a name is free, a color exists (3, 5, 14).
-- **Room:** who gets an event: only its members, never anyone else (2).
+- **Room:** who gets an event: only its users, never anyone else (2).
 - **Program:** when a visit ends and why, the message limit and the drops (31–33).
 - **Terminal:** what a line is and how the screen looks (8, 25–27).
 - **Membership:** everyone who joins is in `#main` until they leave the chat. Private rooms (stories 9–21) were built and then taken out again in 2026-11, to start again from a simpler base; see `docs/rooms.md` for what they were.
@@ -47,7 +47,7 @@ One `Log` writes every line, on its own thread, from a closed list of entries (`
 
 ## 9. Three nodes
 The server will run on three nodes kept in step by Raft. The design leaves room for it now; Raft itself comes later.
-- **Replicated, the same on every node:** users (nick, color), the room (members, history), and who is logged in on which node (14).
+- **Replicated, the same on every node:** users (nick, color), the room (users, history), and who is logged in on which node (14).
 - **Local, on the user's node:** the connection, the terminal, the visit, the events not written yet, and the message limit.
 - **The chat is a deterministic state machine:** every change is a command, applied in the same order on every node, giving the same events. Randomness and time come in the command, decided by the node that proposes it (`Join(alice, color = red)`); the chat adds none.
 - **One narrow border:** a node proposes a command (`propose(Say(alice, "szia"))`), and the log hands commands back in order (`apply`). Now a local log applies at once; later Raft does it after a majority, and the chat doesn't notice.
@@ -64,7 +64,7 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 - `ChatView` (object, program): turns a `ChatEvent` or a `Notice` into a colored line.
 - `Prompt` (data class, program): nick and color.
 - `Placement` (sealed, `terminal`): `Reply` at the cursor, only for local notices; `Event(prompt)` above the typed line, for every `ChatEvent`, with the prompt that rlwrap mode and the first output need; `Last` for the closing notices, on a line of their own with nothing after them.
-- `Terminal.write(lines, placement)`: the one place that writes.
+- `Terminal.show(lines, placement)`: the one place that shows text.
 
 **Input and commands**
 - `UserCommand` (enum, program): what a user types; one entry per command, with its word, arguments, help, whether it needs an argument, and its own `run`. An enum, as Kotlin/Native can't list a sealed type's variants and `/help` needs the complete list. Local.
@@ -73,9 +73,9 @@ The server will run on three nodes kept in step by Raft. The design leaves room 
 
 **The chat's state (replicated)**
 - `Chat` (class, `chat`): the state machine; `apply(ChatCommand)` updates the state and returns events with their recipients.
-- `Admission` (sealed, `chat`): what the chat made of a person who asked to come in: `Admitted(nick)`, `NameNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. `Chat.apply` gives it for a `Join`; the program only carries it out.
+- `Admission` (sealed, `chat`): what the chat made of a person who asked to come in: `Admitted(nick)`, `NickNotAllowed`, `AlreadyIn` or `NickTaken(nick)`. `Chat.apply` gives it for a `Join`; the program only carries it out.
 - `User` (class, `chat`): nick, color, and the node they are on.
-- `Room` (class, `chat`): members, bounded history, and who gets an event. One room, `#main`; with more rooms, what differs between them is decided in `Chat`, so a later split finds every place.
+- `Room` (class, `chat`): users, bounded history, and who gets an event. One room, `#main`; with more rooms, what differs between them is decided in `Chat`, so a later split finds every place.
 
 **The local side**
 - `Visit` (class, program, was `ClientSession`): one visit; joins the user to the connection and its `Terminal`, and decides when and why it ends. Command handling and writing move out.

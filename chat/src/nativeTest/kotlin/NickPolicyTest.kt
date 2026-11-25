@@ -19,11 +19,11 @@ class NickPolicyTest {
 
     @Test
     fun `names with control chars are invalid`() {
-        assertFalse(NickPolicy.isValidName("\u001b[2Jevil"))
-        assertFalse(NickPolicy.isValidName("a\nb"))
-        assertTrue(NickPolicy.isValidName("Őry Béla"))
-        assertTrue(NickPolicy.isValidName("a;b"))
-        assertTrue(NickPolicy.isValidName(""))
+        assertFalse(NickPolicy.isAllowed("\u001b[2Jevil"))
+        assertFalse(NickPolicy.isAllowed("a\nb"))
+        assertTrue(NickPolicy.isAllowed("Őry Béla"))
+        assertTrue(NickPolicy.isAllowed("a;b"))
+        assertTrue(NickPolicy.isAllowed(""))
     }
 
     @Test

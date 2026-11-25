@@ -15,12 +15,12 @@ internal fun containsLineEnd(bytes: ByteArray): Boolean =
  * Something a client sent that the server acts on: a finished line, or a terminal's answer, which arrives as if
  * typed.
  */
-internal sealed interface InputEvent {
+internal sealed interface ReadEvent {
     /** A finished line: non-empty, displayable text only. */
-    data class Line(val text: String) : InputEvent
+    data class Line(val text: String) : ReadEvent
 
     /** The terminal's cursor position report, counted from 1. */
-    data class CursorPosition(val row: Int, val column: Int) : InputEvent
+    data class CursorPosition(val row: Int, val column: Int) : ReadEvent
 }
 
 /**
@@ -33,15 +33,15 @@ internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
     private val line = StringBuilder()
 
     /** Returns the lines and reports that [bytes] finish, in order. */
-    fun read(bytes: ByteArray): List<InputEvent> {
-        val finished = mutableListOf<InputEvent>()
+    fun read(bytes: ByteArray): List<ReadEvent> {
+        val finished = mutableListOf<ReadEvent>()
         for (ch in utf8.decode(bytes)) {
             if (!escapes.tryPassChar(ch)) {
                 escapes.takeCursorPositionOrNull()?.let { finished += it }
                 continue
             }
             when {
-                ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLineOrNull()?.let { finished += InputEvent.Line(it) }
+                ch == CARRIAGE_RETURN || ch == LINE_FEED -> finishLineOrNull()?.let { finished += ReadEvent.Line(it) }
                 isDisplayable(ch) && line.length < maxLineLength -> line.append(ch)
             }
         }

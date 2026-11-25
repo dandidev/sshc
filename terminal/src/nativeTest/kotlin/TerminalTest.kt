@@ -31,7 +31,7 @@ class TerminalTest {
     fun `asking for the width tells to press Enter and asks after the next prompt`() {
         terminal.askWidth()
         assertEquals("* press Enter to send your terminal size\r\n", read())
-        terminal.prompt(prompt)
+        terminal.showPrompt(prompt)
         assertTrue(read().endsWith("\u001b[6n\u001b8"))
     }
 
@@ -54,7 +54,7 @@ class TerminalTest {
     @Test
     fun `every color has its own code`() {
         val codes = TextColor.entries.map { color ->
-            terminal.prompt(StyledText(Span("x", color)))
+            terminal.showPrompt(StyledText(Span("x", color)))
             read()
         }
         assertEquals(codes.size, codes.toSet().size)
@@ -62,15 +62,15 @@ class TerminalTest {
 
     @Test
     fun `before the first prompt an event is followed by one`() {
-        terminal.write(listOf(StyledText(Span("Welcome"))), Placement.Event(prompt))
+        terminal.show(listOf(StyledText(Span("Welcome"))), Placement.Meanwhile(prompt))
         assertEquals("Welcome\r\n\u001b[31malice\u001b[0m: ", read())
     }
 
     @Test
     fun `after the prompt an event goes above the typed line`() {
-        terminal.prompt(prompt)
+        terminal.showPrompt(prompt)
         read()
-        terminal.write(listOf(StyledText(Span("hi"))), Placement.Event(prompt))
+        terminal.show(listOf(StyledText(Span("hi"))), Placement.Meanwhile(prompt))
         val written = read()
         assertTrue(written.contains("hi") && !written.contains("alice"), written)
         assertTrue(written.startsWith("\u001bD"), written)
@@ -79,22 +79,22 @@ class TerminalTest {
     @Test
     fun `a reply is written in one piece where the cursor is`() {
         val pieces = mutableListOf<String>()
-        Terminal { pieces += it }.write(listOf(StyledText(Span("one")), StyledText(Span("two"))), Placement.Reply)
+        Terminal { pieces += it }.show(listOf(StyledText(Span("one")), StyledText(Span("two"))), Placement.Reply)
         assertEquals(listOf("one\r\ntwo\r\n"), pieces)
     }
 
     @Test
     fun `the last lines start on a line of its own`() {
-        terminal.write(listOf(StyledText(Span("bye"))), Placement.Last)
+        terminal.show(listOf(StyledText(Span("bye"))), Placement.Last)
         assertEquals("\r\nbye\r\n", read())
-        terminal.write(emptyList(), Placement.Last)
+        terminal.show(emptyList(), Placement.Last)
         assertEquals("\r\n", read())
     }
 
     @Test
     fun `no lines write nothing as a reply or an event`() {
-        terminal.write(emptyList(), Placement.Reply)
-        terminal.write(emptyList(), Placement.Event(prompt))
+        terminal.show(emptyList(), Placement.Reply)
+        terminal.show(emptyList(), Placement.Meanwhile(prompt))
         assertEquals("", read())
     }
 }

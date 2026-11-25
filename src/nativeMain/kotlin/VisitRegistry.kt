@@ -44,7 +44,7 @@ internal class VisitRegistry(
         log.write(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
         when (admission) {
             is Admission.Admitted -> {}
-            Admission.NameNotAllowed -> return refuse(client, Notice.NameRefused)
+            Admission.NickNotAllowed -> return refuse(client, Notice.NameRefused)
             Admission.AlreadyIn -> return refuse(client, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client, Notice.NameTaken(admission.nick))
         }
@@ -78,7 +78,7 @@ internal class VisitRegistry(
     // Tells the client why it was refused, and closes it; there is no visit.
     private fun refuse(client: ClientConnection, notice: Notice): Visit? {
         val terminal = Terminal(output = { client.queue(it.encodeToByteArray()) })
-        terminal.write(ChatView.show(notice), notice.placement)
+        terminal.show(ChatView.show(notice), notice.placement)
         client.closeNow(exitStatus = EXIT_STATUS_REFUSED)
         return null
     }
