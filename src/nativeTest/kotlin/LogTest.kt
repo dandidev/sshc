@@ -63,6 +63,10 @@ class LogTest {
         assertEquals("$TIME\tLEAVE\t1\t\t\t\t\tQUIT\t", line(LogEntry.Left(1, LeaveReason.Quit)))
 
     @Test
+    fun `a visit the shutdown ended is logged as such`() =
+        assertEquals("$TIME\tLEAVE\t1\t\t\t\t\tSHUTDOWN\t", line(LogEntry.Left(1, LeaveReason.Shutdown)))
+
+    @Test
     fun `a drop is logged with its reason`() =
         assertEquals("$TIME\tLEAVE\t1\t\t\t\t\tDROPPED\tFLOODING", line(LogEntry.Left(1, LeaveReason.Dropped(DropReason.FLOODING))))
 

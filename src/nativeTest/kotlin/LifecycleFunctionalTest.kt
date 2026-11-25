@@ -212,7 +212,8 @@ class LifecycleFunctionalTest {
         server.openSilentConnection("127.0.5.1")
         assertEquals(0, server.stop(SIGTERM))
         bob.await("shutting down")
-        assertTrue("Server stopped." in server.awaitLog("Server stopped."))
+        val log = server.awaitLog("Server stopped.")
+        assertTrue("\tLEAVE\t1\t\t\t\t\tSHUTDOWN\t" in log, log)
     }
 
     @Test

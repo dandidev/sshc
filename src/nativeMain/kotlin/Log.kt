@@ -58,6 +58,7 @@ internal class Log(
                 LeaveReason.Quit -> "QUIT" to ""
                 is LeaveReason.Dropped -> "DROPPED" to reason.reason.name
                 is LeaveReason.Lost -> "LOST" to (reason.error ?: NO_ERROR)
+                LeaveReason.Shutdown -> "SHUTDOWN" to ""
             }
             row("LEAVE", connection = entry.connection.toString(), result = result, detail = detail)
         }
