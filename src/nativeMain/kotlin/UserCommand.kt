@@ -19,7 +19,7 @@ internal class CommandContext(
     val terminal: Terminal,
     val propose: (ChatCommand) -> Unit,
     val pickColor: () -> NickColor,
-    val write: (Notice) -> Unit,
+    val show: (Notice) -> Unit,
     val requestQuit: () -> Unit,
 )
 
@@ -40,27 +40,27 @@ internal enum class UserCommand(
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val color = if (argument.equals(RANDOM_COLOR, ignoreCase = true)) context.pickColor() else NickColor.namedOrNull(argument)
-            if (color == null) context.write(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.user.fingerprint, color))
+            if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.user.fingerprint, color))
         }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.requestQuit()
     },
     HELP("/help", "", help = null, needsArgument = false) {
-        override fun run(argument: String, context: CommandContext) = context.write(Notice.Help)
+        override fun run(argument: String, context: CommandContext) = context.show(Notice.Help)
     },
     WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) {
             if (argument.isEmpty()) return context.terminal.askWidth()
             val columns = argument.toIntOrNull()
-            if (columns == null || !context.terminal.trySetWidth(columns)) context.write(usage())
+            if (columns == null || !context.terminal.trySetWidth(columns)) context.show(usage())
         }
     },
     RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) = when (argument.lowercase()) {
             RLWRAP_ON -> context.terminal.turnRlwrapOn()
             RLWRAP_OFF -> context.terminal.turnRlwrapOff()
-            else -> context.write(usage())
+            else -> context.show(usage())
         }
     },
     ;
@@ -73,29 +73,29 @@ internal enum class UserCommand(
 }
 
 /** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */
-internal sealed interface TypedLine {
+internal sealed interface ParsedLine {
     /** Text for the room. */
-    data class Message(val text: String) : TypedLine
+    data class Message(val text: String) : ParsedLine
 
     /** A known [command] with its [argument], trimmed. */
-    data class Command(val command: UserCommand, val argument: String) : TypedLine
+    data class Command(val command: UserCommand, val argument: String) : ParsedLine
 
     /** A known [command] without the argument it needs. */
-    data class Misused(val command: UserCommand) : TypedLine
+    data class Misused(val command: UserCommand) : ParsedLine
 
     /** A line that starts like a command no one knows; it never reaches the room, so a typo can't leak. */
-    data class Unknown(val word: String) : TypedLine
+    data class Unknown(val word: String) : ParsedLine
 }
 
 /** Returns what [line] is; "//" sends a literal leading slash. */
-internal fun parseLine(line: String): TypedLine {
-    if (!line.startsWith(COMMAND_PREFIX)) return TypedLine.Message(line)
-    if (line.startsWith(LITERAL_SLASH_PREFIX)) return TypedLine.Message(line.removePrefix(COMMAND_PREFIX))
+internal fun parseLine(line: String): ParsedLine {
+    if (!line.startsWith(COMMAND_PREFIX)) return ParsedLine.Message(line)
+    if (line.startsWith(LITERAL_SLASH_PREFIX)) return ParsedLine.Message(line.removePrefix(COMMAND_PREFIX))
     val word = line.substringBefore(ARGUMENT_SEPARATOR)
     val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
-    val command = UserCommand.entries.firstOrNull { it.word == word } ?: return TypedLine.Unknown(word)
+    val command = UserCommand.entries.firstOrNull { it.word == word } ?: return ParsedLine.Unknown(word)
     return commandOf(command, argument)
 }
 
-private fun commandOf(command: UserCommand, argument: String): TypedLine =
-    if (command.needsArgument && argument.isEmpty()) TypedLine.Misused(command) else TypedLine.Command(command, argument)
+private fun commandOf(command: UserCommand, argument: String): ParsedLine =
+    if (command.needsArgument && argument.isEmpty()) ParsedLine.Misused(command) else ParsedLine.Command(command, argument)

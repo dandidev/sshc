@@ -39,28 +39,28 @@ internal class EventLoop(
 
             server.processLogins().forEach(::letIn)
             hasMoreWork = server.hasPendingLoginWork
-            serveInputs()                  // before events, so the others see a departure at once
+            serveActivity()                  // before events, so the others see a departure at once
             serveEvents()
         }
 
         visits.shutDownAll()
-        log.write(LogEntry.Note("Reactor stopped."))
+        log.queue(LogEntry.Note("Reactor stopped."))
     }
 
     private fun letIn(client: ClientConnection) {
-        val visit = visits.open(client) ?: return
+        val visit = visits.openOrNull(client) ?: return
         client.notifyOnActivity(onActivity = { visitsWithActivity += visit }) // after the welcome, which comes first
         // What piled up while the person had no visit gave no signal when it came after the first event.
         usersWithEvents += visit.user
     }
 
     // Only those signalled before this started, as in serveEvents.
-    private fun serveInputs() {
+    private fun serveActivity() {
         repeat(visitsWithActivity.size) {
             val visit = visitsWithActivity.removeFirst()
             if (!visit.isClosed) {
-                visit.processInput()
-                visit.sendOutput()
+                visit.processReceived()
+                visit.flush()
                 visits.closeIfOver(visit)
             }
         }
@@ -71,8 +71,8 @@ internal class EventLoop(
         repeat(usersWithEvents.size) {
             val visit = visits.visitOrNull(usersWithEvents.removeFirst()) ?: return@repeat
             if (!visit.shouldClose) {
-                visit.deliverEvents()
-                visit.sendOutput()
+                visit.showEvents()
+                visit.flush()
                 visits.closeIfOver(visit) // sending can end it, as when the client isn't reading
             }
         }

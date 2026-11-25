@@ -12,7 +12,7 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
- * and why it ends, which [ending] tells; what follows from it is for whoever holds the visit. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
+ * and why it ends, which [leaveReason] tells; what follows from it is for whoever holds the visit. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
  * so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
@@ -41,7 +41,7 @@ internal class Visit(
         user, terminal,
         propose = commandLog::propose,
         pickColor = pickColor,
-        write = ::write,
+        show = ::show,
         requestQuit = { isQuitRequested = true },
     )
     private var phase: Phase = Phase.Open
@@ -59,7 +59,7 @@ internal class Visit(
      * Why the visit ends, once that is decided, or null while it goes on. A quit is decided when the person asks to
      * go, a drop when the server throws them out, and a lost connection when it is found ended.
      */
-    val ending: LeaveReason?
+    val leaveReason: LeaveReason?
         get() {
             val dropped = dropReason
             return when {
@@ -80,7 +80,7 @@ internal class Visit(
      * Acts on what the client sent, even after a hang-up, as what came before still counts; the input's end takes
      * effect last.
      */
-    fun processInput() {
+    fun processReceived() {
         if (isClosed) return
         val received = client.takeReceived()
         if (client.overflowedBuffer == Buffer.INPUT && dropReason != DropReason.INPUT_OVERFLOW) dropForInputOverflow()
@@ -93,12 +93,12 @@ internal class Visit(
     }
 
     /** Shows the person what happened to them, unless they have quit. */
-    fun deliverEvents() {
+    fun showEvents() {
         if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), Placement.Meanwhile(promptText()))
     }
 
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
-    fun sendOutput() {
+    fun flush() {
         if (!isProducingOutput) return
         client.flush()
         if (client.overflowedBuffer == Buffer.OUTPUT) markDropped(DropReason.NOT_READING)
@@ -108,7 +108,7 @@ internal class Visit(
     }
 
     /** Brings the state up to date after the visit was signalled or something was sent to it. */
-    fun refresh() {
+    fun endIfDisconnected() {
         if ((phase == Phase.Open || phase == Phase.Quitting) && client.isDisconnected) end()
     }
 
@@ -122,28 +122,28 @@ internal class Visit(
     fun shutDown() = closeWithNotice(Notice.ShuttingDown)
 
     private fun closeWithNotice(notice: Notice) {
-        write(notice)
-        sendOutput()
+        show(notice)
+        flush()
         close()
     }
 
     // Enter moved the cursor to a new line, so that line gets a prompt: one per call, however many lines
     // the bytes hold. A quit or flooding stops the rest.
     private fun receive(bytes: ByteArray) {
-        val input = terminal.read(bytes)
-        for (line in input.lines) {
+        val typed = terminal.read(bytes)
+        for (line in typed.lines) {
             if (isQuitRequested || isFlooding) break
             withinMessageLimit { handle(parseLine(line)) }
         }
-        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.showPrompt(promptText())
+        if (typed.hasLineEnd && !isQuitRequested && !isFlooding) terminal.showPrompt(promptText())
     }
 
-    private fun handle(line: TypedLine) {
+    private fun handle(line: ParsedLine) {
         when (line) {
-            is TypedLine.Message -> commandLog.propose(ChatCommand.Say(user.fingerprint, line.text))
-            is TypedLine.Command -> line.command.run(line.argument, commandContext)
-            is TypedLine.Misused -> write(line.command.usage())
-            is TypedLine.Unknown -> write(Notice.UnknownCommand(line.word))
+            is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(user.fingerprint, line.text))
+            is ParsedLine.Command -> line.command.run(line.argument, commandContext)
+            is ParsedLine.Misused -> show(line.command.usage())
+            is ParsedLine.Unknown -> show(Notice.UnknownCommand(line.word))
         }
     }
 
@@ -151,10 +151,10 @@ internal class Visit(
     private inline fun withinMessageLimit(action: () -> Unit) {
         when (floodGuard.check(user.fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()
-            FloodGuard.Verdict.Refused -> write(Notice.TooManyMessages)
+            FloodGuard.Verdict.Refused -> show(Notice.TooManyMessages)
             FloodGuard.Verdict.Flooding -> {
                 isFlooding = true
-                write(Notice.Flooding)
+                show(Notice.Flooding)
             }
         }
     }
@@ -168,7 +168,7 @@ internal class Visit(
 
     // Told once, however much more arrives: close sends it.
     private fun dropForInputOverflow() {
-        write(Notice.InputOverflow)
+        show(Notice.InputOverflow)
         markDropped(DropReason.INPUT_OVERFLOW)
     }
 
@@ -182,7 +182,7 @@ internal class Visit(
         if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
 
-    private fun write(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
+    private fun show(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
 
     private fun promptText() = ChatView.show(Prompt(user.profile))
 

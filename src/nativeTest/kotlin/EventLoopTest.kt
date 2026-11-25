@@ -57,11 +57,11 @@ class EventLoopTest {
         val hostile = FakeClientConnection("ali\u0007ce", ipAddress = "203.0.113.9")
         server.rounds += { server.loggedIn += hostile }
         run()
-        assertTrue(hostile.takeSentText().contains(INVALID_NAME_NOTICE))
+        assertTrue(hostile.takeSentText().contains(NICK_NOT_ALLOWED_NOTICE))
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { ";203.0.113.9;" in it && it.endsWith(";NAME_NOT_ALLOWED;") }, "$logLines")
+        assertTrue(logged().any { ";203.0.113.9;" in it && it.endsWith(";NICK_NOT_ALLOWED;") }, "$logLines")
     }
 
     @Test

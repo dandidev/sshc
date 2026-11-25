@@ -7,11 +7,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The log lines the logins leave. */
-class ServerEventsTest {
+class LoginLogTest {
     private val logLines = mutableListOf<String>()
     private val log = Log(output = { logLines += it })
 
-    private fun events() = ServerEvents(log)
+    private fun loginLog() = LoginLog(log)
 
     private fun logged(): List<String> {
         log.close()
@@ -21,14 +21,14 @@ class ServerEventsTest {
 
     @Test
     fun `a dropped login is logged with its reason`() {
-        events().loginRejected("203.0.113.7", LoginRejection.TOO_MANY_AUTH_REQUESTS)
+        loginLog().loginRejected("203.0.113.7", LoginRejection.TOO_MANY_AUTH_REQUESTS)
         val line = logged().single()
         assertTrue(line.endsWith(";DROP;;203.0.113.7;;;;TOO_MANY_AUTH_REQUESTS;"), line)
     }
 
     @Test
     fun `an error goes to the log as it is`() {
-        events().error("kex error: no common algorithm")
+        loginLog().error("kex error: no common algorithm")
         assertTrue(logged().single().endsWith(";NOTE;;;;;;;kex error: no common algorithm"))
     }
 }

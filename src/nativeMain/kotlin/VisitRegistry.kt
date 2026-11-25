@@ -27,7 +27,7 @@ internal class VisitRegistry(
 ) {
     private val visits = mutableMapOf<User, Visit>()
     private val leaving = mutableSetOf<Visit>() // the visits whose person has left the chat, which happens once
-    private val connectionOf = mutableMapOf<Visit, Long>() // the number each visit's lines in the log carry
+    private val connectionNumberOf = mutableMapOf<Visit, Long>() // the number each visit's lines in the log carry
     private var connectionsOpened = 0L
 
     val all: Collection<Visit> get() = visits.values
@@ -36,22 +36,22 @@ internal class VisitRegistry(
      * Asks the chat to let [client] in and starts its visit, or returns null if the chat refuses: then the client is
      * told why and closed. The answer of the chat is logged either way.
      */
-    fun open(client: ClientConnection): Visit? {
+    fun openOrNull(client: ClientConnection): Visit? {
         val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername, pickColor()))) {
             "a join is answered"
         }
         val connection = ++connectionsOpened
-        log.write(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
+        log.queue(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
         when (admission) {
             is Admission.Admitted -> {}
-            Admission.NickNotAllowed -> return refuse(client, Notice.NameRefused)
+            Admission.NickNotAllowed -> return refuse(client, Notice.NickNotAllowed)
             Admission.AlreadyIn -> return refuse(client, Notice.AlreadyLoggedIn)
-            is Admission.NickTaken -> return refuse(client, Notice.NameTaken(admission.nick))
+            is Admission.NickTaken -> return refuse(client, Notice.NickTaken(admission.nick))
         }
         val user = checkNotNull(chat.userOrNull(client.keyFingerprint)) { "the local log applies a join at once" }
         val visit = Visit(client, user, commandLog, floodGuard, pickColor)
         visits[user] = visit
-        connectionOf[visit] = connection
+        connectionNumberOf[visit] = connection
         return visit
     }
 
@@ -64,15 +64,15 @@ internal class VisitRegistry(
      * is closed.
      */
     fun closeIfOver(visit: Visit) {
-        visit.refresh()
-        val ending = visit.ending ?: return
+        visit.endIfDisconnected()
+        val leaveReason = visit.leaveReason ?: return
         if (leaving.add(visit)) commandLog.propose(ChatCommand.LeaveChat(visit.user.fingerprint))
         if (!visit.shouldClose) return
-        log.write(LogEntry.Left(connectionOf.getValue(visit), ending))
+        log.queue(LogEntry.Left(connectionNumberOf.getValue(visit), leaveReason))
         visit.close()
         visits.remove(visit.user)
         leaving -= visit
-        connectionOf -= visit
+        connectionNumberOf -= visit
     }
 
     // Tells the client why it was refused, and closes it; there is no visit.
@@ -88,6 +88,6 @@ internal class VisitRegistry(
         visits.values.forEach(Visit::shutDown)
         visits.clear()
         leaving.clear()
-        connectionOf.clear()
+        connectionNumberOf.clear()
     }
 }

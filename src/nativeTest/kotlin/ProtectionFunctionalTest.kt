@@ -78,7 +78,7 @@ class ProtectionFunctionalTest {
         bob.await("Welcome")
         val hostile = server.connect("\u001b[2J\u0007evil\r\n* fake", source = "127.0.3.8")
         hostile.await("this name is not allowed")
-        val log = server.awaitLog(";NAME_NOT_ALLOWED;")
+        val log = server.awaitLog(";NICK_NOT_ALLOWED;")
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
