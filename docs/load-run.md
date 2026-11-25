@@ -82,6 +82,17 @@ Until November 2026 the event loop could be timed in two ways: sleeping until a 
 - **No difference between the timings in this range.** The latency is the same, the CPU is within the noise, and the polling timing wakes one to two times more a second. The CPU grows in line with the traffic, and at 200 bots and a message every 5 s the reactor is at 11.5% of one core.
 - **What none of it shows:** a real network (loopback has no delay, loss or slow readers), and more than 200 bots.
 
+## Memory
+
+After a wave of users the server's RSS comes down only part of the way (13 MiB empty before, about 22 MiB after), and in the 3-hour crowd it seemed to rise 1.7 MiB an hour. Measured on 2026-11-21 and 22 (glibc 2.44, Kotlin 2.3.20, one machine): **it is no leak but retention.**
+
+- **RSS follows the allocator's high-water mark.** Freed memory stays resident until the process gives it back; glibc's `malloc` (libssh and OpenSSL) keeps freed chunks in its arenas, so the RSS follows the highest number of connections there ever was, about 0.04 MiB for each bot at the peak. The "rise" in the crowd was its rising peaks.
+- **What was measured:** glibc's in-use bytes return to 0.84 to 1.0 MiB in every quiet moment; one `malloc_trim(0)` gave back 3.8 MiB, and the floor after a trim stayed at about 19 MiB through 3 hours (at most 0.3 MiB more). `MALLOC_ARENA_MAX=1` changes nothing.
+- **Compare runs by** the files and threads, glibc's in-use bytes in a quiet moment and the floor after a trim; by RSS only when their peaks are equal.
+- **No action is needed now.** If memory ever mattered: `malloc_trim(0)` when the room is quiet, or an allocator that returns memory eagerly by `LD_PRELOAD` (jemalloc, mimalloc; not tried).
+- **Not known:** about 5 MiB of anonymous memory outside glibc (the Kotlin/Native heap and the stacks) was not taken apart into what is alive and what is retained; it grows neither with the peak nor with time.
+- **How:** [`scripts/memory/measure.sh`](../scripts/memory/measure.sh) runs a load run with [`mstat.c`](../scripts/memory/mstat.c) preloaded into the server, which prints glibc's figures on `SIGUSR1` and trims on `SIGUSR2`; the runs are in [memory-runs](memory-runs).
+
 ## Saved results
 
 A copy of the report of each run worth keeping is in [load-results](load-results). Open its `report.html` in a browser; it needs the `data.js` beside it.

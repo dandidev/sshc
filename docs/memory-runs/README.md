@@ -1,6 +1,6 @@
 # The memory runs
 
-The runs behind [`docs/memory.md`](../memory.md), made with [`scripts/memory/measure.sh`](../../scripts/memory/measure.sh) on 2026-11-21 and 22, glibc 2.44, Kotlin 2.3.20, one machine with 8 cores. In each folder:
+The runs behind the memory part of [`docs/load-run.md`](../load-run.md#memory), made with [`scripts/memory/measure.sh`](../../scripts/memory/measure.sh) on 2026-11-21 and 22, glibc 2.44, Kotlin 2.3.20, one machine with 8 cores. In each folder:
 
 - `load.log`: what the load generator printed, a line each second and the summary.
 - `samples.log`: the server's memory every 20 s from `/proc/<pid>/status`: time, what it was taken for (`periodic`, or `valleyN_before_trim` / `valleyN_after_trim` / `trimN_before_trim` / `trimN_after_trim`), bots present, `rss_kib`, `anon_kib`, `file_kib`, `threads`.
