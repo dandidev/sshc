@@ -7,7 +7,7 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 ## Tasks
 
 ### 0.2
-- **Missing tests:** functional tests for what only unit tests prove today: the drops for too much input (`INPUT_OVERFLOW`), for a client that does not read (`NOT_READING`, in the log too) and for a login that takes too long (`LOGIN_TIMEOUT`), and `/width` with a bad value and `/rlwrap off`.
+- **Missing tests:** functional tests for the drops of a client that does not read (`NOT_READING`, in the log too) and of a login that takes too long (`LOGIN_TIMEOUT`); put off on 2026-11-25, as they would add about 1.5 minutes to `fullCheck` (the login limit is 60 s, and filling a reader's window takes 100 to 200 senders).
 - **User events in the log:** every connection that reaches the chat has a `CONNECT` line and, if admitted, a `LEAVE` line, tied by a connection number, all with the same nine columns. Still open: a line for a failed login, a refused password login or `exec`, and a nick change. Never logged: message contents.
 - **Ban command:** what it bans and how it is given are still to be decided.
 - **README:** in English and short, linking to the other documents: what the program is and its state (not for production), quick start (libssh, build, host key, start), connecting (`ssh -T`, a public key, the commands), development (tests, `docs/`, `CLAUDE.md`), security (public, any key, hostile clients, what is logged), license.
@@ -24,6 +24,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Silent client:** a client that is alive but says nothing; the `NOT_RESPONDING` idea (`ssh_send_keepalive` plus `TCP_INFO`) worked in one trial.
 - **Release binary:** `functionalTest` runs only the debug binary.
 - **Rekeying:** nothing tests it.
+- **Too much input (`INPUT_OVERFLOW`) can't be reached by a client:** measured 2026-11-25 (libssh 0.12.2, loopback), one `ssh_event_dopoll` handed over at most 35 000 bytes, and the program empties a client's input every round, so its 64 KiB limit fills only if two polls come between two rounds; a functional test sending 1 MiB at once was not dropped. Testing it needs a custom SSH client written for it; until then only `VisitEndTest` proves the rule.
 - **Log flood:** many `DROP;…;TOO_MANY_CONNECTIONS` lines could push useful lines out of the log's queue.
 - **Key exchange on the reactor (hypothesis):** an expensive algorithm, such as 8192-bit DH, could hold everyone up while it runs.
 - **Bad startup arguments (hypotheses):** the result of `ssh_bind_options_set` isn't checked, so a bad port might fall back to the default; with `max-connections` above the open file limit, a failing `accept` might make the server spin.
