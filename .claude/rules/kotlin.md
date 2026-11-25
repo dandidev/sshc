@@ -72,6 +72,10 @@ Patterns that names follow:
 The design-level OOP principles are in CLAUDE.md; these are the details to apply while writing the code.
 Sources: kotlinlang.org pages on inheritance, interfaces, delegation, sealed classes, data classes, objects and visibility.
 
+- Composition over inheritance; classes stay final; interfaces are stateless; an abstract class only for shared state.
+- Closed variants are `sealed` with an exhaustive `when`, constants an `enum`, values an immutable `data class`.
+- Dependencies come through the constructor; every declaration has the narrowest visibility that works.
+- A design pattern only in its light Kotlin form (a lambda, an object, delegation), never its full class structure.
 - Delegation: `class LoggingChat(inner: Chat) : Chat by inner`. A delegate never sees members overridden in the delegating class.
 - Use `final override` when a subclass overrides a member that must not be overridden further.
 - Never call `open` members from constructors, property initializers or `init` blocks: the subclass is not initialized yet at that point.
@@ -86,4 +90,4 @@ Sources: kotlinlang.org pages on inheritance, interfaces, delegation, sealed cla
 
 ## KDoc
 - Multi-line: `/**` on its own line, each line starting with ` * `. Short ones fit on one line.
-- Describe parameters and return values in the prose and link them with brackets (`[name]`); use `@param`/`@return` only when the description doesn't fit the text.
+- What a KDoc says: CLAUDE.md, "Documentation in code".

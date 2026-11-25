@@ -52,7 +52,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
 - **A module shows a contract and hides the rest:** `explicitApi()`, contract files at the package root, the rest in `internal`, described in its `README.md`.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
-- **Kotlin style:** composition over inheritance, final classes, stateless interfaces, an abstract class only for shared state; `sealed` + exhaustive `when` for closed variants, `enum` for constants, immutable `data class` for values; dependencies through the constructor; narrowest visibility, read-only views of mutable state; a pattern only in its light Kotlin form. SOLID: a second responsibility is flagged with a split proposed.
+- **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.
 
 ## Vocabulary
