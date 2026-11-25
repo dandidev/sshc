@@ -136,7 +136,7 @@ internal class LibSshSession(
         isInWatcher = true
     }
 
-    override fun pollWithoutWaiting() = watcher.waitForActivity(0)
+    override fun pollWithoutWaiting() = watcher.waitForEvents(0)
 
     override fun close() {
         freeRequest()

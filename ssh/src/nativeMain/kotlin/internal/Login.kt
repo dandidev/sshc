@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.SshServerEvents
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.LoginListener
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -18,7 +18,7 @@ internal const val MAX_SSH_MESSAGES_PER_ROUND = 16
 internal sealed interface LoginStatus {
     data object Pending : LoginStatus
     data object Failed : LoginStatus
-    data class Dropped(val reason: LoginDropReason) : LoginStatus
+    data class Dropped(val reason: LoginRejection) : LoginStatus
     data class Ready(
         val channel: SshChannel,
         val username: String,
@@ -32,7 +32,7 @@ internal sealed interface LoginStatus {
  */
 internal class Login(
     val session: SshSession,
-    private val events: SshServerEvents,
+    private val events: LoginListener,
     private val clock: () -> Duration,
 ) {
     /** What the login has established, each step holding exactly what it needs. */
@@ -61,7 +61,7 @@ internal class Login(
     /** Advances the login as far as the data so far allows, never waiting for more. */
     fun advance(): LoginStatus {
         hasMoreWork = false
-        if (clock() >= deadline) return LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT).also(::end)
+        if (clock() >= deadline) return LoginStatus.Dropped(LoginRejection.LOGIN_TIMEOUT).also(::end)
         if (phase == Phase.KeyExchange) {
             when (val keyExchange = session.continueKeyExchange()) {
                 KeyExchangeStatus.Done -> {
@@ -71,7 +71,7 @@ internal class Login(
                 KeyExchangeStatus.Pending -> return if (!session.isConnected) LoginStatus.Failed
                                                     else LoginStatus.Pending
                 is KeyExchangeStatus.Failed -> {
-                    events.onError("kex error: ${keyExchange.error}")
+                    events.error("kex error: ${keyExchange.error}")
                     return LoginStatus.Failed
                 }
             }
@@ -112,7 +112,7 @@ internal class Login(
             return
         }
         if (auth.requests >= MAX_AUTH_REQUESTS) {
-            end(LoginStatus.Dropped(LoginDropReason.TOO_MANY_AUTH_REQUESTS))
+            end(LoginStatus.Dropped(LoginRejection.TOO_MANY_AUTH_REQUESTS))
             return
         }
         phase = auth.copy(requests = auth.requests + 1)

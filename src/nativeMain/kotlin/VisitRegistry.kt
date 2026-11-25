@@ -5,7 +5,7 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.terminal.Terminal
 
 private const val EXIT_STATUS_REFUSED = 1
@@ -36,19 +36,19 @@ internal class VisitRegistry(
      * Asks the chat to let [client] in and starts its visit, or returns null if the chat refuses: then the client is
      * told why and closed. The answer of the chat is logged either way.
      */
-    fun open(client: SshClient): Visit? {
-        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.fingerprint, client.username, pickColor()))) {
+    fun open(client: ClientConnection): Visit? {
+        val admission = checkNotNull(commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.sshUsername, pickColor()))) {
             "a join is answered"
         }
         val connection = ++connectionsOpened
-        log.write(LogEntry.Connected(connection, client.username, client.fingerprint, client.clientIp, admission))
+        log.write(LogEntry.Connected(connection, client.sshUsername, client.keyFingerprint, client.ipAddress, admission))
         when (admission) {
             is Admission.Admitted -> {}
             Admission.NameNotAllowed -> return refuse(client, Notice.NameRefused)
             Admission.AlreadyIn -> return refuse(client, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client, Notice.NameTaken(admission.nick))
         }
-        val user = checkNotNull(chat.userOrNull(client.fingerprint)) { "the local log applies a join at once" }
+        val user = checkNotNull(chat.userOrNull(client.keyFingerprint)) { "the local log applies a join at once" }
         val visit = Visit(client, user, commandLog, floodGuard, pickColor)
         visits[user] = visit
         connectionOf[visit] = connection
@@ -76,10 +76,10 @@ internal class VisitRegistry(
     }
 
     // Tells the client why it was refused, and closes it; there is no visit.
-    private fun refuse(client: SshClient, notice: Notice): Visit? {
-        val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
+    private fun refuse(client: ClientConnection, notice: Notice): Visit? {
+        val terminal = Terminal(output = { client.queue(it.encodeToByteArray()) })
         terminal.write(ChatView.show(notice), notice.placement)
-        client.close(exitStatus = EXIT_STATUS_REFUSED)
+        client.closeNow(exitStatus = EXIT_STATUS_REFUSED)
         return null
     }
 

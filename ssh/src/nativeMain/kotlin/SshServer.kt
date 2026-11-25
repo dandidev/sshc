@@ -12,40 +12,40 @@ public interface SshServer {
      * Waits for activity for at most [timeoutMs], 0 not at all, -1 without a limit; chatting clients' callbacks run
      * meanwhile.
      */
-    public fun waitForActivity(timeoutMs: Int)
+    public fun waitForEvents(timeoutMs: Int)
 
     /**
      * Advances the logins and returns the clients whose login is done, each the program's from then on. It also
-     * signals, through [SshClient.listen], each client whose connection has ended or whose quit has run out of
+     * signals, through [ClientConnection.notifyOnActivity], each client whose connection has ended or whose graceful close has run out of
      * time, as libssh reports a connection that failed while polling only as a failed poll.
      */
-    public fun advanceLogins(): List<SshClient>
+    public fun processLogins(): List<ClientConnection>
 
-    /** Whether a login has more to do at once, so the next [waitForActivity] shouldn't wait. */
-    public val hasMoreLoginWork: Boolean
+    /** Whether a login has more to do at once, so the next [waitForEvents] shouldn't wait. */
+    public val hasPendingLoginWork: Boolean
 
-    /** Makes [waitForActivity] also wake when [fd] is readable, as for the shutdown pipe. */
-    public fun wakeWhenReadable(fd: Int)
+    /** Makes [waitForEvents] also wake when [fd] is readable, as for the shutdown pipe. */
+    public fun alsoWakeOn(fd: Int)
 
     /** Closes the logins in progress and stops listening; every client must have been closed before. */
-    public fun close()
+    public fun stop()
 }
 
 /**
  * Starts the server, or returns null if it can't run; [maxConnections] counts logins in progress too. The server
- * calls [wakeAt] with each time that runs out without a signal, a login's limit or a quit's grace, so that the
- * program wakes by then and calls [SshServer.advanceLogins].
+ * calls [wakeAt] with each time that runs out without a signal, a login's limit or a graceful close's grace, so that the
+ * program wakes by then and calls [SshServer.processLogins].
  */
-public fun openSshServer(
+public fun startSshServer(
     port: String,
     hostkey: String,
     maxConnections: Int,
     clock: () -> Duration,
-    events: SshServerEvents,
+    events: LoginListener,
     wakeAt: (Duration) -> Unit,
 ): SshServer? {
     val server = LibSshServer(port, hostkey, maxConnections, clock, events, wakeAt)
     if (server.tryListen()) return server
-    server.close()
+    server.stop()
     return null
 }

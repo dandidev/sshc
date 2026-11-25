@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.LoginRejection
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +16,7 @@ private const val FINGERPRINT = "SHA256:abcdefghijk"
 class LoginTest {
     private var now = Duration.ZERO
     private val session = FakeSshSession()
-    private val events = FakeServerEvents()
+    private val events = FakeLoginListener()
     private val login = Login(session, events, { now })
 
     private fun clientSends(vararg requests: SshRequest) {
@@ -84,7 +84,7 @@ class LoginTest {
         repeat(MAX_AUTH_REQUESTS) { clientSends(SshRequest.PublicKeyAuth.Probe) }
         assertEquals(LoginStatus.Pending, advanceAll(), "at the limit")
         clientSends(SshRequest.PublicKeyAuth.Probe)
-        assertEquals(LoginStatus.Dropped(LoginDropReason.TOO_MANY_AUTH_REQUESTS), advanceAll())
+        assertEquals(LoginStatus.Dropped(LoginRejection.TOO_MANY_AUTH_REQUESTS), advanceAll())
     }
 
     @Test
@@ -140,7 +140,7 @@ class LoginTest {
         now = LOGIN_TIMEOUT - 1.seconds
         assertEquals(LoginStatus.Pending, login.advance(), "before the timeout")
         now = LOGIN_TIMEOUT
-        assertEquals(LoginStatus.Dropped(LoginDropReason.LOGIN_TIMEOUT), login.advance())
+        assertEquals(LoginStatus.Dropped(LoginRejection.LOGIN_TIMEOUT), login.advance())
     }
 
     @Test

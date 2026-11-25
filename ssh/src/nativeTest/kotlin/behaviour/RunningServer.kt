@@ -2,8 +2,8 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.SshClient
-import io.github.dandidev.sshc.ssh.internal.FakeServerEvents
+import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.internal.FakeLoginListener
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.rmdir
@@ -30,7 +30,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     val port: Int = freePort()
 
     /** What the server told its program, in order. */
-    val events = FakeServerEvents()
+    val events = FakeLoginListener()
 
     /** The times the server asked the program to wake at, in order. */
     val wakes = mutableListOf<Duration>()
@@ -46,11 +46,11 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     }
 
     /** Takes turns with [client] and the server until the login is done, and returns the client the server handed over. */
-    fun logIn(client: RawClient): SshClient {
+    fun logIn(client: RawClient): ClientConnection {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.step()
-            server.advanceLogins().firstOrNull()?.let { return it }
+            server.processLogins().firstOrNull()?.let { return it }
             check(start.elapsedNow() < LOGIN_STEP_TIMEOUT) { "the login did not finish within $LOGIN_STEP_TIMEOUT" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }
@@ -58,7 +58,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
 
     /** Closes the server and removes the host key. */
     fun close() {
-        server.close()
+        server.stop()
         unlink(hostKeyPath)
         rmdir(directory)
     }

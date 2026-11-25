@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +18,7 @@ private const val MAX_CONNECTIONS = 2
 class ConnectionsTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
-    private val events = FakeServerEvents()
+    private val events = FakeLoginListener()
     private val wakes = mutableListOf<Duration>()
     private val connections = Connections({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, events, { now }, { wakes += it })
 
@@ -32,7 +32,7 @@ class ConnectionsTest {
     }
 
     // Accepts [session] in one round and finishes its login in the next.
-    private fun logIn(session: FakeSshSession): SshClient {
+    private fun logIn(session: FakeSshSession): ClientConnection {
         waiting += session
         connections.advance()
         session.keyExchange = KeyExchangeStatus.Done
@@ -46,8 +46,8 @@ class ConnectionsTest {
         val bob = logIn(loggingIn("bob", BOB_IP))
         var aliceSignals = 0
         var bobSignals = 0
-        alice.listen { aliceSignals++ }
-        bob.listen { bobSignals++ }
+        alice.notifyOnActivity { aliceSignals++ }
+        bob.notifyOnActivity { bobSignals++ }
         aliceSession.isConnected = false
         connections.advance()
         assertEquals(1, aliceSignals)
@@ -102,7 +102,7 @@ class ConnectionsTest {
         connections.advance()
         assertTrue(over.isClosed)
         assertEquals(emptyList(), over.answers)
-        assertEquals(listOf(LoginDropReason.TOO_MANY_CONNECTIONS), events.drops)
+        assertEquals(listOf(LoginRejection.TOO_MANY_CONNECTIONS), events.drops)
     }
 
     @Test
@@ -110,7 +110,7 @@ class ConnectionsTest {
         val alice = logIn(loggingIn("alice", ALICE_IP))
         waiting += probing(BOB_IP)
         connections.advance()
-        alice.close()
+        alice.closeNow()
         val next = probing(ALICE_IP)
         waiting += next
         connections.advance()
@@ -125,7 +125,7 @@ class ConnectionsTest {
         connections.advance()
         now = LOGIN_TIMEOUT
         connections.advance()
-        assertEquals(listOf(LoginDropReason.LOGIN_TIMEOUT), events.drops)
+        assertEquals(listOf(LoginRejection.LOGIN_TIMEOUT), events.drops)
         assertTrue(client.isClosed)
     }
 
@@ -145,9 +145,9 @@ class ConnectionsTest {
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_IP)
         val client = logIn(session)
-        assertEquals("alice", client.username)
-        assertEquals("SHA256:alice", client.fingerprint)
-        assertEquals(ALICE_IP, client.clientIp)
+        assertEquals("alice", client.sshUsername)
+        assertEquals("SHA256:alice", client.keyFingerprint)
+        assertEquals(ALICE_IP, client.ipAddress)
         assertTrue(connections.advance().isEmpty(), "handed over once")
     }
 
@@ -161,7 +161,7 @@ class ConnectionsTest {
         val client = logIn(session)
         assertTrue(wasReadBeforeJoining)
         assertTrue(session.hasJoinedWatcher)
-        assertEquals("hello\r", client.takeInput().bytes.single().decodeToString())
+        assertEquals("hello\r", client.takeReceived().chunks.single().decodeToString())
     }
 
     @Test

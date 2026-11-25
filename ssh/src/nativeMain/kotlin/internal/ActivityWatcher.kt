@@ -22,7 +22,7 @@ import platform.posix.POLLIN
 internal class ActivityWatcher {
     private val event = ssh_event_new() ?: error("ssh_event_new failed")
 
-    /** Wakes [waitForActivity] when [fd] becomes readable. */
+    /** Wakes [waitForEvents] when [fd] becomes readable. */
     fun watch(fd: Int) {
         ssh_event_add_fd(event, fd, POLLIN.toShort(), onReadable, null)
     }
@@ -43,7 +43,7 @@ internal class ActivityWatcher {
     }
 
     /** Waits until something is readable, for at most [timeoutMs] milliseconds; 0 doesn't wait, -1 waits as long as it takes. */
-    fun waitForActivity(timeoutMs: Int) {
+    fun waitForEvents(timeoutMs: Int) {
         ssh_event_dopoll(event, timeoutMs)
     }
 

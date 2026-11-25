@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.LoginRejection
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,14 +21,14 @@ class ServerEventsTest {
 
     @Test
     fun `a dropped login is logged with its reason`() {
-        events().onLoginDropped("203.0.113.7", LoginDropReason.TOO_MANY_AUTH_REQUESTS)
+        events().loginRejected("203.0.113.7", LoginRejection.TOO_MANY_AUTH_REQUESTS)
         val line = logged().single()
         assertTrue(line.endsWith(";DROP;;203.0.113.7;;;;TOO_MANY_AUTH_REQUESTS;"), line)
     }
 
     @Test
     fun `an error goes to the log as it is`() {
-        events().onError("kex error: no common algorithm")
+        events().error("kex error: no common algorithm")
         assertTrue(logged().single().endsWith(";NOTE;;;;;;;kex error: no common algorithm"))
     }
 }

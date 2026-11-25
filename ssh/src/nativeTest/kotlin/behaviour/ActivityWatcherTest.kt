@@ -26,26 +26,26 @@ class ActivityWatcherTest {
     fun `returns at once for a watched socket that is readable`() = withWatcher { watcher, readable, _ ->
         watcher.watch(readable.watched)
         readable.makeReadable()
-        assertTrue(elapsedMs { watcher.waitForActivity(TIMEOUT_MS * 5) } < SOON, "it waited")
+        assertTrue(elapsedMs { watcher.waitForEvents(TIMEOUT_MS * 5) } < SOON, "it waited")
     }
 
     @Test
     fun `waits out the timeout when everything watched is quiet`() = withWatcher { watcher, _, quiet ->
         watcher.watch(quiet.watched)
-        assertTrue(elapsedMs { watcher.waitForActivity(TIMEOUT_MS) } >= NOT_BEFORE, "it returned early")
+        assertTrue(elapsedMs { watcher.waitForEvents(TIMEOUT_MS) } >= NOT_BEFORE, "it returned early")
     }
 
     @Test
     fun `does not wait with timeout 0`() = withWatcher { watcher, _, quiet ->
         watcher.watch(quiet.watched)
-        assertTrue(elapsedMs { watcher.waitForActivity(0) } < SOON, "it waited")
+        assertTrue(elapsedMs { watcher.waitForEvents(0) } < SOON, "it waited")
     }
 
     @Test
     fun `only wakes for a socket and leaves its bytes to be read`() = withWatcher { watcher, readable, _ ->
         watcher.watch(readable.watched)
         readable.makeReadable()
-        watcher.waitForActivity(TIMEOUT_MS)
+        watcher.waitForEvents(TIMEOUT_MS)
         assertTrue(readable.hasBytes(), "the watcher took the bytes")
     }
 
@@ -55,7 +55,7 @@ class ActivityWatcherTest {
         watcher.watch(readable.watched)
         watcher.unwatch(readable.watched)
         readable.makeReadable()
-        assertTrue(elapsedMs { watcher.waitForActivity(TIMEOUT_MS) } >= NOT_BEFORE, "it woke for the unwatched socket")
+        assertTrue(elapsedMs { watcher.waitForEvents(TIMEOUT_MS) } >= NOT_BEFORE, "it woke for the unwatched socket")
     }
 
     @Test
@@ -63,7 +63,7 @@ class ActivityWatcherTest {
         withLoggedInSession { _, client, session ->
             watcher.watch(session.handle)
             client.reset()
-            assertTrue(elapsedMs { watcher.waitForActivity(TIMEOUT_MS * 5) } < SOON, "it waited")
+            assertTrue(elapsedMs { watcher.waitForEvents(TIMEOUT_MS * 5) } < SOON, "it waited")
             assertEquals(0, ssh_is_connected(session.handle))
             watcher.unwatch(session.handle)
         }
@@ -76,7 +76,7 @@ class ActivityWatcherTest {
             watcher.watch(session.handle)
             watcher.unwatch(session.handle)
             client.reset()
-            assertTrue(elapsedMs { watcher.waitForActivity(TIMEOUT_MS) } >= NOT_BEFORE, "it woke")
+            assertTrue(elapsedMs { watcher.waitForEvents(TIMEOUT_MS) } >= NOT_BEFORE, "it woke")
             assertTrue(ssh_is_connected(session.handle) != 0)
         }
     }
@@ -88,7 +88,7 @@ class ActivityWatcherTest {
                 recorder.install(session.channel)
                 watcher.watch(session.handle)
                 client.send("hello\n")
-                repeat(RETRIES) { if ("data:hello\n" !in recorder.events) watcher.waitForActivity(PAUSE_MS) }
+                repeat(RETRIES) { if ("data:hello\n" !in recorder.events) watcher.waitForEvents(PAUSE_MS) }
                 assertTrue("data:hello\n" in recorder.events, recorder.events.toString())
                 watcher.unwatch(session.handle)
             }

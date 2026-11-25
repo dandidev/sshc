@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.ssh.SshServerEvents
+import io.github.dandidev.sshc.ssh.LoginListener
 import kotlin.time.Duration
 
 /**
@@ -14,11 +14,11 @@ internal class LibSshServer(
     hostkey: String,
     maxConnections: Int,
     clock: () -> Duration,
-    events: SshServerEvents,
+    events: LoginListener,
     wakeAt: (Duration) -> Unit,
 ) : SshServer {
     private val watcher = ActivityWatcher()
-    private val listener = SshListener(port, hostkey, watcher, events::onError)
+    private val listener = SshListener(port, hostkey, watcher, events::error)
     private val connections = Connections(listener::acceptOrNull, maxConnections, events, clock, wakeAt)
     private val watchedFds = mutableListOf<Int>()
 
@@ -29,15 +29,15 @@ internal class LibSshServer(
         return true
     }
 
-    override fun waitForActivity(timeoutMs: Int) = watcher.waitForActivity(timeoutMs)
+    override fun waitForEvents(timeoutMs: Int) = watcher.waitForEvents(timeoutMs)
 
-    override fun advanceLogins(): List<SshClient> = connections.advance()
+    override fun processLogins(): List<ClientConnection> = connections.advance()
 
-    override val hasMoreLoginWork: Boolean get() = connections.hasMoreWork
+    override val hasPendingLoginWork: Boolean get() = connections.hasMoreWork
 
-    override fun wakeWhenReadable(fd: Int) = watchFd(fd)
+    override fun alsoWakeOn(fd: Int) = watchFd(fd)
 
-    override fun close() {
+    override fun stop() {
         connections.close()
         watchedFds.forEach(watcher::unwatch)
         watcher.close()

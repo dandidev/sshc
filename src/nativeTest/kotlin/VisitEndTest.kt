@@ -6,7 +6,7 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
-import io.github.dandidev.sshc.ssh.ClientOverflow
+import io.github.dandidev.sshc.ssh.Buffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,7 +24,7 @@ class VisitEndTest {
             return chat.apply(command)
         }
     }
-    private val client = FakeSshClient("alice")
+    private val client = FakeClientConnection("alice")
 
     // Another person in the chat, to see what reaches it.
     private val bob = join("bob").also { it.takeEvents() }
@@ -83,7 +83,7 @@ class VisitEndTest {
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
         val visit = connect()
-        client.overflow = ClientOverflow.OUTPUT
+        client.overflowedBuffer = Buffer.OUTPUT
         visit.sendOutput()
         assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.ending)
         assertTrue(visit.shouldClose)
@@ -92,7 +92,7 @@ class VisitEndTest {
     @Test
     fun `input over the limit drops the client and tells it why once`() {
         val visit = connect()
-        client.overflow = ClientOverflow.INPUT
+        client.overflowedBuffer = Buffer.INPUT
         client.clientSends("lost\r")
         visit.processInput()
         visit.processInput()
@@ -109,7 +109,7 @@ class VisitEndTest {
         visit.refresh()
         assertFalse(visit.shouldClose, "while the client closes")
         assertEquals(LeaveReason.Quit, visit.ending, "decided at once")
-        client.hasEnded = true
+        client.isDisconnected = true
         visit.refresh()
         assertTrue(visit.shouldClose)
         assertEquals(LeaveReason.Quit, visit.ending)
@@ -118,8 +118,8 @@ class VisitEndTest {
     @Test
     fun `a client that has ended closes the visit and is a lost connection`() {
         val visit = connect()
-        client.endError = "Socket error: disconnected"
-        client.hasEnded = true
+        client.disconnectReason = "Socket error: disconnected"
+        client.isDisconnected = true
         visit.refresh()
         assertTrue(visit.shouldClose)
         assertEquals(LeaveReason.Lost("Socket error: disconnected"), visit.ending)
@@ -128,7 +128,7 @@ class VisitEndTest {
     @Test
     fun `a lost connection that libssh did not explain has no explanation`() {
         val visit = connect()
-        client.hasEnded = true
+        client.isDisconnected = true
         visit.refresh()
         assertEquals(LeaveReason.Lost(null), visit.ending)
     }
@@ -143,7 +143,7 @@ class VisitEndTest {
     @Test
     fun `a quit is a quit and not a lost connection even when the client then ends`() {
         val visit = quitting()
-        client.hasEnded = true
+        client.isDisconnected = true
         visit.refresh()
         assertEquals(LeaveReason.Quit, visit.ending)
     }
@@ -159,9 +159,9 @@ class VisitEndTest {
     @Test
     fun `a drop stays a drop when the client then ends`() {
         val visit = connect()
-        client.overflow = ClientOverflow.INPUT
+        client.overflowedBuffer = Buffer.INPUT
         visit.processInput()
-        client.hasEnded = true
+        client.isDisconnected = true
         visit.refresh()
         assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.ending)
     }
@@ -198,7 +198,7 @@ class VisitEndTest {
         val visit = connect()
         client.clientSends("/quit\r")
         visit.processInput()
-        client.hasEnded = true
+        client.isDisconnected = true
         visit.sendOutput()
         assertNull(client.quitStatus)
         assertTrue(visit.shouldClose)
@@ -216,10 +216,10 @@ class VisitEndTest {
     @Test
     fun `a later drop reason replaces an earlier one`() {
         val visit = connect()
-        client.overflow = ClientOverflow.INPUT
+        client.overflowedBuffer = Buffer.INPUT
         visit.processInput()
         assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.ending)
-        client.overflow = ClientOverflow.OUTPUT
+        client.overflowedBuffer = Buffer.OUTPUT
         visit.sendOutput()
         assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.ending)
     }

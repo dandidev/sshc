@@ -3,8 +3,8 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
-import io.github.dandidev.sshc.ssh.ClientOverflow
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Terminal
 
@@ -16,7 +16,7 @@ private const val EXIT_STATUS_OK = 0
  * so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
-    private val client: SshClient,
+    private val client: ClientConnection,
     val user: User,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
@@ -36,7 +36,7 @@ internal class Visit(
         data object Closed : Phase
     }
 
-    private val terminal = Terminal(output = { client.enqueue(it.encodeToByteArray()) })
+    private val terminal = Terminal(output = { client.queue(it.encodeToByteArray()) })
     private val commandContext = CommandContext(
         user, terminal,
         propose = commandLog::propose,
@@ -48,7 +48,7 @@ internal class Visit(
     private var isQuitRequested = false
     private var isFlooding = false
 
-    val clientIp: String get() = client.clientIp
+    val clientIp: String get() = client.ipAddress
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
@@ -65,7 +65,7 @@ internal class Visit(
             return when {
                 dropped != null -> LeaveReason.Dropped(dropped)
                 isQuitRequested -> LeaveReason.Quit
-                phase is Phase.Ending -> LeaveReason.Lost(client.endError)
+                phase is Phase.Ending -> LeaveReason.Lost(client.disconnectReason)
                 else -> null
             }
         }
@@ -82,14 +82,14 @@ internal class Visit(
      */
     fun processInput() {
         if (isClosed) return
-        val received = client.takeInput()
-        if (client.overflow == ClientOverflow.INPUT && dropReason != DropReason.INPUT_OVERFLOW) dropForInputOverflow()
-        for (bytes in received.bytes) {
+        val received = client.takeReceived()
+        if (client.overflowedBuffer == Buffer.INPUT && dropReason != DropReason.INPUT_OVERFLOW) dropForInputOverflow()
+        for (bytes in received.chunks) {
             if (shouldClose) break
             receive(bytes)
             if (isFlooding) markDropped(DropReason.FLOODING)
         }
-        if (received.hasEnded) handleInputEnd()
+        if (received.isEndOfInput) handleInputEnd()
     }
 
     /** Shows the person what happened to them, unless they have quit. */
@@ -100,21 +100,21 @@ internal class Visit(
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
     fun sendOutput() {
         if (!isProducingOutput) return
-        client.send()
-        if (client.overflow == ClientOverflow.OUTPUT) markDropped(DropReason.NOT_READING)
+        client.flush()
+        if (client.overflowedBuffer == Buffer.OUTPUT) markDropped(DropReason.NOT_READING)
         if (isQuitRequested && phase == Phase.Open) {
-            if (client.hasEnded) end() else beginQuit()
+            if (client.isDisconnected) end() else beginQuit()
         }
     }
 
     /** Brings the state up to date after the visit was signalled or something was sent to it. */
     fun refresh() {
-        if ((phase == Phase.Open || phase == Phase.Quitting) && client.hasEnded) end()
+        if ((phase == Phase.Open || phase == Phase.Quitting) && client.isDisconnected) end()
     }
 
     /** Sends what it can of the output, then frees the client. */
     fun close() {
-        client.close()
+        client.closeNow()
         phase = Phase.Closed
     }
 
@@ -187,7 +187,7 @@ internal class Visit(
     private fun promptText() = ChatView.show(Prompt(user.profile))
 
     private fun beginQuit() {
-        client.quit(EXIT_STATUS_OK)
+        client.closeGracefully(EXIT_STATUS_OK)
         phase = Phase.Quitting
     }
 }

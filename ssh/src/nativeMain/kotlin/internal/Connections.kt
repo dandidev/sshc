@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.SshClient
-import io.github.dandidev.sshc.ssh.SshServerEvents
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.LoginListener
 import kotlin.time.Duration
 
 /**
@@ -14,7 +14,7 @@ import kotlin.time.Duration
 internal class Connections(
     private val acceptOrNull: () -> SshSession?,
     private val maxConnections: Int,
-    private val events: SshServerEvents,
+    private val events: LoginListener,
     private val clock: () -> Duration,
     private val wakeAt: (Duration) -> Unit,
 ) {
@@ -29,10 +29,10 @@ internal class Connections(
      * Signals the clients that have ended, accepts a client within the limit, advances every login, and returns
      * the finished ones.
      */
-    fun advance(): List<SshClient> {
+    fun advance(): List<ClientConnection> {
         signalEndedClients()
         admitNewClient()
-        val finished = mutableListOf<SshClient>()
+        val finished = mutableListOf<ClientConnection>()
         val logins = pending.iterator()
         while (logins.hasNext()) {
             val login = logins.next()
@@ -40,7 +40,7 @@ internal class Connections(
                 LoginStatus.Pending -> continue
                 LoginStatus.Failed -> login.close()
                 is LoginStatus.Dropped -> {
-                    events.onLoginDropped(login.clientIp, status.reason)
+                    events.loginRejected(login.clientIp, status.reason)
                     login.close()
                 }
                 is LoginStatus.Ready -> finished += handOver(login, status)
@@ -60,7 +60,7 @@ internal class Connections(
     private fun admitNewClient() {
         val session = acceptOrNull() ?: return
         if (pending.size + handedOver.size >= maxConnections) {
-            events.onLoginDropped(session.clientIp, LoginDropReason.TOO_MANY_CONNECTIONS)
+            events.loginRejected(session.clientIp, LoginRejection.TOO_MANY_CONNECTIONS)
             session.close()
             return
         }
@@ -79,7 +79,7 @@ internal class Connections(
         handedOver.forEach(LoggedInClient::signalIfEnded)
     }
 
-    private fun handOver(login: Login, ready: LoginStatus.Ready): SshClient {
+    private fun handOver(login: Login, ready: LoginStatus.Ready): ClientConnection {
         lateinit var client: LoggedInClient
         client = LoggedInClient(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
         client.start()

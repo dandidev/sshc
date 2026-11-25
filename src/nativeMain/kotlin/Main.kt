@@ -3,7 +3,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.ssh.openSshServer
+import io.github.dandidev.sshc.ssh.startSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
 import platform.posix.SIGPIPE
@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
     val schedule = WakeSchedule()
-    val server = openSshServer(
+    val server = startSshServer(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
@@ -49,7 +49,7 @@ fun main(args: Array<String>) {
         events = ServerEvents(log),
         wakeAt = schedule::wakeAt,
     ) ?: exitProcess(EXIT_STARTUP_FAILED)
-    server.wakeWhenReadable(ShutdownSignal.fd)
+    server.alsoWakeOn(ShutdownSignal.fd)
 
     val eventLoop = EventLoop(
         server, log, clock, schedule = schedule,
@@ -61,7 +61,7 @@ fun main(args: Array<String>) {
         val reactorJob = launch(newSingleThreadContext("reactor")) { eventLoop.run() }
 
         reactorJob.join() // returns once signalled, with all connections closed
-        server.close() // with the logins still in progress, once the reactor no longer runs
+        server.stop() // with the logins still in progress, once the reactor no longer runs
 
         log.write(LogEntry.Note("Server stopped."))
         log.close()
