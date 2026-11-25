@@ -1,22 +1,22 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.ClientInput
-import io.github.dandidev.sshc.ssh.ClientOverflow
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.Received
+import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.ClientConnection
 
 /**
  * A logged-in client without SSH: a test plays what the client sends and how its connection fares, and
  * reads what was sent to it, whether it was told to quit, and how it was closed.
  */
-internal class FakeSshClient(
-    override val username: String = "alice",
-    override val clientIp: String = "203.0.113.7",
-) : SshClient {
-    override val fingerprint = "SHA256:$username"
-    override var overflow: ClientOverflow? = null
-    override var endError: String? = null
+internal class FakeClientConnection(
+    override val sshUsername: String = "alice",
+    override val ipAddress: String = "203.0.113.7",
+) : ClientConnection {
+    override val keyFingerprint = "SHA256:$sshUsername"
+    override var overflowedBuffer: Buffer? = null
+    override var disconnectReason: String? = null
     // Like the real client, it signals when its connection ends, as libssh gives the program no other sign.
-    override var hasEnded: Boolean
+    override var isDisconnected: Boolean
         get() = isEnded
         set(value) {
             isEnded = value
@@ -65,33 +65,33 @@ internal class FakeSshClient(
     /** What was sent since the last call. */
     fun takeSentText(): String = sent.also { sent = "" }
 
-    override fun listen(onActivity: () -> Unit) {
+    override fun notifyOnActivity(onActivity: () -> Unit) {
         this.onActivity = onActivity
         isListenedTo = true
         if (received.isNotEmpty() || hasInputEnded) onActivity()
     }
 
-    override fun takeInput(): ClientInput =
-        ClientInput(received.toList(), hasInputEnded).also {
+    override fun takeReceived(): Received =
+        Received(received.toList(), hasInputEnded).also {
             received.clear()
             hasInputEnded = false
         }
 
-    override fun enqueue(bytes: ByteArray) {
+    override fun queue(bytes: ByteArray) {
         unsent += bytes.decodeToString()
     }
 
-    override fun send() {
+    override fun flush() {
         if (quitStatus != null) return
         sent += unsent
         unsent = ""
     }
 
-    override fun quit(exitStatus: Int) {
+    override fun closeGracefully(exitStatus: Int) {
         quitStatus = exitStatus
     }
 
-    override fun close(exitStatus: Int?) {
+    override fun closeNow(exitStatus: Int?) {
         sent += unsent
         unsent = ""
         closeStatus = exitStatus

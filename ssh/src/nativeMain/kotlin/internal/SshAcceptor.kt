@@ -53,10 +53,10 @@ private const val KEEPALIVE_PROBES = 3
 private const val UNACKED_DATA_TIMEOUT_MS = 90_000
 
 /** The listening socket, which makes every accepted socket non-blocking and able to notice a vanished peer. */
-internal class SshListener(
+internal class SshAcceptor(
     private val port: String,
     private val hostkey: String,
-    private val watcher: ActivityWatcher,
+    private val poller: Poller,
     private val onError: (String) -> Unit,
 ) {
     private val bind = ssh_bind_new() ?: error("ssh_bind_new failed")
@@ -64,7 +64,7 @@ internal class SshListener(
     val fd: Int get() = ssh_bind_get_fd(bind)
 
     /** Binds the port and loads the host key; false means the server can't run. */
-    fun tryListen(): Boolean {
+    fun tryStartListening(): Boolean {
         memScoped {
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_BINDPORT_STR, port.cstr.ptr)
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
@@ -80,8 +80,8 @@ internal class SshListener(
     }
 
     /** Accepts the next waiting connection, or returns null if none waits. */
-    fun acceptOrNull(): SshSession? {
-        if (!hasWaitingConnection()) return null
+    fun acceptSessionOrNull(): SshSession? {
+        if (!hasPendingConnection()) return null
         val session = ssh_new()
         if (session == null) {
             onError("accept error: ssh_new failed")
@@ -95,14 +95,14 @@ internal class SshListener(
         ssh_set_blocking(session, 0)
         // libssh leaves the socket blocking, and a client that stops reading would then stop the reactor.
         fcntl(ssh_get_fd(session), F_SETFL, O_NONBLOCK)
-        enableDeadPeerDetection(ssh_get_fd(session))
-        return LibSshSession(session, watcher)
+        enableKeepalive(ssh_get_fd(session))
+        return LibSshSession(session, poller)
     }
 
     /** Frees the bind, which also closes the listening socket. */
     fun close() = ssh_bind_free(bind)
 
-    private fun hasWaitingConnection(): Boolean = memScoped {
+    private fun hasPendingConnection(): Boolean = memScoped {
         val listening = alloc<pollfd>()
         listening.fd = fd
         listening.events = POLLIN.toShort()
@@ -112,7 +112,7 @@ internal class SshListener(
     // A peer that vanishes without a FIN (network loss, power cut) looks connected forever, so
     // let the kernel fail the socket: keepalive covers idle links, the user timeout unacked data.
     // Best effort: if a call fails the session still works, only detection is slower.
-    private fun enableDeadPeerDetection(fd: Int) {
+    private fun enableKeepalive(fd: Int) {
         fun set(level: Int, option: Int, optValue: Int) = memScoped {
             val v = alloc<IntVar>().apply { value = optValue }
             setsockopt(fd, level, option, v.ptr, sizeOf<IntVar>().convert())

@@ -32,8 +32,8 @@ class VisitTest {
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
-        val client = FakeSshClient(nick)
-        val user = commandLog.propose(ChatCommand.Join(client.fingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.fingerprint)!! }
+        val client = FakeClientConnection(nick)
+        val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
         val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.deliverEvents() }
 
         fun send(text: String) {
@@ -49,7 +49,7 @@ class VisitTest {
         // What arrived since the last read, once it's delivered.
         fun read(): String {
             visit.deliverEvents()
-            client.send()
+            client.flush()
             return client.takeSentText()
         }
 

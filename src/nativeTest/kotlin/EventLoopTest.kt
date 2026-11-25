@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.ClientOverflow
+import io.github.dandidev.sshc.ssh.Buffer
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,7 +45,7 @@ class EventLoopTest {
 
     @Test
     fun `a client whose login is done joins the chat in that round`() {
-        val alice = FakeSshClient("alice")
+        val alice = FakeClientConnection("alice")
         server.rounds += { server.loggedIn += alice }
         server.rounds += { assertTrue("Welcome" in alice.takeSentText(), "welcomed in the first round") }
         run()
@@ -54,7 +54,7 @@ class EventLoopTest {
 
     @Test
     fun `a client with a name the chat refuses is told why and dropped`() {
-        val hostile = FakeSshClient("ali\u0007ce", clientIp = "203.0.113.9")
+        val hostile = FakeClientConnection("ali\u0007ce", ipAddress = "203.0.113.9")
         server.rounds += { server.loggedIn += hostile }
         run()
         assertTrue(hostile.takeSentText().contains(INVALID_NAME_NOTICE))
@@ -66,8 +66,8 @@ class EventLoopTest {
 
     @Test
     fun `what a client sends is served in the round it arrives`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        val alice = FakeClientConnection("alice")
+        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.clientSends("hello\r") }
         server.rounds += { assertTrue("hello" in bob.takeSentText(), "bob sees it in the same round") }
@@ -76,10 +76,10 @@ class EventLoopTest {
 
     @Test
     fun `a client dropped while events are delivered to it is closed in that round`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        val alice = FakeClientConnection("alice")
+        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { bob.overflow = ClientOverflow.OUTPUT; alice.clientSends("hello\r") }
+        server.rounds += { bob.overflowedBuffer = Buffer.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
         assertTrue(logged().any { it.endsWith(";LEAVE;2;;;;;DROPPED;NOT_READING") }, "$logLines")
@@ -87,7 +87,7 @@ class EventLoopTest {
 
     @Test
     fun `a shutdown tells the chatting users and closes every connection`() {
-        val alice = FakeSshClient("alice")
+        val alice = FakeClientConnection("alice")
         server.rounds += { server.loggedIn += alice }
         server.rounds += { alice.takeSentText() }
         run()
@@ -97,8 +97,8 @@ class EventLoopTest {
 
     @Test
     fun `the reactor doesn't wait while the server has more login work`() {
-        server.rounds += { server.hasMoreLoginWork = true }
-        server.rounds += { server.hasMoreLoginWork = false }
+        server.rounds += { server.hasPendingLoginWork = true }
+        server.rounds += { server.hasPendingLoginWork = false }
         server.rounds += {}
         run()
         assertEquals(listOf(NO_LIMIT, 0, NO_LIMIT), server.timeouts.take(3))
@@ -139,8 +139,8 @@ class EventLoopTest {
 
     @Test
     fun `the reactor does not look for a connection that ended without a sign`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        val alice = FakeClientConnection("alice")
+        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
         server.rounds += { bob.takeSentText(); alice.endWithoutSignal(); now += TIME_FOR_A_CHECK }
         server.rounds += {}
@@ -150,10 +150,10 @@ class EventLoopTest {
 
     @Test
     fun `a person whose connection was lost leaves at once`() {
-        val alice = FakeSshClient("alice")
-        val bob = FakeSshClient("bob", clientIp = "203.0.113.8")
+        val alice = FakeClientConnection("alice")
+        val bob = FakeClientConnection("bob", ipAddress = "203.0.113.8")
         server.rounds += { server.loggedIn += alice; server.loggedIn += bob }
-        server.rounds += { bob.takeSentText(); alice.hasEnded = true }
+        server.rounds += { bob.takeSentText(); alice.isDisconnected = true }
         server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the connection was lost") }
         run()
     }

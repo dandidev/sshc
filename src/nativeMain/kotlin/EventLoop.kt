@@ -2,7 +2,7 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.User
-import io.github.dandidev.sshc.ssh.SshClient
+import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
@@ -32,13 +32,13 @@ internal class EventLoop(
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
             val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
-            server.waitForActivity(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
+            server.waitForEvents(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
             if (tryConsumeShutdownRequest()) break
             // Read before anyone looks at a deadline, so that what is forgotten here is due for whoever looks.
             schedule.dropPassed(clock())
 
-            server.advanceLogins().forEach(::letIn)
-            hasMoreWork = server.hasMoreLoginWork
+            server.processLogins().forEach(::letIn)
+            hasMoreWork = server.hasPendingLoginWork
             serveInputs()                  // before events, so the others see a departure at once
             serveEvents()
         }
@@ -47,9 +47,9 @@ internal class EventLoop(
         log.write(LogEntry.Note("Reactor stopped."))
     }
 
-    private fun letIn(client: SshClient) {
+    private fun letIn(client: ClientConnection) {
         val visit = visits.open(client) ?: return
-        client.listen(onActivity = { visitsWithActivity += visit }) // after the welcome, which comes first
+        client.notifyOnActivity(onActivity = { visitsWithActivity += visit }) // after the welcome, which comes first
         // What piled up while the person had no visit gave no signal when it came after the first event.
         usersWithEvents += visit.user
     }

@@ -2,10 +2,10 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.internal.FakeServerEvents
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.internal.FakeLoginListener
 import io.github.dandidev.sshc.ssh.internal.LOGIN_TIMEOUT
-import io.github.dandidev.sshc.ssh.openSshServer
+import io.github.dandidev.sshc.ssh.startSshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.rmdir
 import platform.posix.unlink
@@ -24,8 +24,8 @@ private val NOT_BEFORE = 300.milliseconds
 
 /**
  * What the program's `LibSshServer` joins and frees, measured against real loopback connections with libssh 0.12.2:
- * listening, the wait that its watcher gives, the logins it runs and hands over, the limit it enforces, and the order
- * in which `close` lets go. Layer 2: its parts (`SshListener`, `Connections`, `ActivityWatcher`) have tests of their own.
+ * listening, the wait that its poller gives, the logins it runs and hands over, the limit it enforces, and the order
+ * in which `close` lets go. Layer 2: its parts (`SshAcceptor`, `ConnectionTable`, `Poller`) have tests of their own.
  */
 class LibSshServerTest {
     @Test
@@ -42,7 +42,7 @@ class LibSshServerTest {
     fun `is not opened when the host key file is missing`() {
         val directory = createTempDirectory()
         try {
-            assertNull(openSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }, FakeServerEvents(), {}))
+            assertNull(startSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }, FakeLoginListener(), {}))
         } finally {
             rmdir(directory)
         }
@@ -53,7 +53,7 @@ class LibSshServerTest {
         val directory = createTempDirectory()
         val hostKey = "$directory/hostkey".also { writeHostKey(it) }
         try {
-            assertNull(openSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }, FakeServerEvents(), {}))
+            assertNull(startSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }, FakeLoginListener(), {}))
         } finally {
             unlink(hostKey)
             rmdir(directory)
@@ -64,7 +64,7 @@ class LibSshServerTest {
     fun `wakes the wait when a client connects`() = withRunningServer { running ->
         val client = TcpProbe.startConnecting(running.port)
         try {
-            assertTrue(elapsed { running.server.waitForActivity(TIMEOUT_MS * 5) } < SOON, "it waited")
+            assertTrue(elapsed { running.server.waitForEvents(TIMEOUT_MS * 5) } < SOON, "it waited")
         } finally {
             TcpProbe.close(client)
         }
@@ -72,15 +72,15 @@ class LibSshServerTest {
 
     @Test
     fun `waits out the timeout when nothing happens`() = withRunningServer { running ->
-        assertTrue(elapsed { running.server.waitForActivity(TIMEOUT_MS) } >= NOT_BEFORE, "it returned early")
+        assertTrue(elapsed { running.server.waitForEvents(TIMEOUT_MS) } >= NOT_BEFORE, "it returned early")
     }
 
     @Test
     fun `wakes the wait for another socket the program asked it to watch`() = withRunningServer { running ->
         withSocketPair { pair ->
-            running.server.wakeWhenReadable(pair.watched)
+            running.server.alsoWakeOn(pair.watched)
             pair.makeReadable()
-            assertTrue(elapsed { running.server.waitForActivity(TIMEOUT_MS * 5) } < SOON, "it waited")
+            assertTrue(elapsed { running.server.waitForEvents(TIMEOUT_MS * 5) } < SOON, "it waited")
         }
     }
 
@@ -89,9 +89,9 @@ class LibSshServerTest {
         val raw = RawClient(running.port)
         try {
             val client = running.logIn(raw)
-            assertEquals(RawClient.USER, client.username)
-            assertEquals("127.0.0.1", client.clientIp)
-            client.close()
+            assertEquals(RawClient.USER, client.sshUsername)
+            assertEquals("127.0.0.1", client.ipAddress)
+            client.closeNow()
         } finally {
             raw.close()
         }
@@ -99,16 +99,16 @@ class LibSshServerTest {
 
     @Test
     fun `has no more login work when nothing is going on`() = withRunningServer { running ->
-        running.server.advanceLogins()
-        assertFalse(running.server.hasMoreLoginWork)
+        running.server.processLogins()
+        assertFalse(running.server.hasPendingLoginWork)
     }
 
     @Test
     fun `tells the program when a login in progress has to be looked at again`() = withRunningServer { running ->
         val client = TcpProbe.startConnecting(running.port)
         try {
-            running.server.waitForActivity(TIMEOUT_MS * 5)
-            running.server.advanceLogins()
+            running.server.waitForEvents(TIMEOUT_MS * 5)
+            running.server.processLogins()
             assertEquals(listOf(running.now + LOGIN_TIMEOUT), running.wakes)
         } finally {
             TcpProbe.close(client)
@@ -121,13 +121,13 @@ class LibSshServerTest {
         val client = running.logIn(first)
         val second = TcpProbe.startConnecting(running.port)
         try {
-            running.server.waitForActivity(TIMEOUT_MS * 5)
-            running.server.advanceLogins()
-            assertEquals(listOf(LoginDropReason.TOO_MANY_CONNECTIONS), running.events.drops)
+            running.server.waitForEvents(TIMEOUT_MS * 5)
+            running.server.processLogins()
+            assertEquals(listOf(LoginRejection.TOO_MANY_CONNECTIONS), running.events.drops)
             assertTrue(TcpProbe.hasEnded(second))
         } finally {
             TcpProbe.close(second)
-            client.close()
+            client.closeNow()
             first.close()
         }
     }
@@ -145,8 +145,8 @@ class LibSshServerTest {
         val running = RunningServer()
         val client = TcpProbe.startConnecting(running.port)
         try {
-            running.server.waitForActivity(TIMEOUT_MS * 5)
-            running.server.advanceLogins()
+            running.server.waitForEvents(TIMEOUT_MS * 5)
+            running.server.processLogins()
             assertFalse(TcpProbe.hasEnded(client, waitMs = 100), "ended before the close")
             running.close()
             assertTrue(TcpProbe.hasEnded(client))
@@ -160,7 +160,7 @@ class LibSshServerTest {
         val running = RunningServer()
         val raw = RawClient(running.port)
         try {
-            running.logIn(raw).close()
+            running.logIn(raw).closeNow()
         } finally {
             running.close()
             raw.close()

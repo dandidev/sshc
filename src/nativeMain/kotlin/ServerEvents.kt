@@ -1,15 +1,15 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.SshServerEvents
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.LoginListener
 
 /** The program's listener for what the ssh module tells of the logins, giving it to the [log]. Reactor thread only. */
-internal class ServerEvents(private val log: Log) : SshServerEvents {
-    override fun onLoginDropped(clientIp: String, reason: LoginDropReason) {
-        log.write(LogEntry.LoginDropped(clientIp, reason.toDropReason()))
+internal class ServerEvents(private val log: Log) : LoginListener {
+    override fun loginRejected(ipAddress: String, reason: LoginRejection) {
+        log.write(LogEntry.LoginDropped(ipAddress, reason.toDropReason()))
     }
 
-    override fun onError(text: String) {
+    override fun error(text: String) {
         log.write(LogEntry.Note(text))
     }
 }

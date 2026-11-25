@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
-import io.github.dandidev.sshc.ssh.SshClient
-import io.github.dandidev.sshc.ssh.SshServerEvents
+import io.github.dandidev.sshc.ssh.LoginRejection
+import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.LoginListener
 import kotlin.time.Duration
 
 /**
@@ -11,61 +11,61 @@ import kotlin.time.Duration
  * every connection until closed, for [maxConnections], and accepts one a round: more waiting keep the socket
  * readable. Reactor thread only.
  */
-internal class Connections(
-    private val acceptOrNull: () -> SshSession?,
+internal class ConnectionTable(
+    private val acceptSessionOrNull: () -> SshSession?,
     private val maxConnections: Int,
-    private val events: SshServerEvents,
+    private val events: LoginListener,
     private val clock: () -> Duration,
     private val wakeAt: (Duration) -> Unit,
 ) {
-    private val pending = mutableListOf<Login>()
-    private val handedOver = mutableListOf<LoggedInClient>()
+    private val pending = mutableListOf<PendingLogin>()
+    private val handedOver = mutableListOf<LibSshConnection>()
 
     /** Whether a login has more to do without waiting for its socket. */
     var hasMoreWork = false
         private set
 
     /**
-     * Signals the clients that have ended, accepts a client within the limit, advances every login, and returns
+     * Signals the clients that have ended, accepts a client within the limit, steps every login, and returns
      * the finished ones.
      */
-    fun advance(): List<SshClient> {
+    fun processLogins(): List<ClientConnection> {
         signalEndedClients()
         admitNewClient()
-        val finished = mutableListOf<SshClient>()
+        val finished = mutableListOf<ClientConnection>()
         val logins = pending.iterator()
         while (logins.hasNext()) {
             val login = logins.next()
-            when (val status = login.advance()) {
-                LoginStatus.Pending -> continue
-                LoginStatus.Failed -> login.close()
-                is LoginStatus.Dropped -> {
-                    events.onLoginDropped(login.clientIp, status.reason)
+            when (val status = login.step()) {
+                LoginProgress.InProgress -> continue
+                LoginProgress.Failed -> login.close()
+                is LoginProgress.Rejected -> {
+                    events.loginRejected(login.ipAddress, status.reason)
                     login.close()
                 }
-                is LoginStatus.Ready -> finished += handOver(login, status)
+                is LoginProgress.Completed -> finished += handOver(login, status)
             }
             logins.remove()
         }
-        hasMoreWork = pending.any { it.hasMoreWork }
+        hasMoreWork = pending.any { it.hasPendingWork }
         return finished
     }
 
     /** Closes the logins in progress; handed-over clients are the program's to close. */
     fun close() {
-        pending.forEach(Login::close)
+        pending.forEach(PendingLogin::close)
         pending.clear()
     }
 
     private fun admitNewClient() {
-        val session = acceptOrNull() ?: return
+        val session = acceptSessionOrNull() ?: return
         if (pending.size + handedOver.size >= maxConnections) {
-            events.onLoginDropped(session.clientIp, LoginDropReason.TOO_MANY_CONNECTIONS)
+            events.loginRejected(session.ipAddress, LoginRejection.TOO_MANY_CONNECTIONS)
             session.close()
             return
         }
-        val login = Login(session, events, clock)
-        if (login.advance() != LoginStatus.Pending) {
+        val login = PendingLogin(session, events, clock)
+        if (login.step() != LoginProgress.InProgress) {
             login.close()
             return
         }
@@ -76,13 +76,13 @@ internal class Connections(
     // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,
     // so that it happens after the loop has read the time it forgets the wakes by.
     private fun signalEndedClients() {
-        handedOver.forEach(LoggedInClient::signalIfEnded)
+        handedOver.forEach(LibSshConnection::notifyIfDisconnected)
     }
 
-    private fun handOver(login: Login, ready: LoginStatus.Ready): SshClient {
-        lateinit var client: LoggedInClient
-        client = LoggedInClient(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
-        client.start()
+    private fun handOver(login: PendingLogin, ready: LoginProgress.Completed): ClientConnection {
+        lateinit var client: LibSshConnection
+        client = LibSshConnection(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
+        client.startReading()
         handedOver += client
         return client
     }

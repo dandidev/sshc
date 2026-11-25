@@ -7,7 +7,7 @@ package io.github.dandidev.sshc.ssh.internal
  */
 internal interface SshSession {
     /** The client's numeric address, or "unknown". */
-    val clientIp: String
+    val ipAddress: String
 
     /** Whether the socket still works; a dropped socket gives no other signal. */
     val isConnected: Boolean
@@ -25,10 +25,10 @@ internal interface SshSession {
     fun nextRequestOrNull(): SshRequest?
 
     /** Answers a probe: the client may sign with that key. */
-    fun askForSignature()
+    fun requestSignature()
 
     /** Accepts a signed key: the client is authenticated. */
-    fun acceptAuth()
+    fun acceptAuthentication()
 
     /** Opens the channel the client asked for, which belongs to this session, or returns null. */
     fun acceptChannelOrNull(): SshChannel?
@@ -37,29 +37,29 @@ internal interface SshSession {
     fun acceptShell()
 
     /** Refuses the request, the way libssh does by default. */
-    fun refuse()
+    fun rejectRequest()
 
     /**
      * Discards every later SSH request without a reply: libssh would keep each one nobody takes, so one client
      * could grow the server's memory without limit.
      */
-    fun discardRequests()
+    fun discardFurtherRequests()
 
     /**
-     * Lets the shared ActivityWatcher serve the whole session, where until now it only watched the socket. Call it
+     * Lets the shared Poller serve the whole session, where until now it only watched the socket. Call it
      * once the login is over: libssh polls the shared context while a login reads its requests, and would
      * blame this session for any other session's socket error.
      */
-    fun joinWatcher()
+    fun joinPoller()
 
     /**
-     * Reads what is waiting on the sessions in the shared watcher, without waiting. Call it before writing: a write
+     * Reads what is waiting on the sessions in the shared poller, without waiting. Call it before writing: a write
      * runs libssh's poll on all of them, and if another connection has ended and no poll has read that yet, the
      * write fails the first session written twice, and the client ends as lost with no error.
      */
-    fun pollWithoutWaiting()
+    fun pollNow()
 
-    /** Frees the session, out of the watcher first; nothing may be called after it. */
+    /** Frees the session, out of the poller first; nothing may be called after it. */
     fun close()
 }
 
@@ -75,10 +75,10 @@ internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts and counts. */
     sealed interface PublicKeyAuth : SshRequest {
         /** A question whether a key may be used, asked before signing, so the client doesn't sign for nothing. */
-        data object Probe : PublicKeyAuth
+        data object KeyQuery : PublicKeyAuth
 
         /** A key whose signature libssh has verified. */
-        data class Signed(val username: String, val fingerprint: String) : PublicKeyAuth
+        data class SignedKey(val username: String, val fingerprint: String) : PublicKeyAuth
 
         /** A verified key whose user name or fingerprint couldn't be read. */
         data object Unreadable : PublicKeyAuth
@@ -88,13 +88,13 @@ internal sealed interface SshRequest {
     }
 
     /** Any other way to authenticate, such as a password. */
-    data object OtherAuth : SshRequest
+    data object OtherAuthMethod : SshRequest
 
     /** Opening a session channel, the one the chat runs on. */
     data object SessionChannel : SshRequest
 
     /** Starting a shell on the channel. */
-    data object Shell : SshRequest
+    data object ShellRequest : SshRequest
 
     /** Anything else, such as a pty, `exec` or another kind of channel. */
     data object Other : SshRequest

@@ -15,7 +15,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 ## Rules the design depends on
 - **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
 - **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
-- **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshListener` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
+- **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
 - **The signal handler is C only** (`shutdownsignal.def`): a Kotlin `staticCFunction` can crash a thread that is still starting.
 - **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind the `ssh` contract.
@@ -68,14 +68,14 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `login` / `auth` | the whole login / its authentication step | each other |
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
 | `room` / `conversation` | a place lines go to, `#main` or a private room (code, docs) / a private room as users read of it, in texts and the events behind them (`ConversationLeft`) | one for the other |
-| `drop` / `refuse` | throw a client out / deny one request | each other, `kick` |
-| `close` | free native resources | `release` |
-| `inputEnd` | the client's EOF | `endOfInput` |
-| `enqueue` / `send` / `post` | only queue / really send / give an event to a user | `write`, `flush` |
+| `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
+| `close` / `stop` | free native resources (`closeNow`; `closeGracefully` lets the client close first) / end the server | `release` |
+| `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
+| `queue` / `flush` / `post` | only queue / send what was queued / give an event to a user | `write`; `enqueue` and `send` for these |
 | `takeAll` | take everything from a store | `takePending` |
 | `message` / `sshMessage` | a chat message / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |
-| `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name | `id`, `name` |
+| `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `sshUsername` on a `ClientConnection`) | `id`, `name` |
 | `clock()`, `now: Duration` | monotonic time | wall clock under these names |
 | `*_BYTES` | sizes in bytes | `*_SIZE` |
 
@@ -107,7 +107,7 @@ Also: `try*` has a side effect and returns whether it succeeded; `should*` for a
 - A bug's cause is stated only with evidence (a failing test, a trace); until then it's a hypothesis.
 - After a crash, look at the evidence first.
 - Stop only processes you started, never by name. Ad-hoc checks that only read, or use your own processes, need no asking; mention them in the report.
-- Layers: 1 logic (`quickCheck`), 2 libssh behaviour (`ssh/src/nativeTest/kotlin/behaviour`: a class for each libssh function the `ssh` module calls, and for `LibSshSession`, `LibSshChannel`, `ActivityWatcher` and `LibSshServer`), 3 real binary (`fullCheck`), 4 repetition and load (before a version); see `docs/testing.md`.
+- Layers: 1 logic (`quickCheck`), 2 libssh behaviour (`ssh/src/nativeTest/kotlin/behaviour`: a class for each libssh function the `ssh` module calls, and for `LibSshSession`, `LibSshChannel`, `Poller` and `LibSshServer`), 3 real binary (`fullCheck`), 4 repetition and load (before a version); see `docs/testing.md`.
 
 ## Definition of done
 Every item holds, and the pull request repeats it, ticked:

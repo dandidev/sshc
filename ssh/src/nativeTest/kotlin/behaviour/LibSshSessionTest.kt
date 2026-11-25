@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.internal.ActivityWatcher
+import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
 import io.github.dandidev.sshc.ssh.internal.SshRequest
@@ -55,7 +55,7 @@ class LibSshSessionTest {
     fun `has no error and the loopback address for a session that is fine`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         assertNull(wrapped.session.lastError)
-        assertEquals("127.0.0.1", wrapped.session.clientIp)
+        assertEquals("127.0.0.1", wrapped.session.ipAddress)
     }
 
     @Test
@@ -68,12 +68,12 @@ class LibSshSessionTest {
             if (offered == null) {
                 wrapped.client.stepConnecting()
                 when (wrapped.session.nextRequestOrNull()) {
-                    SshRequest.OtherAuth -> {
+                    SshRequest.OtherAuthMethod -> {
                         sawOtherAuth = true
-                        wrapped.session.refuse()
+                        wrapped.session.rejectRequest()
                     }
                     null -> {}
-                    else -> wrapped.session.refuse()
+                    else -> wrapped.session.rejectRequest()
                 }
                 offered = wrapped.client.offeredAuthMethodsOrNull()
                 usleep(PAUSE_MICROSECONDS)
@@ -88,8 +88,8 @@ class LibSshSessionTest {
         wrapped.awaitKeyExchange()
         wrapped.session.allowOnlyPublicKeyAuth()
         assertEquals(SshRequest.Other, wrapped.nextRequest())
-        wrapped.session.refuse()
-        val signed = assertIs<SshRequest.PublicKeyAuth.Signed>(wrapped.nextRequest())
+        wrapped.session.rejectRequest()
+        val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
         assertEquals(RawClient.USER, signed.username)
         assertEquals(fingerprintOf(wrapped.client.publicKey), signed.fingerprint)
     }
@@ -99,10 +99,10 @@ class LibSshSessionTest {
         wrapped.awaitKeyExchange()
         wrapped.session.allowOnlyPublicKeyAuth()
         wrapped.nextRequest()
-        wrapped.session.refuse()
-        assertEquals(SshRequest.PublicKeyAuth.Probe, wrapped.nextRequest())
-        wrapped.session.askForSignature()
-        assertIs<SshRequest.PublicKeyAuth.Signed>(wrapped.nextRequest())
+        wrapped.session.rejectRequest()
+        assertEquals(SshRequest.PublicKeyAuth.KeyQuery, wrapped.nextRequest())
+        wrapped.session.requestSignature()
+        assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
     }
 
     @Test
@@ -110,12 +110,12 @@ class LibSshSessionTest {
         wrapped.awaitKeyExchange()
         wrapped.session.allowOnlyPublicKeyAuth()
         wrapped.nextRequest()
-        wrapped.session.refuse()
-        assertIs<SshRequest.PublicKeyAuth.Signed>(wrapped.nextRequest())
-        wrapped.session.acceptAuth()
+        wrapped.session.rejectRequest()
+        assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
+        wrapped.session.acceptAuthentication()
         assertEquals(SshRequest.SessionChannel, wrapped.nextRequest())
         assertNotNull(wrapped.session.acceptChannelOrNull())
-        assertEquals(SshRequest.Shell, wrapped.nextRequest())
+        assertEquals(SshRequest.ShellRequest, wrapped.nextRequest())
         assertFalse(wrapped.client.isLoggedIn, "logged in before the shell was accepted")
         wrapped.session.acceptShell()
         wrapped.letClientAct()
@@ -124,14 +124,14 @@ class LibSshSessionTest {
 
     @Test
     fun `gives a request for a pty as another kind and refuse tells the client no`() = withWrappedSession { wrapped ->
-        wrapped.logIn(discardRequests = false)
+        wrapped.logIn(discardFurtherRequests = false)
         wrapped.client.askForPtyOrNull()
         assertEquals(SshRequest.Other, awaitRequestAfterPoll(wrapped))
-        wrapped.session.refuse()
+        wrapped.session.rejectRequest()
         var answer: Int? = null
         repeat(RETRIES) {
             if (answer == null) {
-                wrapped.session.pollWithoutWaiting()
+                wrapped.session.pollNow()
                 answer = wrapped.client.askForPtyOrNull()
                 usleep(PAUSE_MICROSECONDS)
             }
@@ -153,7 +153,7 @@ class LibSshSessionTest {
         wrapped.logIn()
         wrapped.client.askForPtyOrNull()
         repeat(RETRIES) {
-            wrapped.session.pollWithoutWaiting()
+            wrapped.session.pollNow()
             assertNull(wrapped.session.nextRequestOrNull())
             assertNull(wrapped.client.askForPtyOrNull(), "the client got an answer")
             usleep(PAUSE_MICROSECONDS)
@@ -161,21 +161,21 @@ class LibSshSessionTest {
     }
 
     @Test
-    fun `leaves a session that has not joined the watcher alone when its peer resets`() = withWrappedSession { wrapped ->
+    fun `leaves a session that has not joined the poller alone when its peer resets`() = withWrappedSession { wrapped ->
         wrapped.awaitKeyExchange()
         wrapped.client.reset()
         repeat(RETRIES) {
-            wrapped.session.pollWithoutWaiting()
+            wrapped.session.pollNow()
             usleep(PAUSE_MICROSECONDS)
         }
         assertTrue(wrapped.session.isConnected)
     }
 
     @Test
-    fun `finds a session that has joined the watcher ended with the socket error when its peer resets`() = withWrappedSession { wrapped ->
+    fun `finds a session that has joined the poller ended with the socket error when its peer resets`() = withWrappedSession { wrapped ->
         wrapped.logIn()
         wrapped.client.reset()
-        wrapped.session.pollWithoutWaiting()
+        wrapped.session.pollNow()
         assertFalse(wrapped.session.isConnected)
         assertEquals("Socket error: Connection reset by peer", wrapped.session.lastError)
     }
@@ -192,13 +192,13 @@ class LibSshSessionTest {
     fun `closes a session whose peer has reset`() = withWrappedSession { wrapped ->
         wrapped.logIn()
         wrapped.client.reset()
-        wrapped.session.pollWithoutWaiting()
+        wrapped.session.pollNow()
         wrapped.closeSession()
     }
 
     private fun awaitRequestAfterPoll(wrapped: WrappedSession): SshRequest {
         repeat(RETRIES) {
-            wrapped.session.pollWithoutWaiting()
+            wrapped.session.pollNow()
             wrapped.session.nextRequestOrNull()?.let { return it }
             usleep(PAUSE_MICROSECONDS)
         }
@@ -208,13 +208,13 @@ class LibSshSessionTest {
     private inline fun withSessionOfPlainClient(test: (LibSshSession, Int) -> Unit) {
         val server = LoopbackServer()
         val client = TcpProbe.startConnecting(server.port)
-        val watcher = ActivityWatcher()
-        val session = LibSshSession(checkNotNull(server.acceptOrNull()), watcher)
+        val poller = Poller()
+        val session = LibSshSession(checkNotNull(server.acceptSessionOrNull()), poller)
         try {
             test(session, client)
         } finally {
             session.close()
-            watcher.close()
+            poller.close()
             TcpProbe.close(client)
             server.close()
         }

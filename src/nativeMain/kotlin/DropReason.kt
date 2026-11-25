@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.ssh.LoginDropReason
+import io.github.dandidev.sshc.ssh.LoginRejection
 
 /** The reason the server threw a client out, as the log names it, whichever part decided it. */
 internal enum class DropReason {
@@ -13,8 +13,8 @@ internal enum class DropReason {
 }
 
 /** Returns the reason the program logs for a client dropped during its login. */
-internal fun LoginDropReason.toDropReason(): DropReason = when (this) {
-    LoginDropReason.TOO_MANY_CONNECTIONS -> DropReason.TOO_MANY_CONNECTIONS
-    LoginDropReason.LOGIN_TIMEOUT -> DropReason.LOGIN_TIMEOUT
-    LoginDropReason.TOO_MANY_AUTH_REQUESTS -> DropReason.TOO_MANY_AUTH_REQUESTS
+internal fun LoginRejection.toDropReason(): DropReason = when (this) {
+    LoginRejection.TOO_MANY_CONNECTIONS -> DropReason.TOO_MANY_CONNECTIONS
+    LoginRejection.LOGIN_TIMEOUT -> DropReason.LOGIN_TIMEOUT
+    LoginRejection.TOO_MANY_AUTH_REQUESTS -> DropReason.TOO_MANY_AUTH_REQUESTS
 }

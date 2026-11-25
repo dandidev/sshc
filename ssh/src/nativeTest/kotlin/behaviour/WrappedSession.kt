@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.internal.ActivityWatcher
+import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
 import io.github.dandidev.sshc.ssh.internal.SshChannel
@@ -18,11 +18,11 @@ private const val TURN_PAUSE_MICROSECONDS = 1000u
 /**
  * The program's own [LibSshSession] on the server's side of a loopback connection, with a [RawClient] on the other,
  * for the tests of what the wrapper does with libssh's results. It takes turns with the client on this thread, as the
- * client never blocks. It owns the client, and the watcher and the server unless they came from the caller. Test thread only.
+ * client never blocks. It owns the client, and the poller and the server unless they came from the caller. Test thread only.
  */
 internal class WrappedSession(
     val server: LoopbackServer = LoopbackServer(),
-    val watcher: ActivityWatcher = ActivityWatcher(),
+    val poller: Poller = Poller(),
     probesKeyFirst: Boolean = false,
     private val ownsShared: Boolean = true,
 ) {
@@ -33,7 +33,7 @@ internal class WrappedSession(
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.stepConnecting()
-            server.acceptOrNull()?.let { return@run LibSshSession(it, watcher) }
+            server.acceptSessionOrNull()?.let { return@run LibSshSession(it, poller) }
             check(start.elapsedNow() < STEP_TIMEOUT) { "no connection was accepted" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }
@@ -67,23 +67,23 @@ internal class WrappedSession(
 
     /**
      * Does the key exchange and the login the way the program's login does, and returns the channel, with the session
-     * in the watcher; [discardRequests] is whether the program's call that discards later requests is made too.
+     * in the poller; [discardFurtherRequests] is whether the program's call that discards later requests is made too.
      */
-    fun logIn(discardRequests: Boolean = true): SshChannel {
+    fun logIn(discardFurtherRequests: Boolean = true): SshChannel {
         check(awaitKeyExchange() == KeyExchangeStatus.Done) { "the key exchange failed" }
         session.allowOnlyPublicKeyAuth()
         var channel: SshChannel? = null
         var isShellAccepted = false
         while (!isShellAccepted) {
             when (nextRequest()) {
-                SshRequest.PublicKeyAuth.Probe -> session.askForSignature()
-                is SshRequest.PublicKeyAuth.Signed -> session.acceptAuth()
+                SshRequest.PublicKeyAuth.KeyQuery -> session.requestSignature()
+                is SshRequest.PublicKeyAuth.SignedKey -> session.acceptAuthentication()
                 SshRequest.SessionChannel -> channel = session.acceptChannelOrNull()
-                SshRequest.Shell -> {
+                SshRequest.ShellRequest -> {
                     session.acceptShell()
                     isShellAccepted = true
                 }
-                else -> session.refuse()
+                else -> session.rejectRequest()
             }
         }
         val start = TimeSource.Monotonic.markNow()
@@ -92,8 +92,8 @@ internal class WrappedSession(
             check(start.elapsedNow() < STEP_TIMEOUT) { "the client did not finish its login" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }
-        if (discardRequests) session.discardRequests()
-        session.joinWatcher()
+        if (discardFurtherRequests) session.discardFurtherRequests()
+        session.joinPoller()
         return checkNotNull(channel)
     }
 
@@ -112,12 +112,12 @@ internal class WrappedSession(
         session.close()
     }
 
-    /** Closes the session if it is not, the client, and the watcher and the server if this owns them. */
+    /** Closes the session if it is not, the client, and the poller and the server if this owns them. */
     fun close() {
         closeSession()
         client.close()
         if (ownsShared) {
-            watcher.close()
+            poller.close()
             server.close()
         }
     }
