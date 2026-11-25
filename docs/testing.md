@@ -85,6 +85,7 @@ A hook's output is part of the git command's output: `==> PUSH: fullCheck` and t
 - **A new test group** is a Gradle task in `build.gradle.kts`. If it runs a test binary, it declares its inputs and calls `runOnlyWhenInputsChange()`.
 - **A new event** is one line in the table of `scripts/check.sh`, a case in `scripts/test-check.sh`, and a row in the table above.
 - **A new sender** sends an existing event: for example a CI job that runs `scripts/check.sh PUSH`.
+- **A test that runs a program** uses `TestProcess`, which starts it from C (`spawn.def`) and never with a `fork` in Kotlin: on its way back to Kotlin the new process could join a garbage collection that was under way and wait for threads only the test has. It then never ran the program, and Gradle waited for it with no limit. `TestProcessTest` reproduces it.
 
 ## Why it works this way
 

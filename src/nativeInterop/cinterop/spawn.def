@@ -1,0 +1,25 @@
+# Starts the programs of the functional tests, in C because the child of a fork must not run Kotlin: on the way back
+# from fork it joins a garbage collection that was under way and waits for threads that only the parent has.
+
+---
+#include <spawn.h>
+#include <stddef.h>
+#include <sys/types.h>
+
+extern char **environ;
+
+// Runs argv[0], looked up on the PATH, with input_fd as its stdin and output_fd as its stdout and stderr.
+// Returns the process ID, or -1 if the program could not be started.
+static pid_t spawn_program(char *const argv[], int input_fd, int output_fd) {
+    posix_spawn_file_actions_t actions;
+    pid_t pid = -1;
+    if (posix_spawn_file_actions_init(&actions) != 0) return -1;
+    if (posix_spawn_file_actions_adddup2(&actions, input_fd, 0) != 0 ||
+        posix_spawn_file_actions_adddup2(&actions, output_fd, 1) != 0 ||
+        posix_spawn_file_actions_adddup2(&actions, output_fd, 2) != 0 ||
+        posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ) != 0) {
+        pid = -1;
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    return pid;
+}

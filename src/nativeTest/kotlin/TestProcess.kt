@@ -4,6 +4,7 @@ package io.github.dandidev.sshc
 
 import kotlinx.cinterop.*
 import platform.posix.*
+import spawn.spawn_program
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -16,7 +17,6 @@ private const val RESIDENT_MEMORY_FIELD = "VmRSS:"
 private const val WAIT_CHANNEL_BYTES = 64
 private const val PIPE_WRITE_WAIT = "pipe_write" // the kernel function a thread sleeps in when a pipe is full
 private const val NO_FD = -1
-private const val EXEC_FAILED = 127
 private val DEFAULT_TIMEOUT = 10.seconds
 
 /**
@@ -41,17 +41,9 @@ class TestProcess(command: List<String>) {
             val argv = allocArray<CPointerVar<ByteVar>>(command.size + 1)
             command.forEachIndexed { i, argument -> argv[i] = argument.cstr.ptr }
             argv[command.size] = null
-            val child = fork()
-            if (child == 0) {
-                dup2(toChild[0], STDIN_FILENO)
-                dup2(fromChild[1], STDOUT_FILENO)
-                dup2(fromChild[1], STDERR_FILENO)
-                execvp(command[0], argv)
-                _exit(EXEC_FAILED)
-            }
-            child
+            spawn_program(argv, toChild[0], fromChild[1])
         }
-        check(pid > 0) { "fork failed" }
+        check(pid > 0) { "can't start ${command[0]}" }
         close(toChild[0])
         close(fromChild[1])
         input = toChild[1]

@@ -19,6 +19,13 @@ kotlin {
                 packageName("shutdownsignal")
             }
         }
+        // For the tests only, so the server has none of it.
+        compilations.getByName("test").cinterops {
+            val spawn by creating {
+                definitionFile.set(project.file("src/nativeInterop/cinterop/spawn.def"))
+                packageName("spawn")
+            }
+        }
         binaries {
             executable {
                 entryPoint = "io.github.dandidev.sshc.main"
