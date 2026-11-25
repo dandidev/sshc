@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A load run with the server's memory measured from the outside: see docs/memory.md.
+# A load run with the server's memory measured from the outside: see docs/load-run.md, "Memory".
 # usage: scripts/memory/measure.sh <label> "<environment for the server, such as MALLOC_ARENA_MAX=1>" <scripts/load.sh arguments>
 # The server runs with a small LD_PRELOAD library (mstat.c) that prints glibc's malloc figures on SIGUSR1 and trims on SIGUSR2.
 # Every 20 s the script reads /proc/<server>/status and asks for the figures; in each valley (no bot present for 45 s) it

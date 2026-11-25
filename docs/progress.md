@@ -7,7 +7,6 @@ This file holds the only task list. A finished task leaves it; a new item goes i
 ## Tasks
 
 ### 0.2
-- **Documents up to date and shorter** (in progress): `architecture.md` true to the code, this file cut to the state and the open tasks, the rooms' target in one plan, the memory note folded into the load run.
 - **Missing tests:** functional tests for what only unit tests prove today: the drops for too much input (`INPUT_OVERFLOW`), for a client that does not read (`NOT_READING`, in the log too) and for a login that takes too long (`LOGIN_TIMEOUT`), and `/width` with a bad value and `/rlwrap off`.
 - **User events in the log:** every connection that reaches the chat has a `CONNECT` line and, if admitted, a `LEAVE` line, tied by a connection number, all with the same nine columns. Still open: a line for a failed login, a refused password login or `exec`, and a nick change. Never logged: message contents.
 - **Ban command:** what it bans and how it is given are still to be decided.
