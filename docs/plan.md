@@ -50,7 +50,7 @@ What a user does and sees, one story a line; each part of the design must serve 
 33. Alice's client doesn't read and its output piles up: the server drops her, and `#main` shows "alice left".
 34. Alice joins with a name holding control characters: only she gets "this name is not allowed", and her connection closes.
 35. Alice joins with a name that is taken: only she gets "name 'alice' is taken, please connect with another one", and her connection closes.
-36. The server is full: Alice's connection closes before the login, and only the log gets a `DROP` line.
+36. The server is full: Alice's connection closes before the login, and only the log gets a line.
 37. The server shuts down: everyone gets "server shutting down".
 
 ## Rooms and private conversations

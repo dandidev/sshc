@@ -2,6 +2,7 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
@@ -15,7 +16,6 @@ private const val POLL_WITHOUT_WAITING = 0
  */
 internal class EventLoop(
     private val server: SshServer,
-    private val log: Log,
     private val clock: () -> Duration,
     private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
@@ -24,7 +24,7 @@ internal class EventLoop(
     // Users, not visits: a user's first events come while it joins, before it has a visit.
     private val usersWithEvents = ArrayDeque<User>()
     private val chat = Chat(onEvents = usersWithEvents::add)
-    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock), log)
+    private val visits = VisitRegistry(chat, LocalCommandLog(chat), FloodGuard(clock))
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -44,7 +44,7 @@ internal class EventLoop(
         }
 
         visits.shutDownAll()
-        log.queue(LogEntry.Note("Reactor stopped."))
+        Log.info("Reactor stopped.")
     }
 
     private fun letIn(client: ClientConnection) {

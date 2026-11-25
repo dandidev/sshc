@@ -83,12 +83,18 @@ class LifecycleFunctionalTest {
     fun `the log tells how a person came in and changed their nick and left`() = withServer { server ->
         val alice = server.connect("alice", source = "127.0.5.6")
         alice.await("Welcome")
-        server.awaitLog("\tCONNECT\t1\t${alice.address}\t")
-        server.awaitLog("\talice\talice\tADMITTED\t")
+        server.awaitLog("from ${alice.address}")
         alice.send("/nick carol\r")
-        server.awaitLog("\tNICK_CHANGE\t1\t\t\t\tcarol\tCHANGED\talice")
+        server.awaitLog("changed to 'carol'")
         alice.send("/quit\r")
-        server.awaitLog("\tLEAVE\t1\t\t\t\t\tQUIT\t")
+        val log = server.awaitLog(": quit")
+        val key = "SHA256:\\S+"
+        val lines = listOf(
+            "Connected 'alice' $key from ${alice.address}",
+            "Nickname 'alice' $key changed to 'carol'",
+            "Left 'carol' $key: quit",
+        )
+        for (line in lines) assertTrue(Regex(line).containsMatchIn(log), "no '$line' in: $log")
     }
 
     @Test
@@ -213,7 +219,7 @@ class LifecycleFunctionalTest {
         assertEquals(0, server.stop(SIGTERM))
         bob.await("shutting down")
         val log = server.awaitLog("Server stopped.")
-        assertTrue("\tLEAVE\t1\t\t\t\t\tSHUTDOWN\t" in log, log)
+        assertTrue(Regex("Left 'bob' SHA256:\\S+: server shutdown").containsMatchIn(log), log)
     }
 
     @Test

@@ -2,14 +2,14 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.ssh.LoginRejection
 
-/** The reason the server threw a client out, as the log names it, whichever part decided it. */
-internal enum class DropReason {
-    TOO_MANY_CONNECTIONS,
-    LOGIN_TIMEOUT,
-    TOO_MANY_AUTH_REQUESTS,
-    FLOODING,
-    INPUT_OVERFLOW,
-    NOT_READING,
+/** The reason the server threw a client out, with the [words] the log says it in, whichever part decided it. */
+internal enum class DropReason(val words: String) {
+    TOO_MANY_CONNECTIONS("too many connections"),
+    LOGIN_TIMEOUT("login timeout"),
+    TOO_MANY_AUTH_REQUESTS("too many auth requests"),
+    FLOODING("flooding"),
+    INPUT_OVERFLOW("too much input"),
+    NOT_READING("not reading"),
 }
 
 /** Returns the reason the program logs for a client dropped during its login. */

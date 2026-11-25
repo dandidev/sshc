@@ -4,6 +4,8 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.terminal.Placement
@@ -14,7 +16,7 @@ private const val EXIT_STATUS_OK = 0
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
  * and why it ends, which [leaveReason] tells; what follows from it is for whoever holds the visit. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key,
- * so a new login doesn't start with a fresh allowance. The answer to the person's own `/nick` goes to [logNickChange].
+ * so a new login doesn't start with a fresh allowance. The answer to the person's own `/nick` goes to the log.
  * Reactor thread only.
  */
 internal class Visit(
@@ -23,7 +25,6 @@ internal class Visit(
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
-    private val logNickChange: (oldNick: String, nick: String, result: NickChangeResult) -> Unit,
 ) {
     /** Where the visit stands, each phase allowing only what makes sense in it. */
     private sealed interface Phase {
@@ -106,11 +107,15 @@ internal class Visit(
     private fun logIfOwnNickChange(event: ChatEvent) {
         when (event) {
             is ChatEvent.NickChanged ->
-                if (event.fingerprint == user.fingerprint) logNickChange(event.oldNick, event.profile.nick, NickChangeResult.CHANGED)
-            is ChatEvent.NickTaken -> logNickChange(user.profile.nick, event.nick, NickChangeResult.NICK_TAKEN)
-            is ChatEvent.NickNotAllowed -> logNickChange(user.profile.nick, event.nick, NickChangeResult.NICK_NOT_ALLOWED)
+                if (event.fingerprint == user.fingerprint) logNick(event.oldNick, "changed to ${quoted(event.profile.nick)}")
+            is ChatEvent.NickTaken -> logNick(user.profile.nick, "not changed to ${quoted(event.nick)}: nick taken")
+            is ChatEvent.NickNotAllowed -> logNick(user.profile.nick, "not changed to ${quoted(event.nick)}: nick not allowed")
             is ChatEvent.Welcome, is ChatEvent.Joined, is ChatEvent.Left, is ChatEvent.Said, is ChatEvent.ColorChanged -> {}
         }
+    }
+
+    private fun logNick(nick: String, what: String) {
+        Log.info("Nickname ${quoted(nick)} ${user.fingerprint} $what")
     }
 
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */

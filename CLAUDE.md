@@ -9,7 +9,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`), and `DisplayText`, the one rule for what may be shown. Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and hands over logged-in clients. Contract: `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, the log, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
 - The stories: `docs/how-it-works.md`; every libssh call in order: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 

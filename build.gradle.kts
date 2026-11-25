@@ -43,6 +43,7 @@ kotlin {
             implementation(project(":chat"))
             implementation(project(":terminal"))
             implementation(project(":ssh"))
+            implementation(project(":log"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         nativeTest.dependencies {

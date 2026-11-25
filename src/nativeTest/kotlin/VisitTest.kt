@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import kotlin.test.BeforeTest
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
@@ -31,13 +32,15 @@ class VisitTest {
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
 
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
+    }
+
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = FakeClientConnection(nick)
         val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
-        val nickChanges = mutableListOf<Triple<String, String, NickChangeResult>>()
-        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }) { oldNick, nick, result ->
-            nickChanges += Triple(oldNick, nick, result)
-        }.also { it.showEvents() }
+        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
 
         fun send(text: String) {
             client.clientSends(text)
@@ -290,8 +293,7 @@ class VisitTest {
         alice.send("/nick carol\n")
         alice.read()
         bob.read()
-        assertEquals(listOf(Triple("alice", "carol", NickChangeResult.CHANGED)), alice.nickChanges)
-        assertEquals(emptyList(), bob.nickChanges)
+        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice changed to 'carol'"), takeLogged())
     }
 
     @Test
@@ -300,7 +302,7 @@ class VisitTest {
         Client("bob")
         alice.send("/nick bob\n")
         alice.read()
-        assertEquals(listOf(Triple("alice", "bob", NickChangeResult.NICK_TAKEN)), alice.nickChanges)
+        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'bob': nick taken"), takeLogged())
     }
 
     @Test
@@ -311,7 +313,10 @@ class VisitTest {
         val seen = alice.read()
         // the notice is wrapped to the width of the screen, so its start and its end are looked for
         assertTrue("* this name is not allowed (" in seen && "no * at the start)" in seen, seen)
-        assertEquals(listOf(Triple("alice", "ali\u200Bce", NickChangeResult.NICK_NOT_ALLOWED)), alice.nickChanges)
+        assertEquals(
+            listOf("INFO Nickname 'alice' SHA256:alice not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
+            takeLogged(),
+        )
         assertEquals("alice", alice.user.profile.nick)
     }
 

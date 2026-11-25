@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc
 
+import kotlin.test.BeforeTest
 import io.github.dandidev.sshc.ssh.Buffer
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,14 +22,13 @@ private val TIME_FOR_A_CHECK = 500.milliseconds
 class EventLoopTest {
     private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
-    private val log = Log(output = { logLines += it })
     private var now = Duration.ZERO
     private val slack = SLACK_MS.milliseconds
     private val schedule = WakeSchedule(slack)
 
     private fun run() {
         val eventLoop = EventLoop(
-            server, log,
+            server,
             clock = { now },
             schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
@@ -37,11 +36,13 @@ class EventLoopTest {
         eventLoop.run()
     }
 
-    private fun logged(): List<String> {
-        log.close()
-        runBlocking { log.drain() }
-        return logLines
+    @BeforeTest
+    fun emptyTheLog() {
+        takeLogged()
     }
+
+    // Every line logged since the test began.
+    private fun logged(): List<String> = logLines.also { it += takeLogged() }
 
     @Test
     fun `a client whose login is done joins the chat in that round`() {
@@ -61,7 +62,7 @@ class EventLoopTest {
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { "\t203.0.113.9:50001\t" in it && it.endsWith("\tNICK_NOT_ALLOWED\t") }, "$logLines")
+        assertTrue(logged().any { it.endsWith(" from 203.0.113.9:50001: nick not allowed") }, "$logLines")
     }
 
     @Test
@@ -82,7 +83,7 @@ class EventLoopTest {
         server.rounds += { bob.overflowedBuffer = Buffer.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
-        assertTrue(logged().any { it.endsWith("\tLEAVE\t2\t\t\t\t\tDROPPED\tNOT_READING") }, "$logLines")
+        assertTrue("INFO Left 'bob' SHA256:bob: dropped, not reading" in logged(), "$logLines")
     }
 
     @Test

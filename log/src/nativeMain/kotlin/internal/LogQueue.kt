@@ -5,6 +5,9 @@ import kotlinx.coroutines.channels.Channel
 
 internal const val QUEUE_CAPACITY = 1024
 
+/** The queue of the process's log. */
+internal val logQueue = LogQueue()
+
 /**
  * The lines waiting for the log thread, in a queue of at most [QUEUE_CAPACITY] whose oldest lines go when it is full,
  * so that a stalled output holds nobody up. Safe to use from any thread.
