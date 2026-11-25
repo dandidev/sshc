@@ -94,7 +94,7 @@ internal class Visit(
 
     /** Shows the person what happened to them, unless they have quit. */
     fun deliverEvents() {
-        if (isProducingOutput) terminal.write(user.takeEvents().map(ChatView::show), Placement.Event(promptText()))
+        if (isProducingOutput) terminal.show(user.takeEvents().map(ChatView::show), Placement.Meanwhile(promptText()))
     }
 
     /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
@@ -135,7 +135,7 @@ internal class Visit(
             if (isQuitRequested || isFlooding) break
             withinMessageLimit { handle(parseLine(line)) }
         }
-        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.prompt(promptText())
+        if (input.hasLineEnd && !isQuitRequested && !isFlooding) terminal.showPrompt(promptText())
     }
 
     private fun handle(line: TypedLine) {
@@ -162,7 +162,7 @@ internal class Visit(
     // The person won't send anything more: for them, that's the same as a quit.
     private fun handleInputEnd() {
         // So that what the client prints next doesn't follow the prompt.
-        if (!isQuitRequested) terminal.write(emptyList(), Placement.Last)
+        if (!isQuitRequested) terminal.show(emptyList(), Placement.Last)
         isQuitRequested = true
     }
 
@@ -182,7 +182,7 @@ internal class Visit(
         if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
     }
 
-    private fun write(notice: Notice) = terminal.write(ChatView.show(notice), notice.placement)
+    private fun write(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
 
     private fun promptText() = ChatView.show(Prompt(user.profile))
 
