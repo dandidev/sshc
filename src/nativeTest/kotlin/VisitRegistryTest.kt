@@ -234,6 +234,31 @@ class VisitRegistryTest {
     }
 
     @Test
+    fun `a shutdown logs a leave for every visit`() {
+        visits.openOrNull(FakeClientConnection("alice"))
+        visits.openOrNull(FakeClientConnection("bob"))
+        visits.shutDownAll()
+        assertEquals(
+            listOf("\tLEAVE\t1\t\t\t\t\tSHUTDOWN\t", "\tLEAVE\t2\t\t\t\t\tSHUTDOWN\t"),
+            leaves().map { it.substringAfter("Z") },
+        )
+    }
+
+    @Test
+    fun `a quit that still waits for its client at a shutdown is logged as a quit`() {
+        val client = FakeClientConnection("alice")
+        val visit = visits.openOrNull(client)!!
+        client.clientSends("/quit\r")
+        visit.processReceived()
+        visit.flush()
+        visits.closeIfOver(visit)
+        assertEquals(0, client.quitStatus, "the client was not told to quit")
+        assertFalse(client.isClosed, "the visit was over before the shutdown")
+        visits.shutDownAll()
+        assertEquals(listOf("\tLEAVE\t1\t\t\t\t\tQUIT\t"), leaves().map { it.substringAfter("Z") })
+    }
+
+    @Test
     fun `a different key is a different person`() {
         val alice = FakeClientConnection("alice")
         visits.openOrNull(alice)

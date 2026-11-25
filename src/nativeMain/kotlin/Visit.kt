@@ -134,13 +134,16 @@ internal class Visit(
         phase = Phase.Closed
     }
 
-    /** Tells the person the server is shutting down, and closes. */
-    fun shutDown() = closeWithNotice(Notice.ShuttingDown)
-
-    private fun closeWithNotice(notice: Notice) {
-        show(notice)
+    /**
+     * Tells the person the server is shutting down, closes, and returns why the visit ended: the reason already
+     * decided, such as a quit still waiting for the client, otherwise the shutdown.
+     */
+    fun shutDown(): LeaveReason {
+        val reason = leaveReason ?: LeaveReason.Shutdown // read first, as sending the notice can change it
+        show(Notice.ShuttingDown)
         flush()
         close()
+        return reason
     }
 
     // Enter moved the cursor to a new line, so that line gets a prompt: one per call, however many lines

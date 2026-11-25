@@ -61,7 +61,7 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## A person leaves
 
-**A visit ends in one of three ways,** and `Visit.leaveReason` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the closing `LEAVE` line to the log (`QUIT`, `DROPPED` with its reason, or `LOST` with libssh's explanation) and closes the visit.
+**While the server runs, a visit ends in one of three ways,** and `Visit.leaveReason` says which: a quit, a drop or a lost connection. Whichever it is, the `VisitRegistry` does the rest in one place: the user leaves the chat as soon as the end is decided, and when the visit is over it writes the closing `LEAVE` line to the log (`QUIT`, `DROPPED` with its reason, or `LOST` with libssh's explanation) and closes the visit.
 
 **Alice quits** with `/quit` or Ctrl-D. `/quit` is a line like any other. Ctrl-D isn't text: it ends her terminal's input, which OpenSSH sends as the end of the channel's input; her connection reports that after any bytes that came before it, and her visit takes it as a quit. Either way her user leaves the chat, and `#main` tells everyone "alice left". Once her last output is out, her connection quits the way OpenSSH expects: it tells the client exit status 0, that nothing more comes, and asks it to close. The client closes within a moment; if it doesn't, the connection ends after 2 seconds anyway. Then the program closes her visit.
 
@@ -69,7 +69,7 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 **Alice is thrown out** for breaking a rule. She is told why first, where there's something to tell: too many messages, too much input. Her user leaves the chat, which tells everyone "alice left", just as for a quit. The log gets the closing `LEAVE` line with `DROPPED` and the reason, and her visit is closed without an exit status.
 
-**The server shuts down** on Ctrl-C or SIGTERM. Every person is told "server shutting down", and every visit is closed without an exit status. What exit code OpenSSH then shows its user isn't pinned down by a test yet.
+**The server shuts down** on Ctrl-C or SIGTERM. Every person is told "server shutting down", every visit is closed without an exit status, and the log gets its `LEAVE` line with `SHUTDOWN`, or with `QUIT` for a quit still waiting for the client. Nobody is made to leave the chat, as it ends with the server. What exit code OpenSSH then shows its user isn't pinned down by a test yet.
 
 ## The log
 
@@ -89,7 +89,7 @@ time → event → connection → address → fingerprint → name → nick → 
 | `DROP` | a client was thrown out during its login | address, result: the reason |
 | `CONNECT` | a person asked to come in, and the chat answered | connection, address, fingerprint, name asked, nick, result: `ADMITTED`, `NICK_NOT_ALLOWED`, `ALREADY_IN` or `NICK_TAKEN` |
 | `NICK_CHANGE` | a person asked for another nick | connection, nick asked for, result: `CHANGED` or `NICK_TAKEN`, detail: the nick before |
-| `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason) or `LOST` (detail: libssh's explanation) |
+| `LEAVE` | a person who was in left the chat | connection, result: `QUIT`, `DROPPED` (detail: the reason), `LOST` (detail: libssh's explanation) or `SHUTDOWN` |
 | `NOTE` | the server started or stopped, an error of ssh | detail: the text |
 
 Nothing is said twice: the `connection` column is a number that the server gives each connection that reaches the chat, and only the `CONNECT` line says who it is, so a `LEAVE` line is tied to its person by that number. Every such connection leaves one `CONNECT` line and, if it was admitted, one `LEAVE` line, so the log alone tells what happened to it. Before the chat, the lines of one login are tied by the `ip:port` in the address column, which is the TCP connection itself, as a firewall or tcpdump sees it. A client that is gone before the server could read its address is logged as `unknown`. Message contents, passwords and keys are never logged.

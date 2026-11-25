@@ -15,8 +15,8 @@ private const val EXIT_STATUS_REFUSED = 1
  * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
  * a line and a close for someone refused. One key has one visit, as the chat admits a key once. It is also the one
  * home of what follows when a visit ends, whatever the [LeaveReason]: the person leaves the chat as soon as the end is
- * decided, and when the visit is over the log gets its line and the visit is closed. Whatever is random, the newcomer's color, it
- * decides with [pickColor]. Reactor thread only.
+ * decided, and when the visit is over the log gets its line and the visit is closed; at a shutdown only the line and the
+ * close, see [shutDownAll]. Whatever is random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
     private val chat: Chat,
@@ -85,9 +85,15 @@ internal class VisitRegistry(
         return null
     }
 
-    /** Tells every person the server is shutting down, and closes every visit. */
+    /**
+     * Tells every person the server is shutting down, closes every visit and logs why each ended. Nobody is made to
+     * leave the chat, as it ends with the server.
+     */
     fun shutDownAll() {
-        visits.values.forEach(Visit::shutDown)
+        for (visit in visits.values) {
+            val leaveReason = visit.shutDown()
+            log.queue(LogEntry.Left(connectionNumberOf.getValue(visit), leaveReason))
+        }
         visits.clear()
         leaving.clear()
         connectionNumberOf.clear()
