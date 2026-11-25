@@ -32,6 +32,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **A task starts with an agreement,** and work begins after my yes: **What we do** (one sentence), **In** (a list, always naming the tests and documents it touches, or why none), **Out** (a list).
 - **New classes need a plan first:** package and layer; each class with its responsibility and form (interface, sealed, data class, class); the simplest alternative and why not; the test plan; **open for later** (my proposals, not tasks). Implement only after my yes.
 - **Stay in scope:** something outside "In" gets one question: this task, a new task, or leave it. A proposal is not a task. No unrelated refactoring; no new dependency without asking.
+- **A case the agreement left open,** found while implementing, is stopped and asked before the step is shown as done; never only listed under "Watch out for".
 - **Ask instead of guessing;** one question at a time, unless they belong together.
 - **Small steps:** the code compiles after each one.
 - **Before the report,** check the Definition of done on the task's branch; the report has no new proposals.
