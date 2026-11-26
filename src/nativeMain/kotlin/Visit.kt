@@ -51,6 +51,7 @@ internal class Visit(
     private var phase: Phase = Phase.Open
     private var isQuitRequested = false
     private var isFlooding = false
+    private var connectionError: String? = null
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
@@ -67,7 +68,7 @@ internal class Visit(
             return when {
                 dropped != null -> LeaveReason.Dropped(dropped)
                 isQuitRequested -> LeaveReason.Quit
-                phase is Phase.Ending -> LeaveReason.Lost(client.disconnectReason)
+                phase is Phase.Ending -> LeaveReason.Lost(connectionError)
                 else -> null
             }
         }
@@ -79,40 +80,38 @@ internal class Visit(
     private val isProducingOutput: Boolean get() = phase == Phase.Open || phase is Phase.Ending
 
     /**
-     * Acts on what the client sent, even after a hang-up, as what came before still counts; the input's end takes
-     * effect last.
+     * Acts on the [chunks] the client sent, even after a hang-up, as what came before still counts; [isEndOfInput]
+     * takes effect last. A quit the person asked for then starts, after what they were shown.
      */
-    fun processReceived() {
+    fun processReceived(chunks: List<ByteArray>, isEndOfInput: Boolean) {
         if (isClosed) return
-        val received = client.takeReceived()
-        if (client.overflowedBuffer == Buffer.INPUT && dropReason != DropReason.INPUT_OVERFLOW) dropForInputOverflow()
-        for (bytes in received.chunks) {
+        for (bytes in chunks) {
             if (shouldClose) break
             receive(bytes)
             if (isFlooding) markDropped(DropReason.FLOODING)
         }
-        if (received.isEndOfInput) handleInputEnd()
+        if (isEndOfInput) handleInputEnd()
+        if (isQuitRequested && phase == Phase.Open) beginQuit()
+    }
+
+    /** Drops the person because the client's [buffer] ran full: a full input is told why, a full output isn't read. */
+    fun handleOverflow(buffer: Buffer) {
+        when (buffer) {
+            Buffer.INPUT -> dropForInputOverflow()
+            Buffer.OUTPUT -> markDropped(DropReason.NOT_READING)
+        }
+    }
+
+    /** Ends the visit because the connection is over, with libssh's [error] if it gave one, unless it ends already. */
+    fun endConnection(error: String?) {
+        if (phase == Phase.Open || phase == Phase.Quitting) connectionError = error
+        end()
     }
 
     /** Shows the person what happened to them, unless they have quit. */
     fun showEvents() {
         val events = user.takeEvents()
         if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
-    }
-
-    /** Sends the output, the only way it leaves; call it outside input handling, as sending runs libssh's poll. */
-    fun flush() {
-        if (!isProducingOutput) return
-        client.flush()
-        if (client.overflowedBuffer == Buffer.OUTPUT) markDropped(DropReason.NOT_READING)
-        if (isQuitRequested && phase == Phase.Open) {
-            if (client.isDisconnected) end() else beginQuit()
-        }
-    }
-
-    /** Brings the state up to date after the visit was signalled or something was sent to it. */
-    fun endIfDisconnected() {
-        if ((phase == Phase.Open || phase == Phase.Quitting) && client.isDisconnected) end()
     }
 
     /** Sends what it can of the output, then frees the client. */
@@ -128,7 +127,6 @@ internal class Visit(
     fun shutDown(): LeaveReason {
         val reason = leaveReason ?: LeaveReason.Shutdown // read first, as sending the notice can change it
         show(Notice.ShuttingDown)
-        flush()
         close()
         return reason
     }
@@ -172,7 +170,7 @@ internal class Visit(
         isQuitRequested = true
     }
 
-    // Told once, however much more arrives: close sends it.
+    // Told once, as the server reports a full input once: close sends it.
     private fun dropForInputOverflow() {
         show(Notice.InputOverflow)
         markDropped(DropReason.INPUT_OVERFLOW)

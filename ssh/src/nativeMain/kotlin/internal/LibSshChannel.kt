@@ -36,13 +36,15 @@ private const val READ_BUFFER_BYTES = 4096
  * The libssh [SshChannel], the only owner of one client's `ssh_channel`, turning its C callbacks into
  * [ChannelListener]. Its [LibSshSession] frees it, so they go in the right order. Reactor thread only.
  */
-internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
+internal class LibSshChannel(private val handle: ssh_channel, private val poller: Poller) : SshChannel {
     private var listener: StableRef<ChannelListener>? = null
     private var callbacks: ssh_channel_callbacks_struct? = null // must outlive the channel
 
-    override val isEof: Boolean get() = ssh_channel_is_eof(handle) != 0
+    /** Whether the client has said it won't send anything more. */
+    val isEof: Boolean get() = ssh_channel_is_eof(handle) != 0
 
-    override fun setListener(listener: ChannelListener) {
+    /** Reports what happens on the channel to [listener] from now on; call it once. */
+    fun setListener(listener: ChannelListener) {
         val ref = StableRef.create(listener)
         val callbacks = nativeHeap.alloc<ssh_channel_callbacks_struct>()
         callbacks.size = sizeOf<ssh_channel_callbacks_struct>().convert() // ssh_callbacks_init is a macro
@@ -56,14 +58,18 @@ internal class LibSshChannel(private val handle: ssh_channel) : SshChannel {
         this.callbacks = callbacks
     }
 
-    override fun readAvailableOrNull(): ByteArray? {
+    /** Reads bytes that didn't go to the listener, such as those sent before [setListener], or returns null. */
+    fun readAvailableOrNull(): ByteArray? {
         val buffer = ByteArray(READ_BUFFER_BYTES)
         val count = buffer.usePinned { ssh_channel_read_nonblocking(handle, it.addressOf(0), buffer.size.convert(), 0) }
         return if (count > 0) buffer.copyOf(count) else null
     }
 
-    // ssh_channel_write runs libssh's poll, which can call the listener back while this is still running.
+    // ssh_channel_write runs libssh's poll, which can call the listener back while this is still running. If another
+    // connection has ended and no poll has read that yet, the write fails the first session written twice, and the
+    // client ends as lost with no error, so what is waiting on all the sessions is read first.
     override fun writeSomeOrNull(bytes: ByteArray): Int? {
+        poller.waitForEvents(0)
         val written = bytes.usePinned { ssh_channel_write(handle, it.addressOf(0), bytes.size.convert()) }
         return if (written < 0) null else written
     }

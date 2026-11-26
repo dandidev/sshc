@@ -9,7 +9,8 @@ internal class FakeSshChannel : SshChannel {
     /** What arrived before anyone listened, oldest first. */
     val waiting = ArrayDeque<ByteArray>()
 
-    override var isEof = false
+    /** Whether the client has said it won't send anything more. */
+    var isEof = false
 
     /** How many more bytes the client's window takes. */
     var windowBytes = Int.MAX_VALUE
@@ -32,6 +33,9 @@ internal class FakeSshChannel : SshChannel {
 
     /** The listener, to play what libssh would report. */
     lateinit var events: ChannelListener
+
+    /** How many times something was written. */
+    var writeCount = 0
         private set
 
     private var sent = ByteArray(0)
@@ -39,16 +43,14 @@ internal class FakeSshChannel : SshChannel {
     /** What was sent since the last call, as text. */
     fun takeSentText(): String = sent.decodeToString().also { sent = ByteArray(0) }
 
-    override fun setListener(events: ChannelListener) {
-        this.events = events
-    }
-
-    override fun readAvailableOrNull(): ByteArray? {
+    /** Returns what was waiting before anyone listened, oldest first, or null. */
+    fun readAvailableOrNull(): ByteArray? {
         onRead()
         return waiting.removeFirstOrNull()
     }
 
     override fun writeSomeOrNull(bytes: ByteArray): Int? {
+        writeCount++
         onSend()
         if (isFailed) return null
         val count = minOf(bytes.size, windowBytes)

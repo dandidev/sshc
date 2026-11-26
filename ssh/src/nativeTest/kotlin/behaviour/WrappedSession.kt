@@ -5,7 +5,7 @@ package io.github.dandidev.sshc.ssh.behaviour
 import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
-import io.github.dandidev.sshc.ssh.internal.SshChannel
+import io.github.dandidev.sshc.ssh.internal.LibSshChannel
 import io.github.dandidev.sshc.ssh.internal.SshRequest
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.usleep
@@ -68,18 +68,19 @@ internal class WrappedSession(
 
     /**
      * Does the key exchange and the login the way the program's login does, and returns the channel, with the session
-     * in the poller; [discardFurtherRequests] is whether the program's call that discards later requests is made too.
+     * in the poller unless not [joinsPoller]; [discardFurtherRequests] is whether the program's call that discards later
+     * requests is made too.
      */
-    fun logIn(discardFurtherRequests: Boolean = true): SshChannel {
+    fun logIn(discardFurtherRequests: Boolean = true, joinsPoller: Boolean = true): LibSshChannel {
         check(awaitKeyExchange() == KeyExchangeStatus.Done) { "the key exchange failed" }
         session.allowOnlyPublicKeyAuth()
-        var channel: SshChannel? = null
+        var channel: LibSshChannel? = null
         var isShellAccepted = false
         while (!isShellAccepted) {
             when (nextRequest()) {
                 is SshRequest.PublicKeyAuth.KeyQuery -> session.requestSignature()
                 is SshRequest.PublicKeyAuth.SignedKey -> session.acceptAuthentication()
-                SshRequest.SessionChannel -> channel = session.acceptChannelOrNull()
+                SshRequest.SessionChannel -> channel = session.acceptChannelOrNull() as LibSshChannel?
                 SshRequest.ShellRequest -> {
                     session.acceptShell()
                     isShellAccepted = true
@@ -94,7 +95,7 @@ internal class WrappedSession(
             usleep(TURN_PAUSE_MICROSECONDS)
         }
         if (discardFurtherRequests) session.discardFurtherRequests()
-        session.joinPoller()
+        if (joinsPoller) session.joinPoller()
         return checkNotNull(channel)
     }
 

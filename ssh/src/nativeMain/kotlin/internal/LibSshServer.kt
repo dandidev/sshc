@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.SshEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
@@ -13,11 +13,10 @@ internal class LibSshServer(
     hostkey: String,
     maxConnections: Int,
     clock: () -> Duration,
-    wakeAt: (Duration) -> Unit,
 ) : SshServer {
     private val poller = Poller()
     private val acceptor = SshAcceptor(port, hostkey, poller)
-    private val connections = ConnectionTable(acceptor::acceptSessionOrNull, maxConnections, clock, wakeAt)
+    private val connections = ConnectionTable(acceptor::acceptSessionOrNull, maxConnections, clock)
     private val watchedFds = mutableListOf<Int>()
 
     /** Starts listening; returns false if the server can't run. */
@@ -27,11 +26,11 @@ internal class LibSshServer(
         return true
     }
 
-    override fun waitForEvents(timeoutMs: Int) = poller.waitForEvents(timeoutMs)
-
-    override fun processLogins(): List<ClientConnection> = connections.processLogins()
-
-    override val hasPendingLoginWork: Boolean get() = connections.hasMoreWork
+    override fun awaitEvents(timeoutMs: Int): List<SshEvent> {
+        connections.flush()
+        poller.waitForEvents(connections.shortenedTimeoutMs(timeoutMs))
+        return connections.takeEvents()
+    }
 
     override fun alsoWakeOn(fd: Int) {
         poller.addFd(fd)
