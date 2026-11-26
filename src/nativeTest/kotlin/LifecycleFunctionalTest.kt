@@ -38,7 +38,7 @@ class LifecycleFunctionalTest {
     @Test
     fun `a server that cannot listen says why in the log`() {
         val server = TestProcess(listOf(SERVER_BINARY, "0", "/nonexistent/hostkey"))
-        server.awaitOutput(" ERROR Listen error: ")
+        server.awaitOutput(" ERROR - - - listen error: ")
         assertEquals(EXIT_STARTUP_FAILED, server.awaitExit())
     }
 

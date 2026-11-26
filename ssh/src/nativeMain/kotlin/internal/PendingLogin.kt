@@ -81,6 +81,10 @@ internal class PendingLogin(
     val deadline: Duration = clock() + LOGIN_TIMEOUT
     private var phase: Phase = Phase.KeyExchange
 
+    /** The fingerprint of the key the client has proven it holds, or null if it has proven none; kept once the login ends. */
+    var fingerprint: String? = null
+        private set
+
     /** True if the last [step] stopped at its message budget, with more possibly queued. */
     var hasPendingWork = false
         private set
@@ -156,7 +160,8 @@ internal class PendingLogin(
             }
             is SshRequest.PublicKeyAuth.SignedKey -> {
                 session.acceptAuthentication()
-                logAuth(request.username, "key accepted ${request.fingerprint}")
+                fingerprint = request.fingerprint
+                logAuth(request.username, "key accepted")
                 phase = Phase.AwaitingChannel(request.username, request.fingerprint)
             }
             SshRequest.PublicKeyAuth.Unreadable -> finish(LoginProgress.Failed(LoginEnd.LOGIN_ERROR, UNREADABLE_KEY))
@@ -169,7 +174,7 @@ internal class PendingLogin(
 
     private fun openChannel(request: SshRequest, open: Phase.AwaitingChannel) {
         if (request != SshRequest.SessionChannel) {
-            refuse(request, open.username, open.fingerprint)
+            refuse(request, open.username)
             return
         }
         val channel = session.acceptChannelOrNull()
@@ -184,16 +189,19 @@ internal class PendingLogin(
             session.acceptShell()
             session.discardFurtherRequests()
             finish(LoginProgress.Completed(shell.channel, shell.username, shell.fingerprint))
-        } else refuse(request, shell.username, shell.fingerprint)
+        } else refuse(request, shell.username)
     }
 
-    private fun refuse(request: SshRequest, username: RawUsername, fingerprint: String) {
+    private fun refuse(request: SshRequest, username: RawUsername) {
         session.rejectRequest()
-        val refused = if (request == SshRequest.ExecRequest) "exec" else "request"
-        Log.info("Refused $refused of ${quoted(username.toBytes())} $fingerprint from $clientAddress")
+        val refused = if (request == SshRequest.ExecRequest) "exec refused" else "refused"
+        log(SshLogEvent.REQUEST, refused, username)
     }
 
-    private fun logAuth(username: RawUsername, result: String) {
-        Log.info("Auth ${quoted(username.toBytes())} from $clientAddress: $result")
+    private fun logAuth(username: RawUsername, result: String) = log(SshLogEvent.AUTH, result, username)
+
+    private fun log(event: SshLogEvent, result: String, username: RawUsername) {
+        val message = "$result, username ${quoted(username.toBytes())}"
+        Log.info(event, message, address = clientAddress, fingerprint = fingerprint)
     }
 }

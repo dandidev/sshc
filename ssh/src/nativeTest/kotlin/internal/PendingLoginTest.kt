@@ -35,9 +35,11 @@ class PendingLoginTest {
 
     private fun signedBy(name: String) = SshRequest.PublicKeyAuth.SignedKey(username(name), FINGERPRINT)
 
-    private fun auth(name: String, result: String) = "INFO Auth '$name' from ${session.clientAddress}: $result"
+    private fun auth(name: String, result: String, fingerprint: String = "-") =
+        "INFO ${session.clientAddress} $fingerprint - auth $result, username '$name'"
 
-    private fun refused(name: String, what: String) = "INFO Refused $what of '$name' $FINGERPRINT from ${session.clientAddress}"
+    private fun refused(name: String, what: String) =
+        "INFO ${session.clientAddress} $FINGERPRINT - request $what, username '$name'"
 
     // Advances as a reactor would, round after round, while the login has more to do right away.
     private fun advanceAll(): LoginProgress {
@@ -78,7 +80,7 @@ class PendingLoginTest {
         clientSends(signedBy("* alice"))
         login.step()
         assertEquals(listOf(Answer.AUTH_ACCEPTED), session.answers)
-        assertEquals(listOf(auth("* alice", "key accepted $FINGERPRINT")), logged())
+        assertEquals(listOf(auth("* alice", "key accepted", FINGERPRINT)), logged())
     }
 
     @Test
@@ -126,7 +128,7 @@ class PendingLoginTest {
         clientSends(signedBy("alice"))
         assertEquals(LoginProgress.InProgress, advanceAll())
         assertEquals(List(MAX_AUTH_REQUESTS + 1) { Answer.REFUSED } + Answer.AUTH_ACCEPTED, session.answers)
-        assertEquals(listOf(auth("alice", "key accepted $FINGERPRINT")), logged())
+        assertEquals(listOf(auth("alice", "key accepted", FINGERPRINT)), logged())
     }
 
     @Test
@@ -134,14 +136,14 @@ class PendingLoginTest {
         clientSends(signedBy("alice"), SshRequest.SessionChannel, SshRequest.ExecRequest, SshRequest.ShellRequest)
         assertIs<LoginProgress.Completed>(advanceAll())
         assertEquals(Answer.REFUSED, session.answers[2])
-        assertEquals(refused("alice", "exec"), logged().last())
+        assertEquals(refused("alice", "exec refused"), logged().last())
     }
 
     @Test
     fun `another request after the authentication is refused and logged`() {
         clientSends(signedBy("alice"), SshRequest.Other, SshRequest.SessionChannel, SshRequest.Other)
         login.step()
-        assertEquals(listOf(refused("alice", "request"), refused("alice", "request")), logged().drop(1))
+        assertEquals(listOf(refused("alice", "refused"), refused("alice", "refused")), logged().drop(1))
     }
 
     @Test

@@ -34,7 +34,7 @@ class LibSshServerTest {
     }
 
     // Whether an error of listening was logged, with libssh's reason.
-    private fun listenErrorLogged() = takeLogged().any { it.startsWith("ERROR Listen error: ") }
+    private fun listenErrorLogged() = takeLogged().any { it.startsWith("ERROR - - - listen error: ") }
 
     @Test
     fun `listens on its port so that a client can connect`() = withRunningServer { running ->
@@ -134,7 +134,7 @@ class LibSshServerTest {
         try {
             running.server.waitForEvents(TIMEOUT_MS * 5)
             running.server.processLogins()
-            assertTrue(takeLogged().any { it.startsWith("INFO Dropped 127.0.0.1:") && it.endsWith(" during login: too many connections") })
+            assertTrue(takeLogged().any { it.startsWith("INFO 127.0.0.1:") && it.endsWith(" - - login dropped: too many connections") })
             assertTrue(TcpProbe.hasEnded(second))
         } finally {
             TcpProbe.close(second)

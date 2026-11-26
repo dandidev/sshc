@@ -31,7 +31,7 @@ class ConnectionTableTest {
     // The lines logged since the test began that tell of a login ending without a client.
     private fun endings(): List<String> {
         logLines += takeLogged()
-        return logLines.filter { it.startsWith("INFO Dropped ") || it.startsWith("INFO Login from ") }
+        return logLines.filter { " - login " in it }
     }
 
     // A client that sends everything a login needs at once, once its key exchange is done, which takes
@@ -114,7 +114,7 @@ class ConnectionTableTest {
         connections.processLogins()
         assertTrue(over.isClosed)
         assertEquals(emptyList(), over.answers)
-        assertEquals(listOf("INFO Dropped $BOB_ADDRESS during login: too many connections"), endings())
+        assertEquals(listOf("INFO $BOB_ADDRESS - - login dropped: too many connections"), endings())
     }
 
     @Test
@@ -137,7 +137,7 @@ class ConnectionTableTest {
         connections.processLogins()
         now = LOGIN_TIMEOUT
         connections.processLogins()
-        assertEquals(listOf("INFO Dropped $ALICE_ADDRESS during login: login timeout"), endings())
+        assertEquals(listOf("INFO $ALICE_ADDRESS - - login dropped: login timeout"), endings())
         assertTrue(client.isClosed)
     }
 
@@ -150,7 +150,32 @@ class ConnectionTableTest {
         client.isConnected = false
         connections.processLogins()
         assertTrue(client.isClosed)
-        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: closed during login"), endings())
+        assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: closed during login"), endings())
+    }
+
+    // A client that proves its key and then asks for nothing more.
+    private fun authenticated() = FakeSshSession(ALICE_ADDRESS).apply {
+        requests += SshRequest.PublicKeyAuth.SignedKey(username("alice"), "SHA256:alice")
+    }
+
+    @Test
+    fun `a login that ends after the key was proven is logged with its fingerprint`() {
+        val leaving = authenticated()
+        waiting += leaving
+        connections.processLogins()
+        leaving.isConnected = false
+        connections.processLogins()
+        waiting += authenticated()
+        connections.processLogins()
+        now = LOGIN_TIMEOUT
+        connections.processLogins()
+        assertEquals(
+            listOf(
+                "INFO $ALICE_ADDRESS SHA256:alice - login failed: closed during login",
+                "INFO $ALICE_ADDRESS SHA256:alice - login dropped: login timeout",
+            ),
+            endings(),
+        )
     }
 
     @Test
@@ -159,14 +184,14 @@ class ConnectionTableTest {
         waiting += client
         connections.processLogins()
         assertTrue(client.isClosed)
-        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: key exchange failed ('no common algorithm')"), endings())
+        assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: key exchange failed ('no common algorithm')"), endings())
     }
 
     @Test
     fun `an explanation that repeats the client cannot end its quotes`() {
         waiting += FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("client [x')\n]") }
         connections.processLogins()
-        assertEquals(listOf("INFO Login from $ALICE_ADDRESS failed: key exchange failed ('client [x\\x27)\\x0a]')"), endings())
+        assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: key exchange failed ('client [x\\x27)\\x0a]')"), endings())
     }
 
     @Test

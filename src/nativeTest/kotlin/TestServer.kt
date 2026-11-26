@@ -51,7 +51,7 @@ class TestServer(maxConnections: Int? = null) {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
         process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()))
-        process.awaitOutput("Listening on")
+        process.awaitOutput("listening on")
     }
 
     val isRunning: Boolean get() = process.isRunning

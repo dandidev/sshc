@@ -74,35 +74,35 @@ If Alice quit first and comes back within the moment her old connection takes to
 
 ## The log
 
-Whoever has something to tell calls the `Log` of the module `log` where it happens, and a line is the time, the level and the text. `ERROR` is a failure of the server itself, which whoever runs it has to act on; everything that happens to a client is `INFO`, a refusal or a drop too. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go. `ssh` logs the logins and what it can't do, and the program logs what happens in the chat and its own start and stop. The `chat` logs nothing: it answers each command with what it decided, and the program, which knows whose the command was, writes the line. The log thread starts before the server, so that a server that can't start says why.
+Whoever has something to tell calls the `Log` of the module `log` where it happens, and a line is `time level address fingerprint nick event message`, with `-` for what isn't known. `ERROR` is a failure of the server itself, which whoever runs it has to act on; everything that happens to a client is `INFO`, a refusal or a drop too. The lines go through a bounded queue to the log thread, so a stalled stdout can't stop the chat; when the queue is full, the oldest lines go. `ssh` logs the logins and what it can't do, and the program logs what happens in the chat and its own start and stop. The `chat` logs nothing: it answers each command with what it decided, and the program, which knows whose the command was, writes the line. The log thread starts before the server, so that a server that can't start says why.
 
-| When | The text of the line |
+| When | The event and the message of the line |
 |---|---|
-| a client asked during its login to authenticate | `Auth 'name' from ip:port:` and `password refused`, `method refused`, `key offered`, `key refused`, or `key accepted` with the fingerprint |
-| an authenticated client asked for something else than a session channel and a shell | `Refused exec of 'name' SHA256:… from ip:port`, or `Refused request of …` |
-| a login ended without a client and without a broken rule | `Login from ip:port failed:` and `closed before SSH`, `key exchange failed`, `closed during login` or `login error`, with libssh's explanation, quoted, in parentheses if it gave one |
-| a client was thrown out during its login | `Dropped ip:port during login:` and `too many connections`, `login timeout` or `too many auth requests` |
+| a client asked during its login to authenticate | `auth` and `password refused`, `method refused`, `key offered`, `key refused` or `key accepted`, then `, username 'name'`; the fingerprint column is filled once a key is accepted |
+| an authenticated client asked for something else than a session channel and a shell | `request` and `exec refused` or `refused`, then `, username 'name'` |
+| a login ended without a client and without a broken rule | `login` and `failed:` with `closed before SSH`, `key exchange failed`, `closed during login` or `login error`, with libssh's explanation, quoted, in parentheses if it gave one |
+| a client was thrown out during its login | `login` and `dropped:` with `too many connections`, `login timeout` or `too many auth requests` |
 | a person asked to come in, and the chat answered | `Connected 'name' SHA256:… from ip:port`, or `Refused 'name' SHA256:… from ip:port:` and `nick not allowed`, `already in` or `nick taken` |
 | a person asked for another nick | `Nickname 'old' SHA256:… changed to 'new'`, or `… not changed to 'new':` and `nick taken`, `nick not allowed`, `unchanged` or `not in chat`. The chat answers the command with what it decided, and the line is written then |
 | a person who was in left the chat | `Left 'nick' SHA256:…:` and `quit`, `dropped, flooding` (or `too much input`, `not reading`), `connection lost` with libssh's explanation, quoted, in parentheses, or `server shutdown` |
-| the server starts or stops | `Listening on :port`, `Reactor stopped.`, `Server stopped.` |
-| `ssh` can't listen or accept | as `ERROR`: `Listen error:` or `Accept error:` with libssh's explanation |
+| the server starts or stops | `listen` and `listening on :port`; `Reactor stopped.`, `Server stopped.` |
+| `ssh` can't listen or accept | as `ERROR`: `listen` or `accept` and `error:` with libssh's explanation |
 
 Every line about a person who has proved a key carries its fingerprint, and a key is in the chat at most once at a time, so searching the log for it tells what happened to that person. Each connection that reaches the chat leaves one `Connected` or `Refused` line and, if it was connected, one `Left` line. Before the key is verified, the lines of one login are tied by the `ip:port`, which is the TCP connection itself, as a firewall or tcpdump sees it. A client that is gone before the server could read its address is logged as `unknown`. Message contents, passwords and keys are never logged.
 
 **What a client chose stands between quotes** and can't end them: a name or a nick keeps every character that shows (letters of any script, digits, signs, spaces, emoji), and every byte of one that is dangerous or invisible, of what isn't UTF-8, of the quote and of `\` is written as `\xNN`: `'ali\x07ce'`, `'a\xe2\x80\x8bb'` for a zero-width space, `'O\x27Brien'`. libssh's explanation is quoted too, as it can repeat what the client sent. A user name is logged byte for byte as the client sent it: `ssh` hands it over as a `RawUsername`, its bytes, unchecked. The whole line also loses what could start another line or act on a terminal. What shows and what is dangerous is the one rule of `DisplayText`.
 
 ```
-2026-11-24T09:59:00Z INFO Listening on :2222
-2026-11-24T10:00:00Z INFO Auth 'alice' from 203.0.113.7:50412: method refused
-2026-11-24T10:00:00Z INFO Auth 'alice' from 203.0.113.7:50412: key offered
-2026-11-24T10:00:00Z INFO Auth 'alice' from 203.0.113.7:50412: key accepted SHA256:abc
+2026-11-24T09:59:00Z INFO - - - listen listening on :2222
+2026-11-24T10:00:00Z INFO 203.0.113.7:50412 - - auth method refused, username 'alice'
+2026-11-24T10:00:00Z INFO 203.0.113.7:50412 - - auth key offered, username 'alice'
+2026-11-24T10:00:00Z INFO 203.0.113.7:50412 SHA256:abc - auth key accepted, username 'alice'
 2026-11-24T10:00:00Z INFO Connected 'alice' SHA256:abc from 203.0.113.7:50412
 2026-11-24T10:05:00Z INFO Nickname 'alice' SHA256:abc changed to 'carol'
 2026-11-24T10:20:00Z INFO Left 'carol' SHA256:abc: dropped, flooding
-2026-11-24T10:22:00Z INFO Dropped 203.0.113.5:40211 during login: too many connections
-2026-11-24T10:25:00Z INFO Auth 'root' from 198.51.100.4:61002: password refused
-2026-11-24T10:25:01Z INFO Login from 198.51.100.4:61002 failed: closed during login ('Socket error: disconnected')
+2026-11-24T10:22:00Z INFO 203.0.113.5:40211 - - login dropped: too many connections
+2026-11-24T10:25:00Z INFO 198.51.100.4:61002 - - auth password refused, username 'root'
+2026-11-24T10:25:01Z INFO 198.51.100.4:61002 - - login failed: closed during login ('Socket error: disconnected')
 2026-11-24T10:30:00Z INFO Server stopped.
 ```
 

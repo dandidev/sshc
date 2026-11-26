@@ -70,7 +70,7 @@ class ProtectionFunctionalTest {
         val first = server.openSilentConnection("127.0.3.5")
         val second = server.openSilentConnection("127.0.3.6")
         val third = server.openSilentConnection("127.0.3.7") // each from its own IP, so that only this limit can apply
-        server.awaitLog("Dropped ${localAddressOf(third)} during login: too many connections")
+        server.awaitLog("${localAddressOf(third)} - - login dropped: too many connections")
         server.loginOver(first, user = "first").await("Welcome")
         server.loginOver(second, user = "second").await("Welcome")
     }
@@ -135,9 +135,9 @@ class ProtectionFunctionalTest {
     fun `every password attempt is logged with the user name and the login's end too`() = withServer { server ->
         val client = server.connectWithoutLogin("alice", source = "127.0.3.18")
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
-        server.awaitLog("Auth 'alice' from ${client.address}: password refused")
+        server.awaitLog("${client.address} - - auth password refused, username 'alice'")
         client.close()
-        val log = server.awaitLog("Login from ${client.address} failed: closed during login")
+        val log = server.awaitLog("${client.address} - - login failed: closed during login")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -147,8 +147,8 @@ class ProtectionFunctionalTest {
         client.authenticate()
         client.openChannel()
         assertFalse(client.tryExec("id"))
-        val log = server.awaitLog("from ${client.address}\n")
-        assertTrue(Regex("Refused exec of 'sneaky' SHA256:\\S+ from ${client.address}").containsMatchIn(log), log)
+        val log = server.awaitLog("request exec refused, username 'sneaky'\n")
+        assertTrue(Regex("${client.address} SHA256:\\S+ - request exec refused, username 'sneaky'").containsMatchIn(log), log)
     }
 
     @Test
@@ -157,14 +157,14 @@ class ProtectionFunctionalTest {
         val address = localAddressOf(socket)
         server.closeConnection(socket)
         // libssh tells a client gone before the key exchange as a failed key exchange.
-        server.awaitLog("Login from $address failed: key exchange failed ('Socket error: disconnected')")
+        server.awaitLog("$address - - login failed: key exchange failed ('Socket error: disconnected')")
     }
 
     @Test
     fun `a client that does not speak SSH is logged as a failed key exchange with libssh's explanation`() = withServer { server ->
         val socket = server.openSilentConnection("127.0.3.21")
         server.sendRaw(socket, "this is not an SSH client\r\n")
-        val start = "Login from ${localAddressOf(socket)} failed: key exchange failed ('"
+        val start = "${localAddressOf(socket)} - - login failed: key exchange failed ('"
         val log = server.awaitLog(start)
         val line = log.lines().single { start in it }
         assertTrue(line.substringAfter(start).removeSuffix("')").isNotBlank(), line)
@@ -173,14 +173,14 @@ class ProtectionFunctionalTest {
     @Test
     fun `too many login attempts are thrown out`() = withServer { server ->
         val address = server.tryLoginsUntilRefused()
-        server.awaitLog("Dropped $address during login: too many auth requests")
+        server.awaitLog("$address - - login dropped: too many auth requests")
     }
 
     @Test
     fun `too many password attempts are thrown out too`() = withServer { server ->
         val client = server.connectWithoutLogin("root", source = "127.0.3.22")
         repeat(MAX_AUTH_REQUESTS + 1) { client.tryPassword(REFUSED_PASSWORD) }
-        server.awaitLog("Dropped ${client.address} during login: too many auth requests")
+        server.awaitLog("${client.address} - - login dropped: too many auth requests")
     }
 
     @Test
