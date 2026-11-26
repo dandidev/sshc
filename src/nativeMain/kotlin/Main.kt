@@ -13,6 +13,8 @@ import platform.posix.SIG_IGN
 import platform.posix.fputs
 import platform.posix.signal
 import platform.posix.stderr
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.setUnhandledExceptionHook
 import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 
@@ -24,6 +26,7 @@ internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MIN_CONNECTION_LIMIT = 1
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
+private const val EXIT_CRASHED = 3
 
 private fun exitWithUsage(): Nothing {
     fputs("usage: sshc [port] [hostkey-file] [max-connections]\n", stderr)
@@ -36,6 +39,15 @@ private fun exitAfterLog(status: Int): Nothing {
     exitProcess(status)
 }
 
+// What nobody catches, on any thread, ends the process, and only this can still put why into the log.
+@OptIn(ExperimentalNativeApi::class)
+private fun logUnhandledExceptions() {
+    setUnhandledExceptionHook { exception ->
+        Log.error(ProgramLogEvent.CRASH, "unhandled exception", cause = exception)
+        exitAfterLog(EXIT_CRASHED)
+    }
+}
+
 fun main(args: Array<String>) {
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
@@ -43,6 +55,7 @@ fun main(args: Array<String>) {
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
     LogOutput.start() // first, as the server logs from its start
+    logUnhandledExceptions()
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
@@ -61,12 +74,11 @@ fun main(args: Array<String>) {
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
-    LogOutput.start()
     // Returns once the reactor does, which it does once signalled, with all connections closed.
     runBlocking { launch(newSingleThreadContext("reactor")) { eventLoop.run() } }
     server.stop() // with the logins still in progress, once the reactor no longer runs
 
-    Log.info("Server stopped.")
+    Log.info(ProgramLogEvent.STOP, "server stopped")
     LogOutput.stop()
     exitProcess(0) // the log thread may still be stuck in a stalled write
 }

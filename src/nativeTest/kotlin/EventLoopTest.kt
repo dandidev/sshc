@@ -62,7 +62,8 @@ class EventLoopTest {
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         assertFalse(hostile.isListenedTo, "never a connection")
-        assertTrue(logged().any { it.endsWith(" from 203.0.113.9:50001: nick not allowed") }, "$logLines")
+        val refusal = "INFO 203.0.113.9:50001 SHA256:alice - join refused, username 'ali\\x07ce': nick not allowed"
+        assertTrue(refusal in logged(), "$logLines")
     }
 
     @Test
@@ -83,7 +84,7 @@ class EventLoopTest {
         server.rounds += { bob.overflowedBuffer = Buffer.OUTPUT; alice.clientSends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
-        assertTrue("INFO Left 'bob' SHA256:bob: dropped, not reading" in logged(), "$logLines")
+        assertTrue("INFO 203.0.113.8:50001 SHA256:bob 'bob' leave dropped, not reading" in logged(), "$logLines")
     }
 
     @Test
@@ -94,6 +95,13 @@ class EventLoopTest {
         run()
         assertTrue(alice.takeSentText().contains("server shutting down"))
         assertTrue(alice.isClosed)
+    }
+
+    @Test
+    fun `a shutdown logs that the reactor stopped after the leaves`() {
+        server.rounds += { server.loggedIn += FakeClientConnection("alice") }
+        run()
+        assertEquals("INFO - - - stop reactor stopped", logged().last())
     }
 
     @Test

@@ -65,7 +65,7 @@ internal class VisitRegistry(
         val leaveReason = visit.leaveReason ?: return
         if (leaving.add(visit)) commandLog.propose(ChatCommand.LeaveChat(visit.user.fingerprint))
         if (!visit.shouldClose) return
-        logLeave(visit.user, leaveReason)
+        logLeave(visit, leaveReason)
         visit.close()
         visits.remove(visit.user)
         leaving -= visit
@@ -85,25 +85,30 @@ internal class VisitRegistry(
      */
     fun shutDownAll() {
         for (visit in visits.values) {
-            logLeave(visit.user, visit.shutDown())
+            logLeave(visit, visit.shutDown())
         }
         visits.clear()
         leaving.clear()
     }
 
     private fun logAdmission(client: ClientConnection, admission: Admission) {
-        val person = "${quoted(client.sshUsername.toBytes())} ${client.keyFingerprint} from ${client.clientAddress}"
+        fun refused(why: String) = "refused, username ${quoted(client.sshUsername.toBytes())}: $why"
+        val message = when (admission) {
+            is Admission.Admitted -> "accepted"
+            Admission.NickNotAllowed -> refused("nick not allowed")
+            Admission.AlreadyIn -> refused("already in")
+            is Admission.NickTaken -> refused("nick taken")
+        }
         Log.info(
-            when (admission) {
-                is Admission.Admitted -> "Connected $person"
-                Admission.NickNotAllowed -> "Refused $person: nick not allowed"
-                Admission.AlreadyIn -> "Refused $person: already in"
-                is Admission.NickTaken -> "Refused $person: nick taken"
-            },
+            ProgramLogEvent.JOIN,
+            message,
+            address = client.clientAddress,
+            fingerprint = client.keyFingerprint,
+            nick = (admission as? Admission.Admitted)?.nick,
         )
     }
 
-    private fun logLeave(user: User, leaveReason: LeaveReason) {
+    private fun logLeave(visit: Visit, leaveReason: LeaveReason) {
         val why = when (leaveReason) {
             LeaveReason.Quit -> "quit"
             is LeaveReason.Dropped -> "dropped, ${leaveReason.reason.words}"
@@ -111,6 +116,12 @@ internal class VisitRegistry(
             is LeaveReason.Lost -> "connection lost (${leaveReason.error?.let { quoted(it) } ?: NO_ERROR})"
             LeaveReason.Shutdown -> "server shutdown"
         }
-        Log.info("Left ${quoted(user.profile.nick)} ${user.fingerprint}: $why")
+        Log.info(
+            ProgramLogEvent.LEAVE,
+            why,
+            address = visit.clientAddress,
+            fingerprint = visit.user.fingerprint,
+            nick = visit.user.profile.nick,
+        )
     }
 }

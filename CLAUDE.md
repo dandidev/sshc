@@ -103,7 +103,7 @@ Also: `try*` has a side effect and returns whether it succeeded; `should*` for a
 - Never delete, skip or weaken a test to pass; tell me why if one seems wrong.
 - User-level behaviour gets functional tests against a real local server; what a user sees in a terminal gets a screen test.
 - Every new test is seen failing for its own reason, by breaking the code on purpose and reading the message.
-- A new or changed functional test runs 10 times; one failure means find out why before committing.
+- A new or changed functional test runs once after its commit and 10 times before the push; one failure means find out why before going on.
 - No fixed `sleep`: wait for an event with a timeout.
 - A test proves it reached the state it's about.
 - Each libssh assumption gets its own test.

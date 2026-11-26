@@ -55,7 +55,7 @@ internal class ConnectionTable(
     private fun admitNewClient() {
         val session = acceptSessionOrNull() ?: return
         if (pending.size + handedOver.size >= maxConnections) {
-            logRejected(session.clientAddress, LoginRejection.TOO_MANY_CONNECTIONS)
+            logRejected(session.clientAddress, fingerprint = null, LoginRejection.TOO_MANY_CONNECTIONS)
             session.close()
             return
         }
@@ -73,20 +73,21 @@ internal class ConnectionTable(
     // login, as the client needs answers first; such a login would be closed unreported, as before.
     private fun endUnfinished(login: PendingLogin, status: LoginProgress) {
         when (status) {
-            is LoginProgress.Failed -> logFailed(login.clientAddress, status)
-            is LoginProgress.Rejected -> logRejected(login.clientAddress, status.reason)
+            is LoginProgress.Failed -> logFailed(login, status)
+            is LoginProgress.Rejected -> logRejected(login.clientAddress, login.fingerprint, status.reason)
             LoginProgress.InProgress, is LoginProgress.Completed -> {}
         }
         login.close()
     }
 
-    private fun logFailed(clientAddress: String, failed: LoginProgress.Failed) {
+    private fun logFailed(login: PendingLogin, failed: LoginProgress.Failed) {
         val error = failed.error?.let { " (${quoted(it)})" }.orEmpty() // libssh can repeat what the client sent
-        Log.info("Login from $clientAddress failed: ${failed.end.words}$error")
+        val message = "failed: ${failed.end.words}$error"
+        Log.info(SshLogEvent.LOGIN, message, address = login.clientAddress, fingerprint = login.fingerprint)
     }
 
-    private fun logRejected(clientAddress: String, reason: LoginRejection) {
-        Log.info("Dropped $clientAddress during login: ${reason.words}")
+    private fun logRejected(clientAddress: String, fingerprint: String?, reason: LoginRejection) {
+        Log.info(SshLogEvent.LOGIN, "dropped: ${reason.words}", address = clientAddress, fingerprint = fingerprint)
     }
 
     // A session libssh failed while polling gives no callback, so each client is asked, here and not in the poll,

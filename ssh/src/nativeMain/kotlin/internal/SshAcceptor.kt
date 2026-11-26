@@ -68,12 +68,12 @@ internal class SshAcceptor(
             ssh_bind_options_set(bind, ssh_bind_options_e.SSH_BIND_OPTIONS_HOSTKEY, hostkey.cstr.ptr)
         }
         if (ssh_bind_listen(bind) != SSH_OK) {
-            Log.error("Listen error: ${ssh_get_error(bind)?.toKString()}")
+            Log.error(SshLogEvent.LISTEN, "error: ${ssh_get_error(bind)?.toKString()}")
             return false
         }
         fcntl(fd, F_SETFL, O_NONBLOCK) // a connection can vanish between the poll and the accept
         listen(fd, LISTEN_BACKLOG)
-        Log.info("Listening on :$port")
+        Log.info(SshLogEvent.LISTEN, "listening on :$port")
         return true
     }
 
@@ -82,11 +82,11 @@ internal class SshAcceptor(
         if (!hasPendingConnection()) return null
         val session = ssh_new()
         if (session == null) {
-            Log.error("Accept error: ssh_new failed")
+            Log.error(SshLogEvent.ACCEPT, "error: ssh_new failed")
             return null
         }
         if (ssh_bind_accept(bind, session) != SSH_OK) {
-            Log.error("Accept error: ${ssh_get_error(bind)?.toKString()}")
+            Log.error(SshLogEvent.ACCEPT, "error: ${ssh_get_error(bind)?.toKString()}")
             ssh_free(session)
             return null
         }

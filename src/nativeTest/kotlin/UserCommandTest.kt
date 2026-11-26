@@ -17,7 +17,7 @@ class UserCommandTest {
     private val notices = mutableListOf<Notice>()
     private var isQuitRequested = false
     private val context = CommandContext(
-        user, Terminal { screen.append(it) },
+        user, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
         propose = { proposed += it; chat.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },
