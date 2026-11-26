@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.internal.SshChannel
+import io.github.dandidev.sshc.ssh.internal.LibSshChannel
 import io.github.dandidev.sshc.ssh.internal.ChannelListener
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.usleep
@@ -163,7 +163,8 @@ class LibSshChannelTest {
     }
 
     @Test
-    fun `fails the first send of a session when another client's end was not read yet and not after pollNow`() {
+    fun `does not fail the first sends of a session when another client's end was not read yet`() {
+        // libssh itself fails them, as SshChannelWriteTest pins; the channel reads what is waiting first.
         val first = WrappedSession()
         val second = WrappedSession(first.server, first.poller, ownsShared = false)
         try {
@@ -171,8 +172,8 @@ class LibSshChannelTest {
             val secondChannel = second.logIn()
             assertNotNull(firstChannel)
             first.client.reset()
-            val withoutPoll = List(2) { secondChannel.writeSomeOrNull(TEXT.encodeToByteArray()) }
-            assertTrue(withoutPoll.any { it == null }, "no send failed without the poll: $withoutPoll")
+            val results = List(2) { secondChannel.writeSomeOrNull(TEXT.encodeToByteArray()) }
+            assertEquals(List(2) { TEXT.length }, results, "a send failed")
         } finally {
             second.close()
             first.close()
@@ -215,11 +216,11 @@ class LibSshChannelTest {
         return received.toString()
     }
 
-    private inline fun withChannel(test: (WrappedSession, SshChannel) -> Unit) = withWrappedSession { wrapped ->
+    private inline fun withChannel(test: (WrappedSession, LibSshChannel) -> Unit) = withWrappedSession { wrapped ->
         test(wrapped, wrapped.logIn())
     }
 
-    private inline fun withListenedChannel(test: (WrappedSession, SshChannel, RecordingEvents) -> Unit) = withWrappedSession { wrapped ->
+    private inline fun withListenedChannel(test: (WrappedSession, LibSshChannel, RecordingEvents) -> Unit) = withWrappedSession { wrapped ->
         val channel = wrapped.logIn()
         val events = RecordingEvents()
         channel.setListener(events)

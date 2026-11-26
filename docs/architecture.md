@@ -189,21 +189,21 @@ sequenceDiagram
     A->>L: ssh_set_message_callback(session, discardSshMessage)
     G-->>N: LoginProgress.Completed(channel, username, fingerprint)
     N->>K: LibSshConnection(session, ready, ...), then startReading()
-    K->>CH: setListener(client)
+    K->>A: startReading(client), through SshSession
+    A->>CH: setListener(client)
     Note over CH: native memory allocated: callback struct on nativeHeap, StableRef to the LibSshConnection
     CH->>L: ssh_set_channel_callbacks(channel, callbacks)
     loop until nothing is waiting
-        K->>CH: readAvailableOrNull()
+        A->>CH: readAvailableOrNull()
         CH->>L: ssh_channel_read_nonblocking(channel, buffer)
         L-->>CH: byte count / 0 / negative on error
-        CH-->>K: ByteArray / null, kept as the client's input
+        CH-->>A: ByteArray / null, given to the client's onData
     end
-    K->>CH: isEof
+    A->>CH: isEof
     CH->>L: ssh_channel_is_eof(channel)
     L-->>CH: non-zero / 0
-    CH-->>K: true / false
-    K->>A: joinPoller()
-    A->>L: ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through Poller
+    CH-->>A: true / false, and the client's onEof if true
+    A->>L: joinPoller(): ssh_event_remove_fd(event, fd), ssh_event_add_session(event, session), through Poller
     N-->>R: SshEvent.LoggedIn with the LibSshConnection as a ClientConnection, then what the client sent right after the shell request
     Note over R: VisitRegistry.openOrNull() proposes a ChatCommand.Join and Chat.apply answers with an Admission: a refused person is told why and closed with exit status 1
 
@@ -233,7 +233,7 @@ sequenceDiagram
         Note over R: timeout is 0 if a user has events waiting, otherwise WAIT_WITHOUT_LIMIT
         R->>N: awaitEvents(timeout), through SshServer and LibSshServer
         N->>K: flush(), for each handed-over client
-        Note over K,L: a client with queued output first polls without waiting (ssh_event_dopoll with timeout 0) so that another connection's end is read before the write, then writes what its window takes (ssh_channel_write, which can run the poll and the callbacks); past MAX_QUEUED_OUTPUT_BYTES it notes an output overflow, and a failed write notes the end
+        Note over K,L: a client with queued output writes what its window takes through LibSshChannel.writeSomeOrNull, which first polls without waiting (ssh_event_dopoll with timeout 0) so that another connection's end is read before the write (ssh_channel_write, which can run the poll and the callbacks); past MAX_QUEUED_OUTPUT_BYTES it notes an output overflow, and a failed write notes the end
         Note over N: shortenedTimeoutMs(timeout): 0 if a login has more work or a client has something to report; otherwise no longer than until the earliest time a login or a quit runs out, plus the slack
         N->>P: waitForEvents(the shortened timeout)
         P->>L: ssh_event_dopoll(event, timeout)
@@ -283,4 +283,4 @@ Measured with a throwaway probe (libssh 0.12.2; the patch is not kept): the log 
 - **`write_wontblock` does fire when a full window opens again:** it came with the size that fits (1 048 657 and 1 970 544 bytes in the window test, after the client read), and at the start of each channel with the whole window (2 097 152). The program used to retry output that waited for room on this callback; now the poll it comes in wakes the loop, and the next `awaitEvents` sends first, not on a timer; the functional test `output beyond the window waits and arrives complete` fails without it.
 - **Not measured:** a real OpenSSH client killed with `kill -9` (the kernel sends the same FIN or RST, so the first two rows are assumed to hold); a socket the kernel failed by keepalive or `TCP_USER_TIMEOUT` (needs a cut network; assumed to come through the same -1, not shown); what the return codes other than 0 and -1 mean (1 was returned during the `POLLNVAL` storm only).
 
-- **A write fails an innocent session unless the ends are read first (found 2026-11-21, pinned in `SshChannelWriteTest`):** `ssh_channel_write` runs libssh's poll on the whole shared `ssh_event`. When another session's connection has ended and no `ssh_event_dopoll` has read that yet, the first session written to twice (a session no poll has covered since it joined the event: once) is failed by it: the write returns -1 and every later write and read of that session fails, while `ssh_is_connected` says connected, `ssh_get_error` is empty (`ssh_get_status` has `SSH_CLOSED_ERROR`) and the socket lives. The program took the -1 for a channel that failed and ended the visit as `Lost;...;no error`. `LibSshConnection.writeWhatFits` now calls `SshSession.pollNow()` (an `ssh_event_dopoll` with timeout 0, which reads the end and returns -1, and after which the writes succeed) before it writes. Not removed: the moment between that poll and the write, and what a write inside the poll's callbacks does. A session outside the event is not affected either, which is the other way out that was measured.
+- **A write fails an innocent session unless the ends are read first (found 2026-11-21, pinned in `SshChannelWriteTest`):** `ssh_channel_write` runs libssh's poll on the whole shared `ssh_event`. When another session's connection has ended and no `ssh_event_dopoll` has read that yet, the first session written to twice (a session no poll has covered since it joined the event: once) is failed by it: the write returns -1 and every later write and read of that session fails, while `ssh_is_connected` says connected, `ssh_get_error` is empty (`ssh_get_status` has `SSH_CLOSED_ERROR`) and the socket lives. The program took the -1 for a channel that failed and ended the visit as `Lost;...;no error`. `LibSshChannel.writeSomeOrNull` now polls the shared event (an `ssh_event_dopoll` with timeout 0, which reads the end and returns -1, and after which the writes succeed) before each write, which `LibSshChannelTest` checks. Not removed: the moment between that poll and the write, and what a write inside the poll's callbacks does. A session outside the event is not affected either, which is the other way out that was measured.

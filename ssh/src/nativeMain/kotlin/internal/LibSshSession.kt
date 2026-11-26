@@ -127,7 +127,7 @@ internal class LibSshSession(
         val accepted = ssh_message_channel_request_open_reply_accept(unansweredRequest())
         freeRequest()
         if (accepted == null) return null
-        return LibSshChannel(accepted).also { channel = it }
+        return LibSshChannel(accepted, poller).also { channel = it }
     }
 
     override fun acceptShell() = answer { ssh_message_channel_request_reply_success(it) }
@@ -138,13 +138,31 @@ internal class LibSshSession(
         ssh_set_message_callback(handle, discardSshMessage, null)
     }
 
-    override fun joinPoller() {
+    override fun startReading(listener: ChannelListener) {
+        val channel = checkNotNull(channel) { "no channel to read" }
+        channel.setListener(listener)
+        // Reading can poll, and only before joining is the poll this session's own.
+        while (true) {
+            val bytes = channel.readAvailableOrNull() ?: break
+            listener.onData(bytes)
+        }
+        if (channel.isEof) listener.onEof()
+        joinPoller()
+    }
+
+    /**
+     * Lets the shared [Poller] serve the whole session, where until now it only watched the socket. Only once the login
+     * is over: libssh polls the shared context while a login reads its requests, and would blame this session for any
+     * other session's socket error.
+     */
+    fun joinPoller() {
         poller.removeFd(fd)
         poller.addSession(handle)
         isInPoller = true
     }
 
-    override fun pollNow() = poller.waitForEvents(0)
+    /** Reads what is waiting on the sessions in the shared [Poller], without waiting. */
+    fun pollNow() = poller.waitForEvents(0)
 
     override fun close() {
         freeRequest()

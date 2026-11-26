@@ -36,10 +36,6 @@ internal class FakeSshSession(override val clientAddress: String = "203.0.113.7:
     var isClosed = false
         private set
 
-    /** How many times the session was polled without waiting. */
-    var pollCount = 0
-        private set
-
     override fun continueKeyExchange() = keyExchange
 
     override fun allowOnlyPublicKeyAuth() {
@@ -73,15 +69,19 @@ internal class FakeSshSession(override val clientAddress: String = "203.0.113.7:
         isDiscardingRequests = true
     }
 
+    /** Whether the shared wait serves the session, which [startReading] lets it after reading what came before. */
     var hasJoinedWatcher = false
         private set
 
-    override fun joinPoller() {
+    override fun startReading(listener: ChannelListener) {
+        val channel = checkNotNull(channel) { "no channel to read" }
+        channel.events = listener
+        while (true) {
+            val bytes = channel.readAvailableOrNull() ?: break
+            listener.onData(bytes)
+        }
+        if (channel.isEof) listener.onEof()
         hasJoinedWatcher = true
-    }
-
-    override fun pollNow() {
-        pollCount++
     }
 
     override fun close() {

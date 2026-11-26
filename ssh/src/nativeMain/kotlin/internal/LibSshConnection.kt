@@ -53,19 +53,8 @@ internal class LibSshConnection(
     /** The time a graceful close runs out, or null if none is running or the end has been reported already. */
     val graceDeadline: Duration? get() = quitDeadline.takeUnless { isEndReported }
 
-    /**
-     * Starts listening and picks up what came right after the shell request before joining the shared wait:
-     * reading can poll, and only before that is the poll this session's own.
-     */
-    fun startReading() {
-        channel.setListener(this)
-        while (true) {
-            val bytes = channel.readAvailableOrNull() ?: break
-            onData(bytes)
-        }
-        if (channel.isEof) onEof()
-        session.joinPoller()
-    }
+    /** Starts listening to the client, with what it sent right after the shell request first. */
+    fun startReading() = session.startReading(this)
 
     /**
      * Takes what happened since the last call: the buffers that overflowed, what the client sent, and the end, once.
@@ -152,8 +141,6 @@ internal class LibSshConnection(
     // What doesn't fit the client's window waits for a later send.
     private fun writeWhatFits() {
         if (unsent.isEmpty()) return
-        // A write fails an innocent session if another connection has ended and no poll has read that: see SshSession.
-        session.pollNow()
         if (!trySendUnsent()) isEnded = true
     }
 

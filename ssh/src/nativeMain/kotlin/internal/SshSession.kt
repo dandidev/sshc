@@ -48,18 +48,10 @@ internal interface SshSession {
     fun discardFurtherRequests()
 
     /**
-     * Lets the shared Poller serve the whole session, where until now it only watched the socket. Call it
-     * once the login is over: libssh polls the shared context while a login reads its requests, and would
-     * blame this session for any other session's socket error.
+     * Reports what happens on the opened channel to [listener] from now on, gives it first what came before, and only
+     * then lets the shared wait serve the whole session. Call it once the login is over.
      */
-    fun joinPoller()
-
-    /**
-     * Reads what is waiting on the sessions in the shared poller, without waiting. Call it before writing: a write
-     * runs libssh's poll on all of them, and if another connection has ended and no poll has read that yet, the
-     * write fails the first session written twice, and the client ends as lost with no error.
-     */
-    fun pollNow()
+    fun startReading(listener: ChannelListener)
 
     /** Frees the session, out of the poller first; nothing may be called after it. */
     fun close()

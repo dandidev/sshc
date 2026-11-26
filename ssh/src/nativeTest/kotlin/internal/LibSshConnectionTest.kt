@@ -199,30 +199,10 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a send polls the session before it writes`() {
-        val client = handedOver()
-        val pollsAtWrite = mutableListOf<Int>()
-        channel.onSend = { pollsAtWrite += session.pollCount }
-        client.queue("hi".encodeToByteArray())
-        client.flush()
-        assertEquals(listOf(1), pollsAtWrite)
-    }
-
-    @Test
-    fun `a send with nothing to write does not poll`() {
+    fun `a send with nothing to write writes nothing`() {
         val client = handedOver()
         client.flush()
-        assertEquals(0, session.pollCount)
-    }
-
-    @Test
-    fun `closing polls the session before it sends what fits`() {
-        val client = handedOver()
-        val pollsAtWrite = mutableListOf<Int>()
-        channel.onSend = { pollsAtWrite += session.pollCount }
-        client.queue("bye".encodeToByteArray())
-        client.closeNow(exitStatus = 1)
-        assertEquals(listOf(1), pollsAtWrite)
+        assertEquals(0, channel.writeCount)
     }
 
     @Test

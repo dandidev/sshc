@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
+import io.github.dandidev.sshc.ssh.internal.ChannelListener
 import io.github.dandidev.sshc.ssh.internal.Poller
 import io.github.dandidev.sshc.ssh.internal.KeyExchangeStatus
 import io.github.dandidev.sshc.ssh.internal.LibSshSession
@@ -232,6 +233,28 @@ class LibSshSessionTest {
         wrapped.client.reset()
         wrapped.session.pollNow()
         wrapped.closeSession()
+    }
+
+    @Test
+    fun `starts reading so that the shared wait passes what the client sends to the listener`() = withWrappedSession { wrapped ->
+        wrapped.logIn(joinsPoller = false)
+        val stored = StringBuilder()
+        wrapped.session.startReading(object : ChannelListener {
+            override fun onData(bytes: ByteArray) {
+                stored.append(bytes.decodeToString())
+            }
+            override fun onEof() {}
+            override fun onChannelClose() {}
+            override fun onWindowOpen() {}
+        })
+        wrapped.client.send("hello\n")
+        repeat(RETRIES) {
+            if (stored.isEmpty()) {
+                wrapped.poller.waitForEvents(0)
+                usleep(PAUSE_MICROSECONDS)
+            }
+        }
+        assertEquals("hello\n", stored.toString())
     }
 
     private fun awaitRequestAfterPoll(wrapped: WrappedSession): SshRequest {
