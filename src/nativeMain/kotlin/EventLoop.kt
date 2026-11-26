@@ -44,7 +44,7 @@ internal class EventLoop(
         }
 
         visits.shutDownAll()
-        Log.info("Reactor stopped.")
+        Log.info(ProgramLogEvent.STOP, "reactor stopped")
     }
 
     private fun letIn(client: ClientConnection) {

@@ -83,7 +83,7 @@ class ProtectionFunctionalTest {
         hostile.await("this name is not allowed")
         // The name reaches the log byte for byte, escaped, so that it shows and can't act on a terminal.
         val log = server.awaitLog(": nick not allowed")
-        assertTrue("Refused '\\x1b[2J\\x07evil\\x0d\\x0a* fake' SHA256:" in log, log)
+        assertTrue("- join refused, username '\\x1b[2J\\x07evil\\x0d\\x0a* fake': nick not allowed" in log, log)
         assertFalse("\u001b[2J" in log, log)
         val carol = server.connect("carol", source = "127.0.3.9")
         carol.await("Welcome")
@@ -110,7 +110,7 @@ class ProtectionFunctionalTest {
         assertFalse(client.tryPassword(REFUSED_PASSWORD))
         client.login()
         client.await("Welcome")
-        val log = server.awaitLog("Connected 'alice' ")
+        val log = server.awaitLog("'alice' join accepted")
         assertFalse(REFUSED_PASSWORD in log, log)
     }
 
@@ -191,7 +191,7 @@ class ProtectionFunctionalTest {
         flooder.await("Welcome")
         flooder.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "flood$it\r" })
         flooder.await("disconnected: too many messages")
-        server.awaitLog(": dropped, flooding")
+        server.awaitLog("leave dropped, flooding")
         bob.await("flooder")
         bob.await("left")
     }
@@ -199,13 +199,13 @@ class ProtectionFunctionalTest {
     @Test
     fun `a name with an invisible character is refused and shows escaped in the log`() = withServer { server ->
         server.connect("a\u200Bb", source = "127.0.3.23").await("this name is not allowed")
-        server.awaitLog("Refused 'a\\xe2\\x80\\x8bb' SHA256:")
+        server.awaitLog("- join refused, username 'a\\xe2\\x80\\x8bb': nick not allowed")
     }
 
     @Test
     fun `a quote in a nick cannot end its quotes in the log`() = withServer { server ->
         server.connect("x' from nowhere")
-        server.awaitLog("Connected 'x\\x27 from nowhere' SHA256:")
+        server.awaitLog("'x\\x27 from nowhere' join accepted")
     }
 
     @Test

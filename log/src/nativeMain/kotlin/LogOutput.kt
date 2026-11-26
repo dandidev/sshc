@@ -23,8 +23,9 @@ private val LOG_FLUSH_TIMEOUT = 1.seconds
 public object LogOutput {
     private var writer: Job? = null
 
-    /** Starts the log thread, which writes the lines to stdout as they come; call it once. */
+    /** Starts the log thread, which writes the lines to stdout as they come; a second call throws. */
     public fun start() {
+        check(writer == null) { "the log is started once" }
         writer = CoroutineScope(newSingleThreadContext("log")).launch { logQueue.drain(::println) }
     }
 

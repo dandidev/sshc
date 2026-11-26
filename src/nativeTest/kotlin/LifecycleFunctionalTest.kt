@@ -13,6 +13,7 @@ import kotlin.time.TimeSource
 
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
+private const val EXIT_CRASHED = 3
 private const val STARTUP_SIGNAL_ATTEMPTS = 40
 private const val STARTUP_SIGNAL_DELAY_US = 500u
 private val QUIT_GRACE = 2.seconds
@@ -40,6 +41,15 @@ class LifecycleFunctionalTest {
         val server = TestProcess(listOf(SERVER_BINARY, "0", "/nonexistent/hostkey"))
         server.awaitOutput(" ERROR - - - listen error: ")
         assertEquals(EXIT_STARTUP_FAILED, server.awaitExit())
+    }
+
+    @Test
+    fun `an exception nobody catches is logged with its trace before the server exits`() {
+        // With 4 file descriptors the server can't open the pipe of its shutdown signal, and throws.
+        val server = TestProcess(listOf("/bin/sh", "-c", "ulimit -n 4; exec \"\$0\" 0 /nonexistent/hostkey", SERVER_BINARY))
+        server.awaitOutput(" ERROR - - - crash unhandled exception\n")
+        server.awaitOutput("IllegalStateException: pipe failed")
+        assertEquals(EXIT_CRASHED, server.awaitExit())
     }
 
     @Test
@@ -90,16 +100,16 @@ class LifecycleFunctionalTest {
     fun `the log tells how a person came in and changed their nick and left`() = withServer { server ->
         val alice = server.connect("alice", source = "127.0.5.6")
         alice.await("Welcome")
-        server.awaitLog("from ${alice.address}")
+        server.awaitLog("join accepted")
         alice.send("/nick carol\r")
         server.awaitLog("changed to 'carol'")
         alice.send("/quit\r")
-        val log = server.awaitLog(": quit")
+        val log = server.awaitLog("leave quit")
         val key = "SHA256:\\S+"
         val lines = listOf(
-            "Connected 'alice' $key from ${alice.address}",
-            "Nickname 'alice' $key changed to 'carol'",
-            "Left 'carol' $key: quit",
+            "${alice.address} $key 'alice' join accepted",
+            "${alice.address} $key 'alice' nick changed to 'carol'",
+            "${alice.address} $key 'carol' leave quit",
         )
         for (line in lines) assertTrue(Regex(line).containsMatchIn(log), "no '$line' in: $log")
     }
@@ -225,8 +235,8 @@ class LifecycleFunctionalTest {
         server.openSilentConnection("127.0.5.1")
         assertEquals(0, server.stop(SIGTERM))
         bob.await("shutting down")
-        val log = server.awaitLog("Server stopped.")
-        assertTrue(Regex("Left 'bob' SHA256:\\S+: server shutdown").containsMatchIn(log), log)
+        val log = server.awaitLog("stop server stopped")
+        assertTrue(Regex("SHA256:\\S+ 'bob' leave server shutdown").containsMatchIn(log), log)
     }
 
     @Test

@@ -38,8 +38,11 @@ internal class Visit(
     }
 
     private val terminal = Terminal(output = { client.queue(it.encodeToByteArray()) })
+    /** The client's address and port, kept for the log, which also needs it once the client is freed. */
+    val clientAddress: String = client.clientAddress
+
     private val commandContext = CommandContext(
-        user, terminal,
+        user, clientAddress, terminal,
         propose = commandLog::propose,
         pickColor = pickColor,
         show = ::show,
@@ -48,8 +51,6 @@ internal class Visit(
     private var phase: Phase = Phase.Open
     private var isQuitRequested = false
     private var isFlooding = false
-
-    val clientAddress: String get() = client.clientAddress
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed

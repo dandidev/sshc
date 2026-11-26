@@ -293,7 +293,7 @@ class VisitTest {
         alice.send("/nick carol\n")
         alice.read()
         bob.read()
-        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice changed to 'carol'"), takeLogged())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick changed to 'carol'"), takeLogged())
     }
 
     @Test
@@ -302,7 +302,7 @@ class VisitTest {
         Client("bob")
         alice.send("/nick bob\n")
         alice.read()
-        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'bob': nick taken"), takeLogged())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'bob': nick taken"), takeLogged())
     }
 
     @Test
@@ -314,7 +314,7 @@ class VisitTest {
         // the notice is wrapped to the width of the screen, so its start and its end are looked for
         assertTrue("* this name is not allowed (" in seen && "no * at the start)" in seen, seen)
         assertEquals(
-            listOf("INFO Nickname 'alice' SHA256:alice not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
+            listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
             takeLogged(),
         )
         assertEquals("alice", alice.user.profile.nick)
@@ -327,8 +327,8 @@ class VisitTest {
         alice.send("/nick bob\n/nick carol\n")
         assertEquals(
             listOf(
-                "INFO Nickname 'alice' SHA256:alice not changed to 'bob': nick taken",
-                "INFO Nickname 'alice' SHA256:alice changed to 'carol'",
+                "INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'bob': nick taken",
+                "INFO 203.0.113.7:50001 SHA256:alice 'alice' nick changed to 'carol'",
             ),
             takeLogged(),
         )
@@ -337,7 +337,7 @@ class VisitTest {
     @Test
     fun `a wish for the nick the person has is logged as unchanged`() {
         Client("alice").send("/nick alice\n")
-        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'alice': unchanged"), takeLogged())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'alice': unchanged"), takeLogged())
     }
 
     @Test
@@ -345,7 +345,7 @@ class VisitTest {
         val alice = Client("alice")
         commandLog.propose(ChatCommand.LeaveChat("SHA256:alice"))
         alice.send("/nick carol\n")
-        assertEquals(listOf("INFO Nickname 'alice' SHA256:alice not changed to 'carol': not in chat"), takeLogged())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'carol': not in chat"), takeLogged())
     }
 
     @Test

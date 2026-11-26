@@ -1,6 +1,6 @@
 # Progress
 
-State: 2026-11-25, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60), every module renamed (#61 to #63) and the log given a module of its own, which `ssh` and the program call where something happens. What was done before is in the git log and the pull requests.
+State: 2026-11-26, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60), every module renamed (#61 to #63) and the log given a module of its own, which `ssh` and the program call where something happens; its lines are now columns (time, level, address, fingerprint, nick, event, message), and an exception nobody catches is logged before the server exits. What was done before is in the git log and the pull requests.
 
 This file holds the only task list. A finished task leaves it; a new item goes in only after the user has decided on it.
 
@@ -26,7 +26,7 @@ These stay here so they don't get lost. They aren't tasks until the user decides
 - **Release binary:** `functionalTest` runs only the debug binary.
 - **Rekeying:** nothing tests it.
 - **Too much input (`INPUT_OVERFLOW`) can't be reached by a client:** measured 2026-11-25 (libssh 0.12.2, loopback), one `ssh_event_dopoll` handed over at most 35 000 bytes, and the program empties a client's input every round, so its 64 KiB limit fills only if two polls come between two rounds; a functional test sending 1 MiB at once was not dropped. Testing it needs a custom SSH client written for it; until then only `VisitEndTest` proves the rule.
-- **Log flood:** many `Dropped` or `Auth` lines could push useful lines out of the log's queue if stdout is slow; the deployment's file and logrotate keep it fast, the firewall keeps the floods out.
+- **Log flood:** many `login` or `auth` lines could push useful lines out of the log's queue if stdout is slow; the deployment's file and logrotate keep it fast, the firewall keeps the floods out.
 - **Key exchange on the reactor (hypothesis):** an expensive algorithm, such as 8192-bit DH, could hold everyone up while it runs.
 - **Bad startup arguments (hypotheses):** the result of `ssh_bind_options_set` isn't checked, so a bad port might fall back to the default; with `max-connections` above the open file limit, a failing `accept` might make the server spin.
 - **Moderation beyond a ban:** no ignore or kick.

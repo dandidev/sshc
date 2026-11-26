@@ -24,6 +24,7 @@ private const val RANDOM_COLOR = "random"
  */
 internal class CommandContext(
     val user: User,
+    val clientAddress: String,
     val terminal: Terminal,
     val propose: (ChatCommand) -> CommandOutcome,
     val pickColor: () -> NickColor,
@@ -44,7 +45,7 @@ internal enum class UserCommand(
     NICK("/nick", "<name>", "change your name", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val outcome = context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
-            logRenaming(context.user, argument, outcome)
+            logRenaming(context, argument, outcome)
         }
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
@@ -83,15 +84,21 @@ internal enum class UserCommand(
 }
 
 // Every answer a wish for another nick gets is logged, with the nick the person had when the chat decided.
-private fun logRenaming(user: User, wantedNick: String, outcome: CommandOutcome) {
-    fun line(oldNick: String, what: String) = Log.info("Nickname ${quoted(oldNick)} ${user.fingerprint} $what")
+private fun logRenaming(context: CommandContext, wantedNick: String, outcome: CommandOutcome) {
+    fun line(oldNick: String, what: String) = Log.info(
+        ProgramLogEvent.NICK,
+        what,
+        address = context.clientAddress,
+        fingerprint = context.user.fingerprint,
+        nick = oldNick,
+    )
     fun refused(oldNick: String, why: String) = line(oldNick, "not changed to ${quoted(wantedNick)}: $why")
     when (outcome) {
         is Renaming.Renamed -> line(outcome.oldNick, "changed to ${quoted(outcome.newNick)}")
         is Renaming.NickTaken -> refused(outcome.oldNick, "nick taken")
         is Renaming.NickNotAllowed -> refused(outcome.oldNick, "nick not allowed")
         is Renaming.Unchanged -> refused(outcome.oldNick, "unchanged")
-        CommandOutcome.NotInChat -> refused(user.profile.nick, "not in chat")
+        CommandOutcome.NotInChat -> refused(context.user.profile.nick, "not in chat")
         is Admission, CommandOutcome.Applied -> error("a wish for another nick is answered with a renaming")
     }
 }

@@ -10,7 +10,7 @@ The contract is what the package `io.github.dandidev.sshc.log` declares `public`
 |---|---|
 | `Log.kt` | `Log`: `info` and `error` queue a line from its columns. This is all that code with something to tell calls, besides `quoted`. |
 | `Quoting.kt` | `quoted`: makes a value that a client chose harmless, between quotes. |
-| `LogOutput.kt` | `LogOutput`: `start` and `stop` the log thread, for whoever runs the process; `takeQueued` for tests. |
+| `LogOutput.kt` | `LogOutput`: `start` (once) and `stop` the log thread, for whoever runs the process; `takeQueued` for tests. |
 
 ## How to use it
 

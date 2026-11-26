@@ -55,16 +55,6 @@ public object Log {
         write(Level.ERROR, columns(event, message, address, fingerprint, nick), cause)
     }
 
-    /** Queues [text] about what happened, whatever a client did included, such as a refusal or a drop. */
-    public fun info(text: String) {
-        write(Level.INFO, text)
-    }
-
-    /** Queues [text] about a failure of the server itself, which whoever runs it has to act on. */
-    public fun error(text: String) {
-        write(Level.ERROR, text)
-    }
-
     private fun columns(event: Enum<*>, message: String, address: String?, fingerprint: String?, nick: String?): String {
         val nickColumn = nick?.let { quoted(it) }
         return "${address ?: ABSENT} ${fingerprint ?: ABSENT} ${nickColumn ?: ABSENT} ${event.name.lowercase()} $message"

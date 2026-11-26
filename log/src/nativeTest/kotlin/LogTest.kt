@@ -27,18 +27,6 @@ class LogTest {
     }
 
     @Test
-    fun `a line is the time the level and the text`() =
-        assertEquals("INFO Server stopped.", logged { Log.info("Server stopped.") })
-
-    @Test
-    fun `an error is logged with its level`() =
-        assertEquals("ERROR Accept error: x", logged { Log.error("Accept error: x") })
-
-    @Test
-    fun `a text cannot start another line or act on a terminal`() =
-        assertEquals("INFO a[2Jbc", logged { Log.info("a\u001b[2J\u0007b\r\nc") })
-
-    @Test
     fun `a line is the time the level the address the fingerprint the nick the event and the message`() =
         assertEquals(
             "INFO 203.0.113.7:50001 SHA256:abc 'bob' leave quit",
