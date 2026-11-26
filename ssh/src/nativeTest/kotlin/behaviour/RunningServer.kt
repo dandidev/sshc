@@ -2,8 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.ClientConnection
-import io.github.dandidev.sshc.ssh.SshEvent
+import io.github.dandidev.sshc.ssh.SshApiEvent
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -18,8 +17,8 @@ private const val TURN_PAUSE_MICROSECONDS = 1000u
 
 /**
  * The program's own [LibSshServer] listening on a free loopback port with a host key of its own, for the tests of what
- * it joins and frees. Its clock stands still at [now] until a test moves it. It closes the server and removes the host key on [close]; the clients that
- * [logIn] handed over must be closed by the test before. Test thread only.
+ * it joins and frees. Its clock stands still at [now] until a test moves it. It closes the server, the [wake] sockets
+ * and removes the host key on [close]. Test thread only.
  */
 internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     private val directory = createTempDirectory()
@@ -31,19 +30,23 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     /** What the server's clock says; a test moves it. */
     var now: Duration = Duration.ZERO
 
+    /** The sockets whose watched end the server was given to wake on. */
+    val wake = SocketPair()
+
     /** The server under test, listening. */
-    val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now })
+    val server = LibSshServer()
 
     init {
-        check(server.tryStartListening()) { "the server could not listen" }
+        val hostKey = hostKeyPath.also { writeHostKey(it) }
+        check(server.start(port.toString(), hostKey, maxConnections, wake.watched, { now })) { "the server could not listen" }
     }
 
-    /** Takes turns with [client] and the server until the login is done, and returns the client the server handed over. */
-    fun logIn(client: RawClient): ClientConnection {
+    /** Takes turns with [client] and the server until the login is done, and returns what the server reported of it. */
+    fun logIn(client: RawClient): SshApiEvent.LoggedIn {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.step()
-            server.awaitEvents(0).filterIsInstance<SshEvent.LoggedIn>().firstOrNull()?.let { return it.client }
+            server.awaitEvents(Duration.ZERO).filterIsInstance<SshApiEvent.LoggedIn>().firstOrNull()?.let { return it }
             check(start.elapsedNow() < LOGIN_STEP_TIMEOUT) { "the login did not finish within $LOGIN_STEP_TIMEOUT" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }
@@ -52,6 +55,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     /** Closes the server and removes the host key. */
     fun close() {
         server.stop()
+        wake.close()
         unlink(hostKeyPath)
         rmdir(directory)
     }

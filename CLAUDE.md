@@ -5,22 +5,22 @@
 A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/nativeInterop/cinterop/libssh.def`, installed on the system). Treat every client as hostile.
 
 ## Where things are
-- `chat`: the chat (users, room, nick and color rules), without SSH or terminals. Contract: `chat/README.md`.
+- `chat`: the chat (users, room, nick and color rules), without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`), and `DisplayText`, the one rule for what may be shown. Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
-- `ssh`: everything SSH and the only module that sees libssh; it runs the logins and hands over logged-in clients. Contract: `ssh/README.md`.
+- `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
-- The stories: `docs/how-it-works.md`; every libssh call in order: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
+- The stories: `docs/how-it-works.md`; structure and libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
 ## Rules the design depends on
 - **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
-- **`Log` is an object,** called directly where something happens: the one exception to dependencies coming through the constructor. `chat` doesn't call it: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
+- **`Log`, `SshApi` and `ChatApi` are objects,** called by name: the exceptions to dependencies coming through the constructor. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
 - **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
 - **The signal handler is C only** (`shutdownsignal.def`): a Kotlin `staticCFunction` can crash a thread that is still starting.
-- **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind the `ssh` contract.
+- **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind `SshApi`.
 
 ## Commands
 - Unit tests: `./gradlew allTests :terminal:allTests :chat:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
@@ -51,9 +51,9 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Thread ownership:** each mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads. A new thread only for something that blocks.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
-- **Each piece of knowledge has one home;** a module asks the program only through a callback or interface in its contract.
+- **Each piece of knowledge has one home;** `ssh` and `chat` never call the program: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
-- **A module shows a contract and hides the rest:** `explicitApi()`, contract files at the package root, the rest in `internal`, described in its `README.md`.
+- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. `ssh` and `chat` show one API file each: a public object over a hidden `open` class that tests can replace; the program's test compilation is a friend of both modules (`build.gradle.kts`), so nothing more is public.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.
@@ -74,11 +74,11 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
 | `close` / `stop` | free native resources (`closeNow`; `closeGracefully` lets the client close first) / end the server | `release` |
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
-| `queue` / `flush` / `post` | only queue / send what was queued / give an event to a user | `write`; `enqueue` and `send` for these |
+| `send` / `queue` / `flush` / `post` | the `SshApi` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
 | `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |
 | `message` / `sshMessage` | a chat message / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |
-| `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `sshUsername` on a `ClientConnection`) | `id`, `name` |
+| `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `username` on a `Client`) | `id`, `name` |
 | `clock()`, `now: Duration` | monotonic time | wall clock under these names |
 | `*_BYTES` | sizes in bytes | `*_SIZE` |
 
@@ -147,6 +147,7 @@ Every item holds, and the pull request repeats it, ticked:
   - No new term, and no side angle, in the same message; if one is needed, say in plain words what it means first.
   - Look at the code before saying how it works, and say what is checked and what is a guess.
   - If I say I am lost, stop, say it again more simply, and don't add anything.
+  - While a module's surface is being discussed, its tests and its inside are not the topic; the plan for classes comes after the surface is accepted.
 
 ## Reporting back
 At the end of a task, briefly in Hungarian:

@@ -1,28 +1,41 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.terminal.Terminal
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+private const val FINGERPRINT = "SHA256:usercommand"
 
 /** How a typed line becomes a command, and what each command does. */
 class UserCommandTest {
-    private val chat = Chat(onEvents = {})
+    private val profile get() = checkNotNull(ChatApi.profileOrNull(FINGERPRINT))
+
     private val proposed = mutableListOf<ChatCommand>()
-    private val user = chat.apply(ChatCommand.Join("SHA256:alice", "alice", NickColor.RED)).let { chat.userOrNull("SHA256:alice")!! }
     private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
     private var isQuitRequested = false
     private val context = CommandContext(
-        user, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
-        propose = { proposed += it; chat.apply(it) },
+        FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
+        nick = { profile.nick },
+        propose = { proposed += it; ChatApi.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },
         requestQuit = { isQuitRequested = true },
     )
+
+    // The chat lives as long as the process, so each test starts with a new one.
+    @BeforeTest
+    fun join() {
+        freshChat()
+        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join(FINGERPRINT, "alice", NickColor.RED)))
+    }
 
     private fun type(line: String) {
         when (val typed = parseLine(line)) {
@@ -85,12 +98,12 @@ class UserCommandTest {
         type("/nick ali")
         type("/color random")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeNick("SHA256:alice", "ali"),
-            ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN),
+            ChatCommand.ChangeNick(FINGERPRINT, "ali"),
+            ChatCommand.ChangeColor(FINGERPRINT, NickColor.GREEN),
         )
         assertEquals(expected, proposed)
-        assertEquals("ali", user.profile.nick)
-        assertEquals(NickColor.GREEN, user.profile.color)
+        assertEquals("ali", profile.nick)
+        assertEquals(NickColor.GREEN, profile.color)
     }
 
     @Test
@@ -98,8 +111,8 @@ class UserCommandTest {
         type("/color Blue")
         type("/color PINK")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeColor("SHA256:alice", NickColor.BLUE),
-            ChatCommand.ChangeColor("SHA256:alice", NickColor.PINK),
+            ChatCommand.ChangeColor(FINGERPRINT, NickColor.BLUE),
+            ChatCommand.ChangeColor(FINGERPRINT, NickColor.PINK),
         )
         assertEquals(expected, proposed)
     }
@@ -107,7 +120,7 @@ class UserCommandTest {
     @Test
     fun `random is the color that was picked`() {
         type("/color RANDOM")
-        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor("SHA256:alice", NickColor.GREEN)), proposed)
+        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor(FINGERPRINT, NickColor.GREEN)), proposed)
     }
 
     @Test

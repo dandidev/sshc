@@ -15,6 +15,9 @@ import libssh.ssh_event_remove_session
 import libssh.ssh_session
 import platform.posix.POLLIN
 
+/** What [Poller.waitForEvents] takes to wait as long as nothing happens. */
+internal const val WAIT_WITHOUT_LIMIT = -1
+
 /**
  * The one place the reactor waits, and the owner of libssh's shared `ssh_event`. A watched session also runs its
  * callbacks while waiting; a watched socket only wakes the loop. Reactor thread only.

@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.User
 
 /**
  * The room: who is in it, who gets what, and its last [historyMessages] messages, which it shows to whoever joins.

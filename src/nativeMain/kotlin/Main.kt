@@ -5,7 +5,7 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.LogOutput
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.ssh.startSshServer
+import io.github.dandidev.sshc.ssh.SshApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
 import platform.posix.SIGPIPE
@@ -59,22 +59,23 @@ fun main(args: Array<String>) {
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
-    val server = startSshServer(
+    val isStarted = SshApi.start(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
+        wakeFd = ShutdownSignal.fd,
         clock = clock,
-    ) ?: exitAfterLog(EXIT_STARTUP_FAILED)
-    server.alsoWakeOn(ShutdownSignal.fd)
+    )
+    if (!isStarted) exitAfterLog(EXIT_STARTUP_FAILED)
 
     val eventLoop = EventLoop(
-        server, clock,
+        clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
     // Returns once the reactor does, which it does once signalled, with all connections closed.
     runBlocking { launch(newSingleThreadContext("reactor")) { eventLoop.run() } }
-    server.stop() // with the logins still in progress, once the reactor no longer runs
+    SshApi.stop() // with the logins still in progress, once the reactor no longer runs
 
     Log.info(ProgramLogEvent.STOP, "server stopped")
     LogOutput.stop()

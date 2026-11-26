@@ -34,7 +34,7 @@ private val onReadable = staticCFunction { _: Int, _: Int, _: COpaquePointer? ->
 /**
  * Whether libssh lets an idle, logged-in session go on when other connections come and go around it, in the order
  * the program's loop does things: poll, then accept the next client and register it, then free the sessions the poll
- * failed. This is the question, answered in `docs/architecture.md` ("What libssh tells of a lost connection"), about a user that did nothing and lost its connection when
+ * failed. This is the question, answered in `docs/architecture.md` ("libssh behaviour the design relies on"), about a user that did nothing and lost its connection when
  * another connection reset: the sessions here are the idle ones, and the others reset or shut down all the time.
  */
 class SshEventChurnTest {

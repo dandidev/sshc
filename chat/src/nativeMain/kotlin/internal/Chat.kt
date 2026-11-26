@@ -1,28 +1,38 @@
-package io.github.dandidev.sshc.chat
+package io.github.dandidev.sshc.chat.internal
 
-import io.github.dandidev.sshc.chat.internal.Room
+import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickPolicy
+import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.chat.Renaming
 
 // How many of its last messages #main keeps, to show to whoever joins.
 internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
 
 /**
  * The chat: its users, its room and the rules for the whole chat (who is admitted, free nicks, colors). A
- * deterministic state machine: [apply] is the only way to change it. [onEvents] runs when events start waiting
- * for a user. Reactor thread only.
+ * deterministic state machine: [apply] is the only way to change it. Reactor thread only.
  */
-public class Chat(private val onEvents: (User) -> Unit) {
+internal open class Chat {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
+    private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
 
-    /** Returns the user with the key [fingerprint], or null if they aren't in the chat. */
-    public fun userOrNull(fingerprint: String): User? = users[fingerprint]
+    /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
+    open fun profileOrNull(fingerprint: String): Profile? = users[fingerprint]?.profile
 
-    /**
-     * Applies [command] and returns what became of it: an [Admission] for a join, a [Renaming] for a wish for another
-     * nick, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
-     * changes nothing.
-     */
-    public fun apply(command: ChatCommand): CommandOutcome = when (command) {
+    /** Takes the waiting events of every user, by their fingerprint. */
+    open fun takeEvents(): Map<String, List<ChatEvent>> {
+        val events = usersWithEvents.associate { it.fingerprint to it.takeEvents() }
+        usersWithEvents.clear()
+        return events
+    }
+
+    /** Carries out [command] and returns what became of it, as `ChatApi.apply` tells. */
+    open fun apply(command: ChatCommand): CommandOutcome = when (command) {
         is ChatCommand.Join -> admit(command)
         is ChatCommand.Say -> forUserOf(command) { applied { mainRoom.say(it, command.text) } }
         is ChatCommand.ChangeNick -> forUserOf(command) { changeNick(it, command.wantedNick) }
@@ -45,7 +55,7 @@ public class Chat(private val onEvents: (User) -> Unit) {
         if (!NickPolicy.isAllowed(nick)) return Admission.NickNotAllowed
         if (command.fingerprint in users) return Admission.AlreadyIn
         if (isTaken(nick)) return Admission.NickTaken(nick)
-        val user = User(command.fingerprint, Profile(nick, command.color), onEvents)
+        val user = User(command.fingerprint, Profile(nick, command.color), onEvents = usersWithEvents::add)
         users[command.fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
         mainRoom.join(user)
@@ -81,6 +91,7 @@ public class Chat(private val onEvents: (User) -> Unit) {
     private fun leave(user: User) {
         users.remove(user.fingerprint)
         mainRoom.leave(user)
+        usersWithEvents.remove(user) // someone gone is shown nothing more
     }
 
     private fun isTaken(nick: String, ignoring: User? = null) =

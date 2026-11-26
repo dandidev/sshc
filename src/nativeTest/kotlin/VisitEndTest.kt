@@ -1,11 +1,10 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.ssh.Buffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,31 +15,32 @@ import kotlin.time.Duration
 
 /** How a visit ends, and why: the program's decisions over a fake client and a real chat. */
 class VisitEndTest {
-    private val chat = Chat(onEvents = {})
+    private val ssh = fakeSshServer().also { freshChat() }
     private val proposed = mutableListOf<ChatCommand>()
     private val commandLog = object : CommandLog {
         override fun propose(command: ChatCommand): CommandOutcome {
             proposed += command
-            return chat.apply(command)
+            return ChatApi.apply(command)
         }
     }
-    private val client = FakeClientConnection("alice")
+    private val client = ssh.client("alice")
 
     // Another person in the chat, to see what reaches it.
-    private val bob = join("bob").also { it.takeEvents() }
+    private val bob = join("bob").also { takeChatEvents(it) }
 
-    private fun join(username: String): User {
+    // Returns the fingerprint of the person who came in.
+    private fun join(username: String): String {
         commandLog.propose(ChatCommand.Join("SHA256:$username", username, NickColor.RED))
-        return chat.userOrNull("SHA256:$username")!!
+        return "SHA256:$username"
     }
 
-    private fun say(user: User, text: String) = commandLog.propose(ChatCommand.Say(user.fingerprint, text))
+    private fun say(fingerprint: String, text: String) = commandLog.propose(ChatCommand.Say(fingerprint, text))
 
     private fun connect() =
-        Visit(client, join("alice"), commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
+        Visit(client.id, client.clientAddress, join("alice"), commandLog, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED })
 
     // The messages bob was shown since the last call.
-    private fun bobHeard(): List<String> = bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text }
+    private fun bobHeard(): List<String> = takeChatEvents(bob).filterIsInstance<ChatEvent.Said>().map { it.text }
 
     // A visit whose person has quit: the client was told, and is to close the connection.
     private fun quitting(): Visit {

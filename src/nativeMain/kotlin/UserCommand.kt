@@ -5,7 +5,6 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Renaming
-import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.terminal.Terminal
@@ -23,9 +22,10 @@ private const val RANDOM_COLOR = "random"
  * it, with [pickColor] for chance.
  */
 internal class CommandContext(
-    val user: User,
+    val fingerprint: String,
     val clientAddress: String,
     val terminal: Terminal,
+    val nick: () -> String,
     val propose: (ChatCommand) -> CommandOutcome,
     val pickColor: () -> NickColor,
     val show: (Notice) -> Unit,
@@ -44,14 +44,14 @@ internal enum class UserCommand(
 ) {
     NICK("/nick", "<name>", "change your name", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
-            val outcome = context.propose(ChatCommand.ChangeNick(context.user.fingerprint, argument))
+            val outcome = context.propose(ChatCommand.ChangeNick(context.fingerprint, argument))
             logRenaming(context, argument, outcome)
         }
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val color = if (argument.equals(RANDOM_COLOR, ignoreCase = true)) context.pickColor() else NickColor.namedOrNull(argument)
-            if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.user.fingerprint, color))
+            if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.fingerprint, color))
         }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
@@ -89,7 +89,7 @@ private fun logRenaming(context: CommandContext, wantedNick: String, outcome: Co
         ProgramLogEvent.NICK,
         what,
         address = context.clientAddress,
-        fingerprint = context.user.fingerprint,
+        fingerprint = context.fingerprint,
         nick = oldNick,
     )
     fun refused(oldNick: String, why: String) = line(oldNick, "not changed to ${quoted(wantedNick)}: $why")
@@ -98,7 +98,7 @@ private fun logRenaming(context: CommandContext, wantedNick: String, outcome: Co
         is Renaming.NickTaken -> refused(outcome.oldNick, "nick taken")
         is Renaming.NickNotAllowed -> refused(outcome.oldNick, "nick not allowed")
         is Renaming.Unchanged -> refused(outcome.oldNick, "unchanged")
-        CommandOutcome.NotInChat -> refused(context.user.profile.nick, "not in chat")
+        CommandOutcome.NotInChat -> refused(context.nick(), "not in chat")
         is Admission, CommandOutcome.Applied -> error("a wish for another nick is answered with a renaming")
     }
 }

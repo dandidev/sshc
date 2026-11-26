@@ -1,24 +1,29 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.User
+import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.ClientId
+import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Terminal
 
 private const val EXIT_STATUS_OK = 0
 
 /**
- * One person's visit over one connection, joining the [client], its [terminal] and the [user], and deciding when
+ * One person's visit over one connection, joining the [client], its [terminal] and the person's key, [fingerprint], and deciding when
  * and why it ends, which [leaveReason] tells; what follows from it is for whoever holds the visit. What changes the
  * chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key, so a new login doesn't start with a
  * fresh allowance. Reactor thread only.
  */
 internal class Visit(
-    private val client: ClientConnection,
-    val user: User,
+    val client: ClientId,
+    /** The client's address and port, for the log. */
+    val clientAddress: String,
+    val fingerprint: String,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
@@ -37,18 +42,26 @@ internal class Visit(
         data object Closed : Phase
     }
 
-    private val terminal = Terminal(output = { client.queue(it.encodeToByteArray()) })
-    /** The client's address and port, kept for the log, which also needs it once the client is freed. */
-    val clientAddress: String = client.clientAddress
-
+    private val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
     private val commandContext = CommandContext(
-        user, clientAddress, terminal,
+        fingerprint, clientAddress, terminal,
+        nick = { profile.nick },
         propose = commandLog::propose,
         pickColor = pickColor,
         show = ::show,
         requestQuit = { isQuitRequested = true },
     )
     private var phase: Phase = Phase.Open
+    private var lastProfile = checkNotNull(ChatApi.profileOrNull(fingerprint)) { "a visit is of someone in the chat" }
+
+    private var isProfileFinal = false
+
+    /** How the person looks in the chat, or looked when last seen there, as the chat forgets who has left. */
+    val profile: Profile
+        get() {
+            if (!isProfileFinal) ChatApi.profileOrNull(fingerprint)?.let { lastProfile = it }
+            return lastProfile
+        }
     private var isQuitRequested = false
     private var isFlooding = false
     private var connectionError: String? = null
@@ -108,15 +121,23 @@ internal class Visit(
         end()
     }
 
-    /** Shows the person what happened to them, unless they have quit. */
-    fun showEvents() {
-        val events = user.takeEvents()
+    /** Shows the person the [events] of what happened to them, unless they have quit. */
+    fun showEvents(events: List<ChatEvent>) {
         if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
+    }
+
+    /**
+     * Keeps how the person looks now for good, as they are about to leave the chat: their key may come in again while
+     * this visit still goes on, and what the chat has under it then is another visit's.
+     */
+    fun rememberProfile() {
+        lastProfile = profile
+        isProfileFinal = true
     }
 
     /** Sends what it can of the output, then frees the client. */
     fun close() {
-        client.closeNow()
+        SshApi.closeNow(client)
         phase = Phase.Closed
     }
 
@@ -144,7 +165,7 @@ internal class Visit(
 
     private fun handle(line: ParsedLine) {
         when (line) {
-            is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(user.fingerprint, line.text))
+            is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(fingerprint, line.text))
             is ParsedLine.Command -> line.command.run(line.argument, commandContext)
             is ParsedLine.Misused -> show(line.command.usage())
             is ParsedLine.Unknown -> show(Notice.UnknownCommand(line.word))
@@ -153,7 +174,7 @@ internal class Visit(
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private inline fun withinMessageLimit(action: () -> Unit) {
-        when (floodGuard.check(user.fingerprint)) {
+        when (floodGuard.check(fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()
             FloodGuard.Verdict.Refused -> show(Notice.TooManyMessages)
             FloodGuard.Verdict.Flooding -> {
@@ -188,10 +209,10 @@ internal class Visit(
 
     private fun show(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
 
-    private fun promptText() = ChatView.show(Prompt(user.profile))
+    private fun promptText() = ChatView.show(Prompt(profile))
 
     private fun beginQuit() {
-        client.closeGracefully(EXIT_STATUS_OK)
+        SshApi.closeGracefully(client, EXIT_STATUS_OK)
         phase = Phase.Quitting
     }
 }

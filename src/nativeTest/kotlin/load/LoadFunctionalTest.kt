@@ -116,7 +116,7 @@ class LoadFunctionalTest {
         }
 
     // Bots of every kind leave and come back by a quit. With `abrupt = 0.4`, crashes and resets in between, this fails in 7 of 10
-    // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see architecture.md, "What libssh tells of a lost connection").
+    // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see architecture.md, "libssh behaviour the design relies on").
     private val churning = LoadConfig(
         users = 40, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds,

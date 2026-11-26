@@ -1,26 +1,28 @@
-package io.github.dandidev.sshc.chat
+package io.github.dandidev.sshc.chat.internal
+
+import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Profile
 
 /**
  * A person in the chat, with the events they haven't seen yet. It decides nothing: the chat does. [onEvents]
  * runs when the first event waits, so whoever shows them is told once however many follow.
  */
-public class User internal constructor(
+internal class User(
     /** The fingerprint of the key that identifies the person. */
-    public val fingerprint: String,
+    val fingerprint: String,
     profile: Profile,
     private val onEvents: (User) -> Unit,
 ) {
     private val events = ArrayDeque<ChatEvent>()
 
     /** The nick and color, as the others see them now. */
-    public var profile: Profile = profile
-        internal set
+    var profile: Profile = profile
 
     /** Returns the events not seen yet, oldest first, and empties the queue. */
-    public fun takeEvents(): List<ChatEvent> = events.toList().also { events.clear() }
+    fun takeEvents(): List<ChatEvent> = events.toList().also { events.clear() }
 
     /** Queues [event] until the person is shown it. */
-    internal fun post(event: ChatEvent) {
+    fun post(event: ChatEvent) {
         val wasEmpty = events.isEmpty()
         events.addLast(event)
         if (wasEmpty) onEvents(this)
