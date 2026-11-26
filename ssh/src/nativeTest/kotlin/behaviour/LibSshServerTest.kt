@@ -28,7 +28,8 @@ private const val NO_FD = -1 // for a server that never starts, which watches no
 /**
  * What the program's `LibSshServer` joins and frees, measured against real loopback connections with libssh 0.12.2:
  * listening, the wait that its poller gives, the logins it runs and hands over, the limit it enforces, and the order
- * in which `close` lets go. Layer 2: its parts (`SshAcceptor`, `LoginHandler`, `ClientHandler`, `Poller`) have tests of their own.
+ * in which `close` lets go. Layer 2: its parts `SshAcceptor` and `Poller` have tests of their own; `LoginHandler` and
+ * `ClientHandler` are tested through the server, in `LibSshServerRoundTest`.
  */
 class LibSshServerTest {
     @BeforeTest

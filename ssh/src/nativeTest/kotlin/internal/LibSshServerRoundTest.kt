@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -390,5 +391,33 @@ class LibSshServerRoundTest {
         isStopped = true
         assertTrue(inProgress.isClosed)
         assertFalse(handedOver.isClosed)
+    }
+
+    // Everything that can be done to a client, then a round.
+    private fun actOn(client: ClientId) {
+        server.send(client, "late".encodeToByteArray())
+        server.closeGracefully(client, 0)
+        server.closeNow(client, 1)
+        round()
+    }
+
+    @Test
+    fun `a call naming a closed client does nothing`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        val alice = logIn(session)
+        server.closeNow(alice)
+        actOn(alice)
+        assertEquals("", session.channel!!.takeSentText())
+        assertNull(session.channel!!.exitStatus)
+    }
+
+    @Test
+    fun `a call naming an unknown client leaves the others alone`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        logIn(session)
+        actOn(ClientId(Long.MAX_VALUE))
+        assertEquals("", session.channel!!.takeSentText())
+        assertNull(session.channel!!.exitStatus)
+        assertFalse(session.isClosed)
     }
 }

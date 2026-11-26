@@ -10,7 +10,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
-- The stories: `docs/how-it-works.md`; structure and libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
+- The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
 ## Rules the design depends on
@@ -51,7 +51,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Thread ownership:** each mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads. A new thread only for something that blocks.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
-- **Each piece of knowledge has one home;** `ssh` and `chat` never call the program: it calls them and takes their events.
+- **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshApi.start` takes: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
 - **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. `ssh` and `chat` show one API file each: a public object over a hidden `open` class that tests can replace; the program's test compilation is a friend of both modules (`build.gradle.kts`), so nothing more is public.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.

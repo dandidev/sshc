@@ -4,7 +4,7 @@ import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 
 // The API of the module `ssh`, the only thing it shows: calls go into [SshApi], what happens comes back as
-// [SshApiEvent]s, and only data crosses.
+// [SshApiEvent]s, and only data crosses, but for the clock that [SshApi.start] takes and the module reads.
 
 /**
  * The one way into the module: the program names a client by its [ClientId], and the server behind it never shows.

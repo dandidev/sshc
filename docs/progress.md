@@ -1,6 +1,6 @@
 # Progress
 
-State (2026-11-26): `v0.1.0` is tagged on `main`. On `refactor/ssh-api-file`: `ssh` and `chat` each have one API file with a public object (`SshApi`, `ChatApi`) over a hidden class; the program joins them.
+State (2026-11-26): `v0.1.0` is tagged; since then `ssh` and `chat` each have one API object (`SshApi`, `ChatApi`) over a hidden class, and the program joins them.
 
 This file holds the only task list. A finished task leaves it; a new one goes in only after the user has decided on it.
 
@@ -39,7 +39,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | One public API object per module, hidden class behind it | one obvious way in; the module's tests replace the class |
-| Only data crosses an API; modules never call back | the program alone connects them |
+| Only data crosses an API and modules don't call back, but for the clock `SshApi.start` takes | the program alone connects them |
 | Per-IP limits are the firewall's | the kernel counts without our code |
 | A lost connection leaves at once; a second login of a key in the chat is refused | one owner per decision |
 | The message limit is per key | a new login must not reset it |

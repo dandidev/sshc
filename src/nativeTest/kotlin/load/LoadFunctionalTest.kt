@@ -116,7 +116,7 @@ class LoadFunctionalTest {
         }
 
     // Bots of every kind leave and come back by a quit. With `abrupt = 0.4`, crashes and resets in between, this fails in 7 of 10
-    // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see architecture.md, "libssh behaviour the design relies on").
+    // runs: a bot that did nothing loses its connection just as another one resets or vanishes (see `SshChannelWriteTest`).
     private val churning = LoadConfig(
         users = 40, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 200.milliseconds, maxGap = 300.milliseconds, stay = 6.seconds, away = 1.seconds,
@@ -146,7 +146,7 @@ class LoadFunctionalTest {
         }
 
     // The same room, with a share of the leaves a crash or a reset: a bot that only waits must not lose its connection because
-    // another one's connection ended (the cause is in architecture.md: a write fails the first session written twice).
+    // another one's connection ended (`SshChannelWriteTest`: a write fails the first session written twice).
     private val churningWithCrashes = churning.copy(abrupt = 0.4)
 
     @Test

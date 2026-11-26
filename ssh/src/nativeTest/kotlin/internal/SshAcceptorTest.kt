@@ -50,7 +50,7 @@ private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu // 127.0.0.1
 /**
  * What the kernel says of a connection that [SshAcceptor] has accepted, over a real listening socket and a real
  * libssh session, no handshake needed: that the options which let it notice a vanished peer are set, and to what.
- * The values are those of `docs/parameters.md`, pinned here.
+ * The values are `SshAcceptor`'s, pinned here.
  */
 class SshAcceptorTest {
     @Test
