@@ -17,7 +17,7 @@ private const val TURN_PAUSE_MICROSECONDS = 1000u
 
 /**
  * The program's own [LibSshServer] listening on a free loopback port with a host key of its own, for the tests of what
- * it joins and frees. Its clock stands still at [now] so that a test sees the times it is told, which are in [wakes]. It closes the server and removes the host key on [close]; the clients that
+ * it joins and frees. Its clock stands still at [now] until a test moves it. It closes the server and removes the host key on [close]; the clients that
  * [logIn] handed over must be closed by the test before. Test thread only.
  */
 internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
@@ -27,14 +27,11 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
     /** The port the server listens on. */
     val port: Int = freePort()
 
-    /** The times the server asked the program to wake at, in order. */
-    val wakes = mutableListOf<Duration>()
-
     /** What the server's clock says; a test moves it. */
     var now: Duration = Duration.ZERO
 
     /** The server under test, listening. */
-    val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now }, wakes::add)
+    val server = LibSshServer(port.toString(), hostKeyPath.also { writeHostKey(it) }, maxConnections, { now })
 
     init {
         check(server.tryStartListening()) { "the server could not listen" }

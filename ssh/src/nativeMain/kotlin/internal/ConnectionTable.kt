@@ -3,19 +3,27 @@ package io.github.dandidev.sshc.ssh.internal
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.WAIT_WITHOUT_LIMIT
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+// How much later than a login's limit or a graceful close's grace the wait ends: so that the time has surely passed
+// when the loop looks, and times this close to one another are dealt with in one wake.
+internal val WAKE_SLACK = 250.milliseconds
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 /**
  * The connections: the logins in progress, so that the program sees only logged-in clients, and the clients
  * handed over, which it keeps so that it can tell the program when one has ended or runs out of time. It counts
  * every connection until closed, for [maxConnections], and accepts one a round: more waiting keep the socket
- * readable. Reactor thread only.
+ * readable. The times its logins and clients run out are theirs, so it reads them when asked how long to wait, and
+ * a time goes with the login or client it belongs to. Reactor thread only.
  */
 internal class ConnectionTable(
     private val acceptSessionOrNull: () -> SshSession?,
     private val maxConnections: Int,
     private val clock: () -> Duration,
-    private val wakeAt: (Duration) -> Unit,
 ) {
     private val pending = mutableListOf<PendingLogin>()
     private val handedOver = mutableListOf<LibSshConnection>()
@@ -46,6 +54,19 @@ internal class ConnectionTable(
         return finished
     }
 
+    /**
+     * Returns [timeoutMs] shortened so that the wait ends [WAKE_SLACK] after the earliest time a login or a client
+     * runs out, 0 if a login has more to do at once; [WAIT_WITHOUT_LIMIT] stays without a limit if nothing runs out.
+     */
+    fun shortenedTimeoutMs(timeoutMs: Int): Int {
+        if (hasMoreWork) return 0
+        val deadline = (pending.map { it.deadline } + handedOver.mapNotNull { it.graceDeadline }).minOrNull()
+            ?: return timeoutMs
+        val nanos = (deadline + WAKE_SLACK - clock()).inWholeNanoseconds
+        val untilDeadline = ((nanos + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        return if (timeoutMs == WAIT_WITHOUT_LIMIT) untilDeadline else minOf(timeoutMs, untilDeadline)
+    }
+
     /** Closes the logins in progress; handed-over clients are the program's to close. */
     fun close() {
         pending.forEach(PendingLogin::close)
@@ -66,7 +87,6 @@ internal class ConnectionTable(
             return
         }
         pending += login
-        wakeAt(login.deadline)
     }
 
     // A login that ends without handing over a client is logged once, and closed. A first step can't complete a
@@ -98,7 +118,7 @@ internal class ConnectionTable(
 
     private fun handOver(login: PendingLogin, ready: LoginProgress.Completed): ClientConnection {
         lateinit var client: LibSshConnection
-        client = LibSshConnection(login.session, ready, clock, wakeAt, onClose = { handedOver.remove(client) })
+        client = LibSshConnection(login.session, ready, clock, onClose = { handedOver.remove(client) })
         client.startReading()
         handedOver += client
         return client

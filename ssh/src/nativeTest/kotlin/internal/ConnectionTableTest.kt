@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.WAIT_WITHOUT_LIMIT
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import io.github.dandidev.sshc.ssh.takeLogged
 import kotlin.test.BeforeTest
@@ -9,6 +10,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val ALICE_ADDRESS = "203.0.113.7:50001"
@@ -20,8 +23,10 @@ class ConnectionTableTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val logLines = mutableListOf<String>()
-    private val wakes = mutableListOf<Duration>()
-    private val connections = ConnectionTable({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, { now }, { wakes += it })
+    private val connections = ConnectionTable({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, { now })
+
+    // How long the server would wait if the program let it wait without a limit.
+    private fun waitMs() = connections.shortenedTimeoutMs(WAIT_WITHOUT_LIMIT)
 
     @BeforeTest
     fun emptyTheLog() {
@@ -67,23 +72,94 @@ class ConnectionTableTest {
     }
 
     @Test
-    fun `a login in progress asks for a wake when its time limit runs out`() {
-        now += 5.seconds
-        waiting += probing(ALICE_ADDRESS)
-        connections.processLogins()
-        assertEquals(listOf(now + LOGIN_TIMEOUT), wakes)
+    fun `with nothing running out the wait is as long as asked`() {
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+        assertEquals(500, connections.shortenedTimeoutMs(500))
     }
 
     @Test
-    fun `a client dropped for the limit asks for no wake`() {
-        logIn(loggingIn("alice", ALICE_ADDRESS))
-        waiting += probing(BOB_ADDRESS)
+    fun `a login in progress ends the wait the slack after its time limit`() {
+        now += 5.seconds
+        waiting += probing(ALICE_ADDRESS)
         connections.processLogins()
-        wakes.clear()
-        waiting += probing(BOB_ADDRESS)
-        connections.processLogins()
-        assertEquals(emptyList(), wakes)
+        assertEquals(millisOf(LOGIN_TIMEOUT + WAKE_SLACK), waitMs())
     }
+
+    @Test
+    fun `a shorter wait asked for stays as it is`() {
+        waiting += probing(ALICE_ADDRESS)
+        connections.processLogins()
+        assertEquals(500, connections.shortenedTimeoutMs(500))
+    }
+
+    @Test
+    fun `a part of a millisecond is waited as a whole one`() {
+        waiting += probing(ALICE_ADDRESS)
+        connections.processLogins()
+        now = 500.microseconds
+        assertEquals(millisOf(LOGIN_TIMEOUT + WAKE_SLACK), waitMs())
+    }
+
+    @Test
+    fun `a time that has passed is not waited for`() {
+        waiting += probing(ALICE_ADDRESS)
+        connections.processLogins()
+        now = LOGIN_TIMEOUT + WAKE_SLACK + 1.seconds
+        assertEquals(0, waitMs())
+    }
+
+    @Test
+    fun `a grace that runs out before a login limit is waited for first`() {
+        val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
+        waiting += probing(BOB_ADDRESS)
+        connections.processLogins()
+        now += 1.seconds
+        alice.closeGracefully(0)
+        assertEquals(millisOf(QUIT_GRACE + WAKE_SLACK), waitMs())
+    }
+
+    @Test
+    fun `a client whose grace ran out holds up no wait once signalled`() {
+        val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
+        alice.notifyOnActivity {}
+        alice.closeGracefully(0)
+        now += QUIT_GRACE + WAKE_SLACK
+        assertEquals(0, waitMs(), "before the signal")
+        connections.processLogins()
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+    }
+
+    @Test
+    fun `logins whose limits are close together end in one wake`() {
+        waiting += probing(ALICE_ADDRESS)
+        connections.processLogins()
+        now += 3.milliseconds
+        waiting += probing(BOB_ADDRESS)
+        connections.processLogins()
+        now += waitMs().milliseconds
+        connections.processLogins()
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs(), "a login is still waiting")
+    }
+
+    @Test
+    fun `a client dropped for the limit holds up no wait`() {
+        logIn(loggingIn("alice", ALICE_ADDRESS))
+        logIn(loggingIn("bob", BOB_ADDRESS))
+        waiting += probing("203.0.113.9:50003")
+        connections.processLogins()
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+    }
+
+    @Test
+    fun `a login with more to do ends the wait at once`() {
+        val client = FakeSshSession(ALICE_ADDRESS)
+        repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
+        waiting += client
+        connections.processLogins()
+        assertEquals(0, waitMs())
+    }
+
+    private fun millisOf(duration: Duration) = duration.inWholeMilliseconds.toInt()
 
     // A client that has only just started.
     private fun probing(clientAddress: String) = FakeSshSession(clientAddress).apply { requests += SshRequest.PublicKeyAuth.KeyQuery(username("alice")) }

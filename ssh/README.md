@@ -8,18 +8,18 @@ The contract is what the package `io.github.dandidev.sshc.ssh` declares `public`
 
 | File | Part of the contract |
 |---|---|
-| `SshServer.kt` | `SshServer`, started by `startSshServer`: the one place to wait, and the logins, which `processLogins` runs and whose finished clients it returns; it also signals the clients that have ended. |
+| `SshServer.kt` | `SshServer`, started by `startSshServer`: the one place to wait, which also keeps the server's own deadlines, and the logins, which `processLogins` runs and whose finished clients it returns; it also signals the clients that have ended. `WAIT_WITHOUT_LIMIT`. |
 | `RawUsername.kt` | `RawUsername`: a user name as the bytes the client sent, compared by its bytes; `toText()` decodes it as UTF-8 for whoever needs text. |
 | `ClientConnection.kt` | `ClientConnection`: a client that has logged in. `Received`: what it sent. `Buffer`: which of its buffers ran full. `MAX_QUEUED_OUTPUT_BYTES`, for tests that measure against it. |
 
 ## How to use it
 
 ```kotlin
-val server = startSshServer(port, hostkey, maxConnections, clock, wakeAt = timing::wakeAt) ?: exitProcess(1)
+val server = startSshServer(port, hostkey, maxConnections, clock) ?: exitProcess(1)
 server.alsoWakeOn(shutdownFd)
 
 while (running) {
-    server.waitForEvents(if (hasWork || server.hasPendingLoginWork) 0 else timing.timeoutMs())  // -1: no limit
+    server.waitForEvents(if (hasWork) 0 else WAIT_WITHOUT_LIMIT)  // it wakes sooner for its own deadlines
     for (client in server.processLogins()) {
         client.notifyOnActivity { clientsWithInput += client }  // only signals
     }
@@ -42,8 +42,7 @@ Who calls what, and when:
 | `ipAddress`, `sshUsername`, `keyFingerprint` | once, when the client is handed over | to decide whether it may enter, and as whom |
 | `notifyOnActivity(onActivity)` | once, right after | to be told when the client needs a look: input, an end, room in its window for output that waited, a lost connection, a graceful close that ran out of time; at once if something came before |
 | `takeReceived()` | after `onActivity` signalled | to get the bytes in order, and the end of input after them |
-| `waitForEvents(timeoutMs)` | each round | the one place to wait: 0 not at all, -1 without a limit |
-| `wakeAt` (a parameter of `startSshServer`) | by the server, whenever a login's time limit or a graceful close's grace will run out, which nothing signals | so that the program's schedule wakes the loop by then, and the next `processLogins` acts on it |
+| `waitForEvents(timeoutMs)` | each round | the one place to wait: 0 not at all, `WAIT_WITHOUT_LIMIT` (-1) without a limit. It waits less on its own when a login's time limit or a graceful close's grace runs out sooner, which nothing signals, so that the next `processLogins` acts on it, and not at all when a login has more to do |
 | `queue(bytes)` | whenever there's output, also while handling input | it only queues |
 | `flush()` | after handling, and when `onActivity` signals that the window has room again | it sends what the window takes, and can run libssh's poll |
 | `overflowedBuffer` | after `takeReceived` and after `flush` | a full buffer means the client should go |

@@ -19,11 +19,9 @@ class LibSshConnectionTest {
     private val channel = session.channel!!
     private var isCountedAsClosed = false
     private var signals = 0
-    private val wakes = mutableListOf<Duration>()
 
     private fun newClient() = LibSshConnection(
         session, LoginProgress.Completed(channel, username("alice"), "SHA256:alice"), { now },
-        wakeAt = { wakes += it },
         onClose = { isCountedAsClosed = true },
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxQueuedOutputBytes = TEST_MAX_UNSENT_BYTES,
     )
@@ -316,11 +314,21 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a quit asks for a wake when its grace runs out`() {
+    fun `a quit's grace has a time it runs out at`() {
         val client = handedOver()
+        assertNull(client.graceDeadline, "before the quit")
         now += 5.seconds
         client.closeGracefully(0)
-        assertEquals(listOf(now + QUIT_GRACE), wakes)
+        assertEquals(now + QUIT_GRACE, client.graceDeadline)
+    }
+
+    @Test
+    fun `a quit whose end was signalled has no time left to run out`() {
+        val client = handedOver()
+        client.closeGracefully(0)
+        now += QUIT_GRACE
+        client.notifyIfDisconnected()
+        assertNull(client.graceDeadline)
     }
 
     @Test

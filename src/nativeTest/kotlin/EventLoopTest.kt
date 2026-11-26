@@ -2,18 +2,13 @@ package io.github.dandidev.sshc
 
 import kotlin.test.BeforeTest
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.WAIT_WITHOUT_LIMIT
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-
-// What the reactor passes to wait without a limit.
-private const val NO_LIMIT = -1
-
-private const val SLACK_MS = 100
 
 // A time that a periodic check would have taken; the reactor has none, so nothing may find the ended connection.
 private val TIME_FOR_A_CHECK = 500.milliseconds
@@ -23,14 +18,11 @@ class EventLoopTest {
     private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
     private var now = Duration.ZERO
-    private val slack = SLACK_MS.milliseconds
-    private val schedule = WakeSchedule(slack)
 
     private fun run() {
         val eventLoop = EventLoop(
             server,
             clock = { now },
-            schedule = schedule,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -105,45 +97,10 @@ class EventLoopTest {
     }
 
     @Test
-    fun `the reactor doesn't wait while the server has more login work`() {
-        server.rounds += { server.hasPendingLoginWork = true }
-        server.rounds += { server.hasPendingLoginWork = false }
+    fun `with nothing to do the reactor waits without a limit`() {
         server.rounds += {}
         run()
-        assertEquals(listOf(NO_LIMIT, 0, NO_LIMIT), server.timeouts.take(3))
-    }
-
-    @Test
-    fun `with nothing scheduled the reactor waits without a limit`() {
-        server.rounds += {}
-        run()
-        assertEquals(NO_LIMIT, server.timeouts.first())
-    }
-
-    @Test
-    fun `the reactor waits until the time asked for plus the slack`() {
-        schedule.wakeAt(now + 2.seconds)
-        server.rounds += {}
-        run()
-        assertEquals(2000 + SLACK_MS, server.timeouts.first())
-    }
-
-    @Test
-    fun `a wake that is overdue is not waited for`() {
-        now = 10.seconds
-        schedule.wakeAt(5.seconds)
-        server.rounds += {}
-        run()
-        assertEquals(0, server.timeouts.first())
-    }
-
-    @Test
-    fun `times asked for close together are one wake`() {
-        repeat(10) { schedule.wakeAt(now + 2.seconds + (3 * it).milliseconds) }
-        server.rounds += { now += 2.seconds + slack }
-        server.rounds += {}
-        run()
-        assertEquals(listOf(2000 + SLACK_MS, NO_LIMIT), server.timeouts.take(2))
+        assertEquals(WAIT_WITHOUT_LIMIT, server.timeouts.first())
     }
 
     @Test

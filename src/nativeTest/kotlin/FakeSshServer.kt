@@ -17,8 +17,6 @@ internal class FakeSshServer : SshServer {
     /** The timeout of every wait, in order. */
     val timeouts = mutableListOf<Int>()
 
-    override var hasPendingLoginWork = false
-
     private var isShutdownRequested = false
 
     /** What the reactor gets as its shutdown request. */

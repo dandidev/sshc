@@ -3,6 +3,7 @@
 package io.github.dandidev.sshc.ssh.behaviour
 
 import io.github.dandidev.sshc.ssh.internal.LOGIN_TIMEOUT
+import io.github.dandidev.sshc.ssh.internal.WAKE_SLACK
 import io.github.dandidev.sshc.ssh.startSshServer
 import io.github.dandidev.sshc.ssh.takeLogged
 import kotlin.test.BeforeTest
@@ -50,7 +51,7 @@ class LibSshServerTest {
     fun `is not opened when the host key file is missing`() {
         val directory = createTempDirectory()
         try {
-            assertNull(startSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }, {}))
+            assertNull(startSshServer(freePort().toString(), "$directory/missing", 1, { Duration.ZERO }))
             assertTrue(listenErrorLogged())
         } finally {
             rmdir(directory)
@@ -63,7 +64,7 @@ class LibSshServerTest {
         val hostKey = "$directory/hostkey".also { writeHostKey(it) }
         try {
             takeLogged() // the running server's own lines
-            assertNull(startSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }, {}))
+            assertNull(startSshServer(running.port.toString(), hostKey, 1, { Duration.ZERO }))
             assertTrue(listenErrorLogged())
         } finally {
             unlink(hostKey)
@@ -109,18 +110,13 @@ class LibSshServerTest {
     }
 
     @Test
-    fun `has no more login work when nothing is going on`() = withRunningServer { running ->
-        running.server.processLogins()
-        assertFalse(running.server.hasPendingLoginWork)
-    }
-
-    @Test
-    fun `tells the program when a login in progress has to be looked at again`() = withRunningServer { running ->
+    fun `ends the wait once a login in progress has run out of time`() = withRunningServer { running ->
         val client = TcpProbe.startConnecting(running.port)
         try {
             running.server.waitForEvents(TIMEOUT_MS * 5)
             running.server.processLogins()
-            assertEquals(listOf(running.now + LOGIN_TIMEOUT), running.wakes)
+            running.now += LOGIN_TIMEOUT + WAKE_SLACK
+            assertTrue(elapsed { running.server.waitForEvents(TIMEOUT_MS * 5) } < SOON, "it waited")
         } finally {
             TcpProbe.close(client)
         }

@@ -5,19 +5,19 @@ import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.ssh.ClientConnection
 import io.github.dandidev.sshc.ssh.SshServer
+import io.github.dandidev.sshc.ssh.WAIT_WITHOUT_LIMIT
 import kotlin.time.Duration
 
 private const val POLL_WITHOUT_WAITING = 0
 
 /**
  * The event loop of the one thread that owns all libssh and chat state, so that nothing needs locks. It only
- * decides when: it sleeps until a client signals or the [schedule] says to wake, and serves input before
+ * decides when: it sleeps until a client signals or the [server] wakes it, and serves input before
  * events, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
     private val server: SshServer,
     private val clock: () -> Duration,
-    private val schedule: WakeSchedule,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
     private val visitsWithActivity = ArrayDeque<Visit>()
@@ -28,17 +28,13 @@ internal class EventLoop(
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
-        var hasMoreWork = false
         while (true) {
             // Sending can run the poll, so signals can have arrived since they were last served.
-            val hasWork = hasMoreWork || visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
-            server.waitForEvents(if (hasWork) POLL_WITHOUT_WAITING else schedule.untilNextWake(clock()))
+            val hasWork = visitsWithActivity.isNotEmpty() || usersWithEvents.isNotEmpty()
+            server.waitForEvents(if (hasWork) POLL_WITHOUT_WAITING else WAIT_WITHOUT_LIMIT)
             if (tryConsumeShutdownRequest()) break
-            // Read before anyone looks at a deadline, so that what is forgotten here is due for whoever looks.
-            schedule.dropPassed(clock())
 
             server.processLogins().forEach(::letIn)
-            hasMoreWork = server.hasPendingLoginWork
             serveActivity()                  // before events, so the others see a departure at once
             serveEvents()
         }

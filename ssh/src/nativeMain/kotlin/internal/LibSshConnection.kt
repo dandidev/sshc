@@ -18,14 +18,13 @@ internal val QUIT_GRACE = 2.seconds
 /**
  * The [ClientConnection] of a finished login, so that the program sees bytes in, output out, a graceful close and an end, and none
  * of libssh's ways. What came in and what waits to go out are held here, each bounded: the input by [maxInputBytes],
- * the output by [maxQueuedOutputBytes]. Its callbacks only store and signal; [wakeAt] has the program wake when a quit
- * runs out, and [onClose] stops the server counting it. Reactor thread only.
+ * the output by [maxQueuedOutputBytes]. Its callbacks only store and signal, and [onClose] stops the server
+ * counting it. Reactor thread only.
  */
 internal class LibSshConnection(
     private val session: SshSession,
     ready: LoginProgress.Completed,
     private val clock: () -> Duration,
-    private val wakeAt: (Duration) -> Unit,
     private val onClose: () -> Unit,
     private val maxInputBytes: Int = MAX_INPUT_BYTES,
     private val maxQueuedOutputBytes: Int = MAX_QUEUED_OUTPUT_BYTES,
@@ -57,6 +56,9 @@ internal class LibSshConnection(
             if (!session.isConnected || isGracePeriodOver()) isEnded = true
             return isEnded
         }
+
+    /** The time a graceful close runs out, or null if none is running or the end has been signalled already. */
+    val graceDeadline: Duration? get() = quitDeadline.takeUnless { isEndSignalled }
 
     /**
      * Starts listening and picks up what came right after the shell request before joining the shared wait:
@@ -111,9 +113,7 @@ internal class LibSshConnection(
         channel.sendExitStatus(exitStatus)
         channel.sendEof()
         channel.sendClose()
-        val deadline = clock() + QUIT_GRACE
-        quitDeadline = deadline
-        wakeAt(deadline)
+        quitDeadline = clock() + QUIT_GRACE
     }
 
     override fun closeNow(exitStatus: Int?) {

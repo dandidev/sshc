@@ -1,6 +1,6 @@
 # Progress
 
-State: 2026-11-26, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60), every module renamed (#61 to #63) and the log given a module of its own, which `ssh` and the program call where something happens; its lines are now columns (time, level, address, fingerprint, nick, event, message), and an exception nobody catches is logged before the server exits. What was done before is in the git log and the pull requests.
+State: 2026-11-26, version `0.1.0` tagged `v0.1.0` on `main`; since then the structure was simplified (#60), every module renamed (#61 to #63) and the log given a module of its own, which `ssh` and the program call where something happens; its lines are now columns (time, level, address, fingerprint, nick, event, message), and an exception nobody catches is logged before the server exits. The `ssh` module keeps its own deadlines, a login's limit and a quit's grace, and shortens the loop's wait to them, so the program no longer schedules wakes for it. What was done before is in the git log and the pull requests.
 
 This file holds the only task list. A finished task leaves it; a new item goes in only after the user has decided on it.
 
