@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.User
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.Test

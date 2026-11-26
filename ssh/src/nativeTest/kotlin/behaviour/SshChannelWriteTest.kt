@@ -31,7 +31,7 @@ private const val LINE_BYTES = 16 // what the lines these tests write come to
  * failed by it: the write returns -1, and from then on the session is dead to libssh while its connection lives.
  * The program takes a -1 for a channel that failed and ends the visit as a lost connection with no error text,
  * and it writes a joining user's welcome and history in several writes: this is the cause of `Lost;...;no error`
- * in the log (`docs/architecture.md`, "What libssh tells of a lost connection"). A poll that reads the end first, or a session outside the event, is safe.
+ * in the log. A poll that reads the end first, or a session outside the event, is safe.
  */
 class SshChannelWriteTest {
     // A room of three polled sessions and a fourth that has just joined the event, whose client 0 has then reset.

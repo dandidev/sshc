@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc
 
 import kotlin.test.BeforeTest
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import kotlin.test.Test
@@ -26,8 +26,8 @@ private fun insertedAbove(vararg lines: String) =
 /** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
 class VisitTest {
     private var now = Duration.ZERO
-    private val chat = Chat(onEvents = {})
-    private val commandLog = LocalCommandLog(chat)
+    private val ssh = fakeSshServer().also { freshChat() }
+    private val commandLog = LocalCommandLog()
     private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
@@ -38,9 +38,10 @@ class VisitTest {
     }
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
-        val client = FakeClientConnection(nick)
-        val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
-        val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
+        val client = ssh.client(nick)
+        val fingerprint = client.keyFingerprint
+            .also { commandLog.propose(ChatCommand.Join(it, nick, NickColor.RED)) }
+        val visit = Visit(client.id, client.clientAddress, fingerprint, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
 
         fun send(text: String) = visit.receive(client.sends(text))
 
@@ -307,7 +308,7 @@ class VisitTest {
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
             takeLogged(),
         )
-        assertEquals("alice", alice.user.profile.nick)
+        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test
@@ -451,7 +452,7 @@ class VisitTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertEquals("alice", alice.user.profile.nick)
+        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test

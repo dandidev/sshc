@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
 
@@ -17,7 +17,7 @@ internal interface CommandLog {
     fun propose(command: ChatCommand): CommandOutcome
 }
 
-/** The log of a server running alone: it applies every command to [chat] at once. */
-internal class LocalCommandLog(private val chat: Chat) : CommandLog {
-    override fun propose(command: ChatCommand): CommandOutcome = chat.apply(command)
+/** The log of a server running alone: it applies every command to the chat at once. */
+internal class LocalCommandLog : CommandLog {
+    override fun propose(command: ChatCommand): CommandOutcome = ChatApi.apply(command)
 }

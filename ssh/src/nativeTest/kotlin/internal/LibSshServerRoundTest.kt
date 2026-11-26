@@ -1,33 +1,71 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.ClientConnection
-import io.github.dandidev.sshc.ssh.SshEvent
-import io.github.dandidev.sshc.ssh.WAIT_WITHOUT_LIMIT
+import io.github.dandidev.sshc.ssh.ClientId
+import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.behaviour.SocketPair
+import io.github.dandidev.sshc.ssh.behaviour.createTempDirectory
+import io.github.dandidev.sshc.ssh.behaviour.freePort
+import io.github.dandidev.sshc.ssh.behaviour.writeHostKey
 import io.github.dandidev.sshc.ssh.internal.FakeSshSession.Answer
 import io.github.dandidev.sshc.ssh.takeLogged
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.rmdir
+import platform.posix.unlink
 
 private const val ALICE_ADDRESS = "203.0.113.7:50001"
 private const val BOB_ADDRESS = "203.0.113.8:50002"
 private const val MAX_CONNECTIONS = 2
 
-/** The logins in progress, round by round, against fake sessions: what the program sees of them. */
-class ConnectionTableTest {
+/**
+ * The server round by round, with its handlers, against fake sessions: what comes out of it. It listens on a port of
+ * its own, which nobody connects to.
+ */
+class LibSshServerRoundTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val logLines = mutableListOf<String>()
-    private val connections = ConnectionTable({ waiting.removeFirstOrNull() }, MAX_CONNECTIONS, { now })
+    private val server = object : LibSshServer() {
+        override fun acceptSessionOrNull(): SshSession? = waiting.removeFirstOrNull()
+    }
+    private val directory = createTempDirectory()
+    private val hostKey = "$directory/hostkey"
+    private val wake = SocketPair()
+    private var isStopped = false
+
+    @BeforeTest
+    fun start() {
+        writeHostKey(hostKey)
+        check(server.start(freePort().toString(), hostKey, MAX_CONNECTIONS, wake.watched, { now }))
+    }
+
+    @AfterTest
+    fun stop() {
+        if (!isStopped) server.stop()
+        isStopped = true
+        wake.close()
+        unlink(hostKey)
+        rmdir(directory)
+    }
+
+    // One round without waiting.
+    private fun round(): List<SshApiEvent> = server.awaitEvents(Duration.ZERO)
 
     // How long the server would wait if the program let it wait without a limit.
-    private fun waitMs() = connections.shortenedTimeoutMs(WAIT_WITHOUT_LIMIT)
+    private fun waitMs() = server.shortenedTimeoutMs(WAIT_WITHOUT_LIMIT)
 
     @BeforeTest
     fun emptyTheLog() {
@@ -50,15 +88,15 @@ class ConnectionTableTest {
     }
 
     // Accepts [session] in one round and finishes its login in the next, returning the events of that round.
-    private fun logInWithEvents(session: FakeSshSession): List<SshEvent> {
+    private fun logInWithEvents(session: FakeSshSession): List<SshApiEvent> {
         waiting += session
-        connections.takeEvents()
+        round()
         session.keyExchange = KeyExchangeStatus.Done
-        return connections.takeEvents()
+        return round()
     }
 
-    private fun logIn(session: FakeSshSession): ClientConnection =
-        logInWithEvents(session).filterIsInstance<SshEvent.LoggedIn>().single().client
+    private fun logIn(session: FakeSshSession): ClientId =
+        logInWithEvents(session).filterIsInstance<SshApiEvent.LoggedIn>().single().clientId
 
     @Test
     fun `a client whose connection ended is reported once and the others are not`() {
@@ -67,8 +105,8 @@ class ConnectionTableTest {
         logIn(loggingIn("bob", BOB_ADDRESS))
         aliceSession.isConnected = false
         aliceSession.lastError = "Socket error: disconnected"
-        assertEquals(listOf<SshEvent>(SshEvent.Ended(alice, "Socket error: disconnected")), connections.takeEvents())
-        assertEquals(emptyList(), connections.takeEvents(), "reported again")
+        assertEquals(listOf<SshApiEvent>(SshApiEvent.Ended(alice, "Socket error: disconnected")), round())
+        assertEquals(emptyList(), round(), "reported again")
     }
 
     @Test
@@ -77,12 +115,12 @@ class ConnectionTableTest {
         val alice = logIn(aliceSession)
         val bobSession = loggingIn("bob", BOB_ADDRESS)
         waiting += bobSession
-        connections.takeEvents()
+        round()
         bobSession.keyExchange = KeyExchangeStatus.Done
         aliceSession.channel!!.events.onEof()
-        val events = connections.takeEvents()
-        assertEquals(alice, events.first().client)
-        assertTrue(events.last() is SshEvent.LoggedIn, "$events")
+        val events = round()
+        assertEquals(alice, events.first().clientId)
+        assertTrue(events.last() is SshApiEvent.LoggedIn, "$events")
     }
 
     @Test
@@ -91,7 +129,7 @@ class ConnectionTableTest {
         logIn(session)
         session.channel!!.events.onData("hello\r".encodeToByteArray())
         assertEquals(0, waitMs())
-        connections.takeEvents()
+        round()
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
     }
 
@@ -101,9 +139,9 @@ class ConnectionTableTest {
         val bobSession = loggingIn("bob", BOB_ADDRESS)
         val alice = logIn(aliceSession)
         val bob = logIn(bobSession)
-        alice.queue("to alice".encodeToByteArray())
-        bob.queue("to bob".encodeToByteArray())
-        connections.flush()
+        server.send(alice, "to alice".encodeToByteArray())
+        server.send(bob, "to bob".encodeToByteArray())
+        round()
         assertEquals("to alice", aliceSession.channel!!.takeSentText())
         assertEquals("to bob", bobSession.channel!!.takeSentText())
     }
@@ -111,28 +149,28 @@ class ConnectionTableTest {
     @Test
     fun `with nothing running out the wait is as long as asked`() {
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
-        assertEquals(500, connections.shortenedTimeoutMs(500))
+        assertEquals(500, server.shortenedTimeoutMs(500))
     }
 
     @Test
     fun `a login in progress ends the wait the slack after its time limit`() {
         now += 5.seconds
         waiting += probing(ALICE_ADDRESS)
-        connections.takeEvents()
+        round()
         assertEquals(millisOf(LOGIN_TIMEOUT + WAKE_SLACK), waitMs())
     }
 
     @Test
     fun `a shorter wait asked for stays as it is`() {
         waiting += probing(ALICE_ADDRESS)
-        connections.takeEvents()
-        assertEquals(500, connections.shortenedTimeoutMs(500))
+        round()
+        assertEquals(500, server.shortenedTimeoutMs(500))
     }
 
     @Test
     fun `a part of a millisecond is waited as a whole one`() {
         waiting += probing(ALICE_ADDRESS)
-        connections.takeEvents()
+        round()
         now = 500.microseconds
         assertEquals(millisOf(LOGIN_TIMEOUT + WAKE_SLACK), waitMs())
     }
@@ -140,7 +178,7 @@ class ConnectionTableTest {
     @Test
     fun `a time that has passed is not waited for`() {
         waiting += probing(ALICE_ADDRESS)
-        connections.takeEvents()
+        round()
         now = LOGIN_TIMEOUT + WAKE_SLACK + 1.seconds
         assertEquals(0, waitMs())
     }
@@ -149,31 +187,31 @@ class ConnectionTableTest {
     fun `a grace that runs out before a login limit is waited for first`() {
         val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
         waiting += probing(BOB_ADDRESS)
-        connections.takeEvents()
+        round()
         now += 1.seconds
-        alice.closeGracefully(0)
+        server.closeGracefully(alice, 0)
         assertEquals(millisOf(QUIT_GRACE + WAKE_SLACK), waitMs())
     }
 
     @Test
     fun `a client whose grace ran out holds up no wait once signalled`() {
         val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
-        alice.closeGracefully(0)
+        server.closeGracefully(alice, 0)
         now += QUIT_GRACE + WAKE_SLACK
         assertEquals(0, waitMs(), "before the signal")
-        connections.takeEvents()
+        round()
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
     }
 
     @Test
     fun `logins whose limits are close together end in one wake`() {
         waiting += probing(ALICE_ADDRESS)
-        connections.takeEvents()
+        round()
         now += 3.milliseconds
         waiting += probing(BOB_ADDRESS)
-        connections.takeEvents()
+        round()
         now += waitMs().milliseconds
-        connections.takeEvents()
+        round()
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs(), "a login is still waiting")
     }
 
@@ -182,7 +220,7 @@ class ConnectionTableTest {
         logIn(loggingIn("alice", ALICE_ADDRESS))
         logIn(loggingIn("bob", BOB_ADDRESS))
         waiting += probing("203.0.113.9:50003")
-        connections.takeEvents()
+        round()
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
     }
 
@@ -191,7 +229,7 @@ class ConnectionTableTest {
         val client = FakeSshSession(ALICE_ADDRESS)
         repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
         waiting += client
-        connections.takeEvents()
+        round()
         assertEquals(0, waitMs())
     }
 
@@ -204,7 +242,7 @@ class ConnectionTableTest {
     fun `a new client's login starts in the round it is accepted`() {
         val client = probing(ALICE_ADDRESS)
         waiting += client
-        connections.takeEvents()
+        round()
         assertEquals(listOf(Answer.SIGNATURE_ASKED), client.answers)
     }
 
@@ -212,7 +250,7 @@ class ConnectionTableTest {
     fun `one client is accepted a round`() {
         waiting += probing(ALICE_ADDRESS)
         waiting += probing(BOB_ADDRESS)
-        connections.takeEvents()
+        round()
         assertEquals(1, waiting.size)
     }
 
@@ -220,10 +258,10 @@ class ConnectionTableTest {
     fun `a client beyond the limit is dropped and logged and gets no login`() {
         logIn(loggingIn("alice", ALICE_ADDRESS))
         waiting += probing(BOB_ADDRESS)
-        connections.takeEvents()
+        round()
         val over = probing(BOB_ADDRESS)
         waiting += over
-        connections.takeEvents()
+        round()
         assertTrue(over.isClosed)
         assertEquals(emptyList(), over.answers)
         assertEquals(listOf("INFO $BOB_ADDRESS - - login dropped: too many connections"), endings())
@@ -233,11 +271,11 @@ class ConnectionTableTest {
     fun `a closed client frees its place`() {
         val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
         waiting += probing(BOB_ADDRESS)
-        connections.takeEvents()
-        alice.closeNow()
+        round()
+        server.closeNow(alice)
         val next = probing(ALICE_ADDRESS)
         waiting += next
-        connections.takeEvents()
+        round()
         assertEquals(listOf(Answer.SIGNATURE_ASKED), next.answers)
         assertEquals(emptyList(), endings())
     }
@@ -246,9 +284,9 @@ class ConnectionTableTest {
     fun `a login that breaks a rule is logged and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
-        connections.takeEvents()
+        round()
         now = LOGIN_TIMEOUT
-        connections.takeEvents()
+        round()
         assertEquals(listOf("INFO $ALICE_ADDRESS - - login dropped: login timeout"), endings())
         assertTrue(client.isClosed)
     }
@@ -257,10 +295,10 @@ class ConnectionTableTest {
     fun `a login the client leaves is logged with where it ended and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS)
         waiting += client
-        connections.takeEvents()
+        round()
         assertFalse(client.isClosed, "still logging in")
         client.isConnected = false
-        connections.takeEvents()
+        round()
         assertTrue(client.isClosed)
         assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: closed during login"), endings())
     }
@@ -274,13 +312,13 @@ class ConnectionTableTest {
     fun `a login that ends after the key was proven is logged with its fingerprint`() {
         val leaving = authenticated()
         waiting += leaving
-        connections.takeEvents()
+        round()
         leaving.isConnected = false
-        connections.takeEvents()
+        round()
         waiting += authenticated()
-        connections.takeEvents()
+        round()
         now = LOGIN_TIMEOUT
-        connections.takeEvents()
+        round()
         assertEquals(
             listOf(
                 "INFO $ALICE_ADDRESS SHA256:alice - login failed: closed during login",
@@ -294,7 +332,7 @@ class ConnectionTableTest {
     fun `a login that fails at its first step is logged with libssh's explanation and closed`() {
         val client = FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("no common algorithm") }
         waiting += client
-        connections.takeEvents()
+        round()
         assertTrue(client.isClosed)
         assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: key exchange failed ('no common algorithm')"), endings())
     }
@@ -302,18 +340,18 @@ class ConnectionTableTest {
     @Test
     fun `an explanation that repeats the client cannot end its quotes`() {
         waiting += FakeSshSession(ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Failed("client [x')\n]") }
-        connections.takeEvents()
+        round()
         assertEquals(listOf("INFO $ALICE_ADDRESS - - login failed: key exchange failed ('client [x\\x27)\\x0a]')"), endings())
     }
 
     @Test
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_ADDRESS)
-        val client = logIn(session)
-        assertEquals("alice", client.sshUsername.toText())
+        val client = logInWithEvents(session).filterIsInstance<SshApiEvent.LoggedIn>().single().client
+        assertEquals("alice", client.username.toText())
         assertEquals("SHA256:alice", client.keyFingerprint)
-        assertEquals(ALICE_ADDRESS, client.clientAddress)
-        assertTrue(connections.takeEvents().none { it is SshEvent.LoggedIn }, "handed over once")
+        assertEquals(ALICE_ADDRESS, client.address)
+        assertTrue(round().none { it is SshApiEvent.LoggedIn }, "handed over once")
     }
 
     @Test
@@ -326,31 +364,60 @@ class ConnectionTableTest {
         val events = logInWithEvents(session)
         assertTrue(wasReadBeforeJoining)
         assertTrue(session.hasJoinedWatcher)
-        assertTrue(events.first() is SshEvent.LoggedIn, "$events")
-        val received = events.filterIsInstance<SshEvent.Received>().single()
+        assertTrue(events.first() is SshApiEvent.LoggedIn, "$events")
+        val received = events.filterIsInstance<SshApiEvent.Received>().single()
         assertEquals("hello\r", received.chunks.single().decodeToString())
     }
 
     @Test
-    fun `more login work is reported after a burst`() {
+    fun `after a burst the wait ends at once until the login has caught up`() {
         val client = FakeSshSession(ALICE_ADDRESS)
         repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
         waiting += client
-        connections.takeEvents()
-        assertTrue(connections.hasMoreWork)
-        connections.takeEvents()
-        assertFalse(connections.hasMoreWork)
+        round()
+        assertEquals(0, waitMs(), "more to do")
+        round()
+        assertNotEquals(0, waitMs())
     }
 
     @Test
-    fun `closing closes the logins in progress and leaves the handed-over clients to the program`() {
+    fun `stopping closes the logins in progress and leaves the handed-over clients to the program`() {
         val handedOver = loggingIn("alice", ALICE_ADDRESS)
         logIn(handedOver)
         val inProgress = probing(BOB_ADDRESS)
         waiting += inProgress
-        connections.takeEvents()
-        connections.close()
+        round()
+        server.stop()
+        isStopped = true
         assertTrue(inProgress.isClosed)
         assertFalse(handedOver.isClosed)
+    }
+
+    // Everything that can be done to a client, then a round.
+    private fun actOn(client: ClientId) {
+        server.send(client, "late".encodeToByteArray())
+        server.closeGracefully(client, 0)
+        server.closeNow(client, 1)
+        round()
+    }
+
+    @Test
+    fun `a call naming a closed client does nothing`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        val alice = logIn(session)
+        server.closeNow(alice)
+        actOn(alice)
+        assertEquals("", session.channel!!.takeSentText())
+        assertNull(session.channel!!.exitStatus)
+    }
+
+    @Test
+    fun `a call naming an unknown client leaves the others alone`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        logIn(session)
+        actOn(ClientId(Long.MAX_VALUE))
+        assertEquals("", session.channel!!.takeSentText())
+        assertNull(session.channel!!.exitStatus)
+        assertFalse(session.isClosed)
     }
 }
