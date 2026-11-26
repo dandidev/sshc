@@ -54,11 +54,11 @@ if [ -n "${SSHC_GENERATOR_CPUS:-}" ]; then generator_command+=(taskset -c "$SSHC
 server_pid=$!
 
 for ((tenths = 0; tenths < STARTUP_WAIT_TENTHS; tenths++)); do
-  if grep -q "Listening on" "$report/server.log"; then break; fi
+  if grep -q "listening on" "$report/server.log"; then break; fi
   kill -0 "$server_pid" 2>/dev/null || { echo "the server didn't start:" >&2; cat "$report/server.log" >&2; exit 1; }
   sleep 0.1
 done
-grep -q "Listening on" "$report/server.log" || { echo "the server isn't listening yet, giving up" >&2; exit 1; }
+grep -q "listening on" "$report/server.log" || { echo "the server isn't listening yet, giving up" >&2; exit 1; }
 
 echo
 echo "join from another terminal:   ssh -T -p $PORT <your name>@127.0.0.1"
