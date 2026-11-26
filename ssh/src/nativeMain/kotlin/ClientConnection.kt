@@ -4,8 +4,9 @@ package io.github.dandidev.sshc.ssh
 public const val MAX_QUEUED_OUTPUT_BYTES: Int = 256 * 1024
 
 /**
- * The connection of a client that has logged in, so that the program never sees SSH: the window, libssh's input
- * order and the steps of a graceful close stay behind it. The program must [closeNow] it. Reactor thread only.
+ * The connection of a client that has logged in, so that the program never sees SSH: what happens to it comes as
+ * [SshEvent]s from [SshServer.awaitEvents], and the window, libssh's input order, when output may be sent and the
+ * steps of a graceful close stay behind it. The program must [closeNow] it. Reactor thread only.
  */
 public interface ClientConnection {
     /** The client's numeric address and port, `ip:port`, or "unknown". */
@@ -17,42 +18,18 @@ public interface ClientConnection {
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val keyFingerprint: String
 
-    /**
-     * Runs [onActivity] whenever there's something new for [takeReceived], at once if something came before. It runs
-     * inside libssh's poll, so it must only signal. Call it once.
-     */
-    public fun notifyOnActivity(onActivity: () -> Unit)
-
-    /** Takes everything the client sent since the last call, and whether its input ended after it. */
-    public fun takeReceived(): Received
-
-    /** Adds [bytes] to the output without sending, as sending runs libssh's poll; see [flush]. */
+    /** Adds [bytes] to the output; the next [SshServer.awaitEvents] sends what the client's window takes. */
     public fun queue(bytes: ByteArray)
 
-    /** Sends what the client's window takes of the queued output; call it outside input handling, as it can run libssh's poll. */
-    public fun flush()
-
-    /** The buffer that ran full, or null if none did; the program should end such a client. */
-    public val overflowedBuffer: Buffer?
-
-    /** Whether the connection is over: lost socket, ended channel, failed send or finished [closeGracefully]. Stays true. */
-    public val isDisconnected: Boolean
-
-    /** libssh's explanation of the connection's last error, such as a socket that disconnected, or null if it has none. */
-    public val disconnectReason: String?
-
     /**
-     * Ends the connection the way the client expects: exit status, EOF, close. The client gets a short time
-     * before [isDisconnected] turns true anyway.
+     * Sends what fits of the queued output, then ends the connection the way the client expects: exit status, EOF,
+     * close. The client gets a short time to close it itself before it ends anyway.
      */
     public fun closeGracefully(exitStatus: Int)
 
     /** Sends what fits and the [exitStatus], then frees everything; nothing may be called after it. */
     public fun closeNow(exitStatus: Int? = null)
 }
-
-/** What a client sent since it was last asked; [isEndOfInput] means after all the [chunks]. */
-public class Received(public val chunks: List<ByteArray>, public val isEndOfInput: Boolean)
 
 /** A client's buffer, in or out. */
 public enum class Buffer {

@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.SshEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
@@ -26,9 +26,11 @@ internal class LibSshServer(
         return true
     }
 
-    override fun waitForEvents(timeoutMs: Int) = poller.waitForEvents(connections.shortenedTimeoutMs(timeoutMs))
-
-    override fun processLogins(): List<ClientConnection> = connections.processLogins()
+    override fun awaitEvents(timeoutMs: Int): List<SshEvent> {
+        connections.flush()
+        poller.waitForEvents(connections.shortenedTimeoutMs(timeoutMs))
+        return connections.takeEvents()
+    }
 
     override fun alsoWakeOn(fd: Int) {
         poller.addFd(fd)

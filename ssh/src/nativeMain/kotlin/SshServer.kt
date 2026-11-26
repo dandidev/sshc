@@ -3,7 +3,7 @@ package io.github.dandidev.sshc.ssh
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 
-/** What [SshServer.waitForEvents] takes to wait as long as nothing happens. */
+/** What [SshServer.awaitEvents] takes to wait as long as nothing happens. */
 public const val WAIT_WITHOUT_LIMIT: Int = -1
 
 /**
@@ -12,20 +12,14 @@ public const val WAIT_WITHOUT_LIMIT: Int = -1
  */
 public interface SshServer {
     /**
-     * Waits for activity for at most [timeoutMs], 0 not at all, [WAIT_WITHOUT_LIMIT] without a limit; chatting
-     * clients' callbacks run meanwhile. It waits less when a time of its own runs out sooner, a login's limit or a
-     * graceful close's grace, and not at all when a login has more to do at once.
+     * Sends the clients' queued output, waits for activity for at most [timeoutMs], 0 not at all,
+     * [WAIT_WITHOUT_LIMIT] without a limit, advances the logins, and returns what happened. It waits less when a time
+     * of its own runs out sooner, a login's limit or a graceful close's grace, and not at all when something is
+     * already waiting to be reported or a login has more to do at once.
      */
-    public fun waitForEvents(timeoutMs: Int)
+    public fun awaitEvents(timeoutMs: Int): List<SshEvent>
 
-    /**
-     * Advances the logins and returns the clients whose login is done, each the program's from then on. It also
-     * signals, through [ClientConnection.notifyOnActivity], each client whose connection has ended or whose graceful close has run out of
-     * time, as libssh reports a connection that failed while polling only as a failed poll.
-     */
-    public fun processLogins(): List<ClientConnection>
-
-    /** Makes [waitForEvents] also wake when [fd] is readable, as for the shutdown pipe. */
+    /** Makes [awaitEvents] also wake when [fd] is readable, as for the shutdown pipe. */
     public fun alsoWakeOn(fd: Int)
 
     /** Closes the logins in progress and stops listening; every client must have been closed before. */

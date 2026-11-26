@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.SshEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,7 +19,6 @@ class LibSshConnectionTest {
     private val session = FakeSshSession()
     private val channel = session.channel!!
     private var isCountedAsClosed = false
-    private var signals = 0
 
     private fun newClient() = LibSshConnection(
         session, LoginProgress.Completed(channel, username("alice"), "SHA256:alice"), { now },
@@ -26,18 +26,28 @@ class LibSshConnectionTest {
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxQueuedOutputBytes = TEST_MAX_UNSENT_BYTES,
     )
 
-    // A client as the program gets it: started, and listened to.
-    private fun handedOver() = newClient().also { it.startReading(); it.notifyOnActivity { signals++ } }
+    // A client as the program gets it: started.
+    private fun handedOver() = newClient().also { it.startReading() }
 
     private fun clientSends(text: String) = channel.events.onData(text.encodeToByteArray())
 
-    private fun LibSshConnection.takeText(): String = takeReceived().chunks.joinToString("") { it.decodeToString() }
+    // What the client sent since the events were last taken, or null if it sent nothing.
+    private fun LibSshConnection.takeReceived(): SshEvent.Received? =
+        takeEvents().filterIsInstance<SshEvent.Received>().singleOrNull()
+
+    private fun LibSshConnection.takeText(): String =
+        takeReceived()?.chunks.orEmpty().joinToString("") { it.decodeToString() }
+
+    private fun LibSshConnection.takeOverflows(): List<Buffer> =
+        takeEvents().filterIsInstance<SshEvent.Overflowed>().map { it.buffer }
+
+    private fun LibSshConnection.takeEnd(): SshEvent.Ended? = takeEvents().filterIsInstance<SshEvent.Ended>().singleOrNull()
 
     @Test
-    fun `bytes that arrived before the hand-over are picked up and signalled at once`() {
+    fun `bytes that arrived before the hand-over are picked up and reported`() {
         channel.waiting += "hello\r".encodeToByteArray()
         val client = handedOver()
-        assertEquals(1, signals)
+        assertTrue(client.hasEvents)
         assertEquals("hello\r", client.takeText())
     }
 
@@ -45,18 +55,18 @@ class LibSshConnectionTest {
     fun `an end of input before the hand-over is picked up`() {
         channel.isEof = true
         val client = handedOver()
-        assertTrue(client.takeReceived().isEndOfInput)
+        assertEquals(true, client.takeReceived()?.isEndOfInput)
     }
 
     @Test
-    fun `input is signalled once until it is taken`() {
+    fun `input that comes in pieces is reported together once`() {
         val client = handedOver()
         clientSends("a")
         clientSends("b")
-        assertEquals(1, signals)
-        assertEquals("ab", client.takeText())
+        assertEquals(listOf("a", "b"), client.takeReceived()?.chunks?.map { it.decodeToString() })
+        assertEquals(emptyList(), client.takeEvents())
         clientSends("c")
-        assertEquals(2, signals)
+        assertEquals("c", client.takeText())
     }
 
     @Test
@@ -64,7 +74,7 @@ class LibSshConnectionTest {
         val client = handedOver()
         clientSends("hello\r")
         channel.events.onEof()
-        val input = client.takeReceived()
+        val input = client.takeReceived()!!
         assertEquals("hello\r", input.chunks.single().decodeToString())
         assertTrue(input.isEndOfInput)
     }
@@ -78,30 +88,21 @@ class LibSshConnectionTest {
             isEndReported = true
         }
         val client = handedOver()
-        val input = client.takeReceived()
+        val input = client.takeReceived()!!
         assertEquals("hello\r", input.chunks.single().decodeToString())
         assertTrue(input.isEndOfInput)
     }
 
     @Test
-    fun `input over the limit is an input overflow and is signalled`() {
+    fun `input over the limit is reported as an input overflow once`() {
         val client = handedOver()
         clientSends("12345678")
-        assertNull(client.overflowedBuffer, "at the limit")
-        client.takeReceived()
+        assertEquals(emptyList(), client.takeOverflows(), "at the limit")
         clientSends("123456789")
-        assertEquals(Buffer.INPUT, client.overflowedBuffer)
-        assertEquals(2, signals)
-    }
-
-    @Test
-    fun `input comes oldest first and taking it empties the store`() {
-        val client = handedOver()
-        clientSends("a")
-        clientSends("b")
-        assertEquals(listOf("a", "b"), client.takeReceived().chunks.map { it.decodeToString() })
-        assertEquals(emptyList(), client.takeReceived().chunks)
-        assertFalse(client.takeReceived().isEndOfInput)
+        clientSends("123456789")
+        assertEquals(listOf(Buffer.INPUT), client.takeOverflows())
+        clientSends("123456789")
+        assertEquals(emptyList(), client.takeOverflows(), "reported again")
     }
 
     @Test
@@ -109,29 +110,19 @@ class LibSshConnectionTest {
         val client = handedOver()
         clientSends("123456")
         clientSends("123")
-        assertEquals(Buffer.INPUT, client.overflowedBuffer)
         clientSends("12")
-        assertEquals(listOf(6, 2), client.takeReceived().chunks.map { it.size })
+        val events = client.takeEvents()
+        assertEquals(listOf(Buffer.INPUT), events.filterIsInstance<SshEvent.Overflowed>().map { it.buffer })
+        assertEquals(listOf(6, 2), events.filterIsInstance<SshEvent.Received>().single().chunks.map { it.size })
     }
 
     @Test
     fun `taking the input frees the limit`() {
         val client = handedOver()
         clientSends("12345678")
-        client.takeReceived()
+        client.takeEvents()
         clientSends("12345678")
-        assertNull(client.overflowedBuffer)
-    }
-
-    @Test
-    fun `input that arrives while the earlier input is handled is signalled and kept`() {
-        val client = handedOver()
-        clientSends("a")
-        val handled = client.takeText()
-        clientSends("b")
-        assertEquals("a", handled)
-        assertEquals(2, signals)
-        assertEquals("b", client.takeText())
+        assertEquals(emptyList(), client.takeOverflows())
     }
 
     @Test
@@ -139,8 +130,29 @@ class LibSshConnectionTest {
         val client = handedOver()
         clientSends("12345678")
         channel.events.onEof()
-        assertNull(client.overflowedBuffer)
-        assertTrue(client.takeReceived().isEndOfInput)
+        val events = client.takeEvents()
+        assertTrue(events.none { it is SshEvent.Overflowed }, "$events")
+        assertEquals(true, events.filterIsInstance<SshEvent.Received>().single().isEndOfInput)
+    }
+
+    @Test
+    fun `an overflow comes before the input and the end after it`() {
+        val client = handedOver()
+        clientSends("12")
+        clientSends("123456789")
+        channel.events.onChannelClose()
+        val events = client.takeEvents()
+        assertEquals(
+            listOf(SshEvent.Overflowed::class, SshEvent.Received::class, SshEvent.Ended::class),
+            events.map { it::class },
+        )
+    }
+
+    @Test
+    fun `a client with nothing new has no events`() {
+        val client = handedOver()
+        assertFalse(client.hasEvents)
+        assertEquals(emptyList(), client.takeEvents())
     }
 
     @Test
@@ -183,7 +195,7 @@ class LibSshConnectionTest {
         channel.windowBytes = 0
         client.queue("é".repeat(TEST_MAX_UNSENT_BYTES / 2 + 1).encodeToByteArray())
         client.flush()
-        assertEquals(Buffer.OUTPUT, client.overflowedBuffer)
+        assertEquals(listOf(Buffer.OUTPUT), client.takeOverflows())
     }
 
     @Test
@@ -214,33 +226,30 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a window that opens while output waits is signalled`() {
+    fun `a window that opens is no event and the waiting output goes with the next send`() {
         val client = handedOver()
         channel.windowBytes = 3
         client.queue("abcdef".encodeToByteArray())
         client.flush()
-        assertEquals(0, signals)
+        channel.takeSentText()
+        channel.windowBytes = 10
         channel.events.onWindowOpen()
-        assertEquals(1, signals)
+        assertFalse(client.hasEvents)
+        client.flush()
+        assertEquals("def", channel.takeSentText())
     }
 
     @Test
-    fun `a window that opens with no output waiting is not signalled`() {
-        handedOver()
-        channel.events.onWindowOpen()
-        assertEquals(0, signals)
-    }
-
-    @Test
-    fun `unsent output over the limit is an output overflow`() {
+    fun `unsent output over the limit is reported as an output overflow once`() {
         val client = handedOver()
         channel.windowBytes = 0
         client.queue("x".repeat(TEST_MAX_UNSENT_BYTES).encodeToByteArray())
         client.flush()
-        assertNull(client.overflowedBuffer, "at the limit")
+        assertEquals(emptyList(), client.takeOverflows(), "at the limit")
         client.queue("x".encodeToByteArray())
         client.flush()
-        assertEquals(Buffer.OUTPUT, client.overflowedBuffer)
+        client.flush()
+        assertEquals(listOf(Buffer.OUTPUT), client.takeOverflows())
     }
 
     @Test
@@ -249,55 +258,43 @@ class LibSshConnectionTest {
         channel.isFailed = true
         client.queue("x".encodeToByteArray())
         client.flush()
-        assertTrue(client.isDisconnected)
+        assertTrue(client.hasEvents)
+        assertEquals(SshEvent.Ended(client, null), client.takeEnd())
     }
 
     @Test
-    fun `a lost socket ends the client`() {
+    fun `a lost socket ends the client with libssh's explanation`() {
         val client = handedOver()
-        assertFalse(client.isDisconnected)
-        session.isConnected = false
-        assertTrue(client.isDisconnected)
-    }
-
-    @Test
-    fun `an ended client tells libssh's explanation`() {
-        val client = handedOver()
-        assertNull(client.disconnectReason)
+        assertNull(client.takeEnd())
         session.lastError = "Socket error: disconnected"
         session.isConnected = false
-        assertEquals("Socket error: disconnected", client.disconnectReason)
+        assertEquals(SshEvent.Ended(client, "Socket error: disconnected"), client.takeEnd())
     }
 
     @Test
-    fun `a lost socket is signalled once`() {
+    fun `a lost socket is reported once`() {
         val client = handedOver()
-        client.notifyIfDisconnected()
-        assertEquals(0, signals, "still connected")
         session.isConnected = false
-        client.notifyIfDisconnected()
-        client.notifyIfDisconnected()
-        assertEquals(1, signals)
+        client.takeEvents()
+        assertEquals(emptyList(), client.takeEvents())
     }
 
     @Test
-    fun `a quit that was not answered is signalled when its time is over`() {
+    fun `a quit that was not answered is reported when its time is over`() {
         val client = handedOver()
         client.closeGracefully(0)
         now += 1.seconds
-        client.notifyIfDisconnected()
-        assertEquals(0, signals, "within the grace period")
+        assertNull(client.takeEnd(), "within the grace period")
         now += QUIT_GRACE
-        client.notifyIfDisconnected()
-        assertEquals(1, signals)
+        assertTrue(client.takeEnd() != null)
     }
 
     @Test
-    fun `the end of the channel ends the client and is signalled`() {
+    fun `the end of the channel ends the client`() {
         val client = handedOver()
         channel.events.onChannelClose()
-        assertTrue(client.isDisconnected)
-        assertEquals(1, signals)
+        assertTrue(client.hasEvents)
+        assertTrue(client.takeEnd() != null)
     }
 
     @Test
@@ -308,9 +305,31 @@ class LibSshConnectionTest {
         assertTrue(channel.isEofSent)
         assertTrue(channel.isCloseSent)
         now += 1.seconds
-        assertFalse(client.isDisconnected, "within the grace period")
+        assertNull(client.takeEnd(), "within the grace period")
         now += QUIT_GRACE
-        assertTrue(client.isDisconnected, "after the grace period")
+        assertTrue(client.takeEnd() != null, "after the grace period")
+    }
+
+    @Test
+    fun `a quit sends the waiting output before the exit status`() {
+        val client = handedOver()
+        var exitStatusAtWrite: Int? = -1
+        channel.onSend = { exitStatusAtWrite = channel.exitStatus }
+        client.queue("bye".encodeToByteArray())
+        client.closeGracefully(0)
+        assertEquals("bye", channel.takeSentText())
+        assertNull(exitStatusAtWrite, "the exit status went first")
+        assertEquals(0, channel.exitStatus)
+    }
+
+    @Test
+    fun `a quit on a connection that has ended sends nothing and is reported as ended`() {
+        val client = handedOver()
+        session.isConnected = false
+        client.closeGracefully(0)
+        assertNull(channel.exitStatus)
+        assertFalse(channel.isCloseSent)
+        assertTrue(client.takeEnd() != null)
     }
 
     @Test
@@ -323,11 +342,11 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a quit whose end was signalled has no time left to run out`() {
+    fun `a quit whose end was reported has no time left to run out`() {
         val client = handedOver()
         client.closeGracefully(0)
         now += QUIT_GRACE
-        client.notifyIfDisconnected()
+        client.takeEvents()
         assertNull(client.graceDeadline)
     }
 
@@ -336,7 +355,7 @@ class LibSshConnectionTest {
         val client = handedOver()
         client.closeGracefully(0)
         session.isConnected = false
-        assertTrue(client.isDisconnected)
+        assertTrue(client.takeEnd() != null)
     }
 
     @Test
@@ -344,7 +363,7 @@ class LibSshConnectionTest {
         val client = handedOver()
         client.closeGracefully(0)
         channel.events.onChannelClose()
-        assertFalse(client.isDisconnected)
+        assertNull(client.takeEnd())
     }
 
     @Test

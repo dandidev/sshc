@@ -3,6 +3,7 @@
 package io.github.dandidev.sshc.ssh.behaviour
 
 import io.github.dandidev.sshc.ssh.ClientConnection
+import io.github.dandidev.sshc.ssh.SshEvent
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -42,7 +43,7 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.step()
-            server.processLogins().firstOrNull()?.let { return it }
+            server.awaitEvents(0).filterIsInstance<SshEvent.LoggedIn>().firstOrNull()?.let { return it.client }
             check(start.elapsedNow() < LOGIN_STEP_TIMEOUT) { "the login did not finish within $LOGIN_STEP_TIMEOUT" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }

@@ -42,30 +42,20 @@ class VisitTest {
         val user = commandLog.propose(ChatCommand.Join(client.keyFingerprint, nick, NickColor.RED)).let { chat.userOrNull(client.keyFingerprint)!! }
         val visit = Visit(client, user, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
 
-        fun send(text: String) {
-            client.clientSends(text)
-            visit.processReceived()
-        }
+        fun send(text: String) = visit.receive(client.sends(text))
 
-        fun endInput() {
-            client.clientEndsInput()
-            visit.processReceived()
-        }
+        fun endInput() = visit.receive(client.endsInput())
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
             visit.showEvents()
-            client.flush()
             return client.takeSentText()
         }
 
         val isFlooding: Boolean get() = visit.leaveReason == LeaveReason.Dropped(DropReason.FLOODING)
 
-        // A quit shows once the output is sent: the client is told its exit status.
-        val isQuitting: Boolean get() {
-            visit.flush()
-            return client.quitStatus == 0
-        }
+        // A quit shows as the exit status the client is told.
+        val isQuitting: Boolean get() = client.quitStatus == 0
     }
 
     @Test

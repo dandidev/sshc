@@ -45,9 +45,7 @@ class VisitEndTest {
     // A visit whose person has quit: the client was told, and is to close the connection.
     private fun quitting(): Visit {
         val visit = connect()
-        client.clientSends("/quit\r")
-        visit.processReceived()
-        visit.flush()
+        visit.receive(client.sends("/quit\r"))
         assertEquals(0, client.quitStatus, "quitting")
         client.takeSentText()
         return visit
@@ -56,18 +54,14 @@ class VisitEndTest {
     @Test
     fun `what the client sent reaches the chat`() {
         val visit = connect()
-        client.clientSends("hello\r")
-        visit.processReceived()
+        visit.receive(client.sends("hello\r"))
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `what the client sent before its end of input still counts and the end is a quit`() {
         val visit = connect()
-        client.clientSends("hello\r")
-        client.clientEndsInput()
-        visit.processReceived()
-        visit.flush()
+        visit.receive(client.sends("hello\r", isEndOfInput = true))
         assertEquals(listOf("hello"), bobHeard())
         assertEquals(0, client.quitStatus)
     }
@@ -76,15 +70,13 @@ class VisitEndTest {
     fun `the chat's output is sent`() {
         val visit = connect()
         visit.showEvents()
-        visit.flush()
         assertTrue("Welcome" in client.takeSentText())
     }
 
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
         val visit = connect()
-        client.overflowedBuffer = Buffer.OUTPUT
-        visit.flush()
+        visit.handleOverflow(Buffer.OUTPUT)
         assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.leaveReason)
         assertTrue(visit.shouldClose)
     }
@@ -92,10 +84,9 @@ class VisitEndTest {
     @Test
     fun `input over the limit drops the client and tells it why once`() {
         val visit = connect()
-        client.overflowedBuffer = Buffer.INPUT
-        client.clientSends("lost\r")
-        visit.processReceived()
-        visit.processReceived()
+        visit.handleOverflow(Buffer.INPUT)
+        visit.receive(client.sends("lost\r"))
+        visit.receive(client.sends("lost too\r"))
         assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.leaveReason)
         assertEquals(emptyList(), bobHeard(), "nothing after the overflow reaches the chat")
         visit.close()
@@ -106,11 +97,9 @@ class VisitEndTest {
     @Test
     fun `a quit tells the client its exit status and ends when the client has ended`() {
         val visit = quitting()
-        visit.endIfDisconnected()
         assertFalse(visit.shouldClose, "while the client closes")
         assertEquals(LeaveReason.Quit, visit.leaveReason, "decided at once")
-        client.isDisconnected = true
-        visit.endIfDisconnected()
+        visit.endConnection(error = null)
         assertTrue(visit.shouldClose)
         assertEquals(LeaveReason.Quit, visit.leaveReason)
     }
@@ -118,9 +107,7 @@ class VisitEndTest {
     @Test
     fun `a client that has ended closes the visit and is a lost connection`() {
         val visit = connect()
-        client.disconnectReason = "Socket error: disconnected"
-        client.isDisconnected = true
-        visit.endIfDisconnected()
+        visit.endConnection("Socket error: disconnected")
         assertTrue(visit.shouldClose)
         assertEquals(LeaveReason.Lost("Socket error: disconnected"), visit.leaveReason)
     }
@@ -128,41 +115,36 @@ class VisitEndTest {
     @Test
     fun `a lost connection that libssh did not explain has no explanation`() {
         val visit = connect()
-        client.isDisconnected = true
-        visit.endIfDisconnected()
+        visit.endConnection(error = null)
         assertEquals(LeaveReason.Lost(null), visit.leaveReason)
     }
 
     @Test
     fun `a visit still going has no leave reason`() {
         val visit = connect()
-        visit.endIfDisconnected()
+        visit.showEvents()
         assertNull(visit.leaveReason)
     }
 
     @Test
     fun `a quit is a quit and not a lost connection even when the client then ends`() {
         val visit = quitting()
-        client.isDisconnected = true
-        visit.endIfDisconnected()
+        visit.endConnection("Socket error: disconnected")
         assertEquals(LeaveReason.Quit, visit.leaveReason)
     }
 
     @Test
     fun `the end of input is a quit`() {
         val visit = connect()
-        client.clientEndsInput()
-        visit.processReceived()
+        visit.receive(client.endsInput())
         assertEquals(LeaveReason.Quit, visit.leaveReason)
     }
 
     @Test
     fun `a drop stays a drop when the client then ends`() {
         val visit = connect()
-        client.overflowedBuffer = Buffer.INPUT
-        visit.processReceived()
-        client.isDisconnected = true
-        visit.endIfDisconnected()
+        visit.handleOverflow(Buffer.INPUT)
+        visit.endConnection(error = null)
         assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.leaveReason)
     }
 
@@ -180,7 +162,6 @@ class VisitEndTest {
         val visit = quitting()
         say(bob, "hi")
         visit.showEvents()
-        visit.flush()
         assertEquals("", client.takeSentText())
     }
 
@@ -194,33 +175,28 @@ class VisitEndTest {
     }
 
     @Test
-    fun `a client that has ended does not begin a quit`() {
+    fun `a quit whose connection then ends is over and stays a quit`() {
         val visit = connect()
-        client.clientSends("/quit\r")
-        visit.processReceived()
-        client.isDisconnected = true
-        visit.flush()
-        assertNull(client.quitStatus)
+        visit.receive(client.sends("/quit\r"))
+        visit.endConnection("Socket error: disconnected")
         assertTrue(visit.shouldClose)
+        assertEquals(LeaveReason.Quit, visit.leaveReason)
     }
 
     @Test
     fun `input that is still waiting after closing is ignored`() {
         val visit = connect()
-        client.clientSends("hello\r")
         visit.close()
-        visit.processReceived()
+        visit.receive(client.sends("hello\r"))
         assertEquals(emptyList(), bobHeard())
     }
 
     @Test
     fun `a later drop reason replaces an earlier one`() {
         val visit = connect()
-        client.overflowedBuffer = Buffer.INPUT
-        visit.processReceived()
+        visit.handleOverflow(Buffer.INPUT)
         assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.leaveReason)
-        client.overflowedBuffer = Buffer.OUTPUT
-        visit.flush()
+        visit.handleOverflow(Buffer.OUTPUT)
         assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.leaveReason)
     }
 

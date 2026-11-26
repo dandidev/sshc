@@ -28,6 +28,7 @@ internal class VisitRegistry(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = mutableMapOf<User, Visit>()
+    private val visitsOfClients = mutableMapOf<ClientConnection, Visit>() // the same visits, for the server's events
     private val leaving = mutableSetOf<Visit>() // the visits whose person has left the chat, which happens once
 
     val all: Collection<Visit> get() = visits.values
@@ -49,11 +50,15 @@ internal class VisitRegistry(
         val user = checkNotNull(chat.userOrNull(client.keyFingerprint)) { "the local log applies a join at once" }
         val visit = Visit(client, user, commandLog, floodGuard, pickColor)
         visits[user] = visit
+        visitsOfClients[client] = visit
         return visit
     }
 
     /** Returns the visit of [user], or null once they have none. */
     fun visitOrNull(user: User): Visit? = visits[user]
+
+    /** Returns the visit on [client], or null if it has none, as when the chat refused it, or none any more. */
+    fun visitOrNull(client: ClientConnection): Visit? = visitsOfClients[client]
 
     /**
      * Sees what has become of [visit]. Once its end is decided, the person leaves the chat, at once, though a quit
@@ -61,13 +66,13 @@ internal class VisitRegistry(
      * is closed.
      */
     fun closeIfOver(visit: Visit) {
-        visit.endIfDisconnected()
         val leaveReason = visit.leaveReason ?: return
         if (leaving.add(visit)) commandLog.propose(ChatCommand.LeaveChat(visit.user.fingerprint))
         if (!visit.shouldClose) return
         logLeave(visit, leaveReason)
         visit.close()
         visits.remove(visit.user)
+        visitsOfClients.values.remove(visit)
         leaving -= visit
     }
 
@@ -88,6 +93,7 @@ internal class VisitRegistry(
             logLeave(visit, visit.shutDown())
         }
         visits.clear()
+        visitsOfClients.clear()
         leaving.clear()
     }
 

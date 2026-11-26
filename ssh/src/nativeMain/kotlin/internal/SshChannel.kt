@@ -27,7 +27,7 @@ internal interface SshChannel {
 }
 
 /**
- * The listener of a [SshChannel], called inside libssh's poll, so it only stores and signals: sending would run
+ * The listener of a [SshChannel], called inside libssh's poll, so it only stores: sending would run
  * the poll within itself.
  */
 internal interface ChannelListener {
