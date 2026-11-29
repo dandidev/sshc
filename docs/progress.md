@@ -44,3 +44,4 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | A lost connection leaves at once; a second login of a key in the chat is refused | one owner per decision |
 | The message limit is per key | a new login must not reset it |
 | Tests run by event: Gradle, `check.sh`, git hooks | each has one job |
+| The server's allocator uses 16 KiB pages | a quarter less memory at the peak, no CPU cost measured: [load-run.md](load-run.md#allocator-page-size) |
