@@ -139,6 +139,9 @@ public sealed interface ChatEvent {
 
     /** The person asked for [nick], which isn't a nick as it is, so their nick stays. */
     public data class NickNotAllowed(val nick: String) : ChatEvent
+
+    /** The person asked for the nick they have, [nick], so nothing changes. */
+    public data class NickUnchanged(val nick: String) : ChatEvent
     public data class ColorChanged(val color: NickColor) : ChatEvent
 }
 

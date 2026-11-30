@@ -170,10 +170,14 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `the same nick is no change`() {
+    fun `the same nick is no change and only the person is told`() {
         val alice = joined("alice")
+        val bob = joined("bob")
+        alice.takeEvents()
         changeNick(alice, "alice")
-        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals("alice", alice.profile.nick)
+        assertEquals(listOf<ChatEvent>(ChatEvent.NickUnchanged("alice")), alice.takeEvents())
+        assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test

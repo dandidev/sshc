@@ -48,6 +48,7 @@ internal object ChatView {
         is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
         // the name isn't shown back: what makes it no nick may be what can't be seen
         is ChatEvent.NickNotAllowed -> StyledText(Span(NICK_CHANGE_NOT_ALLOWED_NOTICE))
+        is ChatEvent.NickUnchanged -> StyledText(Span("* you are already ${event.nick}"))
         is ChatEvent.ColorChanged -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
