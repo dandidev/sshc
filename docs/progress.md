@@ -9,7 +9,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 ### 0.2
 - **Missing tests:** functional tests for `NOT_READING` and `LOGIN_TIMEOUT` (they add about 1.5 minutes).
 - **Ban command:** to be decided.
-- **README:** short, in English: what it is, quick start, connecting, development, security, license.
 - **LICENSE**
 
 ### Later
