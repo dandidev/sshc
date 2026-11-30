@@ -24,6 +24,7 @@ class ChatViewTest {
         assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
         assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.NickChanged("old", fingerprint, alice)))
         assertEquals(StyledText(Span("* name 'bob' is taken")), ChatView.show(ChatEvent.NickTaken("bob")))
+        assertEquals(StyledText(Span("* you are already alice")), ChatView.show(ChatEvent.NickUnchanged("alice")))
         assertEquals(StyledText(Span("* color set to red")), ChatView.show(ChatEvent.ColorChanged(NickColor.RED)))
     }
 

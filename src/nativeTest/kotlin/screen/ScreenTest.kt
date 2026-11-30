@@ -92,6 +92,12 @@ class ScreenTest {
     }
 
     @Test
+    fun `with rlwrap off a wish for one's own nick is answered under the sent line`() = chat(ClientKind.PLAIN) {
+        bob.say("/nick bob")
+        bobSees("bob: /nick bob", "* you are already bob", "bob:")
+    }
+
+    @Test
     fun `with rlwrap off a quit ends ssh with exit status 0`() = chat(ClientKind.PLAIN) {
         bob.say("/quit")
         bob.awaitScreen("ssh to exit with status 0") { screen -> screen.rows.any { it == "exit 0" } }

@@ -164,6 +164,15 @@ class ChatFunctionalTest {
     }
 
     @Test
+    fun `a nick change to one's own nick is answered and nobody else hears of it`() = twoUsers { _, alice, bob ->
+        alice.send("/nick alice\r")
+        alice.await("* you are already alice")
+        alice.send("marker\r")
+        val seen = bob.await("marker")
+        assertFalse("is now" in seen || "already" in seen, "the room heard of it: $seen")
+    }
+
+    @Test
     fun `a person who joins is shown the last messages of the room after the welcome`() = twoUsers { server, alice, bob ->
         alice.send("before\r")
         bob.await("before")

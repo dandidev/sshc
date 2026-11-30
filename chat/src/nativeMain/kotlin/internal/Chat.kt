@@ -52,9 +52,10 @@ internal open class Chat {
     // a nick that is taken are refused, in that order; anyone else is a new user, welcomed, and announced to the others.
     private fun admit(command: ChatCommand.Join): Admission {
         val nick = command.wantedNick
-        if (!NickPolicy.isAllowed(nick)) return Admission.NickNotAllowed
+        val problem = nickProblemOrNull(nick)
+        if (problem == NickProblem.NOT_ALLOWED) return Admission.NickNotAllowed
         if (command.fingerprint in users) return Admission.AlreadyIn
-        if (isTaken(nick)) return Admission.NickTaken(nick)
+        if (problem == NickProblem.TAKEN) return Admission.NickTaken(nick)
         val user = User(command.fingerprint, Profile(nick, command.color), onEvents = usersWithEvents::add)
         users[command.fingerprint] = user
         user.post(ChatEvent.Welcome(user.profile))
@@ -62,20 +63,22 @@ internal open class Chat {
         return Admission.Admitted(nick)
     }
 
-    // The same rule as at login, then the same check that the nick is free.
+    // Checked as at a join; the person's own nick passes the check, and asking for it changes nothing.
     private fun changeNick(user: User, wantedNick: String): Renaming {
         val old = user.profile.nick
-        return when {
-            !NickPolicy.isAllowed(wantedNick) -> {
+        return when (nickProblemOrNull(wantedNick, asker = user)) {
+            NickProblem.NOT_ALLOWED -> {
                 user.post(ChatEvent.NickNotAllowed(wantedNick))
                 Renaming.NickNotAllowed(old)
             }
-            wantedNick == old -> Renaming.Unchanged(old)
-            isTaken(wantedNick, ignoring = user) -> {
+            NickProblem.TAKEN -> {
                 user.post(ChatEvent.NickTaken(wantedNick))
                 Renaming.NickTaken(old)
             }
-            else -> {
+            null -> if (wantedNick == old) {
+                user.post(ChatEvent.NickUnchanged(old))
+                Renaming.Unchanged(old)
+            } else {
                 user.profile = user.profile.copy(nick = wantedNick)
                 mainRoom.announce(ChatEvent.NickChanged(old, user.fingerprint, user.profile))
                 Renaming.Renamed(old, wantedNick)
@@ -94,6 +97,14 @@ internal open class Chat {
         usersWithEvents.remove(user) // someone gone is shown nothing more
     }
 
-    private fun isTaken(nick: String, ignoring: User? = null) =
-        users.values.any { it !== ignoring && it.profile.nick.equals(nick, ignoreCase = true) }
+    // The one check of a wanted nick, at a join and at a wish for another one: [asker] is the person in the chat who
+    // asks, whose own nick is no one else's.
+    private fun nickProblemOrNull(nick: String, asker: User? = null): NickProblem? = when {
+        !NickPolicy.isAllowed(nick) -> NickProblem.NOT_ALLOWED
+        users.values.any { it !== asker && it.profile.nick.equals(nick, ignoreCase = true) } -> NickProblem.TAKEN
+        else -> null
+    }
+
+    // Why a wanted nick can't be had.
+    private enum class NickProblem { NOT_ALLOWED, TAKEN }
 }
