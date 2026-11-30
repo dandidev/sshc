@@ -23,7 +23,6 @@ class UserCommandTest {
     private var isQuitRequested = false
     private val context = CommandContext(
         FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
-        nick = { profile.nick },
         propose = { proposed += it; ChatApi.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },

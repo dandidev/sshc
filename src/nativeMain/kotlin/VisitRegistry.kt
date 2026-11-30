@@ -17,8 +17,8 @@ private const val NO_ERROR = "no error"
  * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
  * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
  * a line and a close for someone refused. One key has one visit, as the chat admits a key once. It is also the one
- * home of what follows when a visit ends, whatever the [LeaveReason]: the person leaves the chat as soon as the end is
- * decided, and when the visit is over the log gets its line and the visit is closed; at a shutdown only the line and the
+ * home of what follows when a visit ends, whatever the [LeaveReason]: as soon as the end is decided, the log gets its
+ * line and the person leaves the chat, and when the visit is over it is closed; at a shutdown only the line and the
  * close, see [shutDownAll]. Whatever is random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
@@ -61,22 +61,20 @@ internal class VisitRegistry(
     fun visitOrNull(client: ClientId): Visit? = visits[client]
 
     /**
-     * Sees what has become of [visit]. Once its end is decided, the person leaves the chat, at once, though a quit
-     * still waits for the client to close the connection. When the visit is over, the log gets its line and the visit
-     * is closed.
+     * Sees what has become of [visit]. Once its end is decided, the log gets its line and the person leaves the chat,
+     * at once, though a quit still waits for the client to close the connection. When the visit is over, it is closed.
      */
     fun closeIfOver(visit: Visit) {
         val leaveReason = visit.leaveReason ?: return
-        if (leaving.add(visit)) leave(visit)
+        if (leaving.add(visit)) leave(visit, leaveReason)
         if (!visit.shouldClose) return
-        logLeave(visit, leaveReason)
         visit.close()
         visits.remove(visit.client)
         leaving -= visit
     }
 
-    private fun leave(visit: Visit) {
-        visit.rememberProfile() // before the chat forgets them, as the log names them once the visit is over
+    private fun leave(visit: Visit, leaveReason: LeaveReason) {
+        logLeave(visit, leaveReason) // while the chat still knows the nick
         visitsInChat.remove(visit.fingerprint)
         commandLog.propose(ChatCommand.LeaveChat(visit.fingerprint))
     }
@@ -90,12 +88,13 @@ internal class VisitRegistry(
     }
 
     /**
-     * Tells every person the server is shutting down, closes every visit and logs why each ended. Nobody is made to
-     * leave the chat, as it ends with the server.
+     * Tells every person the server is shutting down, closes every visit and logs why each ended, unless that is
+     * logged already. Nobody is made to leave the chat, as it ends with the server.
      */
     fun shutDownAll() {
         for (visit in visits.values) {
-            logLeave(visit, visit.shutDown())
+            val leaveReason = visit.shutDown()
+            if (visit !in leaving) logLeave(visit, leaveReason)
         }
         visits.clear()
         visitsInChat.clear()

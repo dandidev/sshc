@@ -23,12 +23,14 @@ The chat is deterministic and changed only by `ChatCommand`s proposed to a `Comm
 - **Local:** connection, terminal, visit, message limit.
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
-- A lost node: the leader appends `LeaveChat` for its users. A cut-off node answers "not sent" and then drops its users.
+- The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>` or `* not confirmed: <line>`, as a cut-off node can't know whether it went through.
+- A lost node: the leader appends `LeaveChat` for its users. A cut-off node drops its users, and that closes their connections.
 
 ## Open
 
 - Raft itself: library or own, node links, snapshots.
 - `VisitRegistry.openOrNull` and `/nick` expect the answer at once; they must wait for the applied command.
+- The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes must not pile up.
 - With more rooms, what differs is decided in `Chat`.

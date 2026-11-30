@@ -25,7 +25,6 @@ internal class CommandContext(
     val fingerprint: String,
     val clientAddress: String,
     val terminal: Terminal,
-    val nick: () -> String,
     val propose: (ChatCommand) -> CommandOutcome,
     val pickColor: () -> NickColor,
     val show: (Notice) -> Unit,
@@ -83,7 +82,8 @@ internal enum class UserCommand(
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())
 }
 
-// Every answer a wish for another nick gets is logged, with the nick the person had when the chat decided.
+// Every answer a wish for another nick gets is logged, with the nick the person had when the chat decided, unless the
+// person isn't in the chat: then there is no nick to change.
 private fun logRenaming(context: CommandContext, wantedNick: String, outcome: CommandOutcome) {
     fun line(oldNick: String, what: String) = Log.info(
         ProgramLogEvent.NICK,
@@ -98,7 +98,7 @@ private fun logRenaming(context: CommandContext, wantedNick: String, outcome: Co
         is Renaming.NickTaken -> refused(outcome.oldNick, "nick taken")
         is Renaming.NickNotAllowed -> refused(outcome.oldNick, "nick not allowed")
         is Renaming.Unchanged -> refused(outcome.oldNick, "unchanged")
-        CommandOutcome.NotInChat -> refused(context.nick(), "not in chat")
+        CommandOutcome.NotInChat -> {}
         is Admission, CommandOutcome.Applied -> error("a wish for another nick is answered with a renaming")
     }
 }

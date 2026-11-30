@@ -207,6 +207,16 @@ class VisitRegistryTest {
     }
 
     @Test
+    fun `a leave is logged at once while the client has not closed yet`() {
+        val client = ssh.client("alice")
+        val visit = visits.openOrNull(client)!!
+        visit.receive(client.sends("/quit\r"))
+        visits.closeIfOver(visit)
+        assertFalse(client.isClosed, "the visit is over already")
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), leaves())
+    }
+
+    @Test
     fun `a visit still going is left alone`() {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
