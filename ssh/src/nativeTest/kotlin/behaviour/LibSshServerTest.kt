@@ -24,6 +24,10 @@ private val SOON = 1000.milliseconds // well under the 2000 ms the tests wait fo
 private val NOT_BEFORE = 300.milliseconds
 private const val TURN_PAUSE_MICROSECONDS = 1000u
 private const val NO_FD = -1 // for a server that never starts, which watches nothing
+private const val SETTLING_TURNS = 200
+// More than the window of a libssh client, 2 MiB, by less than the server keeps for a client that isn't reading.
+private const val MORE_THAN_A_WINDOW_BYTES = 2 * 1024 * 1024 + 100 * 1024
+private const val LAST_WORDS = "the last words"
 
 /**
  * What the program's `LibSshServer` joins and frees, measured against real loopback connections with libssh 0.12.2:
@@ -186,6 +190,63 @@ class LibSshServerTest {
         }
         assertTrue(TcpProbe.isRefused(running.port))
     }
+
+    @Test
+    fun `sends waiting text with no other event when a window opens during a send to another client`() {
+        val server = WatchedServer()
+        val running = RunningServer(server = server)
+        val bob = RawClient(running.port)
+        val carol = RawClient(running.port)
+        try {
+            val bobId = running.logIn(bob).clientId
+            val carolId = running.logIn(carol).clientId
+            val (bobChannel, carolChannel) = server.channels
+            // Neither reads yet, so both windows fill and the end of each text waits in the server.
+            val text = ("x".repeat(MORE_THAN_A_WINDOW_BYTES) + LAST_WORDS).encodeToByteArray()
+            server.send(bobId, text)
+            server.send(carolId, text)
+            repeat(SETTLING_TURNS) {
+                server.awaitEvents(Duration.ZERO)
+                usleep(TURN_PAUSE_MICROSECONDS)
+            }
+            val received = StringBuilder()
+            var opened: TimeSource.Monotonic.ValueTimeMark? = null
+            // Bob, first in each round, reads only once his turn is over, just before the send to Carol.
+            carolChannel.beforeSend = {
+                if (opened == null) {
+                    repeat(SETTLING_TURNS) {
+                        received.append(bob.readAll())
+                        usleep(TURN_PAUSE_MICROSECONDS)
+                    }
+                    opened = TimeSource.Monotonic.markNow()
+                }
+            }
+            server.awaitEvents(TIMEOUT * 10)
+            val waited = checkNotNull(opened) { "nothing was sent to Carol" }.elapsedNow()
+            assertEquals(0, bobChannel.lastSent, "Bob's window had room in his turn")
+            assertEquals(0, carolChannel.lastSent, "Carol's window had room")
+            assertFalse(LAST_WORDS in received, "Bob had everything before his window opened")
+            assertTrue(waited < SOON, "it waited $waited with room for Bob's text")
+            // The rounds that follow, as the program makes them, send it and what libssh holds of it.
+            val start = TimeSource.Monotonic.markNow()
+            while (!received.endsWith(LAST_WORDS) && start.elapsedNow() < SOON) {
+                server.awaitEvents(Duration.ZERO)
+                received.append(bob.readAll())
+                usleep(TURN_PAUSE_MICROSECONDS)
+            }
+            assertTrue(received.endsWith(LAST_WORDS), "Bob's text did not arrive whole")
+            server.closeNow(bobId)
+            server.closeNow(carolId)
+        } finally {
+            running.close()
+            bob.close()
+            carol.close()
+        }
+    }
+
+    // All that has arrived at the client, as text.
+    private fun RawClient.readAll(): String =
+        generateSequence { readServerBytes().takeIf { it.isNotEmpty() } }.joinToString("") { it.decodeToString() }
 
     // What the client has received from the server once [length] bytes are there, or what came within the time.
     private fun RawClient.awaitServerText(length: Int): String {

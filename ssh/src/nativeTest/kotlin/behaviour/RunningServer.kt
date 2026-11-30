@@ -20,7 +20,11 @@ private const val TURN_PAUSE_MICROSECONDS = 1000u
  * it joins and frees. Its clock stands still at [now] until a test moves it. It closes the server, the [wake] sockets
  * and removes the host key on [close]. Test thread only.
  */
-internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
+internal class RunningServer(
+    maxConnections: Int = DEFAULT_MAX_CONNECTIONS,
+    /** The server under test, listening. */
+    val server: LibSshServer = LibSshServer(),
+) {
     private val directory = createTempDirectory()
     private val hostKeyPath = "$directory/hostkey"
 
@@ -32,9 +36,6 @@ internal class RunningServer(maxConnections: Int = DEFAULT_MAX_CONNECTIONS) {
 
     /** The sockets whose watched end the server was given to wake on. */
     val wake = SocketPair()
-
-    /** The server under test, listening. */
-    val server = LibSshServer()
 
     init {
         val hostKey = hostKeyPath.also { writeHostKey(it) }
