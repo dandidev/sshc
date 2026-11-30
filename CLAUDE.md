@@ -48,6 +48,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
   - the flow reads top-down;
   - no tricks, no generality "just in case".
 - **KISS first:** no speculative abstraction, no interface with one implementation unless tests or the native boundary need it. Raise it when something better, a further breakdown or something missing is worth it; I decide.
+- **Keep the server as simple and secure as possible:** no waiting and no state for what happens after an end.
 - **Thread ownership:** each mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads. A new thread only for something that blocks.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
