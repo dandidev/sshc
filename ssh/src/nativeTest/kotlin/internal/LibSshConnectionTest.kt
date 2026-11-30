@@ -9,8 +9,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private const val TEST_MAX_INPUT_BYTES = 8
 private const val TEST_MAX_UNSENT_BYTES = 10
@@ -18,13 +16,12 @@ private val ALICE = Client(ClientId(1), "203.0.113.7:50022", username("alice"), 
 
 /** One logged-in client against a fake session and channel: what the program gets of libssh's ways. */
 class LibSshConnectionTest {
-    private var now = Duration.ZERO
     private val session = FakeSshSession()
     private val channel = session.channel!!
     private var isCountedAsClosed = false
 
     private fun newClient() = LibSshConnection(
-        ALICE, session, channel, { now },
+        ALICE, session, channel,
         onClose = { isCountedAsClosed = true },
         maxInputBytes = TEST_MAX_INPUT_BYTES, maxQueuedOutputBytes = TEST_MAX_UNSENT_BYTES,
     )
@@ -268,24 +265,6 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a lost socket is reported once`() {
-        val client = handedOver()
-        session.isConnected = false
-        client.takeEvents()
-        assertEquals(emptyList(), client.takeEvents())
-    }
-
-    @Test
-    fun `a quit that was not answered is reported when its time is over`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        now += 1.seconds
-        assertNull(client.takeEnd(), "within the grace period")
-        now += QUIT_GRACE
-        assertTrue(client.takeEnd() != null)
-    }
-
-    @Test
     fun `the end of the channel ends the client`() {
         val client = reported()
         channel.events.onChannelClose()
@@ -294,81 +273,34 @@ class LibSshConnectionTest {
     }
 
     @Test
-    fun `a quit tells the client its exit status and gives it time to close`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        assertEquals(0, channel.exitStatus)
-        assertTrue(channel.isEofSent)
-        assertTrue(channel.isCloseSent)
-        now += 1.seconds
-        assertNull(client.takeEnd(), "within the grace period")
-        now += QUIT_GRACE
-        assertTrue(client.takeEnd() != null, "after the grace period")
+    fun `a client that has ended is freed as its end is reported`() {
+        val client = reported()
+        channel.events.onChannelClose()
+        assertFalse(session.isClosed, "freed before the end was reported")
+        client.takeEvents()
+        assertTrue(session.isClosed)
+        assertTrue(isCountedAsClosed)
     }
 
     @Test
-    fun `a quit sends the waiting output before the exit status`() {
+    fun `nothing is sent to a client whose channel has ended`() {
+        val client = handedOver()
+        channel.events.onChannelClose()
+        client.queue("late".encodeToByteArray())
+        client.flush()
+        assertEquals("", channel.takeSentText())
+    }
+
+    @Test
+    fun `closing sends the waiting output before the exit status`() {
         val client = handedOver()
         var exitStatusAtWrite: Int? = -1
         channel.onSend = { exitStatusAtWrite = channel.exitStatus }
         client.queue("bye".encodeToByteArray())
-        client.closeGracefully(0)
+        client.closeNow(exitStatus = 0)
         assertEquals("bye", channel.takeSentText())
         assertNull(exitStatusAtWrite, "the exit status went first")
         assertEquals(0, channel.exitStatus)
-    }
-
-    @Test
-    fun `a quit on a connection that has ended sends nothing and is reported as ended`() {
-        val client = handedOver()
-        session.isConnected = false
-        client.closeGracefully(0)
-        assertNull(channel.exitStatus)
-        assertFalse(channel.isCloseSent)
-        assertTrue(client.takeEnd() != null)
-    }
-
-    @Test
-    fun `a quit's grace has a time it runs out at`() {
-        val client = handedOver()
-        assertNull(client.graceDeadline, "before the quit")
-        now += 5.seconds
-        client.closeGracefully(0)
-        assertEquals(now + QUIT_GRACE, client.graceDeadline)
-    }
-
-    @Test
-    fun `a quit whose end was reported has no time left to run out`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        now += QUIT_GRACE
-        client.takeEvents()
-        assertNull(client.graceDeadline)
-    }
-
-    @Test
-    fun `a client that closes during a quit has ended`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        session.isConnected = false
-        assertTrue(client.takeEnd() != null)
-    }
-
-    @Test
-    fun `the end of the channel during a quit leaves closing to the client`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        channel.events.onChannelClose()
-        assertNull(client.takeEnd())
-    }
-
-    @Test
-    fun `nothing is sent after a quit`() {
-        val client = handedOver()
-        client.closeGracefully(0)
-        client.queue("late".encodeToByteArray())
-        client.flush()
-        assertEquals("", channel.takeSentText())
     }
 
     @Test

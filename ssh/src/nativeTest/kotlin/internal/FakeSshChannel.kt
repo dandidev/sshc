@@ -26,10 +26,6 @@ internal class FakeSshChannel : SshChannel {
 
     var exitStatus: Int? = null
         private set
-    var isEofSent = false
-        private set
-    var isCloseSent = false
-        private set
 
     /** The listener, to play what libssh would report. */
     lateinit var events: ChannelListener
@@ -61,13 +57,5 @@ internal class FakeSshChannel : SshChannel {
 
     override fun sendExitStatus(status: Int) {
         exitStatus = status
-    }
-
-    override fun sendEof() {
-        isEofSent = true
-    }
-
-    override fun sendClose() {
-        isCloseSent = true
     }
 }

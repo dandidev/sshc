@@ -20,13 +20,11 @@ class UserCommandTest {
     private val proposed = mutableListOf<ChatCommand>()
     private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
-    private var isQuitRequested = false
     private val context = CommandContext(
         FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
         propose = { proposed += it; ChatApi.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },
-        requestQuit = { isQuitRequested = true },
     )
 
     // The chat lives as long as the process, so each test starts with a new one.
@@ -130,10 +128,11 @@ class UserCommandTest {
     }
 
     @Test
-    fun `quit asks to quit and help writes the help`() {
+    fun `only quit ends the visit and help writes the help`() {
         type("/quit")
         type("/help")
-        assertTrue(isQuitRequested)
+        assertEquals(LeaveReason.Quit, UserCommand.QUIT.leaveReason)
+        assertTrue(UserCommand.entries.filter { it != UserCommand.QUIT }.all { it.leaveReason == null })
         assertEquals(listOf<Notice>(Notice.Help), notices)
     }
 

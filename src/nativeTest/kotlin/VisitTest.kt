@@ -41,11 +41,19 @@ class VisitTest {
         val client = ssh.client(nick)
         val fingerprint = client.keyFingerprint
             .also { commandLog.propose(ChatCommand.Join(it, nick, NickColor.RED)) }
-        val visit = Visit(client.id, client.clientAddress, fingerprint, commandLog, guard, pickColor = { NickColor.RED }).also { it.showEvents() }
+        private var leaveReason: LeaveReason? = null
+        val visit = Visit(
+            client.id, client.clientAddress, fingerprint, commandLog, guard,
+            pickColor = { NickColor.RED },
+        ).also { it.showEvents() }
 
-        fun send(text: String) = visit.receive(client.sends(text))
+        fun send(text: String) {
+            leaveReason = visit.receive(client.sends(text))
+        }
 
-        fun endInput() = visit.receive(client.endsInput())
+        fun endInput() {
+            leaveReason = visit.receive(client.endsInput())
+        }
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
@@ -53,10 +61,9 @@ class VisitTest {
             return client.takeSentText()
         }
 
-        val isFlooding: Boolean get() = visit.leaveReason == LeaveReason.Dropped(DropReason.FLOODING)
+        val isFlooding: Boolean get() = leaveReason == LeaveReason.Dropped(DropReason.FLOODING)
 
-        // A quit shows as the exit status the client is told.
-        val isQuitting: Boolean get() = client.quitStatus == 0
+        val isQuitting: Boolean get() = leaveReason == LeaveReason.Quit
     }
 
     @Test
@@ -332,18 +339,6 @@ class VisitTest {
     }
 
     @Test
-    fun `a nick change sent after a quit changes nothing and is not logged`() {
-        val alice = Client("alice")
-        alice.send("/quit\n")
-        assertTrue(alice.isQuitting)
-        alice.read()
-        alice.send("/nick carol\n")
-        assertEquals("", alice.read())
-        assertEquals(emptyList(), takeLogged())
-        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
-    }
-
-    @Test
     fun `a new color changes the prompt`() {
         val alice = Client("alice")
         alice.read()
@@ -371,10 +366,9 @@ class VisitTest {
     }
 
     @Test
-    fun `the end of input leaves the prompt line once`() {
+    fun `the end of input leaves the prompt line`() {
         val alice = Client("alice")
         alice.read()
-        alice.endInput()
         alice.endInput()
         assertEquals("\r\n", alice.read())
     }

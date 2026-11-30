@@ -14,10 +14,10 @@ import io.github.dandidev.sshc.terminal.Terminal
 private const val EXIT_STATUS_OK = 0
 
 /**
- * One person's visit over one connection, joining the [client], its [terminal] and the person's key, [fingerprint], and deciding when
- * and why it ends, which [leaveReason] tells; what follows from it is for whoever holds the visit. What changes the
- * chat goes to [commandLog]. Messages pass the [floodGuard] under the user's key, so a new login doesn't start with a
- * fresh allowance. Reactor thread only.
+ * One person's visit over one connection, joining the [client], its [terminal] and the person's key, [fingerprint]. What
+ * the client does that ends the visit it answers with the [LeaveReason]; what follows from it is for whoever holds the
+ * visit, which gives it nothing more. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under
+ * the user's key, so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     val client: ClientId,
@@ -28,175 +28,110 @@ internal class Visit(
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
-    /** Where the visit stands, each phase allowing only what makes sense in it. */
-    private sealed interface Phase {
-        data object Open : Phase
-
-        /** The person quit: the client was told, and closes the connection itself. */
-        data object Quitting : Phase
-
-        /** The visit is to be closed, with a [dropReason] if the server throws the person out. */
-        data class Ending(val dropReason: DropReason?) : Phase
-
-        /** The client is freed, so nothing may touch it. */
-        data object Closed : Phase
-    }
-
     private val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
     private val commandContext = CommandContext(
         fingerprint, clientAddress, terminal,
         propose = commandLog::propose,
         pickColor = pickColor,
         show = ::show,
-        requestQuit = { isQuitRequested = true },
     )
-    private var phase: Phase = Phase.Open
-    private var isQuitRequested = false
-    private var isFlooding = false
-    private var connectionError: String? = null
 
     /** How the person looks in the chat now. Only for as long as they are in it: reading it later is a fault. */
     val profile: Profile
         get() = checkNotNull(ChatApi.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
 
-    /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
-    val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
-
-    private val dropReason: DropReason? get() = (phase as? Phase.Ending)?.dropReason
-
     /**
-     * Why the visit ends, once that is decided, or null while it goes on. A quit is decided when the person asks to
-     * go, a drop when the server throws them out, and a lost connection when it is found ended.
+     * Acts on the [chunks] the client sent, and returns why the visit ends as soon as something ends it, leaving the
+     * rest alone, or null if it goes on; [isEndOfInput] takes effect last.
      */
-    val leaveReason: LeaveReason?
-        get() {
-            val dropped = dropReason
-            return when {
-                dropped != null -> LeaveReason.Dropped(dropped)
-                isQuitRequested -> LeaveReason.Quit
-                phase is Phase.Ending -> LeaveReason.Lost(connectionError)
-                else -> null
-            }
-        }
-
-    /** Whether [close] has freed the client; nothing else may be called after it. */
-    val isClosed: Boolean get() = phase == Phase.Closed
-
-    // While quitting, the exit status is sent, and output would only follow it; once closed, there's no client.
-    private val isProducingOutput: Boolean get() = phase == Phase.Open || phase is Phase.Ending
-
-    /**
-     * Acts on the [chunks] the client sent, even after a hang-up, as what came before still counts; [isEndOfInput]
-     * takes effect last. A quit the person asked for then starts, after what they were shown.
-     */
-    fun processReceived(chunks: List<ByteArray>, isEndOfInput: Boolean) {
-        if (isClosed) return
+    fun processReceived(chunks: List<ByteArray>, isEndOfInput: Boolean): LeaveReason? {
         for (bytes in chunks) {
-            if (shouldClose) break
-            receive(bytes)
-            if (isFlooding) markDropped(DropReason.FLOODING)
+            receive(bytes)?.let { return it }
         }
-        if (isEndOfInput) handleInputEnd()
-        if (isQuitRequested && phase == Phase.Open) beginQuit()
-    }
-
-    /** Drops the person because the client's [buffer] ran full: a full input is told why, a full output isn't read. */
-    fun handleOverflow(buffer: Buffer) {
-        when (buffer) {
-            Buffer.INPUT -> dropForInputOverflow()
-            Buffer.OUTPUT -> markDropped(DropReason.NOT_READING)
-        }
-    }
-
-    /** Ends the visit because the connection is over, with libssh's [error] if it gave one, unless it ends already. */
-    fun endConnection(error: String?) {
-        if (phase == Phase.Open || phase == Phase.Quitting) connectionError = error
-        end()
-    }
-
-    /** Shows the person the [events] of what happened to them, unless they have quit. */
-    fun showEvents(events: List<ChatEvent>) {
-        if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
-    }
-
-    /** Sends what it can of the output, then frees the client. */
-    fun close() {
-        SshApi.closeNow(client)
-        phase = Phase.Closed
+        return if (isEndOfInput) handleInputEnd() else null
     }
 
     /**
-     * Tells the person the server is shutting down, closes, and returns why the visit ended: the reason already
-     * decided, such as a quit still waiting for the client, otherwise the shutdown.
+     * Returns the drop that follows from the client's [buffer] having run full: a full input is told why, a full output
+     * isn't read.
      */
-    fun shutDown(): LeaveReason {
-        val reason = leaveReason ?: LeaveReason.Shutdown // read first, as sending the notice can change it
+    fun handleOverflow(buffer: Buffer): LeaveReason = when (buffer) {
+        Buffer.INPUT -> dropForInputOverflow()
+        Buffer.OUTPUT -> LeaveReason.Dropped(DropReason.NOT_READING)
+    }
+
+    /** Shows the person the [events] of what happened to them. */
+    fun showEvents(events: List<ChatEvent>) {
+        terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
+    }
+
+    /**
+     * Sends what it can of the output, then frees the client at once, with exit status 0 if [leaveReason] is a quit; a
+     * connection that is over is freed already.
+     */
+    fun close(leaveReason: LeaveReason) {
+        SshApi.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+    }
+
+    /** Tells the person the server is shutting down, and closes. */
+    fun shutDown() {
         show(Notice.ShuttingDown)
-        close()
-        return reason
+        close(LeaveReason.Shutdown)
     }
 
     // Enter moved the cursor to a new line, so that line gets a prompt: one per call, however many lines
-    // the bytes hold. A quit or flooding stops the rest.
-    private fun receive(bytes: ByteArray) {
+    // the bytes hold. A line that ends the visit stops the rest, and gets none.
+    private fun receive(bytes: ByteArray): LeaveReason? {
         val typed = terminal.read(bytes)
         for (line in typed.lines) {
-            if (isQuitRequested || isFlooding) break
-            withinMessageLimit { handle(parseLine(line)) }
+            withinMessageLimit { handle(parseLine(line)) }?.let { return it }
         }
-        if (typed.hasLineEnd && !isQuitRequested && !isFlooding) terminal.showPrompt(promptText())
+        if (typed.hasLineEnd) terminal.showPrompt(promptText())
+        return null
     }
 
-    private fun handle(line: ParsedLine) {
+    // Returns why the line ends the visit, or null if it doesn't.
+    private fun handle(line: ParsedLine): LeaveReason? {
         when (line) {
             is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(fingerprint, line.text))
-            is ParsedLine.Command -> line.command.run(line.argument, commandContext)
+            is ParsedLine.Command -> {
+                line.command.run(line.argument, commandContext)
+                return line.command.leaveReason
+            }
             is ParsedLine.Misused -> show(line.command.usage())
             is ParsedLine.Unknown -> show(Notice.UnknownCommand(line.word))
         }
+        return null
     }
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
-    private inline fun withinMessageLimit(action: () -> Unit) {
+    private inline fun withinMessageLimit(action: () -> LeaveReason?): LeaveReason? =
         when (floodGuard.check(fingerprint)) {
             FloodGuard.Verdict.Allowed -> action()
-            FloodGuard.Verdict.Refused -> show(Notice.TooManyMessages)
+            FloodGuard.Verdict.Refused -> {
+                show(Notice.TooManyMessages)
+                null
+            }
             FloodGuard.Verdict.Flooding -> {
-                isFlooding = true
                 show(Notice.Flooding)
+                LeaveReason.Dropped(DropReason.FLOODING)
             }
         }
-    }
 
     // The person won't send anything more: for them, that's the same as a quit.
-    private fun handleInputEnd() {
+    private fun handleInputEnd(): LeaveReason {
         // So that what the client prints next doesn't follow the prompt.
-        if (!isQuitRequested) terminal.show(emptyList(), Placement.Last)
-        isQuitRequested = true
+        terminal.show(emptyList(), Placement.Last)
+        return LeaveReason.Quit
     }
 
     // Told once, as the server reports a full input once: close sends it.
-    private fun dropForInputOverflow() {
+    private fun dropForInputOverflow(): LeaveReason {
         show(Notice.InputOverflow)
-        markDropped(DropReason.INPUT_OVERFLOW)
-    }
-
-    // A later drop reason replaces an earlier one.
-    private fun markDropped(reason: DropReason) {
-        if (phase != Phase.Closed) phase = Phase.Ending(reason)
-    }
-
-    // Ending without a reason keeps the one there may already be.
-    private fun end() {
-        if (phase == Phase.Open || phase == Phase.Quitting) phase = Phase.Ending(dropReason = null)
+        return LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
     }
 
     private fun show(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
 
     private fun promptText() = ChatView.show(Prompt(profile))
-
-    private fun beginQuit() {
-        SshApi.closeGracefully(client, EXIT_STATUS_OK)
-        phase = Phase.Quitting
-    }
 }

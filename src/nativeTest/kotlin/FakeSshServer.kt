@@ -53,10 +53,6 @@ internal class FakeSshServer : LibSshServer() {
         clients[client]?.queue(bytes)
     }
 
-    override fun closeGracefully(client: ClientId, exitStatus: Int) {
-        clients[client]?.closeGracefully(exitStatus)
-    }
-
     override fun closeNow(client: ClientId, exitStatus: Int?) {
         clients[client]?.closeNow(exitStatus)
     }

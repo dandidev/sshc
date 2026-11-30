@@ -28,7 +28,6 @@ internal class CommandContext(
     val propose: (ChatCommand) -> CommandOutcome,
     val pickColor: () -> NickColor,
     val show: (Notice) -> Unit,
-    val requestQuit: () -> Unit,
 )
 
 /**
@@ -40,6 +39,8 @@ internal enum class UserCommand(
     val arguments: String,
     val help: String?,
     val needsArgument: Boolean,
+    /** Why the visit ends once the command is carried out, or null if it goes on. */
+    val leaveReason: LeaveReason? = null,
 ) {
     NICK("/nick", "<name>", "change your name", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
@@ -53,9 +54,7 @@ internal enum class UserCommand(
             if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.fingerprint, color))
         }
     },
-    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
-        override fun run(argument: String, context: CommandContext) = context.requestQuit()
-    },
+    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, leaveReason = LeaveReason.Quit),
     HELP("/help", "", help = null, needsArgument = false) {
         override fun run(argument: String, context: CommandContext) = context.show(Notice.Help)
     },
@@ -75,8 +74,11 @@ internal enum class UserCommand(
     },
     ;
 
-    /** Carries out the command with the [argument] after its word, already trimmed. */
-    abstract fun run(argument: String, context: CommandContext)
+    /**
+     * Carries out what the command does, with the [argument] after its word, already trimmed; one that only ends the
+     * visit does nothing here.
+     */
+    open fun run(argument: String, context: CommandContext) {}
 
     /** Returns the notice that tells how to use the command. */
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())

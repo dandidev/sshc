@@ -184,23 +184,19 @@ class LibSshServerRoundTest {
     }
 
     @Test
-    fun `a grace that runs out before a login limit is waited for first`() {
-        val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
+    fun `a client that ended is reported once and frees its place with nothing left to close`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        val alice = logIn(session)
         waiting += probing(BOB_ADDRESS)
         round()
-        now += 1.seconds
-        server.closeGracefully(alice, 0)
-        assertEquals(millisOf(QUIT_GRACE + WAKE_SLACK), waitMs())
-    }
-
-    @Test
-    fun `a client whose grace ran out holds up no wait once signalled`() {
-        val alice = logIn(loggingIn("alice", ALICE_ADDRESS))
-        server.closeGracefully(alice, 0)
-        now += QUIT_GRACE + WAKE_SLACK
-        assertEquals(0, waitMs(), "before the signal")
+        session.isConnected = false
+        assertEquals(listOf(alice), round().filterIsInstance<SshApiEvent.Ended>().map { it.clientId })
+        assertTrue(session.isClosed)
+        assertEquals(emptyList(), round())
+        val next = probing(ALICE_ADDRESS)
+        waiting += next
         round()
-        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+        assertEquals(listOf(Answer.SIGNATURE_ASKED), next.answers)
     }
 
     @Test
@@ -396,7 +392,6 @@ class LibSshServerRoundTest {
     // Everything that can be done to a client, then a round.
     private fun actOn(client: ClientId) {
         server.send(client, "late".encodeToByteArray())
-        server.closeGracefully(client, 0)
         server.closeNow(client, 1)
         round()
     }

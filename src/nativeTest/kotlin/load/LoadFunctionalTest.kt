@@ -22,7 +22,7 @@ private const val ROWS_BEFORE_STOP = 3
 private const val MIN_EMPTY_ROWS = 6
 private val SETTLE = 2.seconds
 
-// The server closes a quitting connection after its QUIT_GRACE of 2 s, so the wait after the quits must be longer.
+// Long enough after the quits for the server to have given back what the bots took.
 private val SETTLE_AFTER = 5.seconds
 
 /** Whole load runs against the real server, shortened: the generator must reach the state it claims to measure. */
@@ -171,7 +171,7 @@ class LoadFunctionalTest {
             assertTrue(summary.isClean, context)
         }
 
-    // Thirty bots in two waves (a wave and its valley take 16 s, so 30 s hold two) with an empty valley of 8 s between them, far longer than the server's quit grace of 2 s.
+    // Thirty bots in two waves (a wave and its valley take 16 s, so 30 s hold two) with an empty valley of 8 s between them.
     private val inTwoWaves = LoadConfig(
         users = 30, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 6.seconds, away = 8.seconds,

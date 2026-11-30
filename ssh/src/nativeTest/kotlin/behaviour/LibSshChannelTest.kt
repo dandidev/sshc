@@ -48,7 +48,7 @@ private class RecordingEvents : ChannelListener {
 
 /**
  * What `LibSshChannel` makes of libssh's channel, measured against a real loopback connection with libssh 0.12.2:
- * what reaches the listener and when, what a send returns, and what a quit tells the client. Layer 2: the libssh
+ * what reaches the listener and when, what a send returns, and what the client is told at the end. Layer 2: the libssh
  * calls themselves are pinned one by one in the `Ssh<Function>Test` classes.
  */
 class LibSshChannelTest {
@@ -153,10 +153,9 @@ class LibSshChannelTest {
     }
 
     @Test
-    fun `tells the client the exit status then the end then the close`() = withChannel { wrapped, channel ->
+    fun `tells the client the exit status and with the session's close the end and the close`() = withChannel { wrapped, channel ->
         channel.sendExitStatus(EXIT_STATUS)
-        channel.sendEof()
-        channel.sendClose()
+        wrapped.closeSession()
         assertEquals(EXIT_STATUS, wrapped.client.exitStatusOrNull())
         assertTrue(wrapped.client.hasServerEnded())
         assertTrue(wrapped.client.isChannelClosed())

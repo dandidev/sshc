@@ -18,7 +18,7 @@ public object SshApi {
     /**
      * Starts the server; returns false if it can't run, having logged why; the log must be running already.
      * [maxConnections] counts logins in progress too, [awaitEvents] also wakes when [wakeFd] is readable, as for the
-     * shutdown pipe, and the time a login or a graceful close runs out is read from [clock], monotonic.
+     * shutdown pipe, and the time a login runs out is read from [clock], monotonic.
      */
     public fun start(
         port: String,
@@ -43,20 +43,12 @@ public object SshApi {
     public fun send(client: ClientId, bytes: ByteArray): Unit = server.send(client, bytes)
 
     /**
-     * Sends what fits of the waiting output, then ends the connection the way the client expects, with [exitStatus].
-     * The client gets a short time to close it itself; [SshApiEvent.Ended] follows, and the program still closes it
-     * with [closeNow].
-     */
-    public fun closeGracefully(client: ClientId, exitStatus: Int): Unit =
-        server.closeGracefully(client, exitStatus)
-
-    /**
-     * Sends what fits and the [exitStatus], then frees the connection. Nothing new is reported about [client]; a list
-     * [awaitEvents] has returned already may still hold events of it.
+     * Sends what fits and the [exitStatus], then frees the connection, without waiting for the client. Nothing new is
+     * reported about [client]; a list [awaitEvents] has returned already may still hold events of it.
      */
     public fun closeNow(client: ClientId, exitStatus: Int? = null): Unit = server.closeNow(client, exitStatus)
 
-    /** Closes the logins in progress and stops listening; every client must have been closed before. */
+    /** Closes the logins in progress and stops listening; every client must have been closed or have ended before. */
     public fun stop(): Unit = server.stop()
 }
 
@@ -79,13 +71,13 @@ public data class Client(
 
 /**
  * Something that happened to a client, as [SshApi.awaitEvents] reports it. For one client they come in this order:
- * [LoggedIn] first, then [Overflowed], [Received] and [Ended] as they happen, each [Overflowed] and the [Ended] once.
+ * [LoggedIn] first, then [Overflowed] and [Received] as they happen, each [Overflowed] once, and [Ended] last.
  */
 public sealed interface SshApiEvent {
     /** The id of the client the event is about. */
     public val clientId: ClientId
 
-    /** The [client] has logged in and is the program's from now on, to close. */
+    /** The [client] has logged in and is the program's from now on, until it closes it or it [Ended]. */
     public data class LoggedIn(public val client: Client) : SshApiEvent {
         override val clientId: ClientId get() = client.id
     }
@@ -101,9 +93,9 @@ public sealed interface SshApiEvent {
     public data class Overflowed(override val clientId: ClientId, val buffer: Buffer) : SshApiEvent
 
     /**
-     * The connection is over: a lost socket, a channel the client ended, a failed send, or a graceful close that has
-     * finished or run out of time. [error] is libssh's explanation, such as `Socket error: disconnected`, or null; it
-     * can repeat what the client sent.
+     * The connection is over without the program having closed it: a lost socket, a channel the client ended or a
+     * failed send. It is freed already, so nothing is left to do with it. [error] is libssh's explanation, such as
+     * `Socket error: disconnected`, or null; it can repeat what the client sent.
      */
     public data class Ended(override val clientId: ClientId, val error: String?) : SshApiEvent
 }
