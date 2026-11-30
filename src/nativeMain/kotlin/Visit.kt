@@ -45,26 +45,19 @@ internal class Visit(
     private val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
     private val commandContext = CommandContext(
         fingerprint, clientAddress, terminal,
-        nick = { profile.nick },
         propose = commandLog::propose,
         pickColor = pickColor,
         show = ::show,
         requestQuit = { isQuitRequested = true },
     )
     private var phase: Phase = Phase.Open
-    private var lastProfile = checkNotNull(ChatApi.profileOrNull(fingerprint)) { "a visit is of someone in the chat" }
-
-    private var isProfileFinal = false
-
-    /** How the person looks in the chat, or looked when last seen there, as the chat forgets who has left. */
-    val profile: Profile
-        get() {
-            if (!isProfileFinal) ChatApi.profileOrNull(fingerprint)?.let { lastProfile = it }
-            return lastProfile
-        }
     private var isQuitRequested = false
     private var isFlooding = false
     private var connectionError: String? = null
+
+    /** How the person looks in the chat now. Only for as long as they are in it: reading it later is a fault. */
+    val profile: Profile
+        get() = checkNotNull(ChatApi.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
 
     /** Whether the visit is to be closed or already is; either way, the loop is done with it. */
     val shouldClose: Boolean get() = phase is Phase.Ending || phase == Phase.Closed
@@ -124,15 +117,6 @@ internal class Visit(
     /** Shows the person the [events] of what happened to them, unless they have quit. */
     fun showEvents(events: List<ChatEvent>) {
         if (isProducingOutput) terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
-    }
-
-    /**
-     * Keeps how the person looks now for good, as they are about to leave the chat: their key may come in again while
-     * this visit still goes on, and what the chat has under it then is another visit's.
-     */
-    fun rememberProfile() {
-        lastProfile = profile
-        isProfileFinal = true
     }
 
     /** Sends what it can of the output, then frees the client. */

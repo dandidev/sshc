@@ -332,11 +332,15 @@ class VisitTest {
     }
 
     @Test
-    fun `a nick change of someone who is not in the chat any more is logged as such`() {
+    fun `a nick change sent after a quit changes nothing and is not logged`() {
         val alice = Client("alice")
-        commandLog.propose(ChatCommand.LeaveChat("SHA256:alice"))
+        alice.send("/quit\n")
+        assertTrue(alice.isQuitting)
+        alice.read()
         alice.send("/nick carol\n")
-        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'carol': not in chat"), takeLogged())
+        assertEquals("", alice.read())
+        assertEquals(emptyList(), takeLogged())
+        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test
