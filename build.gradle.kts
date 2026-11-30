@@ -29,6 +29,8 @@ kotlin {
         binaries {
             executable {
                 entryPoint = "io.github.dandidev.sshc.main"
+                // The allocator's page in KiB, 128 by default, which left the heap mostly empty: docs/load-run.md.
+                binaryOption("fixedBlockPageSize", "16")
             }
             // Built from the test sources for TestClient, and optimized so that it doesn't limit what it measures.
             executable("load", listOf(NativeBuildType.RELEASE)) {
