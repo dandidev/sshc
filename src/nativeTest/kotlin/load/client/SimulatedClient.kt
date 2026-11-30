@@ -9,7 +9,7 @@ import kotlin.time.Duration.Companion.seconds
 /** How long a client gets to see its welcome after its login; the server's login timeout is shorter. */
 internal val WELCOME_WAIT = 10.seconds
 
-/** How long a client that has quit gets to see the connection close: the server closes it after its QUIT_GRACE of 2 s. */
+/** How long a client that has quit gets to see the connection close, which the server does at once. */
 internal val QUIT_WAIT = 3.seconds
 
 // How often a client that is held back from quitting asks again.

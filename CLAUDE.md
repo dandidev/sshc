@@ -72,7 +72,7 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
 | `room` | a place lines go to; today only `#main` | `channel` (the SSH channel) |
 | `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
-| `close` / `stop` | free native resources (`closeNow`; `closeGracefully` lets the client close first) / end the server | `release` |
+| `close` / `stop` | free native resources, at once (`closeNow`) / end the server | `release` |
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
 | `send` / `queue` / `flush` / `post` | the `SshApi` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
 | `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |

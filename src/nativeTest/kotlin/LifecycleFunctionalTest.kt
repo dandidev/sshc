@@ -8,16 +8,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private const val EXIT_CRASHED = 3
 private const val STARTUP_SIGNAL_ATTEMPTS = 40
 private const val STARTUP_SIGNAL_DELAY_US = 500u
-private val QUIT_GRACE = 2.seconds
-private val QUIT_HANG_UP_LIMIT = 5.seconds
+private val HANG_UP_AT_ONCE = 1.seconds
 
 // More than the log queue holds, which is 1024 lines.
 private const val LOG_LINES_OVER_QUEUE = 1100
@@ -145,50 +142,28 @@ class LifecycleFunctionalTest {
         assertFalse("leak" in bob.await("left"))
     }
 
-    private fun assertHungUpAfterTheGrace(client: TestClient, quitAt: TimeMark) {
-        client.awaitServerHangUp(QUIT_HANG_UP_LIMIT - quitAt.elapsedNow())
-        val elapsed = quitAt.elapsedNow()
-        assertTrue(elapsed >= QUIT_GRACE, "the server hung up after only $elapsed")
-    }
-
     @Test
-    fun `a client staying after a quit is gone from the chat at once and hung up on after the grace`() = withServer { server ->
+    fun `a client that quits and stays is hung up on at once and its nick is free`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val leaver = server.connect("leaver", source = "127.0.5.1")
         leaver.await("Welcome")
-        val quitAt = TimeSource.Monotonic.markNow()
         leaver.send("/quit\r")
+        leaver.awaitServerHangUp(HANG_UP_AT_ONCE)
         bob.await("left")
         bob.send("/nick leaver\r")
         bob.await("is now")
-        assertTrue(quitAt.elapsedNow() < QUIT_GRACE, "the nick wasn't free during the grace")
-        assertHungUpAfterTheGrace(leaver, quitAt)
     }
 
     @Test
-    fun `a client staying after the end of its input is hung up on after the grace`() = withServer { server ->
+    fun `a client that ends its input and stays is hung up on at once`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val leaver = server.connect("leaver", source = "127.0.5.1")
         leaver.await("Welcome")
-        val quitAt = TimeSource.Monotonic.markNow()
         leaver.endInput()
+        leaver.awaitServerHangUp(HANG_UP_AT_ONCE)
         bob.await("left")
-        assertHungUpAfterTheGrace(leaver, quitAt)
-    }
-
-    @Test
-    fun `SIGTERM during the quit grace stops the server cleanly`() = withServer { server ->
-        val bob = server.connect("bob")
-        bob.await("Welcome")
-        val leaver = server.connect("leaver", source = "127.0.5.1")
-        leaver.await("Welcome")
-        val quitAt = TimeSource.Monotonic.markNow()
-        leaver.send("/quit\r")
-        bob.await("left")
-        assertTrue(quitAt.elapsedNow() < QUIT_GRACE, "the grace was over before the signal")
-        assertEquals(0, server.stop(SIGTERM))
     }
 
     @Test

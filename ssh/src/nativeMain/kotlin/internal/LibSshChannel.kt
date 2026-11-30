@@ -25,7 +25,6 @@ import libssh.ssh_channel_free
 import libssh.ssh_channel_is_eof
 import libssh.ssh_channel_read_nonblocking
 import libssh.ssh_channel_request_send_exit_status
-import libssh.ssh_channel_send_eof
 import libssh.ssh_channel_write
 import libssh.ssh_session
 import libssh.ssh_set_channel_callbacks
@@ -76,14 +75,6 @@ internal class LibSshChannel(private val handle: ssh_channel, private val poller
 
     override fun sendExitStatus(status: Int) {
         ssh_channel_request_send_exit_status(handle, status)
-    }
-
-    override fun sendEof() {
-        ssh_channel_send_eof(handle)
-    }
-
-    override fun sendClose() {
-        ssh_channel_close(handle)
     }
 
     /** Frees the channel, then what its callbacks needed; only its session calls this. */

@@ -41,20 +41,18 @@ internal class EventLoop(
             return
         }
         val visit = visits.visitOrNull(event.clientId) ?: return
-        if (visit.isClosed) return
-        when (event) {
+        val leaveReason = when (event) {
             is SshApiEvent.Received -> visit.processReceived(event.chunks, event.isEndOfInput)
             is SshApiEvent.Overflowed -> visit.handleOverflow(event.buffer)
-            is SshApiEvent.Ended -> visit.endConnection(event.error)
-            is SshApiEvent.LoggedIn -> {}
+            is SshApiEvent.Ended -> LeaveReason.Lost(event.error)
+            is SshApiEvent.LoggedIn -> null
         }
-        visits.closeIfOver(visit)
+        if (leaveReason != null) visits.end(visit, leaveReason)
     }
 
     private fun serveEvents() {
         for ((fingerprint, events) in ChatApi.takeEvents()) {
-            val visit = visits.visitOrNull(fingerprint) ?: continue
-            if (!visit.shouldClose) visit.showEvents(events)
+            visits.visitOrNull(fingerprint)?.showEvents(events)
         }
     }
 }

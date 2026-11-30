@@ -126,6 +126,19 @@ class EventLoopTest {
     }
 
     @Test
+    fun `a person who quit is closed in that round and what comes after is ignored`() {
+        val alice = server.client("alice")
+        val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
+        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { bob.takeSentText(); server.events += alice.sends("/quit\r"); server.events += alice.sends("late\r") }
+        server.rounds += { assertTrue(alice.isClosed, "alice is still open"); assertEquals(0, alice.closeStatus) }
+        run()
+        val seen = bob.takeSentText()
+        assertTrue("left" in seen, seen)
+        assertFalse("late" in seen, seen)
+    }
+
+    @Test
     fun `a person whose connection was lost leaves at once`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")

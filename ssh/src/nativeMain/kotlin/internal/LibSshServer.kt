@@ -6,8 +6,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
-// How much later than a login's limit or a graceful close's grace the wait ends: so that the time has surely passed
-// when the loop looks, and times this close to one another are dealt with in one wake.
+// How much later than a login's limit the wait ends: so that the time has surely passed when the loop looks, and
+// times this close to one another are dealt with in one wake.
 internal val WAKE_SLACK = 250.milliseconds
 
 private val ALMOST_A_MILLISECOND = 999_999.nanoseconds
@@ -40,7 +40,7 @@ internal open class LibSshServer {
         poller = Poller()
         acceptor = SshAcceptor(port, hostkey, poller)
         logins = LoginHandler(clock)
-        clients = ClientHandler(clock)
+        clients = ClientHandler()
         if (!acceptor.tryStartListening()) {
             stop()
             return false
@@ -63,13 +63,10 @@ internal open class LibSshServer {
     /** Adds [bytes] to the output of [client], if it is still open. */
     open fun send(client: ClientId, bytes: ByteArray) = clients.send(client, bytes)
 
-    /** Ends the connection of [client] the way it expects, if it is still open. */
-    open fun closeGracefully(client: ClientId, exitStatus: Int) = clients.closeGracefully(client, exitStatus)
-
     /** Closes [client] at once, if it is still open. */
     open fun closeNow(client: ClientId, exitStatus: Int? = null) = clients.closeNow(client, exitStatus)
 
-    /** Closes the logins in progress and stops listening; every client must have been closed before. */
+    /** Closes the logins in progress and stops listening; every client must have been closed or have ended before. */
     open fun stop() {
         logins.close()
         watchedFds.forEach(poller::removeFd)
@@ -91,12 +88,12 @@ internal open class LibSshServer {
     open fun acceptSessionOrNull(): SshSession? = acceptor.acceptSessionOrNull()
 
     /**
-     * Returns [timeoutMs] shortened so that the wait ends [WAKE_SLACK] after the earliest time a login or a client
-     * runs out, 0 if a login has more to do at once or a client has something to report.
+     * Returns [timeoutMs] shortened so that the wait ends [WAKE_SLACK] after the earliest time a login runs out, 0 if
+     * a login has more to do at once or a client has something to report.
      */
     fun shortenedTimeoutMs(timeoutMs: Int): Int {
         if (logins.hasMoreWork || clients.hasEvents) return 0
-        val deadline = (logins.deadlines + clients.deadlines).minOrNull() ?: return timeoutMs
+        val deadline = logins.deadlines.minOrNull() ?: return timeoutMs
         val untilDeadline = timeoutMsOf(deadline + WAKE_SLACK - clock())
         return if (timeoutMs == WAIT_WITHOUT_LIMIT) untilDeadline else minOf(timeoutMs, untilDeadline)
     }

@@ -12,6 +12,9 @@ internal const val SCREEN_ROWS = 24
 
 private const val LOCALHOST = "127.0.0.1"
 private const val NO_FILE = "/dev/null"
+
+// Runs the client, then shows how it exited and keeps the window, which tmux would close with its screen.
+private const val SHOW_EXIT_AND_STAY = "\"$@\"; echo \"exit $?\"; exec cat"
 private const val RLWRAP_ON = "/rlwrap on"
 private const val RLWRAP_ON_REPLY = "* rlwrap on"
 private val POLL_INTERVAL = 50.milliseconds
@@ -108,10 +111,11 @@ class ScreenUser(private val tmux: Tmux, server: TestServer, val name: String, v
             "-o", "LogLevel=ERROR",
             "$name@$LOCALHOST",
         )
-        return when (kind) {
+        val client = when (kind) {
             ClientKind.PLAIN -> ssh
             ClientKind.RLWRAP -> listOf("env", "INPUTRC=$NO_FILE", "rlwrap", "-A", "-H", tmux.fileFor("$name.history")) + ssh
         }
+        return listOf("sh", "-c", SHOW_EXIT_AND_STAY, "sh") + client
     }
 }
 

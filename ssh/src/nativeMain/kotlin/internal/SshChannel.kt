@@ -10,12 +10,6 @@ internal interface SshChannel {
 
     /** Tells the client the exit [status] of its shell. */
     fun sendExitStatus(status: Int)
-
-    /** Tells the client that nothing more comes from the server. */
-    fun sendEof()
-
-    /** Asks the client to close the channel. */
-    fun sendClose()
 }
 
 /**

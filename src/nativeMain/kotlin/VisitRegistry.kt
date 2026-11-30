@@ -17,9 +17,9 @@ private const val NO_ERROR = "no error"
  * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
  * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
  * a line and a close for someone refused. One key has one visit, as the chat admits a key once. It is also the one
- * home of what follows when a visit ends, whatever the [LeaveReason]: as soon as the end is decided, the log gets its
- * line and the person leaves the chat, and when the visit is over it is closed; at a shutdown only the line and the
- * close, see [shutDownAll]. Whatever is random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
+ * home of what follows when a visit ends, whatever the [LeaveReason]: [end] writes the log's line, has the person
+ * leave the chat and closes the visit; at a shutdown only the line and the close, see [shutDownAll]. Whatever is
+ * random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
     private val commandLog: CommandLog,
@@ -27,10 +27,7 @@ internal class VisitRegistry(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = linkedMapOf<ClientId, Visit>()
-    // The visits whose person is in the chat, for the chat's events: a key that has left may come in again while its
-    // earlier visit still waits for the client to close.
-    private val visitsInChat = mutableMapOf<String, Visit>()
-    private val leaving = mutableSetOf<Visit>() // the visits whose person has left the chat, which happens once
+    private val visitsByFingerprint = mutableMapOf<String, Visit>() // the same visits, for the chat's events
 
     val all: Collection<Visit> get() = visits.values
 
@@ -50,33 +47,23 @@ internal class VisitRegistry(
         }
         val visit = Visit(client.id, client.address, client.keyFingerprint, commandLog, floodGuard, pickColor)
         visits[client.id] = visit
-        visitsInChat[client.keyFingerprint] = visit
+        visitsByFingerprint[client.keyFingerprint] = visit
         return visit
     }
 
     /** Returns the visit of the person in the chat with the key [fingerprint], or null if there is none. */
-    fun visitOrNull(fingerprint: String): Visit? = visitsInChat[fingerprint]
+    fun visitOrNull(fingerprint: String): Visit? = visitsByFingerprint[fingerprint]
 
     /** Returns the visit on [client], or null if it has none, as when the chat refused it, or none any more. */
     fun visitOrNull(client: ClientId): Visit? = visits[client]
 
-    /**
-     * Sees what has become of [visit]. Once its end is decided, the log gets its line and the person leaves the chat,
-     * at once, though a quit still waits for the client to close the connection. When the visit is over, it is closed.
-     */
-    fun closeIfOver(visit: Visit) {
-        val leaveReason = visit.leaveReason ?: return
-        if (leaving.add(visit)) leave(visit, leaveReason)
-        if (!visit.shouldClose) return
-        visit.close()
-        visits.remove(visit.client)
-        leaving -= visit
-    }
-
-    private fun leave(visit: Visit, leaveReason: LeaveReason) {
+    /** Ends [visit] for [leaveReason]: the log gets its line, the person leaves the chat and the visit is closed. */
+    fun end(visit: Visit, leaveReason: LeaveReason) {
         logLeave(visit, leaveReason) // while the chat still knows the nick
-        visitsInChat.remove(visit.fingerprint)
         commandLog.propose(ChatCommand.LeaveChat(visit.fingerprint))
+        visit.close(leaveReason)
+        visits.remove(visit.client)
+        visitsByFingerprint.remove(visit.fingerprint)
     }
 
     // Tells the client why it was refused, and closes it; there is no visit.
@@ -88,17 +75,16 @@ internal class VisitRegistry(
     }
 
     /**
-     * Tells every person the server is shutting down, closes every visit and logs why each ended, unless that is
-     * logged already. Nobody is made to leave the chat, as it ends with the server.
+     * Tells every person the server is shutting down, closes every visit and logs that each ended with it. Nobody is
+     * made to leave the chat, as it ends with the server.
      */
     fun shutDownAll() {
         for (visit in visits.values) {
-            val leaveReason = visit.shutDown()
-            if (visit !in leaving) logLeave(visit, leaveReason)
+            visit.shutDown()
+            logLeave(visit, LeaveReason.Shutdown)
         }
         visits.clear()
-        visitsInChat.clear()
-        leaving.clear()
+        visitsByFingerprint.clear()
     }
 
     private fun logAdmission(client: Client, admission: Admission) {
