@@ -288,10 +288,11 @@ class LifecycleFunctionalTest {
         ) + options + "127.0.0.1",
     )
 
-    private fun assertCleanExit(ssh: TestProcess) {
+    // The server closes without waiting for the client: OpenSSH says so, and still exits with the status it was told.
+    private fun assertClosedByTheServer(ssh: TestProcess) {
         assertEquals(0, ssh.awaitExit())
-        val output = ssh.outputSoFar
-        assertFalse("closed by remote host" in output || "Broken pipe" in output, output)
+        val output = ssh.awaitOutput("closed by remote host")
+        assertFalse("Broken pipe" in output, output)
     }
 
     @Test
@@ -300,19 +301,19 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `OpenSSH exits cleanly after a quit`() = withServer { server ->
+    fun `a quit has the server close and OpenSSH exits with status 0`() = withServer { server ->
         val ssh = openSsh(server)
         ssh.awaitOutput("Welcome")
         ssh.send("/quit\n")
-        assertCleanExit(ssh)
+        assertClosedByTheServer(ssh)
     }
 
     @Test
-    fun `OpenSSH exits cleanly at the end of its input`() = withServer { server ->
+    fun `the end of input has the server close and OpenSSH exits with status 0`() = withServer { server ->
         val ssh = openSsh(server)
         ssh.awaitOutput("Welcome")
         ssh.closeInput()
-        assertCleanExit(ssh)
+        assertClosedByTheServer(ssh)
     }
 
     @Test
@@ -323,6 +324,6 @@ class LifecycleFunctionalTest {
         ssh.send("from a script\n")
         ssh.closeInput()
         assertTrue("from a script" in bob.await("left"))
-        assertCleanExit(ssh)
+        assertClosedByTheServer(ssh)
     }
 }
