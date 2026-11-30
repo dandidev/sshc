@@ -18,6 +18,9 @@ internal class ClientHandler {
     /** Whether a client has something to report. */
     val hasEvents: Boolean get() = connections.values.any { it.hasEvents }
 
+    /** Whether a client can take output that waits. */
+    val canSendMore: Boolean get() = connections.values.any { it.canSendMore }
+
     /**
      * Takes over the client of a finished [login], with what it [ready] established; the next [takeEvents] tells of
      * it, and of what it sent right after the shell request.

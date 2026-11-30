@@ -31,8 +31,8 @@ public object SshApi {
     /**
      * Sends what waits to go out, waits for activity for at most [timeout], [Duration.ZERO] not at all and
      * [Duration.INFINITE] without a limit, advances the logins, and returns what happened. It waits less when a time
-     * of its own runs out sooner, and not at all when something is already waiting to be reported or a login has more
-     * to do at once.
+     * of its own runs out sooner, and not at all when something is already waiting to be reported, a login has more
+     * to do at once or a client's window has opened for output that waits.
      */
     public fun awaitEvents(timeout: Duration): List<SshApiEvent> = server.awaitEvents(timeout)
 
