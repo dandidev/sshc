@@ -89,10 +89,10 @@ internal open class LibSshServer {
 
     /**
      * Returns [timeoutMs] shortened so that the wait ends [WAKE_SLACK] after the earliest time a login runs out, 0 if
-     * a login has more to do at once or a client has something to report.
+     * a login has more to do at once, a client has something to report or one can take output that waits.
      */
     fun shortenedTimeoutMs(timeoutMs: Int): Int {
-        if (logins.hasMoreWork || clients.hasEvents) return 0
+        if (logins.hasMoreWork || clients.hasEvents || clients.canSendMore) return 0
         val deadline = logins.deadlines.minOrNull() ?: return timeoutMs
         val untilDeadline = timeoutMsOf(deadline + WAKE_SLACK - clock())
         return if (timeoutMs == WAIT_WITHOUT_LIMIT) untilDeadline else minOf(timeoutMs, untilDeadline)

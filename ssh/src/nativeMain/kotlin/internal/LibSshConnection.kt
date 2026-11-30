@@ -38,10 +38,14 @@ internal class LibSshConnection(
     private val overflowed = mutableSetOf<Buffer>()
     private val unreportedOverflows = mutableListOf<Buffer>()
     private var unsent = ByteArray(0) // output waiting for room in the client's window
+    private var isWindowReopened = false // since the last flush began
     private var isEnded = false
 
     /** Whether something waits for [takeEvents], so that the server shouldn't wait. */
     val hasEvents: Boolean get() = unreportedLogin != null || hasInput || unreportedOverflows.isNotEmpty() || isEnded
+
+    /** Whether output waits and the client's window has opened since the last [flush], so that the server shouldn't wait. */
+    val canSendMore: Boolean get() = isWindowReopened && unsent.isNotEmpty()
 
     /** Starts listening to the client, with what it sent right after the shell request first. */
     fun startReading() = session.startReading(this)
@@ -73,6 +77,7 @@ internal class LibSshConnection(
     /** Sends what the client's window takes of the queued output, unless the connection has ended. */
     fun flush() {
         if (isEnded) return
+        isWindowReopened = false
         writeWhatFits()
         if (unsent.size > maxQueuedOutputBytes) overflow(Buffer.OUTPUT)
     }
@@ -106,8 +111,10 @@ internal class LibSshConnection(
         isEnded = true
     }
 
-    // The poll this comes in already wakes the loop, and the next wait sends what waited first.
-    override fun onWindowOpen() {}
+    // Another client's send can run the poll this comes in, and then nothing else may end the next wait.
+    override fun onWindowOpen() {
+        isWindowReopened = true
+    }
 
     private fun overflow(buffer: Buffer) {
         if (overflowed.add(buffer)) unreportedOverflows += buffer

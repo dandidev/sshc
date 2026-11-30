@@ -147,6 +147,52 @@ class LibSshServerRoundTest {
     }
 
     @Test
+    fun `a window that opens during another client's send ends the next wait and lets the waiting output go`() {
+        val aliceSession = loggingIn("alice", ALICE_ADDRESS)
+        val bobSession = loggingIn("bob", BOB_ADDRESS)
+        val alice = logIn(aliceSession)
+        val bob = logIn(bobSession)
+        val aliceChannel = aliceSession.channel!!
+        aliceChannel.windowBytes = 0
+        server.send(alice, "to alice".encodeToByteArray())
+        server.send(bob, "to bob".encodeToByteArray())
+        // Alice has had her turn by the time Bob's send runs the poll that finds her window open.
+        bobSession.channel!!.onSend = {
+            aliceChannel.windowBytes = Int.MAX_VALUE
+            aliceChannel.events.onWindowOpen()
+        }
+        round()
+        bobSession.channel!!.onSend = {}
+        assertEquals("", aliceChannel.takeSentText(), "sent in the round before")
+        assertEquals(0, waitMs())
+        round()
+        assertEquals("to alice", aliceChannel.takeSentText())
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs(), "nothing left to send")
+    }
+
+    @Test
+    fun `a window that opens with nothing waiting holds up no wait`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        logIn(session)
+        session.channel!!.events.onWindowOpen()
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+    }
+
+    @Test
+    fun `a window reported open that takes nothing holds up one wait only`() {
+        val session = loggingIn("alice", ALICE_ADDRESS)
+        val alice = logIn(session)
+        val channel = session.channel!!
+        channel.windowBytes = 0
+        server.send(alice, "to alice".encodeToByteArray())
+        round()
+        channel.events.onWindowOpen()
+        assertEquals(0, waitMs())
+        round()
+        assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
+    }
+
+    @Test
     fun `with nothing running out the wait is as long as asked`() {
         assertEquals(WAIT_WITHOUT_LIMIT, waitMs())
         assertEquals(500, server.shortenedTimeoutMs(500))

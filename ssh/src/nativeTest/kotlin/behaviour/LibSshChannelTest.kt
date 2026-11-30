@@ -12,7 +12,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
+private const val QUIET_WAIT_MS = 100
 private const val RETRIES = 200
 private const val PAUSE_MICROSECONDS = 1000u
 private const val CHUNK_BYTES = 64 * 1024
@@ -194,6 +197,54 @@ class LibSshChannelTest {
             second.close()
             first.close()
         }
+    }
+
+    @Test
+    fun `brings no window callback with a send into a full window`() = withListenedChannel { _, channel, events ->
+        fill(channel)
+        repeat(RETRIES) { channel.writeSomeOrNull(TEXT.encodeToByteArray()); usleep(PAUSE_MICROSECONDS) }
+        val opensBefore = events.windowOpens
+        val results = List(RETRIES) { channel.writeSomeOrNull(TEXT.encodeToByteArray()) }
+        assertEquals(List(RETRIES) { 0 }, results, "the window is not full")
+        assertEquals(opensBefore, events.windowOpens)
+    }
+
+    @Test
+    fun `takes another client's reopened window in during a send that sends nothing and leaves nothing to end the next wait`() {
+        val first = WrappedSession()
+        val second = WrappedSession(first.server, first.poller, ownsShared = false)
+        try {
+            val firstChannel = first.logIn()
+            val secondChannel = second.logIn()
+            val events = RecordingEvents()
+            firstChannel.setListener(events)
+            fill(secondChannel)
+            fill(firstChannel)
+            val opensBefore = events.windowOpens
+            // Only the second channel's sends poll from here on, until the first client has long read all it got.
+            repeat(RETRIES) {
+                while (first.client.readServerBytes().isNotEmpty()) continue
+                assertEquals(0, secondChannel.writeSomeOrNull(TEXT.encodeToByteArray()), "the second window took bytes")
+                usleep(PAUSE_MICROSECONDS)
+            }
+            assertTrue(events.windowOpens > opensBefore, "no window callback during the other channel's sends")
+            // The wait runs its whole time, so nothing the first client sent was left unread.
+            val start = TimeSource.Monotonic.markNow()
+            first.poller.waitForEvents(QUIET_WAIT_MS)
+            assertTrue(start.elapsedNow() >= QUIET_WAIT_MS.milliseconds, "something ended the wait")
+            assertTrue(checkNotNull(firstChannel.writeSomeOrNull(TEXT.encodeToByteArray())) > 0, "the first window is still full")
+        } finally {
+            second.close()
+            first.close()
+        }
+    }
+
+    // Sends to a client that does not read until its window takes nothing more.
+    private fun fill(channel: LibSshChannel) {
+        val chunk = ByteArray(CHUNK_BYTES) { 'x'.code.toByte() }
+        var chunks = 0
+        while (checkNotNull(channel.writeSomeOrNull(chunk)) > 0 && chunks < MAX_CHUNKS) chunks++
+        assertEquals(0, channel.writeSomeOrNull(chunk), "the window is not full")
     }
 
     private fun pollUntil(wrapped: WrappedSession, done: () -> Boolean) {
