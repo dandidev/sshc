@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.terminal
+package io.github.dandidev.sshc.text
 
 private val C0_CONTROLS = 0x00..0x1F
 private val DEL_AND_C1_CONTROLS = 0x7F..0x9F // U+009B alone is a CSI

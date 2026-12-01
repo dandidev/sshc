@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.Chat
-import io.github.dandidev.sshc.terminal.DisplayText.isVisible
+import io.github.dandidev.sshc.text.DisplayText.isVisible
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s through
 // [ChatApi], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about

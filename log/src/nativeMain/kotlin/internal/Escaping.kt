@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.log.internal
 
-import io.github.dandidev.sshc.terminal.DisplayText.isVisible
+import io.github.dandidev.sshc.text.DisplayText.isVisible
 
 internal const val QUOTE = '\''
 private const val ESCAPE = '\\'

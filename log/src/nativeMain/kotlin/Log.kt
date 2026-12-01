@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.log
 
 import io.github.dandidev.sshc.log.internal.logQueue
-import io.github.dandidev.sshc.terminal.DisplayText.isDisplayable
+import io.github.dandidev.sshc.text.DisplayText.isDisplayable
 import kotlin.time.Clock
 
 // A column with nothing to say.
