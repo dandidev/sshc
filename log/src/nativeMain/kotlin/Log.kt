@@ -3,8 +3,7 @@
 package io.github.dandidev.sshc.log
 
 import io.github.dandidev.sshc.log.internal.logQueue
-import io.github.dandidev.sshc.text.DisplayText.isDisplayable
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,10 +90,10 @@ public object Log {
     }
 
     /** Returns [value], which a client chose, between quotes that it can't end, for the text of a log line. */
-    public fun quoted(value: String): String = quoted(RawText(value.encodeToByteArray()))
+    public fun quoted(value: String): String = quoted(Text.of(value))
 
     /** Returns [text], which a client sent, as the other [quoted] does a value, without losing a byte that is none. */
-    public fun quoted(text: RawText): String = "$QUOTE${text.escaped(delimiter = QUOTE)}$QUOTE"
+    public fun quoted(text: Text): String = "$QUOTE${text.escaped(delimiter = QUOTE)}$QUOTE"
 
     /** Takes every line waiting to be written, oldest first, so that a test, which starts no thread, can read what was logged. */
     public fun takeQueued(): List<String> = logQueue.takeQueued()
@@ -106,7 +105,7 @@ public object Log {
 
     // One entry of the queue, so that nothing comes between a line and its exception.
     private fun write(level: Level, text: String, cause: Throwable? = null) {
-        val line = "${Clock.System.now()} $level ${text.filter(::isDisplayable)}"
+        val line = "${Clock.System.now()} $level ${Text.of(text).displayable()}"
         logQueue.queue(if (cause == null) line else "$line\n${cause.stackTraceToString().trimEnd()}")
     }
 }

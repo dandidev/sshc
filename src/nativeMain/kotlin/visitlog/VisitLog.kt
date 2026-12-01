@@ -4,7 +4,7 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.Renaming
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 
 private const val NO_ERROR = "no error"
 
@@ -18,7 +18,7 @@ internal class VisitLog(
     private val fingerprint: Fingerprint,
 ) {
     /** Writes what the chat made of the wish to come in; a refusal quotes the [username] it came with. */
-    fun joined(admission: Admission, username: RawText) {
+    fun joined(admission: Admission, username: Text) {
         fun refused(why: String) = "refused, username ${Log.quoted(username)}: $why"
         val message = when (admission) {
             is Admission.Admitted -> "accepted"

@@ -4,9 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** What a text a client chose looks like once it is escaped: what shows stays, every other byte is written out. */
-class RawTextEscapingTest {
+class TextEscapingTest {
     // What a client that sent [bytes] is shown, with a quote that can't be ended.
-    private fun escaped(bytes: ByteArray): String = RawText(bytes).escaped(delimiter = '\'')
+    private fun escaped(bytes: ByteArray): String = Text.ofBytes(bytes).escaped(delimiter = '\'')
 
     private fun escaped(text: String): String = escaped(text.encodeToByteArray())
 
@@ -83,9 +83,9 @@ class RawTextEscapingTest {
     }
 
     @Test
-    fun `without a delimiter a quote stays as it is`() = assertEquals("it's", RawText("it's".encodeToByteArray()).escaped())
+    fun `without a delimiter a quote stays as it is`() = assertEquals("it's", Text.of("it's").escaped())
 
     @Test
     fun `the delimiter given is the one escaped`() =
-        assertEquals("a\\x22b'c", RawText("a\"b'c".encodeToByteArray()).escaped(delimiter = '"'))
+        assertEquals("a\\x22b'c", Text.of("a\"b'c").escaped(delimiter = '"'))
 }

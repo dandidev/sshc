@@ -1,13 +1,18 @@
 package io.github.dandidev.sshc.text
 
+import io.github.dandidev.sshc.text.internal.Utf8
+
 private const val BYTE_MASK = 0xFF
 private const val MAX_BYTES_BEFORE_LAST = 3
 
-/** A UTF-8 decoder for reads that can end inside a character, which it holds back until it is complete. */
-public class Utf8Decoder {
+/**
+ * Text that arrives in pieces as bytes, such as what a person types: a read can end inside a character, which the
+ * stream holds back until it is complete. Whoever reads uses one stream for one source.
+ */
+public class TextStream {
     private var pending = ByteArray(0)
 
-    /** Returns the complete characters, holding back an unfinished one at the end of [chunk] for the next call. */
+    /** Returns the complete characters of what has come, holding back an unfinished one at the end of [chunk] for the next call. */
     public fun decode(chunk: ByteArray): String {
         val bytes = pending + chunk
         val complete = bytes.size - unfinishedTailLength(bytes)
