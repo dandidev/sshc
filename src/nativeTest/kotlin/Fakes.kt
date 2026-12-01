@@ -5,14 +5,13 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.visit.Visit
 
 /**
  * A real chat that notes what it is given, and gives its events one user at a time: a chat gives everyone's at once,
  * and a test shows one visit at a time.
  */
-internal class TestChat(private val chat: Chat = Chat()) : Chat by chat {
+internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
     /** The commands given to the chat, oldest first. */
     val applied = mutableListOf<ChatCommand>()
 
@@ -30,11 +29,8 @@ internal class TestChat(private val chat: Chat = Chat()) : Chat by chat {
     }
 }
 
-/** Puts a new [FakeSshServer] behind [SshApi] and returns it. */
-internal fun fakeSshServer(): FakeSshServer = FakeSshServer().also { SshApi.server = it }
-
 /** Shows the visit what [chat] has for its person, as the event loop does, which shows only when there is something. */
-internal fun Visit.showEvents(chat: TestChat) {
+internal fun Visit.showEvents(chat: RecordingChat) {
     val events = chat.takeEvents(fingerprint)
     if (events.isNotEmpty()) showEvents(events)
 }

@@ -3,7 +3,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.behaviour.SocketPair
 import io.github.dandidev.sshc.ssh.behaviour.createTempDirectory
 import io.github.dandidev.sshc.ssh.behaviour.freePort
@@ -38,18 +38,17 @@ class LibSshServerRoundTest {
     private var now = Duration.ZERO
     private val waiting = ArrayDeque<SshSession>()
     private val logLines = mutableListOf<String>()
-    private val server = object : LibSshServer() {
+    private val directory = createTempDirectory()
+    private val hostKey = "$directory/hostkey".also { writeHostKey(it) }
+    private val wake = SocketPair()
+    private val server = object : LibSshServer(freePort().toString(), hostKey, MAX_CONNECTIONS, wake.watched, { now }) {
         override fun acceptSessionOrNull(): SshSession? = waiting.removeFirstOrNull()
     }
-    private val directory = createTempDirectory()
-    private val hostKey = "$directory/hostkey"
-    private val wake = SocketPair()
     private var isStopped = false
 
     @BeforeTest
     fun start() {
-        writeHostKey(hostKey)
-        check(server.start(freePort().toString(), hostKey, MAX_CONNECTIONS, wake.watched, { now }))
+        check(server.tryStart())
     }
 
     @AfterTest
@@ -62,7 +61,7 @@ class LibSshServerRoundTest {
     }
 
     // One round without waiting.
-    private fun round(): List<SshApiEvent> = server.awaitEvents(Duration.ZERO)
+    private fun round(): List<ConnectionEvent> = server.awaitEvents(Duration.ZERO)
 
     // How long the server would wait if the program let it wait without a limit.
     private fun waitMs() = server.shortenedTimeoutMs(WAIT_WITHOUT_LIMIT)
@@ -88,7 +87,7 @@ class LibSshServerRoundTest {
     }
 
     // Accepts [session] in one round and finishes its login in the next, returning the events of that round.
-    private fun logInWithEvents(session: FakeSshSession): List<SshApiEvent> {
+    private fun logInWithEvents(session: FakeSshSession): List<ConnectionEvent> {
         waiting += session
         round()
         session.keyExchange = KeyExchangeStatus.Done
@@ -96,7 +95,7 @@ class LibSshServerRoundTest {
     }
 
     private fun logIn(session: FakeSshSession): ClientId =
-        logInWithEvents(session).filterIsInstance<SshApiEvent.LoggedIn>().single().clientId
+        logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().clientId
 
     @Test
     fun `a client whose connection ended is reported once and the others are not`() {
@@ -105,7 +104,7 @@ class LibSshServerRoundTest {
         logIn(loggingIn("bob", BOB_ADDRESS))
         aliceSession.isConnected = false
         aliceSession.lastError = "Socket error: disconnected"
-        assertEquals(listOf<SshApiEvent>(SshApiEvent.Ended(alice, "Socket error: disconnected")), round())
+        assertEquals(listOf<ConnectionEvent>(ConnectionEvent.Ended(alice, "Socket error: disconnected")), round())
         assertEquals(emptyList(), round(), "reported again")
     }
 
@@ -120,7 +119,7 @@ class LibSshServerRoundTest {
         aliceSession.channel!!.events.onEof()
         val events = round()
         assertEquals(alice, events.first().clientId)
-        assertTrue(events.last() is SshApiEvent.LoggedIn, "$events")
+        assertTrue(events.last() is ConnectionEvent.LoggedIn, "$events")
     }
 
     @Test
@@ -236,7 +235,7 @@ class LibSshServerRoundTest {
         waiting += probing(BOB_ADDRESS)
         round()
         session.isConnected = false
-        assertEquals(listOf(alice), round().filterIsInstance<SshApiEvent.Ended>().map { it.clientId })
+        assertEquals(listOf(alice), round().filterIsInstance<ConnectionEvent.Ended>().map { it.clientId })
         assertTrue(session.isClosed)
         assertEquals(emptyList(), round())
         val next = probing(ALICE_ADDRESS)
@@ -389,11 +388,11 @@ class LibSshServerRoundTest {
     @Test
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_ADDRESS)
-        val client = logInWithEvents(session).filterIsInstance<SshApiEvent.LoggedIn>().single().client
+        val client = logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().client
         assertEquals("alice", client.username.toText())
         assertEquals("SHA256:alice", client.keyFingerprint)
         assertEquals(ALICE_ADDRESS, client.address)
-        assertTrue(round().none { it is SshApiEvent.LoggedIn }, "handed over once")
+        assertTrue(round().none { it is ConnectionEvent.LoggedIn }, "handed over once")
     }
 
     @Test
@@ -406,8 +405,8 @@ class LibSshServerRoundTest {
         val events = logInWithEvents(session)
         assertTrue(wasReadBeforeJoining)
         assertTrue(session.hasJoinedWatcher)
-        assertTrue(events.first() is SshApiEvent.LoggedIn, "$events")
-        val received = events.filterIsInstance<SshApiEvent.Received>().single()
+        assertTrue(events.first() is ConnectionEvent.LoggedIn, "$events")
+        val received = events.filterIsInstance<ConnectionEvent.Received>().single()
         assertEquals("hello\r", received.chunks.single().decodeToString())
     }
 

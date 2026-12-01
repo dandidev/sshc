@@ -3,7 +3,7 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.RawUsername
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.visit.LeaveReason
 import io.github.dandidev.sshc.visit.Visit
 import io.github.dandidev.sshc.visit.VisitRegistry
@@ -28,7 +28,7 @@ internal class FakeClient(
     val loggedInClient = Client(id, clientAddress, sshUsername, keyFingerprint)
 
     /** The event of this client having logged in. */
-    val loggedIn = SshApiEvent.LoggedIn(loggedInClient)
+    val loggedIn = ConnectionEvent.LoggedIn(loggedInClient)
 
     /** Whether the client was closed, and with which exit status. */
     var isClosed = false
@@ -40,13 +40,13 @@ internal class FakeClient(
 
     /** Returns the event of the client sending [text], and, with [isEndOfInput], nothing after it. */
     fun sends(text: String, isEndOfInput: Boolean = false) =
-        SshApiEvent.Received(id, listOf(text.encodeToByteArray()), isEndOfInput)
+        ConnectionEvent.Received(id, listOf(text.encodeToByteArray()), isEndOfInput)
 
     /** Returns the event of the client saying it won't send anything more. */
-    fun endsInput() = SshApiEvent.Received(id, emptyList(), isEndOfInput = true)
+    fun endsInput() = ConnectionEvent.Received(id, emptyList(), isEndOfInput = true)
 
     /** Returns the event of the connection ending, with libssh's [error] if it gave one. */
-    fun ends(error: String? = null) = SshApiEvent.Ended(id, error)
+    fun ends(error: String? = null) = ConnectionEvent.Ended(id, error)
 
     /** What was sent since the last call. */
     fun takeSentText(): String = sent.also { sent = "" }
@@ -69,10 +69,10 @@ internal class FakeClient(
 internal fun VisitRegistry.openOrNull(client: FakeClient): Visit? = openOrNull(client.loggedInClient)
 
 /** Gives the visit what [received] holds, as the event loop does, and returns why it ends, if it does. */
-internal fun Visit.receive(received: SshApiEvent.Received) = processReceived(received.chunks, received.isEndOfInput)
+internal fun Visit.receive(received: ConnectionEvent.Received) = processReceived(received.chunks, received.isEndOfInput)
 
 /** Gives [visit] what [received] holds and ends it if that does, as the event loop does. */
-internal fun VisitRegistry.receive(visit: Visit, received: SshApiEvent.Received) {
+internal fun VisitRegistry.receive(visit: Visit, received: ConnectionEvent.Received) {
     visit.receive(received)?.let { end(visit, it) }
 }
 

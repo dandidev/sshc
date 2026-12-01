@@ -18,7 +18,7 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
  * The chat held in memory: its users, its room and the rules for the whole chat (who is admitted, free nicks,
  * colors). [apply] is the only way to change it. Reactor thread only.
  */
-internal class MemoryChat : Chat {
+internal class LocalChat : Chat {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came

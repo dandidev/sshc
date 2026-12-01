@@ -1,7 +1,8 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
+import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -18,29 +19,21 @@ private val ALMOST_A_MILLISECOND = 999_999.nanoseconds
  * round: more waiting keep the socket readable. It frees in order: the logins, the watched fds, the event, then the
  * bind. Reactor thread only.
  */
-internal open class LibSshServer {
-    private lateinit var poller: Poller
-    private lateinit var acceptor: SshAcceptor
-    private lateinit var logins: LoginHandler
-    private lateinit var clients: ClientHandler
-    private lateinit var clock: () -> Duration
-    private var maxConnections = 0
+internal open class LibSshServer(
+    port: String,
+    hostkey: String,
+    private val maxConnections: Int,
+    private val wakeFd: Int,
+    private val clock: () -> Duration,
+) : SshServer {
+    private val poller = Poller()
+    private val acceptor = SshAcceptor(port, hostkey, poller)
+    private val logins = LoginHandler(clock)
+    private val clients = ClientHandler()
     private val watchedFds = mutableListOf<Int>()
 
-    /** Starts listening; returns false if the server can't run. */
-    open fun start(
-        port: String,
-        hostkey: String,
-        maxConnections: Int,
-        wakeFd: Int,
-        clock: () -> Duration,
-    ): Boolean {
-        this.maxConnections = maxConnections
-        this.clock = clock
-        poller = Poller()
-        acceptor = SshAcceptor(port, hostkey, poller)
-        logins = LoginHandler(clock)
-        clients = ClientHandler()
+    /** Starts listening, which comes before any other call; returns false if the server can't run, and stops it. */
+    fun tryStart(): Boolean {
         if (!acceptor.tryStartListening()) {
             stop()
             return false
@@ -50,8 +43,7 @@ internal open class LibSshServer {
         return true
     }
 
-    /** Sends what waits to go out, waits for at most [timeout], and returns what happened. */
-    open fun awaitEvents(timeout: Duration): List<SshApiEvent> {
+    override fun awaitEvents(timeout: Duration): List<ConnectionEvent> {
         clients.flush()
         poller.waitForEvents(shortenedTimeoutMs(timeoutMsOf(timeout)))
         admitNewClient()
@@ -60,14 +52,11 @@ internal open class LibSshServer {
         return clients.takeEvents()
     }
 
-    /** Adds [bytes] to the output of [client], if it is still open. */
-    open fun send(client: ClientId, bytes: ByteArray) = clients.send(client, bytes)
+    override fun send(client: ClientId, bytes: ByteArray) = clients.send(client, bytes)
 
-    /** Closes [client] at once, if it is still open. */
-    open fun closeNow(client: ClientId, exitStatus: Int? = null) = clients.closeNow(client, exitStatus)
+    override fun closeNow(client: ClientId, exitStatus: Int?) = clients.closeNow(client, exitStatus)
 
-    /** Closes the logins in progress and stops listening; every client must have been closed or have ended before. */
-    open fun stop() {
+    override fun stop() {
         logins.close()
         watchedFds.forEach(poller::removeFd)
         poller.close()

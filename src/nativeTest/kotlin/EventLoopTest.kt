@@ -2,7 +2,7 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -17,12 +17,13 @@ private val TIME_FOR_A_CHECK = 500.milliseconds
 
 /** The event loop round by round, against a fake server: no libssh, no sockets, no timing. */
 class EventLoopTest {
-    private val server = fakeSshServer()
+    private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
     private var now = Duration.ZERO
 
     private fun run() {
         val eventLoop = EventLoop(
+            server,
             Chat(),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
@@ -78,7 +79,7 @@ class EventLoopTest {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
         server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
-        server.rounds += { server.events += SshApiEvent.Overflowed(bob.id, Buffer.OUTPUT); server.events += alice.sends("hello\r") }
+        server.rounds += { server.events += ConnectionEvent.Overflowed(bob.id, Buffer.OUTPUT); server.events += alice.sends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
         assertTrue("INFO 203.0.113.8:50001 SHA256:bob 'bob' leave dropped, not reading" in logged(), "$logLines")

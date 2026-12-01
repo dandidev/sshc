@@ -1,10 +1,10 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.TestChat
+import io.github.dandidev.sshc.FakeSshServer
+import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.fakeSshServer
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
@@ -34,8 +34,8 @@ private fun insertedAbove(vararg lines: String) =
 /** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
 class VisitTest {
     private var now = Duration.ZERO
-    private val ssh = fakeSshServer()
-    private val chat = TestChat()
+    private val ssh = FakeSshServer()
+    private val chat = RecordingChat()
     private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
@@ -51,7 +51,7 @@ class VisitTest {
             .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            client.id, client.clientAddress, fingerprint, chat, guard,
+            ssh, client.id, client.clientAddress, fingerprint, chat, guard,
             pickColor = { NickColor.RED },
         ).also { it.showEvents(chat) }
 

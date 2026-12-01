@@ -1,11 +1,11 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.TestChat
+import io.github.dandidev.sshc.FakeSshServer
+import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.fakeSshServer
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.receive
 import io.github.dandidev.sshc.showEvents
@@ -21,8 +21,8 @@ import kotlin.time.Duration
 
 /** What ends a visit, and why: the program's decisions over a fake client and a real chat. */
 class VisitEndTest {
-    private val ssh = fakeSshServer()
-    private val chat = TestChat()
+    private val ssh = FakeSshServer()
+    private val chat = RecordingChat()
     private val client = ssh.client("alice")
 
     // Another person in the chat, to see what reaches it.
@@ -36,7 +36,7 @@ class VisitEndTest {
     }
 
     private fun connect() = Visit(
-        client.id, client.clientAddress, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }),
+        ssh, client.id, client.clientAddress, join("alice"), chat, FloodGuard(clock = { Duration.ZERO }),
         pickColor = { NickColor.RED },
     )
 

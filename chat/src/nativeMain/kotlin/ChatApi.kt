@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.internal.MemoryChat
+import io.github.dandidev.sshc.chat.internal.LocalChat
 import io.github.dandidev.sshc.text.DisplayText.isVisible
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s to a
@@ -34,7 +34,7 @@ public interface Chat {
 }
 
 /** Returns a new, empty chat that applies each command at once. */
-public fun Chat(): Chat = MemoryChat()
+public fun Chat(): Chat = LocalChat()
 
 /**
  * The fingerprint of a user's key, "SHA256:...", which names the user in the chat: one key is one person. A type of its

@@ -2,7 +2,7 @@ package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.Client
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 
 // Most input waiting for the program. It only fills up if a client sends faster than the program gets
 // around to it, so this bounds memory: the program's limits on messages guard against flooding.
@@ -13,7 +13,7 @@ internal const val MAX_QUEUED_OUTPUT_BYTES = 256 * 1024
 
 /**
  * The connection of a finished login of [client], so that the program sees bytes in, output out and an end, as
- * [SshApiEvent]s, the first of them the login, and none of libssh's ways. What came in and what waits to go out are
+ * [ConnectionEvent]s, the first of them the login, and none of libssh's ways. What came in and what waits to go out are
  * held here, each bounded: the input by [maxInputBytes], the output by [maxQueuedOutputBytes]. Its callbacks only
  * store; the server takes what they stored after the poll. It is over once, by [closeNow] or by the end that
  * [takeEvents] reports: either frees everything at once and [onClose] stops the server counting the client. Reactor
@@ -55,20 +55,20 @@ internal class LibSshConnection(
      * the end, after which everything is freed and nothing may be called. The end is also found here, as a socket
      * libssh failed while polling gives no callback.
      */
-    fun takeEvents(): List<SshApiEvent> {
-        val events = mutableListOf<SshApiEvent>()
-        unreportedLogin?.let { events += SshApiEvent.LoggedIn(it) }
+    fun takeEvents(): List<ConnectionEvent> {
+        val events = mutableListOf<ConnectionEvent>()
+        unreportedLogin?.let { events += ConnectionEvent.LoggedIn(it) }
         unreportedLogin = null
-        unreportedOverflows.mapTo(events) { SshApiEvent.Overflowed(id, it) }
+        unreportedOverflows.mapTo(events) { ConnectionEvent.Overflowed(id, it) }
         unreportedOverflows.clear()
         if (hasInput) {
-            events += SshApiEvent.Received(id, input.toList(), isEndOfInput = isInputEnded)
+            events += ConnectionEvent.Received(id, input.toList(), isEndOfInput = isInputEnded)
             input.clear()
             inputBytes = 0
             isInputEnded = false
         }
         if (hasEnded()) {
-            events += SshApiEvent.Ended(id, session.lastError)
+            events += ConnectionEvent.Ended(id, session.lastError)
             free()
         }
         return events

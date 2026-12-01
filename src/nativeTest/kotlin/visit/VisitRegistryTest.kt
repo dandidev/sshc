@@ -1,10 +1,10 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.TestChat
+import io.github.dandidev.sshc.FakeSshServer
+import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.fakeSshServer
 import io.github.dandidev.sshc.loseConnection
 import io.github.dandidev.sshc.openOrNull
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -29,10 +29,10 @@ import kotlin.time.Duration.Companion.seconds
 /** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
-    private val chat = TestChat()
-    private val ssh = fakeSshServer()
+    private val chat = RecordingChat()
+    private val ssh = FakeSshServer()
 
-    private fun registry(guard: FloodGuard) = VisitRegistry(chat, guard, pickColor = { NickColor.CYAN })
+    private fun registry(guard: FloodGuard) = VisitRegistry(ssh, chat, guard, pickColor = { NickColor.CYAN })
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }))
 

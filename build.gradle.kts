@@ -54,14 +54,6 @@ kotlin {
     }
 }
 
-// The program's tests put a fake behind SshApi. What it replaces is internal to that module, so the test compilation is
-// its friend, as it is the program's own already: the module shows nothing more for it.
-tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile>("compileTestKotlinNative") {
-    val klibs = listOf(project to "sshc", project(":ssh") to "ssh")
-        .map { (owner, name) -> owner.layout.buildDirectory.dir("classes/kotlin/native/main/klib/$name").get().asFile }
-    compilerOptions.freeCompilerArgs.addAll("-friend-modules", klibs.joinToString(File.pathSeparator))
-}
-
 val functionalTests = "*FunctionalTest*"
 // What users see in a real terminal: needs tmux and rlwrap on the machine.
 val screenTests = "*ScreenTest*"

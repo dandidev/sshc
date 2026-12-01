@@ -3,7 +3,7 @@ package io.github.dandidev.sshc.ssh.internal
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,16 +35,16 @@ class LibSshConnectionTest {
     private fun clientSends(text: String) = channel.events.onData(text.encodeToByteArray())
 
     // What the client sent since the events were last taken, or null if it sent nothing.
-    private fun LibSshConnection.takeReceived(): SshApiEvent.Received? =
-        takeEvents().filterIsInstance<SshApiEvent.Received>().singleOrNull()
+    private fun LibSshConnection.takeReceived(): ConnectionEvent.Received? =
+        takeEvents().filterIsInstance<ConnectionEvent.Received>().singleOrNull()
 
     private fun LibSshConnection.takeText(): String =
         takeReceived()?.chunks.orEmpty().joinToString("") { it.decodeToString() }
 
     private fun LibSshConnection.takeOverflows(): List<Buffer> =
-        takeEvents().filterIsInstance<SshApiEvent.Overflowed>().map { it.buffer }
+        takeEvents().filterIsInstance<ConnectionEvent.Overflowed>().map { it.buffer }
 
-    private fun LibSshConnection.takeEnd(): SshApiEvent.Ended? = takeEvents().filterIsInstance<SshApiEvent.Ended>().singleOrNull()
+    private fun LibSshConnection.takeEnd(): ConnectionEvent.Ended? = takeEvents().filterIsInstance<ConnectionEvent.Ended>().singleOrNull()
 
     @Test
     fun `bytes that arrived before the hand-over are picked up and reported`() {
@@ -115,8 +115,8 @@ class LibSshConnectionTest {
         clientSends("123")
         clientSends("12")
         val events = client.takeEvents()
-        assertEquals(listOf(Buffer.INPUT), events.filterIsInstance<SshApiEvent.Overflowed>().map { it.buffer })
-        assertEquals(listOf(6, 2), events.filterIsInstance<SshApiEvent.Received>().single().chunks.map { it.size })
+        assertEquals(listOf(Buffer.INPUT), events.filterIsInstance<ConnectionEvent.Overflowed>().map { it.buffer })
+        assertEquals(listOf(6, 2), events.filterIsInstance<ConnectionEvent.Received>().single().chunks.map { it.size })
     }
 
     @Test
@@ -134,8 +134,8 @@ class LibSshConnectionTest {
         clientSends("12345678")
         channel.events.onEof()
         val events = client.takeEvents()
-        assertTrue(events.none { it is SshApiEvent.Overflowed }, "$events")
-        assertEquals(true, events.filterIsInstance<SshApiEvent.Received>().single().isEndOfInput)
+        assertTrue(events.none { it is ConnectionEvent.Overflowed }, "$events")
+        assertEquals(true, events.filterIsInstance<ConnectionEvent.Received>().single().isEndOfInput)
     }
 
     @Test
@@ -146,7 +146,7 @@ class LibSshConnectionTest {
         channel.events.onChannelClose()
         val events = client.takeEvents()
         assertEquals(
-            listOf(SshApiEvent.Overflowed::class, SshApiEvent.Received::class, SshApiEvent.Ended::class),
+            listOf(ConnectionEvent.Overflowed::class, ConnectionEvent.Received::class, ConnectionEvent.Ended::class),
             events.map { it::class },
         )
     }
@@ -156,8 +156,8 @@ class LibSshConnectionTest {
         channel.waiting += "hello\r".encodeToByteArray()
         val client = handedOver()
         val events = client.takeEvents()
-        assertEquals(SshApiEvent.LoggedIn(ALICE), events.first())
-        assertEquals(listOf(SshApiEvent.LoggedIn::class, SshApiEvent.Received::class), events.map { it::class })
+        assertEquals(ConnectionEvent.LoggedIn(ALICE), events.first())
+        assertEquals(listOf(ConnectionEvent.LoggedIn::class, ConnectionEvent.Received::class), events.map { it::class })
         assertEquals(emptyList(), client.takeEvents())
     }
 
@@ -252,7 +252,7 @@ class LibSshConnectionTest {
         client.queue("x".encodeToByteArray())
         client.flush()
         assertTrue(client.hasEvents)
-        assertEquals(SshApiEvent.Ended(ALICE.id, null), client.takeEnd())
+        assertEquals(ConnectionEvent.Ended(ALICE.id, null), client.takeEnd())
     }
 
     @Test
@@ -261,7 +261,7 @@ class LibSshConnectionTest {
         assertNull(client.takeEnd())
         session.lastError = "Socket error: disconnected"
         session.isConnected = false
-        assertEquals(SshApiEvent.Ended(ALICE.id, "Socket error: disconnected"), client.takeEnd())
+        assertEquals(ConnectionEvent.Ended(ALICE.id, "Socket error: disconnected"), client.takeEnd())
     }
 
     @Test

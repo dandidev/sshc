@@ -10,7 +10,7 @@ import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApi
+import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.view.ChatView
 import io.github.dandidev.sshc.view.Notice
@@ -27,6 +27,7 @@ private const val NO_ERROR = "no error"
  * random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
+    private val server: SshServer,
     private val chat: Chat,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
@@ -51,7 +52,7 @@ internal class VisitRegistry(
             Admission.AlreadyIn -> return refuse(client.id, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client.id, Notice.NickTaken(admission.nick))
         }
-        val visit = Visit(client.id, client.address, fingerprint, chat, floodGuard, pickColor)
+        val visit = Visit(server, client.id, client.address, fingerprint, chat, floodGuard, pickColor)
         visits[client.id] = visit
         visitsByFingerprint[fingerprint] = visit
         return visit
@@ -74,9 +75,9 @@ internal class VisitRegistry(
 
     // Tells the client why it was refused, and closes it; there is no visit.
     private fun refuse(client: ClientId, notice: Notice): Visit? {
-        val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
+        val terminal = Terminal(output = { server.send(client, it.encodeToByteArray()) })
         terminal.show(ChatView.show(notice))
-        SshApi.closeNow(client, exitStatus = EXIT_STATUS_REFUSED)
+        server.closeNow(client, exitStatus = EXIT_STATUS_REFUSED)
         return null
     }
 

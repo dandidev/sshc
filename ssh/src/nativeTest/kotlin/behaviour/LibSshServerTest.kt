@@ -2,14 +2,15 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
+import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.ssh.internal.LOGIN_TIMEOUT
-import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import io.github.dandidev.sshc.ssh.internal.WAKE_SLACK
 import io.github.dandidev.sshc.ssh.takeLogged
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -58,7 +59,7 @@ class LibSshServerTest {
     fun `is not opened when the host key file is missing`() {
         val directory = createTempDirectory()
         try {
-            assertFalse(LibSshServer().start(freePort().toString(), "$directory/missing", 1, NO_FD, { Duration.ZERO }))
+            assertNull(SshServer.startOrNull(freePort().toString(), "$directory/missing", 1, NO_FD) { Duration.ZERO })
             assertTrue(listenErrorLogged())
         } finally {
             rmdir(directory)
@@ -71,7 +72,7 @@ class LibSshServerTest {
         val hostKey = "$directory/hostkey".also { writeHostKey(it) }
         try {
             takeLogged() // the running server's own lines
-            assertFalse(LibSshServer().start(running.port.toString(), hostKey, 1, NO_FD, { Duration.ZERO }))
+            assertNull(SshServer.startOrNull(running.port.toString(), hostKey, 1, NO_FD) { Duration.ZERO })
             assertTrue(listenErrorLogged())
         } finally {
             unlink(hostKey)
@@ -193,8 +194,10 @@ class LibSshServerTest {
 
     @Test
     fun `sends waiting text with no other event when a window opens during a send to another client`() {
-        val server = WatchedServer()
-        val running = RunningServer(server = server)
+        lateinit var server: WatchedServer
+        val running = RunningServer(create = { port, hostKey, maxConnections, wakeFd, clock ->
+            WatchedServer(port, hostKey, maxConnections, wakeFd, clock).also { server = it }
+        })
         val bob = RawClient(running.port)
         val carol = RawClient(running.port)
         try {

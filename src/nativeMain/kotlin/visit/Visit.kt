@@ -12,7 +12,7 @@ import io.github.dandidev.sshc.command.parseLine
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApi
+import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.view.ChatView
 import io.github.dandidev.sshc.view.Notice
@@ -27,6 +27,7 @@ private const val EXIT_STATUS_OK = 0
  * the user's key, so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
+    private val server: SshServer,
     val client: ClientId,
     /** The client's address and port, for the log. */
     val clientAddress: String,
@@ -36,7 +37,7 @@ internal class Visit(
     pickColor: () -> NickColor,
 ) {
     private val terminal = Terminal(
-        output = { SshApi.send(client, it.encodeToByteArray()) },
+        output = { server.send(client, it.encodeToByteArray()) },
         prompt = { ChatView.show(Prompt(profile)) },
         widthReport = { columns -> ChatView.show(columns?.let(Notice::WidthSet) ?: Notice.NoSizeSent) },
     )
@@ -81,7 +82,7 @@ internal class Visit(
      * connection that is over is freed already.
      */
     fun close(leaveReason: LeaveReason) {
-        SshApi.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+        server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 
     /** Tells the person the server is shutting down, and closes. */
