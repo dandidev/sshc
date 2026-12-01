@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.view
 
+import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.terminal.Placement
 
 /**
@@ -51,6 +52,26 @@ internal sealed interface Notice {
 
     /** The nick that the person's name makes is taken. */
     data class NickTaken(val nick: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A wish for the [nick], which someone else has. */
+    data class NickChangeTaken(val nick: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A wish for a nick that isn't a nick as it is. */
+    data object NickChangeNotAllowed : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** A wish for [nick], the nick the person has. */
+    data class NickUnchanged(val nick: String) : Notice {
+        override val placement = Placement.Reply
+    }
+
+    /** The person's color is [color] now. */
+    data class ColorChanged(val color: NickColor) : Notice {
         override val placement = Placement.Reply
     }
 

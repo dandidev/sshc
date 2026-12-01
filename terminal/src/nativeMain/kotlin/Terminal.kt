@@ -95,7 +95,7 @@ public class Terminal(private val output: (String) -> Unit) {
      */
     public fun show(lines: List<StyledText>, placement: Placement) {
         when (placement) {
-            Placement.Reply -> if (lines.isNotEmpty()) output(asLines(lines))
+            Placement.Reply -> if (lines.isNotEmpty()) output(wrappedLines(lines).joinToString("") { it + CRLF })
             is Placement.Meanwhile -> if (lines.isNotEmpty()) showMeanwhile(lines, placement.prompt)
             Placement.Last -> output(CRLF + asLines(lines))
         }
@@ -110,9 +110,12 @@ public class Terminal(private val output: (String) -> Unit) {
                 isPromptShown = true
             }
             isRlwrapOn -> output(CLEAR_LINE + asLines(lines) + ansiOf(prompt))
-            else -> output(insertAboveTypedLine(lines.flatMap { wrapToWidth(ansiOf(it), width) }))
+            else -> output(insertAboveTypedLine(wrappedLines(lines)))
         }
     }
+
+    // Lines wider than the terminal break at a space where they can, as the terminal would cut a word.
+    private fun wrappedLines(lines: List<StyledText>): List<String> = lines.flatMap { wrapToWidth(ansiOf(it), width) }
 
     // Only the first answer after asking counts: any other one may be a key, or a client's trick.
     private fun acceptWidthAnswer(column: Int) {

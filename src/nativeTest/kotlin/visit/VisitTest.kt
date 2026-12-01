@@ -352,9 +352,8 @@ class VisitTest {
         val alice = Client("alice")
         alice.read()
         alice.send("/color blue\n")
-        val seen = alice.read()
-        assertTrue(seen.startsWith("$CLEAR\u001b[34malice\u001b[0m: "), seen)
-        assertTrue("color set to blue" in seen, seen)
+        // The reply comes before the prompt, which shows the new color.
+        assertEquals("* color set to blue\r\n$CLEAR\u001b[34malice\u001b[0m: ", alice.read())
     }
 
     @Test

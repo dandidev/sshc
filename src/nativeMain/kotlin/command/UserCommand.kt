@@ -47,12 +47,15 @@ internal enum class UserCommand(
         override fun run(argument: String, context: CommandContext) {
             val outcome = context.propose(ChatCommand.ChangeNick(context.fingerprint, argument))
             logRenaming(context, argument, outcome)
+            noticeOfRenamingOrNull(argument, outcome)?.let(context.show)
         }
     },
     COLOR("/color", "<name>", "change your color (/color random picks one)", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
             val color = if (argument.equals(RANDOM_COLOR, ignoreCase = true)) context.pickColor() else NickColor.namedOrNull(argument)
-            if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.fingerprint, color))
+            if (color == null) return context.show(Notice.UnknownColor(NickColor.entries.map { it.label }))
+            val outcome = context.propose(ChatCommand.ChangeColor(context.fingerprint, color))
+            if (outcome is CommandOutcome.ColorChanged) context.show(Notice.ColorChanged(outcome.color))
         }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, endsVisit = true),
@@ -116,8 +119,20 @@ private fun logRenaming(context: CommandContext, wantedNick: String, outcome: Co
         is Renaming.NickNotAllowed -> refused(outcome.oldNick, "nick not allowed")
         is Renaming.Unchanged -> refused(outcome.oldNick, "unchanged")
         CommandOutcome.NotInChat -> {}
-        is Admission, CommandOutcome.Applied -> error("a wish for another nick is answered with a renaming")
+        is Admission, CommandOutcome.Applied, is CommandOutcome.ColorChanged ->
+            error("a wish for another nick is answered with a renaming")
     }
+}
+
+// What the person who wished for [wantedNick] is told, or null if nothing: a new nick the whole room hears of, and
+// someone not in the chat has nobody to tell.
+private fun noticeOfRenamingOrNull(wantedNick: String, outcome: CommandOutcome): Notice? = when (outcome) {
+    is Renaming.Renamed, CommandOutcome.NotInChat -> null
+    is Renaming.NickTaken -> Notice.NickChangeTaken(wantedNick)
+    is Renaming.NickNotAllowed -> Notice.NickChangeNotAllowed
+    is Renaming.Unchanged -> Notice.NickUnchanged(outcome.oldNick)
+    is Admission, CommandOutcome.Applied, is CommandOutcome.ColorChanged ->
+        error("a wish for another nick is answered with a renaming")
 }
 
 /** What a typed line is: a message for the room, a command with its argument, or a misused or unknown command. */

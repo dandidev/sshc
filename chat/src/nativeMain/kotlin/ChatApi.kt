@@ -22,7 +22,7 @@ public object ChatApi {
 
     /**
      * Applies [command] and returns what became of it: an [Admission] for a join, a [Renaming] for a wish for another
-     * nick, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
+     * nick, [CommandOutcome.ColorChanged] for a color, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
      * changes nothing.
      */
     public fun apply(command: ChatCommand): CommandOutcome = chat.apply(command)
@@ -75,6 +75,9 @@ public sealed interface CommandOutcome {
 
     /** The command is about someone who isn't in the chat, so it changed nothing. */
     public data object NotInChat : CommandOutcome
+
+    /** The person's color is [color] now. */
+    public data class ColorChanged(val color: NickColor) : CommandOutcome
 }
 
 /** What the chat made of a person who asked to come in: they are admitted, or refused for one of three reasons. */
@@ -126,7 +129,7 @@ public data class Profile(val nick: String, val color: NickColor)
 
 /**
  * Something that happened in the chat, from one user's point of view, with profiles as they were then.
- * Whoever shows it decides how it looks.
+ * Whoever shows it decides how it looks. What became of a person's own command is not one: its [CommandOutcome] tells.
  */
 public sealed interface ChatEvent {
     public data class Welcome(val profile: Profile) : ChatEvent
@@ -135,14 +138,6 @@ public sealed interface ChatEvent {
     /** The message [text] in the room, from the sender who looked like [profile] then. */
     public data class Said(val profile: Profile, val text: String) : ChatEvent
     public data class NickChanged(val oldNick: String, val fingerprint: String, val profile: Profile) : ChatEvent
-    public data class NickTaken(val nick: String) : ChatEvent
-
-    /** The person asked for [nick], which isn't a nick as it is, so their nick stays. */
-    public data class NickNotAllowed(val nick: String) : ChatEvent
-
-    /** The person asked for the nick they have, [nick], so nothing changes. */
-    public data class NickUnchanged(val nick: String) : ChatEvent
-    public data class ColorChanged(val color: NickColor) : ChatEvent
 }
 
 /**

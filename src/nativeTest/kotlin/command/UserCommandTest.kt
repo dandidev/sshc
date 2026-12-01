@@ -106,6 +106,28 @@ class UserCommandTest {
     }
 
     @Test
+    fun `a new nick is told to the room and not as a reply`() {
+        type("/nick ali")
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun `each nick that stays is answered with why`() {
+        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join("SHA256:bob", "bob", NickColor.BLUE)))
+        type("/nick BOB")
+        type("/nick * alice")
+        type("/nick alice")
+        val expected = listOf(Notice.NickChangeTaken("BOB"), Notice.NickChangeNotAllowed, Notice.NickUnchanged("alice"))
+        assertEquals(expected, notices)
+    }
+
+    @Test
+    fun `a new color is answered with the color`() {
+        type("/color blue")
+        assertEquals(listOf<Notice>(Notice.ColorChanged(NickColor.BLUE)), notices)
+    }
+
+    @Test
     fun `a color is found by its name in any letter case`() {
         type("/color Blue")
         type("/color PINK")

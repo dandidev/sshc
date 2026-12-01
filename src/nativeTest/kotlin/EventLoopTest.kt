@@ -54,7 +54,8 @@ class EventLoopTest {
         server.rounds += { bob.takeSentText(); server.events += hostile.sends("hello\r") }
         server.rounds += { assertFalse("hello" in bob.takeSentText(), "never a visit") }
         run()
-        assertTrue(hostile.takeSentText().contains(NICK_NOT_ALLOWED_NOTICE))
+        // The notice is wider than the terminal, so it is wrapped where it had a space.
+        assertTrue(hostile.takeSentText().replace("\r\n", " ").contains(NICK_NOT_ALLOWED_NOTICE))
         assertEquals(1, hostile.closeStatus)
         assertTrue(hostile.isClosed)
         val refusal = "INFO 203.0.113.9:50001 SHA256:alice - join refused, username 'ali\\x07ce': nick not allowed"

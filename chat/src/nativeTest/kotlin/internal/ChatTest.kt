@@ -137,7 +137,7 @@ class ChatTest : ChatTestBase() {
         alice.takeEvents()
         changeNick(alice, "BOB")
         assertEquals("alice", alice.profile.nick)
-        assertEquals(listOf<ChatEvent>(ChatEvent.NickTaken("BOB")), alice.takeEvents())
+        assertTrue(alice.takeEvents().isEmpty())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -149,13 +149,13 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a nick that is no nick as it is is refused and only the person is told`() {
+    fun `a nick that is no nick as it is is refused and nobody hears of it`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        changeNick(alice, "ali\u200Bce")
+        assertEquals(Renaming.NickNotAllowed("alice"), changeNick(alice, "ali\u200Bce"))
         assertEquals("alice", alice.profile.nick)
-        assertEquals(listOf<ChatEvent>(ChatEvent.NickNotAllowed("ali\u200Bce")), alice.takeEvents())
+        assertTrue(alice.takeEvents().isEmpty())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -163,31 +163,30 @@ class ChatTest : ChatTestBase() {
     fun `a nick change is refused by the same rule as a join`() {
         val alice = joined("alice")
         for (name in listOf("* alice", " alice", "alice ", "a".repeat(NickPolicy.MAX_NICK_LENGTH + 1))) {
-            changeNick(alice, name)
-            assertEquals(listOf<ChatEvent>(ChatEvent.NickNotAllowed(name)), alice.takeEvents(), name)
+            assertEquals(Renaming.NickNotAllowed("alice"), changeNick(alice, name), name)
         }
         assertEquals("alice", alice.profile.nick)
     }
 
     @Test
-    fun `the same nick is no change and only the person is told`() {
+    fun `the same nick is no change and nobody hears of it`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "alice")
         assertEquals("alice", alice.profile.nick)
-        assertEquals(listOf<ChatEvent>(ChatEvent.NickUnchanged("alice")), alice.takeEvents())
+        assertTrue(alice.takeEvents().isEmpty())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
-    fun `the color the command brings is set and only the user is told`() {
+    fun `the color the command brings is set and nobody hears of it`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents() // bob's join
         changeColor(alice, NickColor.GREEN)
         assertEquals(NickColor.GREEN, alice.profile.color)
-        assertEquals(listOf<ChatEvent>(ChatEvent.ColorChanged(NickColor.GREEN)), alice.takeEvents())
+        assertTrue(alice.takeEvents().isEmpty())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -246,10 +245,14 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a message and a color and a leave are answered as applied`() {
+    fun `a new color is answered with the color`() {
+        assertEquals(CommandOutcome.ColorChanged(NickColor.BLUE), changeColor(joined("alice"), NickColor.BLUE))
+    }
+
+    @Test
+    fun `a message and a leave are answered as applied`() {
         val alice = joined("alice")
         assertEquals(CommandOutcome.Applied, say(alice, "hi"))
-        assertEquals(CommandOutcome.Applied, changeColor(alice, NickColor.BLUE))
         assertEquals(CommandOutcome.Applied, leave(alice))
     }
 

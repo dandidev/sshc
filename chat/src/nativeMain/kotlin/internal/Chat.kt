@@ -36,7 +36,7 @@ internal open class Chat {
         is ChatCommand.Join -> admit(command)
         is ChatCommand.Say -> forUserOf(command) { applied { mainRoom.say(it, command.text) } }
         is ChatCommand.ChangeNick -> forUserOf(command) { changeNick(it, command.wantedNick) }
-        is ChatCommand.ChangeColor -> forUserOf(command) { applied { changeColor(it, command.color) } }
+        is ChatCommand.ChangeColor -> forUserOf(command) { changeColor(it, command.color) }
         is ChatCommand.LeaveChat -> forUserOf(command) { applied { leave(it) } }
     }
 
@@ -67,16 +67,9 @@ internal open class Chat {
     private fun changeNick(user: User, wantedNick: String): Renaming {
         val old = user.profile.nick
         return when (nickProblemOrNull(wantedNick, asker = user)) {
-            NickProblem.NOT_ALLOWED -> {
-                user.post(ChatEvent.NickNotAllowed(wantedNick))
-                Renaming.NickNotAllowed(old)
-            }
-            NickProblem.TAKEN -> {
-                user.post(ChatEvent.NickTaken(wantedNick))
-                Renaming.NickTaken(old)
-            }
+            NickProblem.NOT_ALLOWED -> Renaming.NickNotAllowed(old)
+            NickProblem.TAKEN -> Renaming.NickTaken(old)
             null -> if (wantedNick == old) {
-                user.post(ChatEvent.NickUnchanged(old))
                 Renaming.Unchanged(old)
             } else {
                 user.profile = user.profile.copy(nick = wantedNick)
@@ -86,9 +79,9 @@ internal open class Chat {
         }
     }
 
-    private fun changeColor(user: User, color: NickColor) {
+    private fun changeColor(user: User, color: NickColor): CommandOutcome {
         user.profile = user.profile.copy(color = color)
-        user.post(ChatEvent.ColorChanged(color))
+        return CommandOutcome.ColorChanged(color)
     }
 
     private fun leave(user: User) {

@@ -31,11 +31,6 @@ internal object ChatView {
         is ChatEvent.Said -> StyledText(colored(event.profile), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
         is ChatEvent.NickChanged -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.profile))
-        is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
-        // the name isn't shown back: what makes it no nick may be what can't be seen
-        is ChatEvent.NickNotAllowed -> StyledText(Span(NICK_CHANGE_NOT_ALLOWED_NOTICE))
-        is ChatEvent.NickUnchanged -> StyledText(Span("* you are already ${event.nick}"))
-        is ChatEvent.ColorChanged -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
@@ -49,6 +44,11 @@ internal object ChatView {
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
         Notice.NickNotAllowed -> listOf(plain(NICK_NOT_ALLOWED_NOTICE))
         is Notice.NickTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
+        is Notice.NickChangeTaken -> listOf(plain("* name '${notice.nick}' is taken"))
+        // the name isn't shown back: what makes it no nick may be what can't be seen
+        Notice.NickChangeNotAllowed -> listOf(plain(NICK_CHANGE_NOT_ALLOWED_NOTICE))
+        is Notice.NickUnchanged -> listOf(plain("* you are already ${notice.nick}"))
+        is Notice.ColorChanged -> listOf(plain("* color set to ${notice.color.label}"))
         Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }

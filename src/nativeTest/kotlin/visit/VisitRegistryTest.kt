@@ -77,7 +77,8 @@ class VisitRegistryTest {
     fun `a refused name is told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         assertNull(visits.openOrNull(hostile))
-        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
+        // The notice is wider than the terminal, so it is wrapped where it had a space.
+        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
         assertEquals(1, hostile.closeStatus)
         assertEquals(
             listOf("INFO 203.0.113.9:50001 SHA256:alice - join refused, username 'ali\\x07ce': nick not allowed"),
