@@ -7,10 +7,11 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 ## Where things are
 - `chat`: the chat (users, room, nick and color rules), without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
 - `text`: what is known of text itself: UTF-8 bytes, characters, and `DisplayText`, the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
-- `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`). Contract: `terminal/README.md`.
+- `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
+- `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `FloodGuard`, `ChatView` (the screen's words), `VisitLog` (the log's words); `Main` and `ShutdownSignal` start it.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `FloodGuard`, `VisitLog` (the log's words), and the module `screen`; `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
@@ -24,7 +25,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
-- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :chat:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
+- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :chat:allTests :screen:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
 - Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).
@@ -55,7 +56,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Optimize only after measuring.**
 - **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshServer.startOrNull` takes: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
-- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. `ssh` and `chat` show one API file each: a public interface and its factory, over hidden classes; the program's tests put their own in its place or wrap it by delegation.
+- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. Each module has one clear way in. `ssh`, `chat` and `screen` show one API file each; `ssh` and `chat` a public interface and its factory, over hidden classes, which the program's tests replace or wrap by delegation; `screen` a class over hidden ones.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.

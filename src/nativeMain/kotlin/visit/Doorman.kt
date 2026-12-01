@@ -6,12 +6,11 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.screen.Notice
+import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.terminal.Terminal
-import io.github.dandidev.sshc.view.Notice
-import io.github.dandidev.sshc.view.show
 import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val EXIT_STATUS_REFUSED = 1
@@ -45,7 +44,7 @@ internal class Doorman(
     }
 
     private fun refuse(client: ClientId, notice: Notice) {
-        Terminal(output = server.outputTo(client)).show(notice)
+        Screen(server.outputTo(client)).tell(notice)
         server.closeNow(client, exitStatus = EXIT_STATUS_REFUSED)
     }
 }

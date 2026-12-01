@@ -109,15 +109,15 @@ class ScreenTest {
         try {
             val alice = ScreenUser(tmux, server, "alice", ClientKind.PLAIN)
             val welcome = "Welcome, alice! Type /help for commands."
-            alice.awaitScreen(Screen.of(welcome, "alice:"))
+            alice.awaitScreen(TmuxScreen.of(welcome, "alice:"))
             alice.type("one")
             alice.pressEnter()
-            alice.awaitScreen(Screen.of(welcome, "alice: one", "alice:"))
+            alice.awaitScreen(TmuxScreen.of(welcome, "alice: one", "alice:"))
             alice.type("two")
             alice.pressEnter()
-            alice.awaitScreen(Screen.of(welcome, "alice: one", "alice: two", "alice:"))
+            alice.awaitScreen(TmuxScreen.of(welcome, "alice: one", "alice: two", "alice:"))
             val bob = ScreenUser(tmux, server, "bob", ClientKind.PLAIN)
-            bob.awaitScreen(Screen.of(WELCOME_BOB, "alice: one", "alice: two", "bob:"))
+            bob.awaitScreen(TmuxScreen.of(WELCOME_BOB, "alice: one", "alice: two", "bob:"))
         } finally {
             tmux.close()
         }
@@ -301,8 +301,8 @@ class ScreenTest {
         alice.type("hello")
         bob.pressEnter()
         alice.pressEnter()
-        val after = Screen(header + listOf("bob: szia", "alice: hello", "bob:"))
-        val before = Screen(header + listOf("alice: hello", "bob: szia", "bob:"))
+        val after = TmuxScreen(header + listOf("bob: szia", "alice: hello", "bob:"))
+        val before = TmuxScreen(header + listOf("alice: hello", "bob: szia", "bob:"))
         bob.awaitScreen("the sent line and the message, in either order") { it == after || it == before }
     }
 
@@ -331,7 +331,7 @@ class ScreenTest {
         bob.awaitScreen("alice's message") { it.count("alice: hello") == 1 }
         bob.pressEnter()
         alice.awaitScreen(
-            Screen.of(
+            TmuxScreen.of(
                 "Welcome, alice! Type /help for commands.",
                 "alice: hello",
                 "bob: " + "x".repeat(60),
@@ -344,7 +344,7 @@ class ScreenTest {
     // Empty lines move the prompt down a row each, without counting against the message limit. One at a
     // time: Enters that reach the server together get one prompt, while the terminal shows a row for each.
     private fun Chat.fillScreen() {
-        val full = Screen(List(SCREEN_ROWS) { "bob:" })
+        val full = TmuxScreen(List(SCREEN_ROWS) { "bob:" })
         while (true) {
             val before = bob.screen()
             if (before == full) return
@@ -358,7 +358,7 @@ class ScreenTest {
         bob.type("szia")
         bob.awaitScreen("the typed text") { it.lastRow == "bob: szia" }
         alice.say("hello")
-        bob.awaitScreen(Screen(List(SCREEN_ROWS - 2) { "bob:" } + listOf("alice: hello", "bob: szia")))
+        bob.awaitScreen(TmuxScreen(List(SCREEN_ROWS - 2) { "bob:" } + listOf("alice: hello", "bob: szia")))
     }
 
     private fun Chat.cursorAtBottom() {
@@ -375,7 +375,7 @@ class ScreenTest {
         alice.awaitScreen("alice's typed text") { it.lastRow == "alice: baz" }
         bob.pressEnter()
         alice.awaitScreen(
-            Screen.of("Welcome, alice! Type /help for commands.", "alice: bar", "bob: foo", "alice: baz"),
+            TmuxScreen.of("Welcome, alice! Type /help for commands.", "alice: bar", "bob: foo", "alice: baz"),
         )
     }
 
@@ -384,7 +384,7 @@ class ScreenTest {
     /** bob runs [kind], alice a plain ssh -T; [header] is what bob's screen shows above the conversation. */
     private class Chat(val bob: ScreenUser, val alice: ScreenUser, val header: List<String>) {
         /** Waits until bob's screen is [header] and then [rows]. */
-        fun bobSees(vararg rows: String) = bob.awaitScreen(Screen(header + rows))
+        fun bobSees(vararg rows: String) = bob.awaitScreen(TmuxScreen(header + rows))
 
         /** Types [text] and waits until bob's screen shows it after his prompt. */
         fun bobTypes(text: String) {

@@ -5,10 +5,8 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.terminal.Terminal
-import io.github.dandidev.sshc.view.ChatView
-import io.github.dandidev.sshc.view.Notice
 import io.github.dandidev.sshc.visitlog.VisitLog
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -25,10 +23,10 @@ private const val WIDTH = 10_000
 /** What a person's typed line does to the chat, the screen and the log. */
 class LineHandlerTest {
     private val chat = RecordingChat()
-    private val screen = StringBuilder()
-    private val terminal = Terminal(output = { screen.append(it) }).also { it.trySetWidth(WIDTH) }
+    private val written = StringBuilder()
+    private val screen = Screen(output = { written.append(it) }).also { it.trySetWidth(WIDTH) }
     private val handler = LineHandler(
-        FINGERPRINT, chat, terminal, VisitLog("203.0.113.7:50001", FINGERPRINT),
+        FINGERPRINT, chat, screen, VisitLog("203.0.113.7:50001", FINGERPRINT),
         pickColor = { NickColor.GREEN },
     )
     private val profile get() = checkNotNull(chat.profileOrNull(FINGERPRINT))
@@ -38,6 +36,7 @@ class LineHandlerTest {
         assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(FINGERPRINT, "alice", NickColor.RED)))
         chat.applied.clear()
         takeLogged()
+        written.clear()
     }
 
     private fun type(line: String) {
@@ -45,10 +44,10 @@ class LineHandlerTest {
     }
 
     // What the person is shown as replies since the last call.
-    private fun takeScreen(): String = screen.toString().also { screen.clear() }
+    private fun takeScreen(): String = written.toString().also { written.clear() }
 
-    private fun shown(vararg notices: Notice): String =
-        notices.flatMap { ChatView.show(it) }.joinToString("") { it.plain + "\r\n" }
+    // The replies [lines] as the person gets them, each ended.
+    private fun shown(vararg lines: String): String = lines.joinToString("") { "$it\r\n" }
 
     @Test
     fun `a message is given to the chat and not answered`() {
@@ -88,8 +87,9 @@ class LineHandlerTest {
         type("/nick BOB")
         type("/nick * alice")
         type("/nick alice")
-        val expected = shown(Notice.NickChangeTaken("BOB"), Notice.NickChangeNotAllowed, Notice.NickUnchanged("alice"))
-        assertEquals(expected, takeScreen())
+        val notAllowed = "* this name is not allowed (only visible characters, at most 24, no space at either end " +
+            "and no * at the start)"
+        assertEquals(shown("* name 'BOB' is taken", notAllowed, "* you are already alice"), takeScreen())
     }
 
     @Test
@@ -103,7 +103,7 @@ class LineHandlerTest {
     @Test
     fun `a new color is answered with the color`() {
         type("/color blue")
-        assertEquals(shown(Notice.ColorChanged(NickColor.BLUE)), takeScreen())
+        assertEquals(shown("* color set to blue"), takeScreen())
     }
 
     @Test
@@ -126,7 +126,7 @@ class LineHandlerTest {
     @Test
     fun `a word that is no color gets the list of colors and gives the chat nothing`() {
         type("/color purple")
-        assertEquals(shown(Notice.UnknownColor(NickColor.entries.map { it.label })), takeScreen())
+        assertEquals(shown("* unknown color — try: red, green, yellow, blue, magenta, cyan, orange, pink"), takeScreen())
         assertTrue(chat.applied.isEmpty())
     }
 
@@ -139,14 +139,15 @@ class LineHandlerTest {
     @Test
     fun `help writes the help`() {
         type("/help")
-        assertEquals(shown(Notice.Help(HELP_ENTRIES)), takeScreen())
+        val help = takeScreen()
+        for (entry in HELP_ENTRIES) assertTrue(entry.help in help, help)
     }
 
     @Test
     fun `a misused and an unknown command are answered and give the chat nothing`() {
         type("/nick")
         type("/foo secret")
-        assertEquals(shown(UserCommand.NICK.usage(), Notice.UnknownCommand("/foo")), takeScreen())
+        assertEquals(shown("* usage: /nick <name>", "* unknown command /foo, try /help"), takeScreen())
         assertTrue(chat.applied.isEmpty())
     }
 
@@ -154,19 +155,20 @@ class LineHandlerTest {
     fun `width sets it and asks alone and shows the usage for anything else`() {
         type("/width 60")
         type("/width")
-        assertEquals(shown(Notice.WidthSet(60), Notice.PressEnterForSize), takeScreen())
-        terminal.trySetWidth(WIDTH)
+        assertEquals(shown("* width set to 60", "* press Enter to send your terminal size"), takeScreen())
+        screen.trySetWidth(WIDTH)
+        takeScreen()
         for (argument in listOf("0", "10001", "-5", "abc", "12x", "99999999999999999999")) type("/width $argument")
-        assertEquals(shown(UserCommand.WIDTH.usage()).repeat(6), takeScreen())
+        assertEquals(shown("* usage: /width [columns]").repeat(6), takeScreen())
     }
 
     @Test
     fun `rlwrap takes on or off in any case and shows the usage for anything else`() {
         type("/rlwrap ON")
         type("/rlwrap off")
-        assertEquals(shown(Notice.RlwrapOn, Notice.RlwrapOff), takeScreen())
+        assertEquals(shown("* rlwrap on", "* rlwrap off"), takeScreen())
         type("/rlwrap maybe")
         type("/rlwrap on off")
-        assertEquals(shown(UserCommand.RLWRAP.usage()).repeat(2), takeScreen())
+        assertEquals(shown("* usage: /rlwrap on|off").repeat(2), takeScreen())
     }
 }

@@ -1,9 +1,11 @@
-package io.github.dandidev.sshc.view
+package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.screen.HelpEntry
+import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -43,11 +45,6 @@ class ChatViewTest {
         assertEquals(listOf("* you are already alice"), text(Notice.NickUnchanged("alice")))
         assertEquals(listOf("* color set to red"), text(Notice.ColorChanged(NickColor.RED)))
         assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
-        assertEquals(listOf("* press Enter to send your terminal size"), text(Notice.PressEnterForSize))
-        assertEquals(listOf("* width set to 60"), text(Notice.WidthSet(60)))
-        assertEquals(listOf("* your terminal didn't send its size, try /width <columns>"), text(Notice.NoSizeSent))
-        assertEquals(listOf("* rlwrap on"), text(Notice.RlwrapOn))
-        assertEquals(listOf("* rlwrap off"), text(Notice.RlwrapOff))
     }
 
     @Test

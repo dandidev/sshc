@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
+import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

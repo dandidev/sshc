@@ -10,8 +10,8 @@ import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
-import io.github.dandidev.sshc.view.SHUTDOWN_NOTICE
+import io.github.dandidev.sshc.INPUT_OVERFLOW_NOTICE
+import io.github.dandidev.sshc.SHUTDOWN_NOTICE
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog

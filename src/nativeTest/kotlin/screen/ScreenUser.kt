@@ -64,13 +64,13 @@ class ScreenUser(private val tmux: Tmux, server: TestServer, val name: String, v
     fun pressCtrlR() = tmux.press(name, "C-r")
 
     /** What the terminal shows now. */
-    fun screen(): Screen = tmux.capture(name)
+    fun screen(): TmuxScreen = tmux.capture(name)
 
     /** Where the cursor is now: column and row, from 0. */
     fun cursor(): Pair<Int, Int> = tmux.cursor(name)
 
     /** Waits until the screen meets [condition], and returns it; fails with the last screen, saying [what] was awaited. */
-    fun awaitScreen(what: String, timeout: Duration = DEFAULT_TIMEOUT, condition: (Screen) -> Boolean): Screen {
+    fun awaitScreen(what: String, timeout: Duration = DEFAULT_TIMEOUT, condition: (TmuxScreen) -> Boolean): TmuxScreen {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             val screen = screen()
@@ -84,7 +84,7 @@ class ScreenUser(private val tmux: Tmux, server: TestServer, val name: String, v
      * Waits until the screen is [expected], row by row, with the cursor at [cursor] if given. Fails with
      * both screens side by side, as they were when the time ran out.
      */
-    fun awaitScreen(expected: Screen, cursor: Pair<Int, Int>? = null, timeout: Duration = DEFAULT_TIMEOUT) {
+    fun awaitScreen(expected: TmuxScreen, cursor: Pair<Int, Int>? = null, timeout: Duration = DEFAULT_TIMEOUT) {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             val screen = screen()

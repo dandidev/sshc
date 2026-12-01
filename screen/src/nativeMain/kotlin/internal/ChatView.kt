@@ -1,13 +1,14 @@
-package io.github.dandidev.sshc.view
+package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.screen.HelpEntry
+import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
-import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.terminal.TextColor
 
 internal const val TOO_MANY_MESSAGES_NOTICE = "* too many messages, this one was not sent"
@@ -24,7 +25,7 @@ internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, plea
 private const val FINGERPRINT_PREFIX = "SHA256:"
 private const val SHORT_FINGERPRINT_LENGTH = 8
 
-/** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
+/** The words and colors a person sees: each event, each notice, the prompt and what the screen says of itself. */
 internal object ChatView {
     /** Returns what stands before the text a person types: the nick of their [profile] in its color. */
     fun prompt(profile: Profile): StyledText = StyledText(colored(profile), Span(": "))
@@ -57,12 +58,18 @@ internal object ChatView {
         is Notice.ColorChanged -> listOf(plain("* color set to ${notice.color.label}"))
         Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
-        Notice.PressEnterForSize -> listOf(plain("* press Enter to send your terminal size"))
-        is Notice.WidthSet -> listOf(plain("* width set to ${notice.columns}"))
-        Notice.NoSizeSent -> listOf(plain("* your terminal didn't send its size, try /width <columns>"))
-        Notice.RlwrapOn -> listOf(plain("* rlwrap on"))
-        Notice.RlwrapOff -> listOf(plain("* rlwrap off"))
     }
+
+    val pressEnterForSize: List<StyledText> get() = listOf(plain("* press Enter to send your terminal size"))
+
+    val rlwrapOn: List<StyledText> get() = listOf(plain("* rlwrap on"))
+
+    val rlwrapOff: List<StyledText> get() = listOf(plain("* rlwrap off"))
+
+    /** Returns the lines that tell the width of the terminal: [columns], or null if it was asked and sent none. */
+    fun widthReport(columns: Int?): List<StyledText> = listOf(
+        plain(if (columns == null) "* your terminal didn't send its size, try /width <columns>" else "* width set to $columns"),
+    )
 
     // In two aligned columns.
     private fun helpLines(entries: List<HelpEntry>): List<StyledText> {
@@ -88,6 +95,3 @@ internal object ChatView {
         NickColor.PINK -> TextColor.PINK
     }
 }
-
-/** Shows the words of [notice] as a reply. */
-internal fun Terminal.show(notice: Notice) = show(ChatView.show(notice))

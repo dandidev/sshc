@@ -8,8 +8,8 @@ import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
-import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.ALREADY_LOGGED_IN_NOTICE
+import io.github.dandidev.sshc.NICK_NOT_ALLOWED_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

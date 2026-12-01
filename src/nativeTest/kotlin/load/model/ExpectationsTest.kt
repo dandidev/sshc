@@ -3,7 +3,7 @@ package io.github.dandidev.sshc.load.model
 import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.LeaveCause
-import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
+import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

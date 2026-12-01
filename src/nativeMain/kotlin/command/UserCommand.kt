@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.view.HelpEntry
-import io.github.dandidev.sshc.view.Notice
+import io.github.dandidev.sshc.screen.HelpEntry
+import io.github.dandidev.sshc.screen.Notice
 
 private const val COMMAND_PREFIX = "/"
 private const val LITERAL_SLASH_PREFIX = "//"

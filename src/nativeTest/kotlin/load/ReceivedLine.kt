@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
+import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 
 private val TERMINAL_CODE = Regex("\u001b\\[[0-9;]*[A-Za-z]")
 private const val CARRIAGE_RETURN = '\r'
