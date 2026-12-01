@@ -75,7 +75,7 @@ internal class VisitRegistry(
     // Tells the client why it was refused, and closes it; there is no visit.
     private fun refuse(client: ClientId, notice: Notice): Visit? {
         val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
-        terminal.show(ChatView.show(notice), notice.placement)
+        terminal.show(ChatView.show(notice))
         SshApi.closeNow(client, exitStatus = EXIT_STATUS_REFUSED)
         return null
     }

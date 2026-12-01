@@ -16,19 +16,17 @@ private const val DEFAULT_WIDTH = 80
 private const val MIN_WIDTH = 1
 private const val MAX_WIDTH = 10_000
 
-private const val PRESS_ENTER_FOR_SIZE = "* press Enter to send your terminal size"
-private const val RLWRAP_ON = "* rlwrap on"
-private const val RLWRAP_OFF = "* rlwrap off"
-private const val NO_SIZE_SENT = "* your terminal didn't send its size, try /width <columns>"
-
-/** The lines one read finished; [hasLineEnd] is true even for an empty line. */
-public class TypedLines(public val lines: List<String>, public val hasLineEnd: Boolean)
-
 /**
  * One person's screen and keyboard for one connection, so that nobody else knows how a terminal in line mode
- * works. [output] only queues. Reactor thread only.
+ * works, while it knows none of the words the person reads. [output] only queues; [prompt] is asked each time a
+ * prompt is written; [widthReport] gives the lines that tell what became of [askWidth]: the width the terminal
+ * sent, or null if it sent none. Someone who is shown only replies or last lines needs neither. Reactor thread only.
  */
-public class Terminal(private val output: (String) -> Unit) {
+public class Terminal(
+    private val output: (String) -> Unit,
+    private val prompt: () -> StyledText = { StyledText() },
+    private val widthReport: (columns: Int?) -> List<StyledText> = { emptyList() },
+) {
     // The question goes out after the prompt, the answer arrives as if typed, and the next Enter reports it.
     private enum class WidthAnswer { NONE, TO_ASK, AWAITED, RECEIVED }
 
@@ -38,79 +36,80 @@ public class Terminal(private val output: (String) -> Unit) {
     private var widthAnswer = WidthAnswer.NONE
     private var isRlwrapOn = false
 
-    /** Returns the lines [bytes] finish; a width answer among them counts only if it was asked for. */
-    public fun read(bytes: ByteArray): TypedLines {
-        val lines = mutableListOf<String>()
-        for (event in reader.read(bytes)) {
-            when (event) {
-                is ReadEvent.Line -> lines += event.text
-                is ReadEvent.CursorPosition -> acceptWidthAnswer(event.column)
-            }
+    /**
+     * Passes each line that [bytes] finish to [onLine], then writes the prompt if an Enter was among them, as only
+     * then is the typed line known to be empty. Once [onLine] returns false, the other lines are dropped and no
+     * prompt follows. A width answer among the bytes counts only if it was asked for.
+     */
+    public fun read(bytes: ByteArray, onLine: (String) -> Boolean) {
+        val events = reader.read(bytes)
+        // Before the lines, so that what one of them sets is not overwritten by an answer.
+        for (answer in events.filterIsInstance<ReadEvent.CursorPosition>()) acceptWidthAnswer(answer.column)
+        for (line in events.filterIsInstance<ReadEvent.Line>()) {
+            if (!onLine(line.text)) return
         }
-        return TypedLines(lines, containsLineEnd(bytes))
+        if (containsLineEnd(bytes)) showPrompt()
     }
 
     /** Asks the terminal for its width after the next prompt; the next Enter reports the answer, or that none came. */
     public fun askWidth() {
         widthAnswer = WidthAnswer.TO_ASK
-        reply(PRESS_ENTER_FOR_SIZE)
     }
 
-    /** Sets the width to [columns] and confirms it; returns false, writing nothing, if it's out of range. */
+    /** Sets the width to [columns]; returns false if it's out of range. */
     public fun trySetWidth(columns: Int): Boolean {
         if (columns !in MIN_WIDTH..MAX_WIDTH) return false
         width = columns
         widthAnswer = WidthAnswer.NONE
-        reply(widthSetText())
         return true
     }
 
-    /** Switches to the rlwrap way of writing, as `rlwrap` holds the typed line, and confirms it. */
+    /** Switches to the rlwrap way of writing, as `rlwrap` holds the typed line. */
     public fun turnRlwrapOn() {
         isRlwrapOn = true
-        reply(RLWRAP_ON)
     }
 
-    /** Switches back to writing above the typed line, and confirms it. */
+    /** Switches back to writing above the typed line. */
     public fun turnRlwrapOff() {
         isRlwrapOn = false
-        reply(RLWRAP_OFF)
     }
 
-    /** Shows [prompt] after each Enter, the only moment the typed line is known to be empty. */
-    public fun showPrompt(prompt: StyledText) {
+    /** Shows [lines] where the cursor is, as the reply to what the person has just entered; none show nothing. */
+    public fun show(lines: List<StyledText>) {
+        if (lines.isNotEmpty()) output(wrappedLines(lines).joinToString("") { it + CRLF })
+    }
+
+    /**
+     * Shows [lines] about what happened while the person may be typing: above the typed line, or followed by the
+     * prompt where there is no typed line to keep; none show nothing.
+     */
+    public fun showMeanwhile(lines: List<StyledText>) {
+        // Before the first prompt, as with the welcome, the lines are followed by it. After that they go above the
+        // typed line, or with rlwrap on they replace it, followed by a new prompt.
+        when {
+            lines.isEmpty() -> return
+            !isPromptShown -> {
+                output(asLines(lines) + ansiOf(prompt()))
+                isPromptShown = true
+            }
+            isRlwrapOn -> output(CLEAR_LINE + asLines(lines) + ansiOf(prompt()))
+            else -> output(insertAboveTypedLine(wrappedLines(lines)))
+        }
+    }
+
+    /** Ends the cursor's line and shows [lines] as the last of the connection, each on a line of its own. */
+    public fun showLast(lines: List<StyledText> = emptyList()) {
+        output(CRLF + asLines(lines))
+    }
+
+    private fun showPrompt() {
         reportWidthAnswer()
-        output(CLEAR_LINE + ansiOf(prompt))
+        output(CLEAR_LINE + ansiOf(prompt()))
         isPromptShown = true
         // After the prompt: the answer shows where the user types, and is part of their next line.
         if (widthAnswer == WidthAnswer.TO_ASK) {
             output(CURSOR_POSITION_QUERY)
             widthAnswer = WidthAnswer.AWAITED
-        }
-    }
-
-    /**
-     * Shows [lines] where [placement] says: the one way text other than the prompt reaches the screen. An empty
-     * [lines] shows nothing, except that [Placement.Last] still ends the cursor's line.
-     */
-    public fun show(lines: List<StyledText>, placement: Placement) {
-        when (placement) {
-            Placement.Reply -> if (lines.isNotEmpty()) output(wrappedLines(lines).joinToString("") { it + CRLF })
-            is Placement.Meanwhile -> if (lines.isNotEmpty()) showMeanwhile(lines, placement.prompt)
-            Placement.Last -> output(CRLF + asLines(lines))
-        }
-    }
-
-    // Before the first prompt, as with the welcome, the lines are followed by it. After that they go above the
-    // typed line, or with rlwrap on they replace it, followed by a new prompt.
-    private fun showMeanwhile(lines: List<StyledText>, prompt: StyledText) {
-        when {
-            !isPromptShown -> {
-                output(asLines(lines) + ansiOf(prompt))
-                isPromptShown = true
-            }
-            isRlwrapOn -> output(CLEAR_LINE + asLines(lines) + ansiOf(prompt))
-            else -> output(insertAboveTypedLine(wrappedLines(lines)))
         }
     }
 
@@ -126,16 +125,12 @@ public class Terminal(private val output: (String) -> Unit) {
 
     private fun reportWidthAnswer() {
         when (widthAnswer) {
-            WidthAnswer.RECEIVED -> reply(widthSetText())
-            WidthAnswer.AWAITED -> reply(NO_SIZE_SENT)
+            WidthAnswer.RECEIVED -> show(widthReport(width))
+            WidthAnswer.AWAITED -> show(widthReport(null))
             WidthAnswer.NONE, WidthAnswer.TO_ASK -> return
         }
         widthAnswer = WidthAnswer.NONE
     }
-
-    private fun widthSetText() = "* width set to $width"
-
-    private fun reply(text: String) = show(listOf(StyledText(Span(text))), Placement.Reply)
 }
 
 private fun asLines(lines: List<StyledText>): String = lines.joinToString("") { ansiOf(it) + CRLF }

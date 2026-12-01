@@ -21,10 +21,9 @@ class UserCommandTest {
     private val profile get() = checkNotNull(ChatApi.profileOrNull(FINGERPRINT))
 
     private val proposed = mutableListOf<ChatCommand>()
-    private val screen = StringBuilder()
     private val notices = mutableListOf<Notice>()
     private val context = CommandContext(
-        FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal { screen.append(it) },
+        FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal(output = {}),
         propose = { proposed += it; ChatApi.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },
@@ -165,7 +164,8 @@ class UserCommandTest {
     fun `width sets it and asks alone and shows the usage for anything else`() {
         type("/width 60")
         type("/width")
-        assertEquals("* width set to 60\r\n* press Enter to send your terminal size\r\n", screen.toString())
+        assertEquals(listOf(Notice.WidthSet(60), Notice.PressEnterForSize), notices)
+        notices.clear()
         for (argument in listOf("0", "10001", "-5", "abc", "12x", "99999999999999999999")) type("/width $argument")
         assertEquals(List(6) { UserCommand.WIDTH.usage() }, notices)
     }
@@ -174,7 +174,8 @@ class UserCommandTest {
     fun `rlwrap takes on or off in any case and shows the usage for anything else`() {
         type("/rlwrap ON")
         type("/rlwrap off")
-        assertEquals("* rlwrap on\r\n* rlwrap off\r\n", screen.toString())
+        assertEquals(listOf(Notice.RlwrapOn, Notice.RlwrapOff), notices)
+        notices.clear()
         type("/rlwrap maybe")
         type("/rlwrap on off")
         assertEquals(List(2) { UserCommand.RLWRAP.usage() }, notices)

@@ -16,6 +16,7 @@ import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeChatEvents
 import io.github.dandidev.sshc.username
 import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
+import io.github.dandidev.sshc.view.SHUTDOWN_NOTICE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -122,5 +123,13 @@ class VisitEndTest {
         visit.shutDown()
         assertTrue("server shutting down" in client.takeSentText())
         assertTrue(client.isClosed)
+    }
+
+    @Test
+    fun `the shutdown notice starts on a line of its own`() {
+        val visit = connect()
+        client.takeSentText()
+        visit.shutDown()
+        assertEquals("\r\n$SHUTDOWN_NOTICE\r\n", client.takeSentText())
     }
 }

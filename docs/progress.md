@@ -43,8 +43,9 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The program's packages depend one way: `visit` → `command` → `view` | the file list tells where a typed line goes |
 | A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
 | Replies wrap at the width, as events do | a long reply broke words |
+| The terminal writes the prompt itself and has a call for each place text goes; it holds no words, and is given the prompt, the width report and a handler for the lines | the program need not know when a prompt is due, and one place has the words |
 | A key's fingerprint is a `Fingerprint` in the chat and the program | it can't be mistaken for a nick |
-| Only data crosses an API and modules don't call back, but for the clock `SshApi.start` takes | the program alone connects them |
+| Only data crosses the `ssh` and `chat` APIs and they don't call back, but for the clock `SshApi.start` takes | the program alone connects them |
 | Per-IP limits are the firewall's | the kernel counts without our code |
 | A lost connection leaves at once; a second login of a key in the chat is refused | one owner per decision |
 | The message limit is per key | a new login must not reset it |

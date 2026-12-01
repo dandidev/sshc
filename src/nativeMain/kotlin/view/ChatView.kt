@@ -52,6 +52,11 @@ internal object ChatView {
         is Notice.ColorChanged -> listOf(plain("* color set to ${notice.color.label}"))
         Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
+        Notice.PressEnterForSize -> listOf(plain("* press Enter to send your terminal size"))
+        is Notice.WidthSet -> listOf(plain("* width set to ${notice.columns}"))
+        Notice.NoSizeSent -> listOf(plain("* your terminal didn't send its size, try /width <columns>"))
+        Notice.RlwrapOn -> listOf(plain("* rlwrap on"))
+        Notice.RlwrapOff -> listOf(plain("* rlwrap off"))
     }
 
     private fun plain(text: String): StyledText = StyledText(Span(text))

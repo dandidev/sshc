@@ -14,7 +14,6 @@ import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshApi
-import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.view.ChatView
 import io.github.dandidev.sshc.view.Notice
@@ -37,7 +36,11 @@ internal class Visit(
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
-    private val terminal = Terminal(output = { SshApi.send(client, it.encodeToByteArray()) })
+    private val terminal = Terminal(
+        output = { SshApi.send(client, it.encodeToByteArray()) },
+        prompt = { ChatView.show(Prompt(profile)) },
+        widthReport = { columns -> ChatView.show(columns?.let(Notice::WidthSet) ?: Notice.NoSizeSent) },
+    )
     private val commandContext = CommandContext(
         fingerprint, clientAddress, terminal,
         propose = commandLog::propose,
@@ -71,7 +74,7 @@ internal class Visit(
 
     /** Shows the person the [events] of what happened to them. */
     fun showEvents(events: List<ChatEvent>) {
-        terminal.show(events.map(ChatView::show), Placement.Meanwhile(promptText()))
+        terminal.showMeanwhile(events.map(ChatView::show))
     }
 
     /**
@@ -84,19 +87,18 @@ internal class Visit(
 
     /** Tells the person the server is shutting down, and closes. */
     fun shutDown() {
-        show(Notice.ShuttingDown)
+        terminal.showLast(ChatView.show(Notice.ShuttingDown))
         close(LeaveReason.Shutdown)
     }
 
-    // Enter moved the cursor to a new line, so that line gets a prompt: one per call, however many lines
-    // the bytes hold. A line that ends the visit stops the rest, and gets none.
+    // A line that ends the visit stops the rest, and gets no prompt.
     private fun receive(bytes: ByteArray): LeaveReason? {
-        val typed = terminal.read(bytes)
-        for (line in typed.lines) {
-            withinMessageLimit { handle(parseLine(line)) }?.let { return it }
+        var leaveReason: LeaveReason? = null
+        terminal.read(bytes) { line ->
+            leaveReason = withinMessageLimit { handle(parseLine(line)) }
+            leaveReason == null
         }
-        if (typed.hasLineEnd) terminal.showPrompt(promptText())
-        return null
+        return leaveReason
     }
 
     // Returns why the line ends the visit, or null if it doesn't.
@@ -130,7 +132,7 @@ internal class Visit(
     // The person won't send anything more: for them, that's the same as a quit.
     private fun handleInputEnd(): LeaveReason {
         // So that what the client prints next doesn't follow the prompt.
-        terminal.show(emptyList(), Placement.Last)
+        terminal.showLast()
         return LeaveReason.Quit
     }
 
@@ -140,7 +142,5 @@ internal class Visit(
         return LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
     }
 
-    private fun show(notice: Notice) = terminal.show(ChatView.show(notice), notice.placement)
-
-    private fun promptText() = ChatView.show(Prompt(profile))
+    private fun show(notice: Notice) = terminal.show(ChatView.show(notice))
 }

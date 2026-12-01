@@ -4,7 +4,6 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -44,17 +43,11 @@ class ChatViewTest {
         assertEquals(listOf("* you are already alice"), text(Notice.NickUnchanged("alice")))
         assertEquals(listOf("* color set to red"), text(Notice.ColorChanged(NickColor.RED)))
         assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
-    }
-
-    @Test
-    fun `only the closing notices end the output and the rest reply`() {
-        val closing = setOf<Notice>(Notice.ShuttingDown)
-        val all = listOf(Notice.Help(listOf("x")), Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
-            Notice.Flooding, Notice.InputOverflow, Notice.NickNotAllowed, Notice.NickTaken("x"), Notice.NickChangeTaken("x"), Notice.NickChangeNotAllowed,
-            Notice.NickUnchanged("x"), Notice.ColorChanged(NickColor.RED), Notice.AlreadyLoggedIn, Notice.ShuttingDown)
-        for (notice in all) {
-            assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())
-        }
+        assertEquals(listOf("* press Enter to send your terminal size"), text(Notice.PressEnterForSize))
+        assertEquals(listOf("* width set to 60"), text(Notice.WidthSet(60)))
+        assertEquals(listOf("* your terminal didn't send its size, try /width <columns>"), text(Notice.NoSizeSent))
+        assertEquals(listOf("* rlwrap on"), text(Notice.RlwrapOn))
+        assertEquals(listOf("* rlwrap off"), text(Notice.RlwrapOff))
     }
 
     @Test

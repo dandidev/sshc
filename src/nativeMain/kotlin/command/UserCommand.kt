@@ -65,15 +65,25 @@ internal enum class UserCommand(
     },
     WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) {
-            if (argument.isEmpty()) return context.terminal.askWidth()
+            if (argument.isEmpty()) {
+                context.terminal.askWidth()
+                return context.show(Notice.PressEnterForSize)
+            }
             val columns = argument.toIntOrNull()
-            if (columns == null || !context.terminal.trySetWidth(columns)) context.show(usage())
+            val isSet = columns != null && context.terminal.trySetWidth(columns)
+            context.show(if (isSet) Notice.WidthSet(columns) else usage())
         }
     },
     RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) = when (argument.lowercase()) {
-            RLWRAP_ON -> context.terminal.turnRlwrapOn()
-            RLWRAP_OFF -> context.terminal.turnRlwrapOff()
+            RLWRAP_ON -> {
+                context.terminal.turnRlwrapOn()
+                context.show(Notice.RlwrapOn)
+            }
+            RLWRAP_OFF -> {
+                context.terminal.turnRlwrapOff()
+                context.show(Notice.RlwrapOff)
+            }
             else -> context.show(usage())
         }
     },
