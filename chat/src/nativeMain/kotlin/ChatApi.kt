@@ -1,41 +1,40 @@
 package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.internal.Chat
+import io.github.dandidev.sshc.chat.internal.LocalChat
 import io.github.dandidev.sshc.text.DisplayText.isVisible
 
-// The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s through
-// [ChatApi], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about
+// The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s to a
+// [Chat], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about
 // terminals or SSH.
 
-private const val FINGERPRINT_PREFIX = "SHA256:"
-private const val SHORT_FINGERPRINT_LENGTH = 8
 private const val NOTICE_MARK = '*'
 private const val REPLACEMENT_CHARACTER = '�' // what a byte that isn't UTF-8 became
 
 /**
- * The one way into the module: changes go in as [ChatCommand]s, what happened to the users comes out through
- * [takeEvents], and a user is named by the fingerprint of their key. It never calls the program back. Reactor thread
- * only.
+ * A chat: changes go in as [ChatCommand]s, what happened to the users comes out through [takeEvents], and a user is
+ * named by the fingerprint of their key. A deterministic state machine that never calls its user back; an interface,
+ * so that something else can stand before it. Reactor thread only.
  */
-public object ChatApi {
-    internal var chat = Chat() // behind it, so that tests can put another one there
-
+public interface Chat {
     /**
      * Applies [command] and returns what became of it: an [Admission] for a join, a [Renaming] for a wish for another
-     * nick, [CommandOutcome.ColorChanged] for a color, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
-     * changes nothing.
+     * nick, [CommandOutcome.ColorChanged] for a color, [CommandOutcome.Applied] for the rest. A command about someone
+     * not in the chat, or a join that is refused, changes nothing.
      */
-    public fun apply(command: ChatCommand): CommandOutcome = chat.apply(command)
+    public fun apply(command: ChatCommand): CommandOutcome
 
     /**
      * Returns the events not taken yet, by the fingerprint of the user they are to be shown to, each user's oldest
      * first, and empties them. Nothing is kept for someone who has left.
      */
-    public fun takeEvents(): Map<Fingerprint, List<ChatEvent>> = chat.takeEvents()
+    public fun takeEvents(): Map<Fingerprint, List<ChatEvent>>
 
     /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    public fun profileOrNull(fingerprint: Fingerprint): Profile? = chat.profileOrNull(fingerprint)
+    public fun profileOrNull(fingerprint: Fingerprint): Profile?
 }
+
+/** Returns a new, empty chat that applies each command at once. */
+public fun Chat(): Chat = LocalChat()
 
 /**
  * The fingerprint of a user's key, "SHA256:...", which names the user in the chat: one key is one person. A type of its
@@ -45,7 +44,7 @@ public value class Fingerprint(public val text: String)
 
 /**
  * One change of the chat's state, as data, so that every node can apply the same commands in the same order and
- * get the same state. Whatever is random or depends on time comes in the command; [ChatApi.apply] adds none.
+ * get the same state. Whatever is random or depends on time comes in the command; [Chat.apply] adds none.
  */
 public sealed interface ChatCommand {
     /** The fingerprint of the key of the user the command is about. */
@@ -72,7 +71,7 @@ public sealed interface ChatCommand {
 }
 
 /**
- * What [ChatApi.apply] answers a command with, given at the moment it decides, so that whoever asked learns what became
+ * What [Chat.apply] answers a command with, given at the moment it decides, so that whoever asked learns what became
  * of the command without reading anyone's events.
  */
 public sealed interface CommandOutcome {
@@ -164,10 +163,6 @@ public object NickPolicy {
         nick.isNotEmpty() && isVisible(nick) && REPLACEMENT_CHARACTER !in nick &&
             codePointCount(nick) <= MAX_NICK_LENGTH &&
             !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != NOTICE_MARK
-
-    /** Returns the part of [fingerprint] that's short enough to show next to a name. */
-    public fun shortFingerprint(fingerprint: Fingerprint): String =
-        fingerprint.text.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 }
 
 // A visible text has whole surrogate pairs only, so each low surrogate ends one character above U+FFFF.

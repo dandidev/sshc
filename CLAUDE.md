@@ -10,18 +10,18 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`). Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them (`EventLoop`, `VisitRegistry`, `Visit`, `ChatView`, the protections, `Main`, `ShutdownSignal`) and the functional, screen and load tests.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `FloodGuard`, `ChatView` (the screen's words), `VisitLog` (the log's words); `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
 ## Rules the design depends on
 - **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
-- **`Log`, `SshApi` and `ChatApi` are objects,** called by name: the exceptions to dependencies coming through the constructor. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
+- **`Log` is an object,** called by name: the one exception to dependencies coming through the constructor, which is how the program's `SshServer` and `Chat` come. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
 - **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
 - **The signal handler is C only** (`shutdownsignal.def`): a Kotlin `staticCFunction` can crash a thread that is still starting.
-- **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind `SshApi`.
+- **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
 - Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :chat:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
@@ -53,9 +53,9 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Thread ownership:** each mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads. A new thread only for something that blocks.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
-- **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshApi.start` takes: it calls them and takes their events.
+- **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshServer.startOrNull` takes: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
-- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. `ssh` and `chat` show one API file each: a public object over a hidden `open` class that tests can replace; the program's test compilation is a friend of both modules (`build.gradle.kts`), so nothing more is public.
+- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. `ssh` and `chat` show one API file each: a public interface and its factory, over hidden classes; the program's tests put their own in its place or wrap it by delegation.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.
@@ -76,7 +76,7 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
 | `close` / `stop` | free native resources, at once (`closeNow`) / end the server | `release` |
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
-| `send` / `queue` / `flush` / `post` | the `SshApi` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
+| `send` / `queue` / `flush` / `post` | the `SshServer` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
 | `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |
 | `message` / `sshMessage` | a chat message / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |

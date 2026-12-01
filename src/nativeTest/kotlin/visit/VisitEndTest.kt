@@ -1,126 +1,146 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.ChatApi
+import io.github.dandidev.sshc.FakeSshServer
+import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.commandlog.CommandLog
-import io.github.dandidev.sshc.fakeSshServer
-import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.receive
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.takeChatEvents
-import io.github.dandidev.sshc.username
+import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
+import io.github.dandidev.sshc.view.SHUTDOWN_NOTICE
+import io.github.dandidev.sshc.visitlog.DropReason
+import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.visitlog.VisitLog
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** What ends a visit, and why: the program's decisions over a fake client and a real chat. */
+/** What ends a visit, and what its end does, over a fake client and a real chat. */
 class VisitEndTest {
-    private val ssh = fakeSshServer().also { freshChat() }
-    private val proposed = mutableListOf<ChatCommand>()
-    private val commandLog = object : CommandLog {
-        override fun propose(command: ChatCommand): CommandOutcome {
-            proposed += command
-            return ChatApi.apply(command)
-        }
-    }
+    private val ssh = FakeSshServer()
+    private val chat = RecordingChat()
     private val client = ssh.client("alice")
 
     // Another person in the chat, to see what reaches it.
-    private val bob = join("bob").also { takeChatEvents(it) }
+    private val bob = join("bob").also { chat.takeEvents(it) }
 
     // Returns the fingerprint of the person who came in.
     private fun join(username: String): Fingerprint {
         val fingerprint = Fingerprint("SHA256:$username")
-        commandLog.propose(ChatCommand.Join(fingerprint, username, NickColor.RED))
+        chat.apply(ChatCommand.Join(fingerprint, username, NickColor.RED))
         return fingerprint
     }
 
-    private fun connect() = Visit(
-        client.id, client.clientAddress, join("alice"), commandLog, FloodGuard(clock = { Duration.ZERO }),
-        pickColor = { NickColor.RED },
-    )
+    private fun connect(): Visit {
+        val alice = join("alice")
+        return Visit(
+            client.id, alice, VisitLog(client.clientAddress, alice), ssh, chat, FloodGuard(clock = { Duration.ZERO }),
+            pickColor = { NickColor.RED },
+        )
+    }
 
     // The messages bob was shown since the last call.
-    private fun bobHeard(): List<String> = takeChatEvents(bob).filterIsInstance<ChatEvent.Said>().map { it.text }
+    private fun bobHeard(): List<String> = chat.takeEvents(bob).filterIsInstance<ChatEvent.Said>().map { it.text }
 
     @Test
     fun `what the client sent reaches the chat and does not end the visit`() {
         val visit = connect()
-        assertNull(visit.receive(client.sends("hello\r")))
+        assertNull(visit.handle(client.sends("hello\r")))
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `what the client sent before its end of input still counts and the end is a quit`() {
         val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.receive(client.sends("hello\r", isEndOfInput = true)))
+        assertEquals(LeaveReason.Quit, visit.handle(client.sends("hello\r", isEndOfInput = true)))
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `the chat's output is sent`() {
         val visit = connect()
-        visit.showEvents()
+        visit.showEvents(chat)
         assertTrue("Welcome" in client.takeSentText())
     }
 
     @Test
     fun `a quit ends the visit and what comes after it in the same input is ignored`() {
         val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.receive(client.sends("/quit\rlate\r")))
+        assertEquals(LeaveReason.Quit, visit.handle(client.sends("/quit\rlate\r")))
         assertEquals(emptyList(), bobHeard())
     }
 
     @Test
     fun `the end of input is a quit`() {
         val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.receive(client.endsInput()))
+        assertEquals(LeaveReason.Quit, visit.handle(client.endsInput()))
     }
 
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
         val visit = connect()
-        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.handleOverflow(Buffer.OUTPUT))
+        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.handle(client.overflows(Buffer.OUTPUT)))
     }
 
     @Test
     fun `input over the limit drops the client and tells it why`() {
         val visit = connect()
-        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.handleOverflow(Buffer.INPUT))
+        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.handle(client.overflows(Buffer.INPUT)))
         val sent = client.takeSentText()
         assertEquals(1, sent.split(INPUT_OVERFLOW_NOTICE).size - 1, sent)
     }
 
     @Test
-    fun `closing after a quit tells the client exit status 0`() {
+    fun `a lost connection ends the visit with libssh's explanation`() {
         val visit = connect()
-        visit.close(LeaveReason.Quit)
+        assertEquals(LeaveReason.Lost("gone"), visit.handle(client.ends("gone")))
+    }
+
+    @Test
+    fun `an end has the person leave the chat and logs why`() {
+        val visit = connect()
+        takeLogged()
+        visit.end(LeaveReason.Quit)
+        assertNull(chat.profileOrNull(visit.fingerprint))
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
+    }
+
+    @Test
+    fun `ending after a quit tells the client exit status 0`() {
+        val visit = connect()
+        visit.end(LeaveReason.Quit)
         assertTrue(client.isClosed)
         assertEquals(0, client.closeStatus)
     }
 
     @Test
-    fun `closing a drop closes the client without an exit status`() {
+    fun `ending a drop closes the client without an exit status`() {
         val visit = connect()
-        visit.close(LeaveReason.Dropped(DropReason.NOT_READING))
+        visit.end(LeaveReason.Dropped(DropReason.NOT_READING))
         assertTrue(client.isClosed)
         assertNull(client.closeStatus)
     }
 
     @Test
-    fun `a shutdown tells the person and closes the client`() {
+    fun `only a shutdown is told to the person as it ends the visit`() {
         val visit = connect()
-        visit.shutDown()
-        assertTrue("server shutting down" in client.takeSentText())
+        client.takeSentText()
+        visit.end(LeaveReason.Quit)
+        assertEquals("", client.takeSentText())
+    }
+
+    @Test
+    fun `a shutdown tells the person on a line of its own and closes the client`() {
+        val visit = connect()
+        client.takeSentText()
+        visit.end(LeaveReason.Shutdown)
+        assertEquals("\r\n$SHUTDOWN_NOTICE\r\n", client.takeSentText())
         assertTrue(client.isClosed)
     }
 }

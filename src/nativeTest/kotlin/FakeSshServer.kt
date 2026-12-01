@@ -1,21 +1,21 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApiEvent
-import io.github.dandidev.sshc.ssh.internal.LibSshServer
+import io.github.dandidev.sshc.ssh.ConnectionEvent
+import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
 /**
- * A server without libssh, to stand behind `SshApi`: it makes the clients and passes what is done to one on to its [FakeClient]: a test lines
+ * A server without libssh, in the place of a real one: it makes the clients and passes what is done to one on to its [FakeClient]: a test lines
  * up what happens in each round as events, and reads how long the reactor was let wait. Once the rounds run out, the
  * reactor is told to shut down.
  */
-internal class FakeSshServer : LibSshServer() {
+internal class FakeSshServer : SshServer {
     /** What happens while the reactor waits, one per round, oldest first; each adds to [events]. */
     val rounds = ArrayDeque<() -> Unit>()
 
     /** The events the current round reports, in order. */
-    val events = mutableListOf<SshApiEvent>()
+    val events = mutableListOf<ConnectionEvent>()
 
     /** The timeout of every wait, in order. */
     val timeouts = mutableListOf<Duration>()
@@ -34,15 +34,7 @@ internal class FakeSshServer : LibSshServer() {
     /** What the reactor gets as its shutdown request. */
     fun tryConsumeShutdownRequest(): Boolean = isShutdownRequested.also { isShutdownRequested = false }
 
-    override fun start(
-        port: String,
-        hostkey: String,
-        maxConnections: Int,
-        wakeFd: Int,
-        clock: () -> Duration,
-    ): Boolean = true
-
-    override fun awaitEvents(timeout: Duration): List<SshApiEvent> {
+    override fun awaitEvents(timeout: Duration): List<ConnectionEvent> {
         timeouts += timeout
         val round = rounds.removeFirstOrNull()
         if (round == null) isShutdownRequested = true else round()

@@ -3,12 +3,19 @@ package io.github.dandidev.sshc.ssh.behaviour
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import io.github.dandidev.sshc.ssh.internal.SshChannel
 import io.github.dandidev.sshc.ssh.internal.SshSession
+import kotlin.time.Duration
 
 /**
  * The program's own [LibSshServer] with all that is libssh's, whose sends a test can watch, so that it can choose what
  * happens just before one. Test thread only.
  */
-internal class WatchedServer : LibSshServer() {
+internal class WatchedServer(
+    port: String,
+    hostkey: String,
+    maxConnections: Int,
+    wakeFd: Int,
+    clock: () -> Duration,
+) : LibSshServer(port, hostkey, maxConnections, wakeFd, clock) {
     /** The channels of the clients, in the order their logins opened them. */
     val channels = mutableListOf<WatchedChannel>()
 

@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.behaviour
 
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -15,6 +15,9 @@ import platform.posix.usleep
 private val LOGIN_STEP_TIMEOUT = 5.seconds
 private const val TURN_PAUSE_MICROSECONDS = 1000u
 
+/** What makes a server of the program's, as its constructor does. */
+internal typealias ServerFactory = (String, String, Int, Int, () -> Duration) -> LibSshServer
+
 /**
  * The program's own [LibSshServer] listening on a free loopback port with a host key of its own, for the tests of what
  * it joins and frees. Its clock stands still at [now] until a test moves it. It closes the server, the [wake] sockets
@@ -22,8 +25,7 @@ private const val TURN_PAUSE_MICROSECONDS = 1000u
  */
 internal class RunningServer(
     maxConnections: Int = DEFAULT_MAX_CONNECTIONS,
-    /** The server under test, listening. */
-    val server: LibSshServer = LibSshServer(),
+    create: ServerFactory = ::LibSshServer,
 ) {
     private val directory = createTempDirectory()
     private val hostKeyPath = "$directory/hostkey"
@@ -37,17 +39,21 @@ internal class RunningServer(
     /** The sockets whose watched end the server was given to wake on. */
     val wake = SocketPair()
 
+    /** The server under test, listening. */
+    val server: LibSshServer
+
     init {
-        val hostKey = hostKeyPath.also { writeHostKey(it) }
-        check(server.start(port.toString(), hostKey, maxConnections, wake.watched, { now })) { "the server could not listen" }
+        writeHostKey(hostKeyPath)
+        server = create(port.toString(), hostKeyPath, maxConnections, wake.watched, { now })
+        check(server.tryStart()) { "the server could not listen" }
     }
 
     /** Takes turns with [client] and the server until the login is done, and returns what the server reported of it. */
-    fun logIn(client: RawClient): SshApiEvent.LoggedIn {
+    fun logIn(client: RawClient): ConnectionEvent.LoggedIn {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.step()
-            server.awaitEvents(Duration.ZERO).filterIsInstance<SshApiEvent.LoggedIn>().firstOrNull()?.let { return it }
+            server.awaitEvents(Duration.ZERO).filterIsInstance<ConnectionEvent.LoggedIn>().firstOrNull()?.let { return it }
             check(start.elapsedNow() < LOGIN_STEP_TIMEOUT) { "the login did not finish within $LOGIN_STEP_TIMEOUT" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }

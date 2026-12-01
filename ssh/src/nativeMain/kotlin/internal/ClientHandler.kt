@@ -2,7 +2,7 @@ package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 
 /**
  * The logged-in clients, the only place their connections are kept, each under its [ClientId]: it acts on them, sends
@@ -51,5 +51,5 @@ internal class ClientHandler {
 
     /** Takes what happened to the clients since the last call, in the order they logged in. */
     // Over a copy, as a connection that has ended takes itself out.
-    fun takeEvents(): List<SshApiEvent> = connections.values.toList().flatMap { it.takeEvents() }
+    fun takeEvents(): List<ConnectionEvent> = connections.values.toList().flatMap { it.takeEvents() }
 }

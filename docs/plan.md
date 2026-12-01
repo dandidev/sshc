@@ -17,7 +17,7 @@ Rooms, private conversations and three nodes. **Not built.** What runs today: [h
 
 ## Three nodes
 
-The chat is deterministic and changed only by `ChatCommand`s proposed to a `CommandLog`, which applies them at once today. With Raft it applies them after a majority.
+The chat is deterministic and changed only by the `ChatCommand`s given to `Chat.apply`, which applies them at once today. With Raft another `Chat` stands before it and applies them after a majority.
 
 - **Replicated:** users, rooms, who is logged in where.
 - **Local:** connection, terminal, visit, message limit.
@@ -29,7 +29,7 @@ The chat is deterministic and changed only by `ChatCommand`s proposed to a `Comm
 ## Open
 
 - Raft itself: library or own, node links, snapshots.
-- `VisitRegistry.openOrNull` and `/nick` expect the answer at once; they must wait for the applied command.
+- `Doorman.admitOrNull` and `/nick` expect the answer at once; they must wait for the applied command.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes must not pile up.

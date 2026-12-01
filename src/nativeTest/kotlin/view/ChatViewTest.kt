@@ -4,7 +4,6 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -29,7 +28,7 @@ class ChatViewTest {
     @Test
     fun `shows every notice`() {
         fun text(notice: Notice) = ChatView.show(notice).map { it.plain }
-        assertEquals(listOf("* /quit  leave"), text(Notice.Help(listOf("* /quit  leave"))))
+        assertEquals(listOf("* /quit leave"), text(Notice.Help(listOf(HelpEntry("/quit", "leave")))))
         assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
         assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
         assertEquals(listOf("* unknown color — try: red, blue"), text(Notice.UnknownColor(listOf("red", "blue"))))
@@ -44,27 +43,31 @@ class ChatViewTest {
         assertEquals(listOf("* you are already alice"), text(Notice.NickUnchanged("alice")))
         assertEquals(listOf("* color set to red"), text(Notice.ColorChanged(NickColor.RED)))
         assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
+        assertEquals(listOf("* press Enter to send your terminal size"), text(Notice.PressEnterForSize))
+        assertEquals(listOf("* width set to 60"), text(Notice.WidthSet(60)))
+        assertEquals(listOf("* your terminal didn't send its size, try /width <columns>"), text(Notice.NoSizeSent))
+        assertEquals(listOf("* rlwrap on"), text(Notice.RlwrapOn))
+        assertEquals(listOf("* rlwrap off"), text(Notice.RlwrapOff))
     }
 
     @Test
-    fun `only the closing notices end the output and the rest reply`() {
-        val closing = setOf<Notice>(Notice.ShuttingDown)
-        val all = listOf(Notice.Help(listOf("x")), Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
-            Notice.Flooding, Notice.InputOverflow, Notice.NickNotAllowed, Notice.NickTaken("x"), Notice.NickChangeTaken("x"), Notice.NickChangeNotAllowed,
-            Notice.NickUnchanged("x"), Notice.ColorChanged(NickColor.RED), Notice.AlreadyLoggedIn, Notice.ShuttingDown)
-        for (notice in all) {
-            assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())
-        }
+    fun `help is shown in two aligned columns`() {
+        // The longest comes last, so that every entry has to count for the width.
+        val entries = listOf(HelpEntry("/quit", "leave"), HelpEntry("/nick <name>", "change your name"))
+        assertEquals(
+            listOf("* /quit        leave", "* /nick <name> change your name"),
+            ChatView.show(Notice.Help(entries)).map { it.plain },
+        )
     }
 
     @Test
     fun `the prompt is the colored nick and a colon`() {
-        assertEquals(StyledText(name, Span(": ")), ChatView.show(Prompt(alice)))
+        assertEquals(StyledText(name, Span(": ")), ChatView.prompt(alice))
     }
 
     @Test
     fun `every nick color has a color of its own on the terminal`() {
-        val colors = NickColor.entries.map { ChatView.show(Prompt(Profile("x", it))).spans.first().color }
+        val colors = NickColor.entries.map { ChatView.prompt(Profile("x", it)).spans.first().color }
         assertEquals(colors.size, colors.toSet().size)
     }
 }
