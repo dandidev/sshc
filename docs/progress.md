@@ -1,6 +1,6 @@
 # Progress
 
-State (2026-11-26): `v0.1.0` is tagged; since then `ssh` and `chat` each have one API object (`SshApi`, `ChatApi`) over a hidden class, and the program joins them.
+State (2026-12-01): `v0.1.0` is tagged; since then `ssh` and `chat` each have one API object (`SshApi`, `ChatApi`) over a hidden class, and the program joins them. The rule for shown text is a module of its own (`text`), and the program is grouped into packages that depend one way.
 
 This file holds the only task list. A finished task leaves it; a new one goes in only after the user has decided on it.
 
@@ -26,6 +26,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - A flood of login lines could push useful lines out of the log queue.
 - Hypotheses: an expensive key exchange stalls the loop; bad startup arguments aren't checked.
 - No ignore, kick, idle timeout, systemd unit, CI or `/who`.
+- `LifecycleFunctionalTest` "an exception nobody catches..." failed once after 10 s in a full run, in the same run as another failure; alone and 10 times over it passed. Cause unknown.
 
 ## Decisions
 | Decision | Why |
@@ -38,6 +39,11 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | One public API object per module, hidden class behind it | one obvious way in; the module's tests replace the class |
+| `DisplayText` is a module of its own, `text` | the chat and the log need the rule, not a screen |
+| The program's packages depend one way: `visit` → `command` → `view` | the file list tells where a typed line goes |
+| A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
+| Replies wrap at the width, as events do | a long reply broke words |
+| A key's fingerprint is a `Fingerprint` in the chat and the program | it can't be mistaken for a nick |
 | Only data crosses an API and modules don't call back, but for the clock `SshApi.start` takes | the program alone connects them |
 | Per-IP limits are the firewall's | the kernel counts without our code |
 | A lost connection leaves at once; a second login of a key in the chat is refused | one owner per decision |
