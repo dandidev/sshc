@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc.visitlog
 
 import io.github.dandidev.sshc.chat.Admission
-import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Renaming
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.username
 import kotlin.test.BeforeTest
@@ -10,10 +11,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 private const val WHO = "INFO 203.0.113.7:50001 SHA256:alice"
+private val RULES = NickRules(maxLength = 24, reservedFirst = '*')
 
 /** The words the log gets about one person's visit. */
 class VisitLogTest {
-    private val log = VisitLog("203.0.113.7:50001", Fingerprint("SHA256:alice"))
+    private val log = VisitLog("203.0.113.7:50001", fingerprint("alice"))
 
     @BeforeTest
     fun emptyTheLog() {
@@ -28,7 +30,7 @@ class VisitLogTest {
 
     @Test
     fun `each refusal is logged with the user name and why`() {
-        log.joined(Admission.NickNotAllowed, username("ali\u0007ce"))
+        log.joined(Admission.NickNotAllowed(RULES), username("ali\u0007ce"))
         log.joined(Admission.AlreadyIn, username("alice"))
         log.joined(Admission.NickTaken("ALICE"), username("ALICE"))
         val expected = listOf(
@@ -43,7 +45,7 @@ class VisitLogTest {
     fun `each answer to a wish for another nick is logged with the old nick`() {
         log.renamed("carol", Renaming.Renamed("alice", "carol"))
         log.renamed("bob", Renaming.NickTaken("alice"))
-        log.renamed("*x", Renaming.NickNotAllowed("alice"))
+        log.renamed("*x", Renaming.NickNotAllowed("alice", RULES))
         log.renamed("alice", Renaming.Unchanged("alice"))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",

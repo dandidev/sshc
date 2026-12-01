@@ -1,9 +1,12 @@
-package io.github.dandidev.sshc.view
+package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.screen.HelpEntry
+import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -14,7 +17,7 @@ import kotlin.test.assertEquals
 class ChatViewTest {
     private val alice = Profile("alice", NickColor.RED)
     private val name = Span("alice", TextColor.RED)
-    private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg")
+    private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg", short = "atfHV/ye")
 
     @Test
     fun `shows every event`() {
@@ -35,19 +38,20 @@ class ChatViewTest {
         assertEquals(listOf(TOO_MANY_MESSAGES_NOTICE), text(Notice.TooManyMessages))
         assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
-        assertEquals(listOf(NICK_NOT_ALLOWED_NOTICE), text(Notice.NickNotAllowed))
+        // The rules come with the refusal, whatever they are.
+        val rules = NickRules(maxLength = 7, reservedFirst = '#')
+        val rule = "only visible characters, at most 7, no space at either end and no # at the start"
+        assertEquals(
+            listOf("* this name is not allowed ($rule), please connect with another one"),
+            text(Notice.NickNotAllowed(rules)),
+        )
         assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
         assertEquals(listOf("* name 'alice' is taken, please connect with another one"), text(Notice.NickTaken("alice")))
         assertEquals(listOf("* name 'bob' is taken"), text(Notice.NickChangeTaken("bob")))
-        assertEquals(listOf(NICK_CHANGE_NOT_ALLOWED_NOTICE), text(Notice.NickChangeNotAllowed))
+        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed(rules)))
         assertEquals(listOf("* you are already alice"), text(Notice.NickUnchanged("alice")))
         assertEquals(listOf("* color set to red"), text(Notice.ColorChanged(NickColor.RED)))
         assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
-        assertEquals(listOf("* press Enter to send your terminal size"), text(Notice.PressEnterForSize))
-        assertEquals(listOf("* width set to 60"), text(Notice.WidthSet(60)))
-        assertEquals(listOf("* your terminal didn't send its size, try /width <columns>"), text(Notice.NoSizeSent))
-        assertEquals(listOf("* rlwrap on"), text(Notice.RlwrapOn))
-        assertEquals(listOf("* rlwrap off"), text(Notice.RlwrapOff))
     }
 
     @Test

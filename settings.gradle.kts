@@ -3,4 +3,4 @@ plugins {
 }
 rootProject.name = "sshc"
 
-include(":ssh", ":text", ":terminal", ":chat", ":log")
+include(":ssh", ":text", ":terminal", ":chat", ":screen", ":log")

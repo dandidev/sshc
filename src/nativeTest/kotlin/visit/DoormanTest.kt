@@ -4,12 +4,12 @@ import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
-import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.ALREADY_LOGGED_IN_NOTICE
+import io.github.dandidev.sshc.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.fingerprint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,7 +37,7 @@ class DoormanTest {
         val visit = admit(client)
         assertNotNull(visit)
         assertEquals(client.id, visit.client)
-        assertEquals(Fingerprint("SHA256:alice"), visit.fingerprint)
+        assertEquals(fingerprint("alice"), visit.fingerprint)
         assertEquals(false, client.isClosed)
     }
 
@@ -51,7 +51,7 @@ class DoormanTest {
     fun `a join is given to the chat with the picked color`() {
         admit(ssh.client("alice"))
         assertEquals(listOf(NickColor.CYAN), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.color })
-        assertEquals(NickColor.CYAN, chat.profileOrNull(Fingerprint("SHA256:alice"))?.color)
+        assertEquals(NickColor.CYAN, chat.profileOrNull(fingerprint("alice"))?.color)
     }
 
     @Test

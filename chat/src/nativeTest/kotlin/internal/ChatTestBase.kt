@@ -6,12 +6,19 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.assertNotNull
 
+/** Returns the fingerprint of the key of the user called [name]. */
+internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
+
 /** What the tests of the chat share: a chat, the users as a test follows them, and the commands every test applies. */
 abstract class ChatTestBase {
-    internal val chat = Chat()
+    internal val chat = Chat(reservedFirst = '*')
+
+    /** What the chat tells someone it refuses a name. */
+    protected val rules = NickRules(MAX_NICK_LENGTH, reservedFirst = '*')
     private val shown = mutableMapOf<Fingerprint, MutableList<ChatEvent>>()
 
     /** A user followed by their key, with what the chat has for them. */
@@ -27,10 +34,10 @@ abstract class ChatTestBase {
     }
 
     /** Asks the chat to let [wantedNick] in with the key [fingerprint], and returns what it made of that. */
-    protected fun tryJoin(wantedNick: String, fingerprint: Fingerprint = Fingerprint("SHA256:$wantedNick")): Admission =
+    protected fun tryJoin(wantedNick: String, fingerprint: Fingerprint = fingerprint(wantedNick)): Admission =
         chat.apply(ChatCommand.Join(fingerprint, wantedNick, NickColor.RED)) as Admission
 
-    protected fun join(wantedNick: String, fingerprint: Fingerprint = Fingerprint("SHA256:$wantedNick")): Person {
+    protected fun join(wantedNick: String, fingerprint: Fingerprint = fingerprint(wantedNick)): Person {
         tryJoin(wantedNick, fingerprint)
         assertNotNull(chat.profileOrNull(fingerprint), wantedNick)
         return Person(fingerprint)

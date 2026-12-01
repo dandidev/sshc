@@ -8,7 +8,7 @@ package io.github.dandidev.sshc.screen
  *
  * @property rows the rows from the top, without the empty rows below the last written one.
  */
-data class Screen(val rows: List<String>) {
+data class TmuxScreen(val rows: List<String>) {
     /** How many rows are exactly [row]. */
     fun count(row: String): Int = rows.count { it == row }
 
@@ -19,7 +19,7 @@ data class Screen(val rows: List<String>) {
      * Null if this screen is [expected], otherwise both side by side, with a mark on each row that
      * differs. Spaces at the end of a row don't count: a terminal doesn't show them.
      */
-    fun differenceOrNull(expected: Screen): String? {
+    fun differenceOrNull(expected: TmuxScreen): String? {
         if (rows == expected.rows) return null
         val height = maxOf(rows.size, expected.rows.size)
         val width = maxOf(EXPECTED_HEADER.length, expected.rows.maxOfOrNull { it.length } ?: 0)
@@ -40,9 +40,9 @@ data class Screen(val rows: List<String>) {
         private const val MISSING_ROW = "~"
 
         /** The screen in [text], as tmux prints it: one row a line, the empty ones at the bottom dropped. */
-        fun of(text: String): Screen = Screen(text.lines().map(String::trimEnd).dropLastWhile(String::isEmpty))
+        fun of(text: String): TmuxScreen = TmuxScreen(text.lines().map(String::trimEnd).dropLastWhile(String::isEmpty))
 
         /** A screen written out in a test, one row an argument. */
-        fun of(vararg rows: String): Screen = Screen(rows.map(String::trimEnd).dropLastWhile(String::isEmpty))
+        fun of(vararg rows: String): TmuxScreen = TmuxScreen(rows.map(String::trimEnd).dropLastWhile(String::isEmpty))
     }
 }

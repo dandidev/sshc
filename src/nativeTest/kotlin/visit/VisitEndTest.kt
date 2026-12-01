@@ -10,8 +10,9 @@ import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
-import io.github.dandidev.sshc.view.SHUTDOWN_NOTICE
+import io.github.dandidev.sshc.INPUT_OVERFLOW_NOTICE
+import io.github.dandidev.sshc.SHUTDOWN_NOTICE
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
@@ -32,7 +33,7 @@ class VisitEndTest {
 
     // Returns the fingerprint of the person who came in.
     private fun join(username: String): Fingerprint {
-        val fingerprint = Fingerprint("SHA256:$username")
+        val fingerprint = fingerprint(username)
         chat.apply(ChatCommand.Join(fingerprint, username, NickColor.RED))
         return fingerprint
     }

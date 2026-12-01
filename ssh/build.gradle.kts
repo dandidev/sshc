@@ -25,7 +25,8 @@ kotlin {
     sourceSets {
         nativeMain.dependencies {
             implementation(project(":log"))
-            implementation(project(":text"))
+            // Its text crosses this module's contract, so whoever uses it sees them.
+            api(project(":text"))
         }
         nativeTest.dependencies {
             implementation(kotlin("test"))

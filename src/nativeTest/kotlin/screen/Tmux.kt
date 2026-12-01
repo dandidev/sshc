@@ -48,7 +48,7 @@ class Tmux {
     fun press(name: String, key: String, times: Int = 1) = run(listOf("send-keys", "-t", name) + List(times) { key })
 
     /** What [name]'s window shows now, without colors. */
-    fun capture(name: String): Screen = Screen.of(run(listOf("capture-pane", "-p", "-t", name)))
+    fun capture(name: String): TmuxScreen = TmuxScreen.of(run(listOf("capture-pane", "-p", "-t", name)))
 
     /** Where the cursor is in [name]'s window: column and row, from 0. */
     fun cursor(name: String): Pair<Int, Int> {

@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
-import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +24,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Chat(),
+            Chat(Screen.NOTICE_MARK),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )

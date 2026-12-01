@@ -28,8 +28,9 @@ internal class FakeSshServer : SshServer {
         name: String = "alice",
         clientAddress: String = "203.0.113.7:50001",
         keyFingerprint: String = "SHA256:$name",
+        shortKeyFingerprint: String = name,
     ): FakeClient =
-        FakeClient(ClientId(clients.size + 1L), name, clientAddress, keyFingerprint).also { clients[it.id] = it }
+        FakeClient(ClientId(clients.size + 1L), name, clientAddress, keyFingerprint, shortKeyFingerprint).also { clients[it.id] = it }
 
     /** What the reactor gets as its shutdown request. */
     fun tryConsumeShutdownRequest(): Boolean = isShutdownRequested.also { isShutdownRequested = false }

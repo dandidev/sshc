@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.view.Notice
+import io.github.dandidev.sshc.screen.Notice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

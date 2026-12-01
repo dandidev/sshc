@@ -391,6 +391,7 @@ class LibSshServerRoundTest {
         val client = logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().client
         assertEquals("alice", client.username.toText())
         assertEquals("SHA256:alice", client.keyFingerprint)
+        assertEquals("alice", client.shortKeyFingerprint)
         assertEquals(ALICE_ADDRESS, client.address)
         assertTrue(round().none { it is ConnectionEvent.LoggedIn }, "handed over once")
     }
