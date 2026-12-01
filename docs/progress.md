@@ -46,6 +46,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
 | The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
+| The log is one object, `Log`, for writing, quoting and starting the thread; how bytes are written out safely is the `text`'s | each module has one way in |
 | `ssh` gives a key's fingerprint with its short form, which the chat carries to the screen | only the one who makes the fingerprint knows its format |
 | A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
 | Replies wrap at the width, as events do | a long reply broke words |

@@ -13,14 +13,14 @@ class LogTest {
     // The log is the process's own, so what an earlier test left in it goes first.
     @BeforeTest
     fun emptyTheLog() {
-        LogOutput.takeQueued()
+        Log.takeQueued()
     }
 
     // The one line [log] queued, without its time, which has to be the time of the call.
     private fun logged(log: () -> Unit): String {
         val before = Clock.System.now()
         log()
-        val line = LogOutput.takeQueued().single()
+        val line = Log.takeQueued().single()
         val time = Instant.parse(line.substringBefore(' '))
         assertEquals(true, time in before..Clock.System.now(), line)
         return line.substringAfter(' ')

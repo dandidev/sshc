@@ -20,7 +20,7 @@ public object Utf8 {
      * RFC 3629, so that an overlong form, a surrogate, a code point above U+10FFFF and a cut-off sequence are bytes,
      * not text.
      */
-    public fun sequenceLengthAt(bytes: ByteArray, start: Int): Int {
+    internal fun sequenceLengthAt(bytes: ByteArray, start: Int): Int {
         val lead = bytes[start].toInt() and BYTE_MASK
         val length = lengthLedBy(lead)
         if (length <= 1) return length

@@ -4,7 +4,6 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.log.LogOutput
 import io.github.dandidev.sshc.native.ShutdownSignal
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.SshServer
@@ -37,7 +36,7 @@ private fun exitWithUsage(): Nothing {
 
 // Ends the process once the log is written, which says why it ends.
 private fun exitAfterLog(status: Int): Nothing {
-    LogOutput.stop()
+    Log.stop()
     exitProcess(status)
 }
 
@@ -56,7 +55,7 @@ fun main(args: Array<String>) {
         ?: DEFAULT_MAX_CONNECTIONS
     signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
 
-    LogOutput.start() // first, as the server logs from its start
+    Log.start() // first, as the server logs from its start
     logUnhandledExceptions()
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
@@ -81,6 +80,6 @@ fun main(args: Array<String>) {
     server.stop() // with the logins still in progress, once the reactor no longer runs
 
     Log.info(ProgramLogEvent.STOP, "server stopped")
-    LogOutput.stop()
+    Log.stop()
     exitProcess(0) // the log thread may still be stuck in a stalled write
 }
