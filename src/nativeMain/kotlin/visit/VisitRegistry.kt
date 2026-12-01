@@ -1,14 +1,19 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.ChatView
+import io.github.dandidev.sshc.view.Notice
 
 private const val EXIT_STATUS_REFUSED = 1
 private const val NO_ERROR = "no error"
@@ -27,7 +32,7 @@ internal class VisitRegistry(
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = linkedMapOf<ClientId, Visit>()
-    private val visitsByFingerprint = mutableMapOf<String, Visit>() // the same visits, for the chat's events
+    private val visitsByFingerprint = mutableMapOf<Fingerprint, Visit>() // the same visits, for the chat's events
 
     val all: Collection<Visit> get() = visits.values
 
@@ -36,7 +41,8 @@ internal class VisitRegistry(
      * told why and closed. The answer of the chat is logged either way.
      */
     fun openOrNull(client: Client): Visit? {
-        val admission = commandLog.propose(ChatCommand.Join(client.keyFingerprint, client.username.toText(), pickColor()))
+        val fingerprint = Fingerprint(client.keyFingerprint)
+        val admission = commandLog.propose(ChatCommand.Join(fingerprint, client.username.toText(), pickColor()))
         check(admission is Admission) { "a join is answered with an admission" }
         logAdmission(client, admission)
         when (admission) {
@@ -45,14 +51,14 @@ internal class VisitRegistry(
             Admission.AlreadyIn -> return refuse(client.id, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client.id, Notice.NickTaken(admission.nick))
         }
-        val visit = Visit(client.id, client.address, client.keyFingerprint, commandLog, floodGuard, pickColor)
+        val visit = Visit(client.id, client.address, fingerprint, commandLog, floodGuard, pickColor)
         visits[client.id] = visit
-        visitsByFingerprint[client.keyFingerprint] = visit
+        visitsByFingerprint[fingerprint] = visit
         return visit
     }
 
     /** Returns the visit of the person in the chat with the key [fingerprint], or null if there is none. */
-    fun visitOrNull(fingerprint: String): Visit? = visitsByFingerprint[fingerprint]
+    fun visitOrNull(fingerprint: Fingerprint): Visit? = visitsByFingerprint[fingerprint]
 
     /** Returns the visit on [client], or null if it has none, as when the chat refused it, or none any more. */
     fun visitOrNull(client: ClientId): Visit? = visits[client]
@@ -96,7 +102,7 @@ internal class VisitRegistry(
             is Admission.NickTaken -> refused("nick taken")
         }
         Log.info(
-            ProgramLogEvent.JOIN,
+            VisitLogEvent.JOIN,
             message,
             address = client.address,
             fingerprint = client.keyFingerprint,
@@ -113,10 +119,10 @@ internal class VisitRegistry(
             LeaveReason.Shutdown -> "server shutdown"
         }
         Log.info(
-            ProgramLogEvent.LEAVE,
+            VisitLogEvent.LEAVE,
             why,
             address = visit.clientAddress,
-            fingerprint = visit.fingerprint,
+            fingerprint = visit.fingerprint.text,
             nick = visit.profile.nick,
         )
     }

@@ -1,15 +1,24 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.command.CommandContext
+import io.github.dandidev.sshc.command.ParsedLine
+import io.github.dandidev.sshc.command.parseLine
+import io.github.dandidev.sshc.commandlog.CommandLog
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.terminal.Placement
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.ChatView
+import io.github.dandidev.sshc.view.Notice
+import io.github.dandidev.sshc.view.Prompt
 
 private const val EXIT_STATUS_OK = 0
 
@@ -23,7 +32,7 @@ internal class Visit(
     val client: ClientId,
     /** The client's address and port, for the log. */
     val clientAddress: String,
-    val fingerprint: String,
+    val fingerprint: Fingerprint,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
@@ -96,7 +105,7 @@ internal class Visit(
             is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(fingerprint, line.text))
             is ParsedLine.Command -> {
                 line.command.run(line.argument, commandContext)
-                return line.command.leaveReason
+                return if (line.command.endsVisit) LeaveReason.Quit else null
             }
             is ParsedLine.Misused -> show(line.command.usage())
             is ParsedLine.Unknown -> show(Notice.UnknownCommand(line.word))

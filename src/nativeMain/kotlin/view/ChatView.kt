@@ -1,6 +1,7 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -18,20 +19,6 @@ internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
 
-// What /help shows besides the commands: keys and forms that aren't commands.
-private val HELP_EXTRAS = listOf(
-    "Ctrl-R" to "show again what you are typing",
-    "//text" to "send text starting with a slash",
-)
-
-/** The lines `/help` shows: every listed command from [UserCommand], then [HELP_EXTRAS], in aligned columns. */
-internal val HELP_LINES: List<String> = run {
-    val commands = UserCommand.entries.mapNotNull { command -> command.help?.let { "${command.word} ${command.arguments}".trim() to it } }
-    val entries = commands + HELP_EXTRAS
-    val column = entries.maxOf { it.first.length } + 1
-    entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
-}
-
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
     /** Returns the prompt: the nick in its color. */
@@ -45,16 +32,11 @@ internal object ChatView {
         is ChatEvent.Said -> StyledText(colored(event.profile), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
         is ChatEvent.NickChanged -> StyledText(Span("* ${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.profile))
-        is ChatEvent.NickTaken -> StyledText(Span("* name '${event.nick}' is taken"))
-        // the name isn't shown back: what makes it no nick may be what can't be seen
-        is ChatEvent.NickNotAllowed -> StyledText(Span(NICK_CHANGE_NOT_ALLOWED_NOTICE))
-        is ChatEvent.NickUnchanged -> StyledText(Span("* you are already ${event.nick}"))
-        is ChatEvent.ColorChanged -> StyledText(Span("* color set to ${event.color.label}"))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
     fun show(notice: Notice): List<StyledText> = when (notice) {
-        Notice.Help -> HELP_LINES.map(::plain)
+        is Notice.Help -> notice.lines.map(::plain)
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
         is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))
@@ -63,6 +45,11 @@ internal object ChatView {
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
         Notice.NickNotAllowed -> listOf(plain(NICK_NOT_ALLOWED_NOTICE))
         is Notice.NickTaken -> listOf(plain("* name '${notice.nick}' is taken, please connect with another one"))
+        is Notice.NickChangeTaken -> listOf(plain("* name '${notice.nick}' is taken"))
+        // the name isn't shown back: what makes it no nick may be what can't be seen
+        Notice.NickChangeNotAllowed -> listOf(plain(NICK_CHANGE_NOT_ALLOWED_NOTICE))
+        is Notice.NickUnchanged -> listOf(plain("* you are already ${notice.nick}"))
+        is Notice.ColorChanged -> listOf(plain("* color set to ${notice.color.label}"))
         Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }
@@ -71,7 +58,7 @@ internal object ChatView {
 
     private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
 
-    private fun short(fingerprint: String): String = NickPolicy.shortFingerprint(fingerprint)
+    private fun short(fingerprint: Fingerprint): String = NickPolicy.shortFingerprint(fingerprint)
 
     private fun textColorOf(color: NickColor): TextColor = when (color) {
         NickColor.RED -> TextColor.RED

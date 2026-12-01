@@ -1,9 +1,19 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
-import kotlin.test.BeforeTest
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
+import io.github.dandidev.sshc.protection.MESSAGE_BURST
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
+import io.github.dandidev.sshc.takeLogged
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,7 +49,7 @@ class VisitTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
-        val fingerprint = client.keyFingerprint
+        val fingerprint = Fingerprint(client.keyFingerprint)
             .also { commandLog.propose(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
@@ -343,9 +353,8 @@ class VisitTest {
         val alice = Client("alice")
         alice.read()
         alice.send("/color blue\n")
-        val seen = alice.read()
-        assertTrue(seen.startsWith("$CLEAR\u001b[34malice\u001b[0m: "), seen)
-        assertTrue("color set to blue" in seen, seen)
+        // The reply comes before the prompt, which shows the new color.
+        assertEquals("* color set to blue\r\n$CLEAR\u001b[34malice\u001b[0m: ", alice.read())
     }
 
     @Test

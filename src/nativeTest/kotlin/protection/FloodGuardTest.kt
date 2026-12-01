@@ -1,5 +1,6 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.protection
 
+import io.github.dandidev.sshc.chat.Fingerprint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -7,8 +8,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-private const val ALICE = "SHA256:alice"
-private const val BOB = "SHA256:bob"
+private val ALICE = Fingerprint("SHA256:alice")
+private val BOB = Fingerprint("SHA256:bob")
 
 /** The one rule for how many messages a person may send, counted by the key's fingerprint. */
 class FloodGuardTest {
@@ -76,18 +77,18 @@ class FloodGuardTest {
     @Test
     fun `a key whose allowance is full again is forgotten when the table is full`() {
         val small = FloodGuard(clock = { now }, burst = 1, perSecond = 1.0, maxKeys = 2)
-        small.check("a")
+        small.check(Fingerprint("a"))
         now += 5.seconds
-        small.check("b")
-        small.check("c") // "a" has refilled and goes, "b" is still spent and stays
+        small.check(Fingerprint("b"))
+        small.check(Fingerprint("c")) // "a" has refilled and goes, "b" is still spent and stays
         assertEquals(2, small.keyCount)
-        assertEquals(FloodGuard.Verdict.Refused, small.check("b"))
+        assertEquals(FloodGuard.Verdict.Refused, small.check(Fingerprint("b")))
     }
 
     @Test
     fun `the table stays bounded when every key is active`() {
         val small = FloodGuard(clock = { now }, burst = 1, perSecond = 1.0, maxKeys = 10)
-        repeat(1000) { small.check("key$it") }
+        repeat(1000) { small.check(Fingerprint("key$it")) }
         assertTrue(small.keyCount <= 10)
     }
 }

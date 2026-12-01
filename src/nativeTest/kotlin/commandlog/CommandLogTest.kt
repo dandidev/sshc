@@ -1,15 +1,17 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.commandlog
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.freshChat
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
-private const val FINGERPRINT = "SHA256:commandlog"
+private val FINGERPRINT = Fingerprint("SHA256:commandlog")
 
 /** The log of a server running alone. */
 class CommandLogTest {
@@ -19,7 +21,7 @@ class CommandLogTest {
 
     @Test
     fun `the local log returns what the chat made of a command`() {
-        val outcome = LocalCommandLog().propose(ChatCommand.LeaveChat("SHA256:ghost"))
+        val outcome = LocalCommandLog().propose(ChatCommand.LeaveChat(Fingerprint("SHA256:ghost")))
         assertEquals(CommandOutcome.NotInChat, outcome)
     }
 

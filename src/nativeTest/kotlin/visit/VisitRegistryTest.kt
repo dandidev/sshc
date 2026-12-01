@@ -1,10 +1,25 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.CommandLog
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.loseConnection
+import io.github.dandidev.sshc.openOrNull
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.takeChatEvents
+import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
+import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,7 +78,8 @@ class VisitRegistryTest {
     fun `a refused name is told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         assertNull(visits.openOrNull(hostile))
-        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText())
+        // The notice is wider than the terminal, so it is wrapped where it had a space.
+        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
         assertEquals(1, hostile.closeStatus)
         assertEquals(
             listOf("INFO 203.0.113.9:50001 SHA256:alice - join refused, username 'ali\\x07ce': nick not allowed"),
@@ -120,7 +136,7 @@ class VisitRegistryTest {
     fun `a nick cannot end its quotes in the leave line`() {
         val visit = visits.openOrNull(ssh.client("x': quit"))!!
         visits.shutDownAll()
-        assertEquals("INFO 203.0.113.7:50001 ${visit.fingerprint} 'x\\x27: quit' leave server shutdown", leaves().single())
+        assertEquals("INFO 203.0.113.7:50001 ${visit.fingerprint.text} 'x\\x27: quit' leave server shutdown", leaves().single())
     }
 
     @Test
@@ -149,8 +165,8 @@ class VisitRegistryTest {
     fun `a lost connection closes the visit and the person leaves the chat at once`() {
         val visit = lostVisit("alice")
         assertNull(visits.visitOrNull(visit.fingerprint))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"))
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), leavesProposed())
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
+        assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesProposed())
     }
 
     @Test
@@ -158,7 +174,7 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.receive(visit, client.sends("/quit\r"))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"), "the person is still in the chat")
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")), "the person is still in the chat")
         assertTrue(client.isClosed)
         assertEquals(0, client.closeStatus)
         assertTrue(visits.all.isEmpty())
@@ -171,7 +187,7 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.end(visit, visit.handleOverflow(Buffer.OUTPUT))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"))
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
         assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 

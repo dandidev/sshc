@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -18,14 +19,14 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
  */
 internal open class Chat {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
-    private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
+    private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
 
     /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    open fun profileOrNull(fingerprint: String): Profile? = users[fingerprint]?.profile
+    open fun profileOrNull(fingerprint: Fingerprint): Profile? = users[fingerprint]?.profile
 
     /** Takes the waiting events of every user, by their fingerprint. */
-    open fun takeEvents(): Map<String, List<ChatEvent>> {
+    open fun takeEvents(): Map<Fingerprint, List<ChatEvent>> {
         val events = usersWithEvents.associate { it.fingerprint to it.takeEvents() }
         usersWithEvents.clear()
         return events
@@ -36,7 +37,7 @@ internal open class Chat {
         is ChatCommand.Join -> admit(command)
         is ChatCommand.Say -> forUserOf(command) { applied { mainRoom.say(it, command.text) } }
         is ChatCommand.ChangeNick -> forUserOf(command) { changeNick(it, command.wantedNick) }
-        is ChatCommand.ChangeColor -> forUserOf(command) { applied { changeColor(it, command.color) } }
+        is ChatCommand.ChangeColor -> forUserOf(command) { changeColor(it, command.color) }
         is ChatCommand.LeaveChat -> forUserOf(command) { applied { leave(it) } }
     }
 
@@ -67,16 +68,9 @@ internal open class Chat {
     private fun changeNick(user: User, wantedNick: String): Renaming {
         val old = user.profile.nick
         return when (nickProblemOrNull(wantedNick, asker = user)) {
-            NickProblem.NOT_ALLOWED -> {
-                user.post(ChatEvent.NickNotAllowed(wantedNick))
-                Renaming.NickNotAllowed(old)
-            }
-            NickProblem.TAKEN -> {
-                user.post(ChatEvent.NickTaken(wantedNick))
-                Renaming.NickTaken(old)
-            }
+            NickProblem.NOT_ALLOWED -> Renaming.NickNotAllowed(old)
+            NickProblem.TAKEN -> Renaming.NickTaken(old)
             null -> if (wantedNick == old) {
-                user.post(ChatEvent.NickUnchanged(old))
                 Renaming.Unchanged(old)
             } else {
                 user.profile = user.profile.copy(nick = wantedNick)
@@ -86,9 +80,9 @@ internal open class Chat {
         }
     }
 
-    private fun changeColor(user: User, color: NickColor) {
+    private fun changeColor(user: User, color: NickColor): CommandOutcome {
         user.profile = user.profile.copy(color = color)
-        user.post(ChatEvent.ColorChanged(color))
+        return CommandOutcome.ColorChanged(color)
     }
 
     private fun leave(user: User) {

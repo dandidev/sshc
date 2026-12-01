@@ -15,10 +15,13 @@ class TerminalTest {
 
     @Test
     fun `a width in range is set and confirmed`() {
-        for (columns in listOf(120, 1, 10_000)) {
+        for (columns in listOf(120, 10_000)) {
             assertTrue(terminal.trySetWidth(columns), "$columns")
             assertEquals("* width set to $columns\r\n", read())
         }
+        // The confirmation is a reply, so it is wrapped at the width it confirms.
+        assertTrue(terminal.trySetWidth(1))
+        assertEquals("*\r\nw\r\ni\r\nd\r\nt\r\nh\r\ns\r\ne\r\nt\r\nt\r\no\r\n1\r\n", read())
     }
 
     @Test
@@ -81,6 +84,14 @@ class TerminalTest {
         val pieces = mutableListOf<String>()
         Terminal { pieces += it }.show(listOf(StyledText(Span("one")), StyledText(Span("two"))), Placement.Reply)
         assertEquals(listOf("one\r\ntwo\r\n"), pieces)
+    }
+
+    @Test
+    fun `a reply wider than the terminal breaks at a space`() {
+        terminal.trySetWidth(10)
+        read()
+        terminal.show(listOf(StyledText(Span("* name is not allowed"))), Placement.Reply)
+        assertEquals("* name is\r\nnot\r\nallowed\r\n", read())
     }
 
     @Test

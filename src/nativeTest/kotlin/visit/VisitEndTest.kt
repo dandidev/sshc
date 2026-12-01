@@ -1,11 +1,21 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.CommandLog
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.takeChatEvents
+import io.github.dandidev.sshc.username
+import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -28,9 +38,10 @@ class VisitEndTest {
     private val bob = join("bob").also { takeChatEvents(it) }
 
     // Returns the fingerprint of the person who came in.
-    private fun join(username: String): String {
-        commandLog.propose(ChatCommand.Join("SHA256:$username", username, NickColor.RED))
-        return "SHA256:$username"
+    private fun join(username: String): Fingerprint {
+        val fingerprint = Fingerprint("SHA256:$username")
+        commandLog.propose(ChatCommand.Join(fingerprint, username, NickColor.RED))
+        return fingerprint
     }
 
     private fun connect() = Visit(

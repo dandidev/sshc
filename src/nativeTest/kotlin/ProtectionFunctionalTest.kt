@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
+import io.github.dandidev.sshc.protection.MESSAGE_BURST
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.Chat
-import io.github.dandidev.sshc.terminal.DisplayText.isVisible
+import io.github.dandidev.sshc.text.DisplayText.isVisible
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s through
 // [ChatApi], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about
@@ -22,7 +22,7 @@ public object ChatApi {
 
     /**
      * Applies [command] and returns what became of it: an [Admission] for a join, a [Renaming] for a wish for another
-     * nick, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
+     * nick, [CommandOutcome.ColorChanged] for a color, [CommandOutcome.Applied] for the rest. A command about someone not in the chat, or a join that is refused,
      * changes nothing.
      */
     public fun apply(command: ChatCommand): CommandOutcome = chat.apply(command)
@@ -31,11 +31,17 @@ public object ChatApi {
      * Returns the events not taken yet, by the fingerprint of the user they are to be shown to, each user's oldest
      * first, and empties them. Nothing is kept for someone who has left.
      */
-    public fun takeEvents(): Map<String, List<ChatEvent>> = chat.takeEvents()
+    public fun takeEvents(): Map<Fingerprint, List<ChatEvent>> = chat.takeEvents()
 
     /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    public fun profileOrNull(fingerprint: String): Profile? = chat.profileOrNull(fingerprint)
+    public fun profileOrNull(fingerprint: Fingerprint): Profile? = chat.profileOrNull(fingerprint)
 }
+
+/**
+ * The fingerprint of a user's key, "SHA256:...", which names the user in the chat: one key is one person. A type of its
+ * own, so that it can't be mistaken for a nick or any other text.
+ */
+public value class Fingerprint(public val text: String)
 
 /**
  * One change of the chat's state, as data, so that every node can apply the same commands in the same order and
@@ -43,26 +49,26 @@ public object ChatApi {
  */
 public sealed interface ChatCommand {
     /** The fingerprint of the key of the user the command is about. */
-    public val fingerprint: String
+    public val fingerprint: Fingerprint
 
     /** A person asks to come in as [wantedNick] with the color [color]; see [Admission]. */
     public data class Join(
-        override val fingerprint: String,
+        override val fingerprint: Fingerprint,
         val wantedNick: String,
         val color: NickColor,
     ) : ChatCommand
 
     /** A message for the room. */
-    public data class Say(override val fingerprint: String, val text: String) : ChatCommand
+    public data class Say(override val fingerprint: Fingerprint, val text: String) : ChatCommand
 
     /** A wish to be called [wantedNick]. */
-    public data class ChangeNick(override val fingerprint: String, val wantedNick: String) : ChatCommand
+    public data class ChangeNick(override val fingerprint: Fingerprint, val wantedNick: String) : ChatCommand
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
-    public data class ChangeColor(override val fingerprint: String, val color: NickColor) : ChatCommand
+    public data class ChangeColor(override val fingerprint: Fingerprint, val color: NickColor) : ChatCommand
 
     /** The person is gone from the chat: they quit, were thrown out or lost their connection. */
-    public data class LeaveChat(override val fingerprint: String) : ChatCommand
+    public data class LeaveChat(override val fingerprint: Fingerprint) : ChatCommand
 }
 
 /**
@@ -75,6 +81,9 @@ public sealed interface CommandOutcome {
 
     /** The command is about someone who isn't in the chat, so it changed nothing. */
     public data object NotInChat : CommandOutcome
+
+    /** The person's color is [color] now. */
+    public data class ColorChanged(val color: NickColor) : CommandOutcome
 }
 
 /** What the chat made of a person who asked to come in: they are admitted, or refused for one of three reasons. */
@@ -126,23 +135,15 @@ public data class Profile(val nick: String, val color: NickColor)
 
 /**
  * Something that happened in the chat, from one user's point of view, with profiles as they were then.
- * Whoever shows it decides how it looks.
+ * Whoever shows it decides how it looks. What became of a person's own command is not one: its [CommandOutcome] tells.
  */
 public sealed interface ChatEvent {
     public data class Welcome(val profile: Profile) : ChatEvent
-    public data class Joined(val profile: Profile, val fingerprint: String) : ChatEvent
-    public data class Left(val profile: Profile, val fingerprint: String) : ChatEvent
+    public data class Joined(val profile: Profile, val fingerprint: Fingerprint) : ChatEvent
+    public data class Left(val profile: Profile, val fingerprint: Fingerprint) : ChatEvent
     /** The message [text] in the room, from the sender who looked like [profile] then. */
     public data class Said(val profile: Profile, val text: String) : ChatEvent
-    public data class NickChanged(val oldNick: String, val fingerprint: String, val profile: Profile) : ChatEvent
-    public data class NickTaken(val nick: String) : ChatEvent
-
-    /** The person asked for [nick], which isn't a nick as it is, so their nick stays. */
-    public data class NickNotAllowed(val nick: String) : ChatEvent
-
-    /** The person asked for the nick they have, [nick], so nothing changes. */
-    public data class NickUnchanged(val nick: String) : ChatEvent
-    public data class ColorChanged(val color: NickColor) : ChatEvent
+    public data class NickChanged(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : ChatEvent
 }
 
 /**
@@ -165,8 +166,8 @@ public object NickPolicy {
             !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != NOTICE_MARK
 
     /** Returns the part of [fingerprint] that's short enough to show next to a name. */
-    public fun shortFingerprint(fingerprint: String): String =
-        fingerprint.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
+    public fun shortFingerprint(fingerprint: Fingerprint): String =
+        fingerprint.text.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 }
 
 // A visible text has whole surrogate pairs only, so each low surrogate ends one character above U+FFFF.

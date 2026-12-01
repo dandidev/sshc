@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.protection.MESSAGE_BURST
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,7 +66,7 @@ class ChatFunctionalTest {
         bob.await("width set to 20")
         for (bad in listOf("0", "abc", "10001")) {
             bob.send("/width $bad\r")
-            bob.await("usage: /width [columns]")
+            bob.await("usage: /width\r\n[columns]") // a reply too is wrapped at the width that stays
         }
         alice.send("hello there my friend, how are you\r")
         val seen = bob.await("you")

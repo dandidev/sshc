@@ -1,17 +1,20 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.Notice
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-private const val FINGERPRINT = "SHA256:usercommand"
+private val FINGERPRINT = Fingerprint("SHA256:usercommand")
 
 /** How a typed line becomes a command, and what each command does. */
 class UserCommandTest {
@@ -104,6 +107,28 @@ class UserCommandTest {
     }
 
     @Test
+    fun `a new nick is told to the room and not as a reply`() {
+        type("/nick ali")
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun `each nick that stays is answered with why`() {
+        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE)))
+        type("/nick BOB")
+        type("/nick * alice")
+        type("/nick alice")
+        val expected = listOf(Notice.NickChangeTaken("BOB"), Notice.NickChangeNotAllowed, Notice.NickUnchanged("alice"))
+        assertEquals(expected, notices)
+    }
+
+    @Test
+    fun `a new color is answered with the color`() {
+        type("/color blue")
+        assertEquals(listOf<Notice>(Notice.ColorChanged(NickColor.BLUE)), notices)
+    }
+
+    @Test
     fun `a color is found by its name in any letter case`() {
         type("/color Blue")
         type("/color PINK")
@@ -131,9 +156,9 @@ class UserCommandTest {
     fun `only quit ends the visit and help writes the help`() {
         type("/quit")
         type("/help")
-        assertEquals(LeaveReason.Quit, UserCommand.QUIT.leaveReason)
-        assertTrue(UserCommand.entries.filter { it != UserCommand.QUIT }.all { it.leaveReason == null })
-        assertEquals(listOf<Notice>(Notice.Help), notices)
+        assertTrue(UserCommand.QUIT.endsVisit)
+        assertTrue(UserCommand.entries.filter { it != UserCommand.QUIT }.none { it.endsVisit })
+        assertEquals(listOf<Notice>(Notice.Help(HELP_LINES)), notices)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.Profile
 
 /**
@@ -9,7 +10,7 @@ import io.github.dandidev.sshc.chat.Profile
  */
 internal class User(
     /** The fingerprint of the key that identifies the person. */
-    val fingerprint: String,
+    val fingerprint: Fingerprint,
     profile: Profile,
     private val onEvents: (User) -> Unit,
 ) {

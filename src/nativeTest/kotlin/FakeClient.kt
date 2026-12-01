@@ -4,6 +4,9 @@ import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.RawUsername
 import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.visit.LeaveReason
+import io.github.dandidev.sshc.visit.Visit
+import io.github.dandidev.sshc.visit.VisitRegistry
 
 /** Returns [text] as the bytes of a user name, as a test writes one. */
 internal fun username(text: String) = RawUsername(text.encodeToByteArray())
