@@ -35,3 +35,6 @@ internal fun Visit.showEvents(chat: RecordingChat) {
     val events = chat.takeEvents(fingerprint)
     if (events.isNotEmpty()) show(events)
 }
+
+/** Returns the fingerprint of the key that [name] logs in with, as [FakeClient] has it. */
+internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)

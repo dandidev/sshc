@@ -4,11 +4,11 @@ import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
+import io.github.dandidev.sshc.fingerprint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +41,7 @@ class VisitRegistryTest {
 
     private fun leavesApplied() = chat.applied.filterIsInstance<ChatCommand.LeaveChat>()
 
-    private fun isInChat(name: String) = chat.profileOrNull(Fingerprint("SHA256:$name")) != null
+    private fun isInChat(name: String) = chat.profileOrNull(fingerprint(name)) != null
 
     private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
 
@@ -82,7 +82,7 @@ class VisitRegistryTest {
         visits.handle(alice.ends())
         assertTrue(alice.isClosed)
         assertTrue(!isInChat("alice"), "the person is still in the chat")
-        assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesApplied())
+        assertEquals(listOf(ChatCommand.LeaveChat(fingerprint("alice"))), leavesApplied())
     }
 
     @Test
@@ -181,7 +181,7 @@ class VisitRegistryTest {
         visits.handle(first.ends())
         val second = loggedIn("alice")
         assertEquals(false, second.isClosed)
-        assertNotNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        assertNotNull(chat.profileOrNull(fingerprint("alice")))
         visits.handle(second.sends("again\r"))
         assertEquals(listOf("again"), said())
     }
@@ -196,6 +196,6 @@ class VisitRegistryTest {
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())
         visits.handle(first.ends())
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        assertNull(chat.profileOrNull(fingerprint("alice")))
     }
 }

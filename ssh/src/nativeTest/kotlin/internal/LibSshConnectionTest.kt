@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 private const val TEST_MAX_INPUT_BYTES = 8
 private const val TEST_MAX_UNSENT_BYTES = 10
-private val ALICE = Client(ClientId(1), "203.0.113.7:50022", username("alice"), "SHA256:alice")
+private val ALICE = Client(ClientId(1), "203.0.113.7:50022", username("alice"), "SHA256:alice", "alice")
 
 /** One logged-in client against a fake session and channel: what the program gets of libssh's ways. */
 class LibSshConnectionTest {

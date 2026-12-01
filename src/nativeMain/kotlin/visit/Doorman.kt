@@ -28,7 +28,7 @@ internal class Doorman(
 ) {
     /** Returns the visit of [client] if the chat lets them in, or null: then the client is told why and closed. */
     fun admitOrNull(client: Client): Visit? {
-        val fingerprint = Fingerprint(client.keyFingerprint)
+        val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
         val log = VisitLog(client.address, fingerprint)
         val admission = chat.apply(ChatCommand.Join(fingerprint, client.username.toText(), pickColor()))
         check(admission is Admission) { "a join is answered with an admission" }

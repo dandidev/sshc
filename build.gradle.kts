@@ -44,6 +44,7 @@ kotlin {
         nativeMain.dependencies {
             implementation(project(":chat"))
             implementation(project(":screen"))
+            implementation(project(":text"))
             implementation(project(":ssh"))
             implementation(project(":log"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

@@ -39,13 +39,14 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
-| `text` holds what is known of text itself: UTF-8 bytes, characters and `DisplayText` | several modules need it, none of them a screen, and each rule has one home |
+| `text` holds what is known of text itself: UTF-8 bytes, characters, text from outside and `DisplayText` | several modules need it, none of them a screen, and each rule has one home |
 | The program's packages depend one way: `visit` → `command`, with `visitlog` below both | the file list tells where a typed line goes |
 | `screen` is a module of its own: all a person sees and types goes through `Screen`, and only it uses `terminal` | the screen had two ways in, the words and the terminal |
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
 | The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
+| `ssh` gives a key's fingerprint with its short form, which the chat carries to the screen | only the one who makes the fingerprint knows its format |
 | A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
 | Replies wrap at the width, as events do | a long reply broke words |
 | The terminal writes the prompt itself and has a call for each place text goes; it holds no words, and is given the prompt, the width report and a handler for the lines | the program need not know when a prompt is due, and one place has the words |

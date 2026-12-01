@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.visitlog
 
 import io.github.dandidev.sshc.chat.Admission
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Renaming
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.username
 import kotlin.test.BeforeTest
@@ -15,7 +15,7 @@ private val RULES = NickRules(maxLength = 24, reservedFirst = '*')
 
 /** The words the log gets about one person's visit. */
 class VisitLogTest {
-    private val log = VisitLog("203.0.113.7:50001", Fingerprint("SHA256:alice"))
+    private val log = VisitLog("203.0.113.7:50001", fingerprint("alice"))
 
     @BeforeTest
     fun emptyTheLog() {

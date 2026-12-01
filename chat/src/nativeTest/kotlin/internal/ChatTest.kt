@@ -28,7 +28,7 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a person who is let in is told so with their name as the nick`() {
         assertEquals(Admission.Admitted("Őry Béla"), tryJoin("Őry Béla"))
-        assertEquals("Őry Béla", chat.profileOrNull(Fingerprint("SHA256:Őry Béla"))?.nick)
+        assertEquals("Őry Béla", chat.profileOrNull(fingerprint("Őry Béla"))?.nick)
     }
 
     @Test
@@ -57,16 +57,16 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         say(alice, "one")
         alice.takeEvents()
-        tryJoin("ali\u0007ce", Fingerprint("SHA256:evil"))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:evil")))
+        tryJoin("ali\u0007ce", fingerprint("evil"))
+        assertNull(chat.profileOrNull(fingerprint("evil")))
         assertTrue(alice.takeEvents().isEmpty())
     }
 
     @Test
     fun `a name a terminal could act on is refused and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", Fingerprint("SHA256:evil")))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:evil")))
+        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", fingerprint("evil")))
+        assertNull(chat.profileOrNull(fingerprint("evil")))
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -84,15 +84,15 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a nick that is taken is refused with that nick and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", Fingerprint("SHA256:other")))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:other")))
+        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", fingerprint("other")))
+        assertNull(chat.profileOrNull(fingerprint("other")))
         assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
     fun `a taken nick is told as the name asked for it`() {
         joined("bob")
-        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", Fingerprint("SHA256:other")))
+        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", fingerprint("other")))
     }
 
     @Test
@@ -105,9 +105,9 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a name that is no nick as it is is refused and not tidied`() {
         for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(MAX_NICK_LENGTH + 1), "")) {
-            assertEquals(Admission.NickNotAllowed(rules), tryJoin(name, Fingerprint("SHA256:x")), name)
+            assertEquals(Admission.NickNotAllowed(rules), tryJoin(name, fingerprint("x")), name)
         }
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:x")))
+        assertNull(chat.profileOrNull(fingerprint("x")))
     }
 
     @Test
@@ -207,7 +207,7 @@ class ChatTest : ChatTestBase() {
         leave(alice)
         leave(alice)
         assertEquals(1, bob.takeEvents().count { it is ChatEvent.Left })
-        assertEquals("alice", join("alice", Fingerprint("SHA256:new")).profile.nick)
+        assertEquals("alice", join("alice", fingerprint("new")).profile.nick)
     }
 
     @Test
@@ -219,8 +219,8 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `a newcomer gets the color the join brings`() {
-        chat.apply(ChatCommand.Join(Fingerprint("SHA256:alice"), "alice", NickColor.CYAN))
-        assertEquals(NickColor.CYAN, chat.profileOrNull(Fingerprint("SHA256:alice"))?.color)
+        chat.apply(ChatCommand.Join(fingerprint("alice"), "alice", NickColor.CYAN))
+        assertEquals(NickColor.CYAN, chat.profileOrNull(fingerprint("alice"))?.color)
     }
 
     @Test
@@ -260,10 +260,10 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `commands about someone not in the chat are answered as such`() {
         val commands = listOf(
-            ChatCommand.Say(Fingerprint("SHA256:ghost"), "hi"),
-            ChatCommand.ChangeNick(Fingerprint("SHA256:ghost"), "carol"),
-            ChatCommand.ChangeColor(Fingerprint("SHA256:ghost"), NickColor.RED),
-            ChatCommand.LeaveChat(Fingerprint("SHA256:ghost")),
+            ChatCommand.Say(fingerprint("ghost"), "hi"),
+            ChatCommand.ChangeNick(fingerprint("ghost"), "carol"),
+            ChatCommand.ChangeColor(fingerprint("ghost"), NickColor.RED),
+            ChatCommand.LeaveChat(fingerprint("ghost")),
         )
         assertEquals(List(commands.size) { CommandOutcome.NotInChat }, commands.map(chat::apply))
     }
@@ -272,10 +272,10 @@ class ChatTest : ChatTestBase() {
     fun `commands about someone not in the chat change nothing`() {
         val bob = joined("bob")
         for (command in listOf(
-            ChatCommand.Say(Fingerprint("SHA256:ghost"), "hi"),
-            ChatCommand.ChangeNick(Fingerprint("SHA256:ghost"), "bob"),
-            ChatCommand.ChangeColor(Fingerprint("SHA256:ghost"), NickColor.RED),
-            ChatCommand.LeaveChat(Fingerprint("SHA256:ghost")),
+            ChatCommand.Say(fingerprint("ghost"), "hi"),
+            ChatCommand.ChangeNick(fingerprint("ghost"), "bob"),
+            ChatCommand.ChangeColor(fingerprint("ghost"), NickColor.RED),
+            ChatCommand.LeaveChat(fingerprint("ghost")),
         )) chat.apply(command)
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -284,17 +284,17 @@ class ChatTest : ChatTestBase() {
     fun `the same commands give the same state on two chats`() {
         val chats = List(2) { Chat(reservedFirst = '*') }
         val commands = listOf(
-            ChatCommand.Join(Fingerprint("SHA256:alice"), "alice", NickColor.RED),
-            ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE),
-            ChatCommand.Say(Fingerprint("SHA256:alice"), "hi"),
-            ChatCommand.ChangeNick(Fingerprint("SHA256:bob"), "carol"),
-            ChatCommand.ChangeColor(Fingerprint("SHA256:alice"), NickColor.GREEN),
-            ChatCommand.LeaveChat(Fingerprint("SHA256:bob")),
+            ChatCommand.Join(fingerprint("alice"), "alice", NickColor.RED),
+            ChatCommand.Join(fingerprint("bob"), "bob", NickColor.BLUE),
+            ChatCommand.Say(fingerprint("alice"), "hi"),
+            ChatCommand.ChangeNick(fingerprint("bob"), "carol"),
+            ChatCommand.ChangeColor(fingerprint("alice"), NickColor.GREEN),
+            ChatCommand.LeaveChat(fingerprint("bob")),
         )
         val events = chats.map { chat -> commands.map { chat.apply(it); chat.takeEvents() } }
         assertEquals(events[0], events[1])
-        assertEquals(chats[0].profileOrNull(Fingerprint("SHA256:alice")), chats[1].profileOrNull(Fingerprint("SHA256:alice")))
-        assertNull(chats[1].profileOrNull(Fingerprint("SHA256:bob")))
+        assertEquals(chats[0].profileOrNull(fingerprint("alice")), chats[1].profileOrNull(fingerprint("alice")))
+        assertNull(chats[1].profileOrNull(fingerprint("bob")))
     }
 
     @Test
@@ -302,8 +302,8 @@ class ChatTest : ChatTestBase() {
         join("alice")
         join("bob")
         val taken = chat.takeEvents()
-        assertEquals(listOf(Fingerprint("SHA256:alice"), Fingerprint("SHA256:bob")), taken.keys.toList())
-        assertEquals(2, taken.getValue(Fingerprint("SHA256:alice")).size, "the welcome and bob's join")
+        assertEquals(listOf(fingerprint("alice"), fingerprint("bob")), taken.keys.toList())
+        assertEquals(2, taken.getValue(fingerprint("alice")).size, "the welcome and bob's join")
         assertTrue(chat.takeEvents().isEmpty(), "taken again")
     }
 
@@ -313,7 +313,7 @@ class ChatTest : ChatTestBase() {
         val bob = joined("bob")
         say(bob, "hi")
         leave(alice)
-        assertEquals(listOf(Fingerprint("SHA256:bob")), chat.takeEvents().keys.toList())
+        assertEquals(listOf(fingerprint("bob")), chat.takeEvents().keys.toList())
     }
 
     @Test

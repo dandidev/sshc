@@ -36,10 +36,11 @@ public interface Chat {
 public fun Chat(reservedFirst: Char): Chat = LocalChat(reservedFirst)
 
 /**
- * The fingerprint of a user's key, "SHA256:...", which names the user in the chat: one key is one person. A type of its
- * own, so that it can't be mistaken for a nick or any other text.
+ * The fingerprint of a user's key, [text], which names the user in the chat: one key is one person, and [short] is the
+ * part to show next to a nick, cut by whoever made the fingerprint, who knows its format. A type of its own, so that
+ * it can't be mistaken for a nick or any other text.
  */
-public value class Fingerprint(public val text: String)
+public data class Fingerprint(val text: String, val short: String)
 
 /**
  * One change of the chat's state, as data, so that every node can apply the same commands in the same order and

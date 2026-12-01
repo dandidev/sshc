@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.ssh.RawUsername
+import io.github.dandidev.sshc.text.RawText
 
 
 /**
@@ -75,23 +75,23 @@ internal sealed interface SshRequest {
     /** Public key authentication, the one kind the server accepts. */
     sealed interface PublicKeyAuth : Auth {
         /** A question whether a key may be used, asked before signing, so the client doesn't sign for nothing. */
-        data class KeyQuery(val username: RawUsername) : PublicKeyAuth
+        data class KeyQuery(val username: RawText) : PublicKeyAuth
 
         /** A key whose signature libssh has verified. */
-        data class SignedKey(val username: RawUsername, val fingerprint: String) : PublicKeyAuth
+        data class SignedKey(val username: RawText, val fingerprint: String) : PublicKeyAuth
 
         /** A verified key whose user name or fingerprint couldn't be read. */
         data object Unreadable : PublicKeyAuth
 
         /** A key whose signature libssh couldn't verify. */
-        data class Unverified(val username: RawUsername) : PublicKeyAuth
+        data class Unverified(val username: RawText) : PublicKeyAuth
     }
 
     /** Authentication with a password, which the server never accepts. */
-    data class PasswordAuth(val username: RawUsername) : Auth
+    data class PasswordAuth(val username: RawText) : Auth
 
     /** Any other way to authenticate, such as `none` or keyboard-interactive. */
-    data class OtherAuthMethod(val username: RawUsername) : Auth
+    data class OtherAuthMethod(val username: RawText) : Auth
 
     /** Opening a session channel, the one the chat runs on. */
     data object SessionChannel : SshRequest

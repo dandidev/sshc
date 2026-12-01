@@ -6,7 +6,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 
 ## Where things are
 - `chat`: the chat (users, room, nick and color rules), without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
-- `text`: what is known of text itself: UTF-8 bytes, characters, and `DisplayText`, the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
+- `text`: what is known of text itself: UTF-8 bytes, characters, text from outside (`RawText`), and `DisplayText`, the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
 - `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.

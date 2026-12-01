@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
 class ChatViewTest {
     private val alice = Profile("alice", NickColor.RED)
     private val name = Span("alice", TextColor.RED)
-    private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg")
+    private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg", short = "atfHV/ye")
 
     @Test
     fun `shows every event`() {

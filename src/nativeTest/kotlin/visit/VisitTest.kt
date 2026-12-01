@@ -49,7 +49,7 @@ class VisitTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
-        val fingerprint = Fingerprint(client.keyFingerprint)
+        val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
             .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(

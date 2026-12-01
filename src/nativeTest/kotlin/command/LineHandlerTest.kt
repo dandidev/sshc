@@ -3,8 +3,8 @@ package io.github.dandidev.sshc.command
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.visitlog.VisitLog
@@ -15,7 +15,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-private val FINGERPRINT = Fingerprint("SHA256:linehandler")
+private val FINGERPRINT = fingerprint("linehandler")
 
 // So wide that no reply is wrapped.
 private const val WIDTH = 10_000
@@ -83,7 +83,7 @@ class LineHandlerTest {
 
     @Test
     fun `each nick that stays is answered with why`() {
-        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE)))
+        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(fingerprint("bob"), "bob", NickColor.BLUE)))
         type("/nick BOB")
         type("/nick * alice")
         type("/nick alice")

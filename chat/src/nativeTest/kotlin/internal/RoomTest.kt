@@ -14,7 +14,7 @@ private const val HISTORY_MESSAGES = 5
 class RoomTest {
     private val room = Room(historyMessages = HISTORY_MESSAGES)
 
-    private fun user(nick: String) = User(Fingerprint("SHA256:$nick"), Profile(nick, NickColor.RED), onEvents = {})
+    private fun user(nick: String) = User(fingerprint(nick), Profile(nick, NickColor.RED), onEvents = {})
 
     private fun joined(nick: String) = user(nick).also { room.join(it); it.takeEvents() }
 

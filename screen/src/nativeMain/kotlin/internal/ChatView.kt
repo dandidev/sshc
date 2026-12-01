@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
@@ -21,10 +20,6 @@ internal const val INPUT_OVERFLOW_NOTICE = "${MARK}disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "${MARK}server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "${MARK}you are already logged in, please try again in a minute"
 
-// A fingerprint is shown without its prefix and cut short, which is enough to tell two people apart next to a name.
-private const val FINGERPRINT_PREFIX = "SHA256:"
-private const val SHORT_FINGERPRINT_LENGTH = 8
-
 /** The words and colors a person sees: each event, each notice, the prompt and what the screen says of itself. */
 internal object ChatView {
     /** Returns what stands before the text a person types: the nick of their [profile] in its color. */
@@ -33,11 +28,11 @@ internal object ChatView {
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
         is ChatEvent.Welcome -> StyledText(Span("Welcome, "), colored(event.profile), Span("! Type /help for commands."))
-        is ChatEvent.Joined -> StyledText(Span(MARK), colored(event.profile), Span(" (${short(event.fingerprint)}) joined"))
-        is ChatEvent.Left -> StyledText(Span(MARK), colored(event.profile), Span(" (${short(event.fingerprint)}) left"))
+        is ChatEvent.Joined -> StyledText(Span(MARK), colored(event.profile), Span(" (${event.fingerprint.short}) joined"))
+        is ChatEvent.Left -> StyledText(Span(MARK), colored(event.profile), Span(" (${event.fingerprint.short}) left"))
         is ChatEvent.Said -> StyledText(colored(event.profile), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
-        is ChatEvent.NickChanged -> StyledText(Span("$MARK${event.oldNick} (${short(event.fingerprint)}) is now "), colored(event.profile))
+        is ChatEvent.NickChanged -> StyledText(Span("$MARK${event.oldNick} (${event.fingerprint.short}) is now "), colored(event.profile))
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
@@ -86,9 +81,6 @@ internal object ChatView {
     private fun plain(text: String): StyledText = StyledText(Span(text))
 
     private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
-
-    private fun short(fingerprint: Fingerprint): String =
-        fingerprint.text.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 
     private fun textColorOf(color: NickColor): TextColor = when (color) {
         NickColor.RED -> TextColor.RED

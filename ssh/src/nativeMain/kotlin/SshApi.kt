@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.ssh
 
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
-import io.github.dandidev.sshc.text.Utf8
+import io.github.dandidev.sshc.text.RawText
 import kotlin.time.Duration
 
 // The API of the module `ssh`, the only thing it shows: calls go to an [SshServer], what happens comes back as
@@ -66,9 +66,11 @@ public data class Client(
     /** The client's numeric address and port, `ip:port`, or "unknown". */
     public val address: String,
     /** The SSH username, as the client sent it, untrusted. */
-    public val username: RawUsername,
+    public val username: RawText,
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val keyFingerprint: String,
+    /** The part of [keyFingerprint] that is short enough to show next to a name. */
+    public val shortKeyFingerprint: String,
 )
 
 /**
@@ -109,24 +111,4 @@ public enum class Buffer {
 
     /** What waits to be sent to a client that isn't reading. */
     OUTPUT,
-}
-
-/**
- * An SSH user name as the client sent it, byte for byte and untrusted, so that whoever shows it decides what to make
- * of bytes that aren't text. Two are equal when their bytes are.
- */
-public class RawUsername(bytes: ByteArray) {
-    private val bytes = bytes.copyOf()
-
-    /** Returns a copy of the bytes the client sent. */
-    public fun toBytes(): ByteArray = bytes.copyOf()
-
-    /** Returns the name as text, as [Utf8.decode] makes it of what the client sent. */
-    public fun toText(): String = Utf8.decode(bytes)
-
-    override fun equals(other: Any?): Boolean = other is RawUsername && bytes.contentEquals(other.bytes)
-
-    override fun hashCode(): Int = bytes.contentHashCode()
-
-    override fun toString(): String = toText()
 }

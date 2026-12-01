@@ -4,10 +4,10 @@ import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
-import io.github.dandidev.sshc.ssh.RawUsername
+import io.github.dandidev.sshc.text.RawText
 
 /** Returns [text] as the bytes of a user name, as a test writes one. */
-internal fun username(text: String) = RawUsername(text.encodeToByteArray())
+internal fun username(text: String) = RawText(text.encodeToByteArray())
 
 /**
  * A logged-in client of a [FakeSshServer]: a test makes the events of what the client sends and how its connection fares,
@@ -19,11 +19,12 @@ internal class FakeClient(
     name: String,
     val clientAddress: String,
     val keyFingerprint: String = "SHA256:$name",
+    val shortKeyFingerprint: String = name,
 ) {
     val sshUsername = username(name)
 
     /** This client as the program is told of it. */
-    val loggedInClient = Client(id, clientAddress, sshUsername, keyFingerprint)
+    val loggedInClient = Client(id, clientAddress, sshUsername, keyFingerprint, shortKeyFingerprint)
 
     /** The event of this client having logged in. */
     val loggedIn = ConnectionEvent.LoggedIn(loggedInClient)

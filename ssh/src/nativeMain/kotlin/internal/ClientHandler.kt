@@ -27,7 +27,7 @@ internal class ClientHandler {
      */
     fun add(login: PendingLogin, ready: LoginProgress.Completed) {
         val id = ClientId(++lastClientNumber)
-        val client = Client(id, login.clientAddress, ready.username, ready.fingerprint)
+        val client = Client(id, login.clientAddress, ready.username, ready.fingerprint, shortKeyFingerprint(ready.fingerprint))
         val connection =
             LibSshConnection(client, login.session, ready.channel, onClose = { connections.remove(id) })
         connection.startReading()
