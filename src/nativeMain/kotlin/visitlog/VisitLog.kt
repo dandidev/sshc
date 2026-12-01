@@ -4,7 +4,6 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.Renaming
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.text.RawText
 
 private const val NO_ERROR = "no error"
@@ -20,7 +19,7 @@ internal class VisitLog(
 ) {
     /** Writes what the chat made of the wish to come in; a refusal quotes the [username] it came with. */
     fun joined(admission: Admission, username: RawText) {
-        fun refused(why: String) = "refused, username ${quoted(username.toBytes())}: $why"
+        fun refused(why: String) = "refused, username ${Log.quoted(username)}: $why"
         val message = when (admission) {
             is Admission.Admitted -> "accepted"
             is Admission.NickNotAllowed -> refused("nick not allowed")
@@ -32,9 +31,9 @@ internal class VisitLog(
 
     /** Writes what became of a wish for [wantedNick], with the nick the person had when the chat decided. */
     fun renamed(wantedNick: String, renaming: Renaming) {
-        fun refused(why: String) = "not changed to ${quoted(wantedNick)}: $why"
+        fun refused(why: String) = "not changed to ${Log.quoted(wantedNick)}: $why"
         val message = when (renaming) {
-            is Renaming.Renamed -> "changed to ${quoted(renaming.newNick)}"
+            is Renaming.Renamed -> "changed to ${Log.quoted(renaming.newNick)}"
             is Renaming.NickTaken -> refused("nick taken")
             is Renaming.NickNotAllowed -> refused("nick not allowed")
             is Renaming.Unchanged -> refused("unchanged")
@@ -48,7 +47,7 @@ internal class VisitLog(
             LeaveReason.Quit -> "quit"
             is LeaveReason.Dropped -> "dropped, ${leaveReason.reason.words}"
             // libssh can repeat what the client sent
-            is LeaveReason.Lost -> "connection lost (${leaveReason.error?.let { quoted(it) } ?: NO_ERROR})"
+            is LeaveReason.Lost -> "connection lost (${leaveReason.error?.let { Log.quoted(it) } ?: NO_ERROR})"
             LeaveReason.Shutdown -> "server shutdown"
         }
         write(VisitLogEvent.LEAVE, why, nick)

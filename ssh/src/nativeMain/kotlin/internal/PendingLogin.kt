@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.text.RawText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -201,7 +200,7 @@ internal class PendingLogin(
     private fun logAuth(username: RawText, result: String) = log(SshLogEvent.AUTH, result, username)
 
     private fun log(event: SshLogEvent, result: String, username: RawText) {
-        val message = "$result, username ${quoted(username.toBytes())}"
+        val message = "$result, username ${Log.quoted(username)}"
         Log.info(event, message, address = clientAddress, fingerprint = fingerprint)
     }
 }

@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.log.quoted
 import kotlin.time.Duration
 
 /**
@@ -72,7 +71,7 @@ internal class LoginHandler(private val clock: () -> Duration) {
     }
 
     private fun logFailed(login: PendingLogin, failed: LoginProgress.Failed) {
-        val error = failed.error?.let { " (${quoted(it)})" }.orEmpty() // libssh can repeat what the client sent
+        val error = failed.error?.let { " (${Log.quoted(it)})" }.orEmpty() // libssh can repeat what the client sent
         val message = "failed: ${failed.end.words}$error"
         Log.info(SshLogEvent.LOGIN, message, address = login.clientAddress, fingerprint = login.fingerprint)
     }
