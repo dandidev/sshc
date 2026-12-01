@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.ssh
 
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
+import io.github.dandidev.sshc.text.Utf8
 import kotlin.time.Duration
 
 // The API of the module `ssh`, the only thing it shows: calls go to an [SshServer], what happens comes back as
@@ -120,8 +121,8 @@ public class RawUsername(bytes: ByteArray) {
     /** Returns a copy of the bytes the client sent. */
     public fun toBytes(): ByteArray = bytes.copyOf()
 
-    /** Returns the name as UTF-8 text, with a replacement character for each byte that isn't. */
-    public fun toText(): String = bytes.decodeToString()
+    /** Returns the name as text, as [Utf8.decode] makes it of what the client sent. */
+    public fun toText(): String = Utf8.decode(bytes)
 
     override fun equals(other: Any?): Boolean = other is RawUsername && bytes.contentEquals(other.bytes)
 

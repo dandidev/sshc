@@ -1,14 +1,15 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.LocalChat
+import io.github.dandidev.sshc.text.Characters
 import io.github.dandidev.sshc.text.DisplayText.isVisible
+import io.github.dandidev.sshc.text.Utf8
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s to a
 // [Chat], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about
 // terminals or SSH.
 
 private const val NOTICE_MARK = '*'
-private const val REPLACEMENT_CHARACTER = '�' // what a byte that isn't UTF-8 became
 
 /**
  * A chat: changes go in as [ChatCommand]s, what happened to the users comes out through [takeEvents], and a user is
@@ -160,10 +161,7 @@ public object NickPolicy {
      * server notice.
      */
     public fun isAllowed(nick: String): Boolean =
-        nick.isNotEmpty() && isVisible(nick) && REPLACEMENT_CHARACTER !in nick &&
-            codePointCount(nick) <= MAX_NICK_LENGTH &&
+        nick.isNotEmpty() && isVisible(nick) && !Utf8.isLossy(nick) &&
+            Characters.count(nick) <= MAX_NICK_LENGTH &&
             !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != NOTICE_MARK
 }
-
-// A visible text has whole surrogate pairs only, so each low surrogate ends one character above U+FFFF.
-private fun codePointCount(text: String): Int = text.length - text.count { it.isLowSurrogate() }
