@@ -23,7 +23,7 @@ internal class VisitLog(
         fun refused(why: String) = "refused, username ${quoted(username.toBytes())}: $why"
         val message = when (admission) {
             is Admission.Admitted -> "accepted"
-            Admission.NickNotAllowed -> refused("nick not allowed")
+            is Admission.NickNotAllowed -> refused("nick not allowed")
             Admission.AlreadyIn -> refused("already in")
             is Admission.NickTaken -> refused("nick taken")
         }

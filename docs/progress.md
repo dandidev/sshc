@@ -45,6 +45,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
+| The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
 | A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
 | Replies wrap at the width, as events do | a long reply broke words |
 | The terminal writes the prompt itself and has a call for each place text goes; it holds no words, and is given the prompt, the width report and a handler for the lines | the program need not know when a prompt is due, and one place has the words |

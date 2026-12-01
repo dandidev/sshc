@@ -7,7 +7,6 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.chat.Renaming
 import kotlin.test.Test
@@ -66,7 +65,7 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a name a terminal could act on is refused and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NickNotAllowed, tryJoin("ali\u0007ce", Fingerprint("SHA256:evil")))
+        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", Fingerprint("SHA256:evil")))
         assertNull(chat.profileOrNull(Fingerprint("SHA256:evil")))
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -99,14 +98,14 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a name that is no name is refused before a key that is in or a nick that is taken`() {
         val alice = joined("alice")
-        assertEquals(Admission.NickNotAllowed, tryJoin("ali\u0007ce", alice.fingerprint))
+        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", alice.fingerprint))
         assertEquals(Admission.AlreadyIn, tryJoin("alice", alice.fingerprint), "the key before the nick")
     }
 
     @Test
     fun `a name that is no nick as it is is refused and not tidied`() {
-        for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(NickPolicy.MAX_NICK_LENGTH + 1), "")) {
-            assertEquals(Admission.NickNotAllowed, tryJoin(name, Fingerprint("SHA256:x")), name)
+        for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(MAX_NICK_LENGTH + 1), "")) {
+            assertEquals(Admission.NickNotAllowed(rules), tryJoin(name, Fingerprint("SHA256:x")), name)
         }
         assertNull(chat.profileOrNull(Fingerprint("SHA256:x")))
     }
@@ -155,7 +154,7 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        assertEquals(Renaming.NickNotAllowed("alice"), changeNick(alice, "ali\u200Bce"))
+        assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(alice, "ali\u200Bce"))
         assertEquals("alice", alice.profile.nick)
         assertTrue(alice.takeEvents().isEmpty())
         assertTrue(bob.takeEvents().isEmpty())
@@ -164,8 +163,8 @@ class ChatTest : ChatTestBase() {
     @Test
     fun `a nick change is refused by the same rule as a join`() {
         val alice = joined("alice")
-        for (name in listOf("* alice", " alice", "alice ", "a".repeat(NickPolicy.MAX_NICK_LENGTH + 1))) {
-            assertEquals(Renaming.NickNotAllowed("alice"), changeNick(alice, name), name)
+        for (name in listOf("* alice", " alice", "alice ", "a".repeat(MAX_NICK_LENGTH + 1))) {
+            assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(alice, name), name)
         }
         assertEquals("alice", alice.profile.nick)
     }
@@ -238,7 +237,7 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `a wanted nick that is no nick is answered with the nick the person keeps`() {
-        assertEquals(Renaming.NickNotAllowed("alice"), changeNick(joined("alice"), "* alice"))
+        assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(joined("alice"), "* alice"))
     }
 
     @Test
@@ -283,7 +282,7 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `the same commands give the same state on two chats`() {
-        val chats = List(2) { Chat() }
+        val chats = List(2) { Chat(reservedFirst = '*') }
         val commands = listOf(
             ChatCommand.Join(Fingerprint("SHA256:alice"), "alice", NickColor.RED),
             ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE),

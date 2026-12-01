@@ -6,12 +6,16 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.assertNotNull
 
 /** What the tests of the chat share: a chat, the users as a test follows them, and the commands every test applies. */
 abstract class ChatTestBase {
-    internal val chat = Chat()
+    internal val chat = Chat(reservedFirst = '*')
+
+    /** What the chat tells someone it refuses a name. */
+    protected val rules = NickRules(MAX_NICK_LENGTH, reservedFirst = '*')
     private val shown = mutableMapOf<Fingerprint, MutableList<ChatEvent>>()
 
     /** A user followed by their key, with what the chat has for them. */

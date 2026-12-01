@@ -7,7 +7,6 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.chat.Renaming
 
@@ -18,7 +17,8 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
  * The chat held in memory: its users, its room and the rules for the whole chat (who is admitted, free nicks,
  * colors). [apply] is the only way to change it. Reactor thread only.
  */
-internal class LocalChat : Chat {
+internal class LocalChat(reservedFirst: Char) : Chat {
+    private val nickPolicy = NickPolicy(reservedFirst)
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
@@ -52,7 +52,7 @@ internal class LocalChat : Chat {
     private fun admit(command: ChatCommand.Join): Admission {
         val nick = command.wantedNick
         val problem = nickProblemOrNull(nick)
-        if (problem == NickProblem.NOT_ALLOWED) return Admission.NickNotAllowed
+        if (problem == NickProblem.NOT_ALLOWED) return Admission.NickNotAllowed(nickPolicy.rules)
         if (command.fingerprint in users) return Admission.AlreadyIn
         if (problem == NickProblem.TAKEN) return Admission.NickTaken(nick)
         val user = User(command.fingerprint, Profile(nick, command.color), onEvents = usersWithEvents::add)
@@ -66,7 +66,7 @@ internal class LocalChat : Chat {
     private fun changeNick(user: User, wantedNick: String): Renaming {
         val old = user.profile.nick
         return when (nickProblemOrNull(wantedNick, asker = user)) {
-            NickProblem.NOT_ALLOWED -> Renaming.NickNotAllowed(old)
+            NickProblem.NOT_ALLOWED -> Renaming.NickNotAllowed(old, nickPolicy.rules)
             NickProblem.TAKEN -> Renaming.NickTaken(old)
             null -> if (wantedNick == old) {
                 Renaming.Unchanged(old)
@@ -92,7 +92,7 @@ internal class LocalChat : Chat {
     // The one check of a wanted nick, at a join and at a wish for another one: [asker] is the person in the chat who
     // asks, whose own nick is no one else's.
     private fun nickProblemOrNull(nick: String, asker: User? = null): NickProblem? = when {
-        !NickPolicy.isAllowed(nick) -> NickProblem.NOT_ALLOWED
+        !nickPolicy.isAllowed(nick) -> NickProblem.NOT_ALLOWED
         users.values.any { it !== asker && it.profile.nick.equals(nick, ignoreCase = true) } -> NickProblem.TAKEN
         else -> null
     }

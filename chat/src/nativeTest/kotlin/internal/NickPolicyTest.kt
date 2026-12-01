@@ -1,8 +1,8 @@
-package io.github.dandidev.sshc.chat
+package io.github.dandidev.sshc.chat.internal
 
-import io.github.dandidev.sshc.chat.NickPolicy.MAX_NICK_LENGTH
-import io.github.dandidev.sshc.chat.NickPolicy.isAllowed
+import io.github.dandidev.sshc.chat.NickRules
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -14,6 +14,10 @@ private val DANGEROUS = listOf('\u0000', '\u0007', '\t', '\n', '\r', '\u001b', '
 
 /** The one rule for a nick: a name is a nick as it is, or it is refused; nothing is tidied. */
 class NickPolicyTest {
+    private val policy = NickPolicy(reservedFirst = '*')
+
+    private fun isAllowed(nick: String) = policy.isAllowed(nick)
+
     @Test
     fun `a name of visible characters is a nick as it is`() {
         for (nick in listOf("alice", "Őry Béla", "a;b,c.d_e@f-g", "张伟", "Δημήτρης", "é", "👍", "a b")) {
@@ -76,5 +80,17 @@ class NickPolicyTest {
         assertFalse(isAllowed("* root joined"))
         assertFalse(isAllowed("*alice"))
         assertTrue(isAllowed("alice*"))
+    }
+
+    @Test
+    fun `the character reserved is the one given`() {
+        val other = NickPolicy(reservedFirst = '#')
+        assertFalse(other.isAllowed("#alice"))
+        assertTrue(other.isAllowed("*alice"))
+    }
+
+    @Test
+    fun `the rules a refused person is told are the ones enforced`() {
+        assertEquals(NickRules(maxLength = MAX_NICK_LENGTH, reservedFirst = '#'), NickPolicy(reservedFirst = '#').rules)
     }
 }

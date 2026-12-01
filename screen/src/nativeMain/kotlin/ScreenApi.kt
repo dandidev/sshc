@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.screen
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.internal.ChatView
 import io.github.dandidev.sshc.terminal.StyledText
@@ -64,6 +65,11 @@ public class Screen(
         terminal.turnRlwrapOff()
         terminal.show(ChatView.rlwrapOff)
     }
+
+    public companion object {
+        /** The character every line of the server's own starts with, which a nick therefore mustn't. */
+        public const val NOTICE_MARK: Char = '*'
+    }
 }
 
 /** One thing a person can type, its [syntax], with the [help] that says what it does. */
@@ -92,8 +98,8 @@ public sealed interface Notice {
     /** The person is dropped for sending too much input. */
     public data object InputOverflow : Notice
 
-    /** The person's name is no nick as it is, by the chat's rule; written before anything else. */
-    public data object NickNotAllowed : Notice
+    /** The person's name is no nick as it is, by the chat's [rules]; written before anything else. */
+    public data class NickNotAllowed(val rules: NickRules) : Notice
 
     /** The nick that the person's name makes is taken. */
     public data class NickTaken(val nick: String) : Notice
@@ -101,8 +107,8 @@ public sealed interface Notice {
     /** A wish for the [nick], which someone else has. */
     public data class NickChangeTaken(val nick: String) : Notice
 
-    /** A wish for a nick that isn't a nick as it is. */
-    public data object NickChangeNotAllowed : Notice
+    /** A wish for a nick that isn't a nick as it is, by the chat's [rules]. */
+    public data class NickChangeNotAllowed(val rules: NickRules) : Notice
 
     /** A wish for [nick], the nick the person has. */
     public data class NickUnchanged(val nick: String) : Notice

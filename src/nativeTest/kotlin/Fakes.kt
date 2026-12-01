@@ -5,13 +5,14 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.visit.Visit
 
 /**
  * A real chat that notes what it is given, and gives its events one user at a time: a chat gives everyone's at once,
  * and a test shows one visit at a time.
  */
-internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
+internal class RecordingChat(private val chat: Chat = Chat(Screen.NOTICE_MARK)) : Chat by chat {
     /** The commands given to the chat, oldest first. */
     val applied = mutableListOf<ChatCommand>()
 

@@ -1,15 +1,10 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.LocalChat
-import io.github.dandidev.sshc.text.Characters
-import io.github.dandidev.sshc.text.DisplayText.isVisible
-import io.github.dandidev.sshc.text.Utf8
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s to a
 // [Chat], answers come back as [CommandOutcome]s and what happened as [ChatEvent]s. Nothing in here knows about
 // terminals or SSH.
-
-private const val NOTICE_MARK = '*'
 
 /**
  * A chat: changes go in as [ChatCommand]s, what happened to the users comes out through [takeEvents], and a user is
@@ -34,8 +29,11 @@ public interface Chat {
     public fun profileOrNull(fingerprint: Fingerprint): Profile?
 }
 
-/** Returns a new, empty chat that applies each command at once. */
-public fun Chat(): Chat = LocalChat()
+/**
+ * Returns a new, empty chat that applies each command at once. No nick in it starts with [reservedFirst], which its
+ * user keeps for lines of its own.
+ */
+public fun Chat(reservedFirst: Char): Chat = LocalChat(reservedFirst)
 
 /**
  * The fingerprint of a user's key, "SHA256:...", which names the user in the chat: one key is one person. A type of its
@@ -91,8 +89,8 @@ public sealed interface Admission : CommandOutcome {
     /** The person is in the chat, as [nick]: their name as it is. */
     public data class Admitted(val nick: String) : Admission
 
-    /** The wanted nick isn't a nick as it is, by the rule of [NickPolicy]. */
-    public data object NickNotAllowed : Admission
+    /** The wanted nick isn't a nick as it is, by the [rules]. */
+    public data class NickNotAllowed(val rules: NickRules) : Admission
 
     /** The key is in the chat already: one key is one person, who is in the chat once. */
     public data object AlreadyIn : Admission
@@ -112,8 +110,8 @@ public sealed interface Renaming : CommandOutcome {
     /** Someone else has the wanted nick. */
     public data class NickTaken(override val oldNick: String) : Renaming
 
-    /** The wanted nick isn't a nick as it is, by the rule of [NickPolicy]. */
-    public data class NickNotAllowed(override val oldNick: String) : Renaming
+    /** The wanted nick isn't a nick as it is, by the [rules]. */
+    public data class NickNotAllowed(override val oldNick: String, val rules: NickRules) : Renaming
 
     /** The wanted nick is the one the person has. */
     public data class Unchanged(override val oldNick: String) : Renaming
@@ -147,21 +145,8 @@ public sealed interface ChatEvent {
 }
 
 /**
- * The chat's one rule for names, at login and at each `/nick` alike: a name is a nick as it is, or it is refused;
- * nothing is tidied.
+ * What a refused person needs to know of the rule for names, besides that only visible characters count and that no
+ * space may stand at either end: the most characters a nick may have, [maxLength], and the one it mustn't start with,
+ * [reservedFirst].
  */
-public object NickPolicy {
-    /** The most characters a nick may have, each code point counted once, so that an emoji is one. */
-    public const val MAX_NICK_LENGTH: Int = 24
-
-    /**
-     * Whether [nick] may be a nick as it is: it shows whole, by the rule of `DisplayText`, so that two nicks can't
-     * look the same and none can act on a terminal; it holds no byte that wasn't UTF-8; it has 1 to [MAX_NICK_LENGTH]
-     * characters; it neither starts nor ends with a space; and it doesn't start with `*`, which would pass for a
-     * server notice.
-     */
-    public fun isAllowed(nick: String): Boolean =
-        nick.isNotEmpty() && isVisible(nick) && !Utf8.isLossy(nick) &&
-            Characters.count(nick) <= MAX_NICK_LENGTH &&
-            !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != NOTICE_MARK
-}
+public data class NickRules(val maxLength: Int, val reservedFirst: Char)

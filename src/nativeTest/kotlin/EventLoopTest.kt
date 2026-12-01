@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import kotlin.test.BeforeTest
@@ -23,7 +24,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Chat(),
+            Chat(Screen.NOTICE_MARK),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )

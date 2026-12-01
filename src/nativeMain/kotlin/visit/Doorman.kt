@@ -35,7 +35,7 @@ internal class Doorman(
         log.joined(admission, client.username)
         val refusal = when (admission) {
             is Admission.Admitted -> return Visit(client.id, fingerprint, log, server, chat, floodGuard, pickColor)
-            Admission.NickNotAllowed -> Notice.NickNotAllowed
+            is Admission.NickNotAllowed -> Notice.NickNotAllowed(admission.rules)
             Admission.AlreadyIn -> Notice.AlreadyLoggedIn
             is Admission.NickTaken -> Notice.NickTaken(admission.nick)
         }

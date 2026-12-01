@@ -67,7 +67,7 @@ internal class LineHandler(
     private fun noticeOfRenamingOrNull(wantedNick: String, renaming: Renaming): Notice? = when (renaming) {
         is Renaming.Renamed -> null
         is Renaming.NickTaken -> Notice.NickChangeTaken(wantedNick)
-        is Renaming.NickNotAllowed -> Notice.NickChangeNotAllowed
+        is Renaming.NickNotAllowed -> Notice.NickChangeNotAllowed(renaming.rules)
         is Renaming.Unchanged -> Notice.NickUnchanged(renaming.oldNick)
     }
 
