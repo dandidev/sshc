@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
@@ -17,20 +17,6 @@ internal val NICK_CHANGE_NOT_ALLOWED_NOTICE = "* this name is not allowed ($NICK
 internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
-
-// What /help shows besides the commands: keys and forms that aren't commands.
-private val HELP_EXTRAS = listOf(
-    "Ctrl-R" to "show again what you are typing",
-    "//text" to "send text starting with a slash",
-)
-
-/** The lines `/help` shows: every listed command from [UserCommand], then [HELP_EXTRAS], in aligned columns. */
-internal val HELP_LINES: List<String> = run {
-    val commands = UserCommand.entries.mapNotNull { command -> command.help?.let { "${command.word} ${command.arguments}".trim() to it } }
-    val entries = commands + HELP_EXTRAS
-    val column = entries.maxOf { it.first.length } + 1
-    entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
-}
 
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
@@ -54,7 +40,7 @@ internal object ChatView {
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
     fun show(notice: Notice): List<StyledText> = when (notice) {
-        Notice.Help -> HELP_LINES.map(::plain)
+        is Notice.Help -> notice.lines.map(::plain)
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
         is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))

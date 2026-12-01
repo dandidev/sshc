@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.terminal.Placement
 
@@ -9,8 +9,8 @@ import io.github.dandidev.sshc.terminal.Placement
 internal sealed interface Notice {
     val placement: Placement
 
-    /** The list of commands. */
-    data object Help : Notice {
+    /** The list of commands, as the [lines] that the commands give. */
+    data class Help(val lines: List<String>) : Notice {
         override val placement = Placement.Reply
     }
 

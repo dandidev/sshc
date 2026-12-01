@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
@@ -31,7 +31,7 @@ class ChatViewTest {
     @Test
     fun `shows every notice`() {
         fun text(notice: Notice) = ChatView.show(notice).map { it.plain }
-        assertEquals(HELP_LINES, text(Notice.Help))
+        assertEquals(listOf("* /quit  leave"), text(Notice.Help(listOf("* /quit  leave"))))
         assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
         assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
         assertEquals(listOf("* unknown color — try: red, blue"), text(Notice.UnknownColor(listOf("red", "blue"))))
@@ -47,7 +47,7 @@ class ChatViewTest {
     @Test
     fun `only the closing notices end the output and the rest reply`() {
         val closing = setOf<Notice>(Notice.ShuttingDown)
-        val all = listOf(Notice.Help, Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
+        val all = listOf(Notice.Help(listOf("x")), Notice.Usage("x"), Notice.UnknownCommand("x"), Notice.UnknownColor(listOf("x")), Notice.TooManyMessages,
             Notice.Flooding, Notice.InputOverflow, Notice.NickNotAllowed, Notice.NickTaken("x"), Notice.AlreadyLoggedIn, Notice.ShuttingDown)
         for (notice in all) {
             assertEquals(if (notice in closing) Placement.Last else Placement.Reply, notice.placement, notice.toString())

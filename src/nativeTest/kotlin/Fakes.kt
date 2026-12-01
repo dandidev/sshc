@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.internal.Chat
 import io.github.dandidev.sshc.ssh.SshApi
+import io.github.dandidev.sshc.visit.Visit
 
 // The chat's events not shown yet, by user: the chat gives everyone's at once, and a test shows one visit at a time.
 private val unshown = mutableMapOf<String, MutableList<ChatEvent>>()

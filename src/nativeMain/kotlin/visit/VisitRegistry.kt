@@ -1,14 +1,18 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.ChatView
+import io.github.dandidev.sshc.view.Notice
 
 private const val EXIT_STATUS_REFUSED = 1
 private const val NO_ERROR = "no error"
@@ -96,7 +100,7 @@ internal class VisitRegistry(
             is Admission.NickTaken -> refused("nick taken")
         }
         Log.info(
-            ProgramLogEvent.JOIN,
+            VisitLogEvent.JOIN,
             message,
             address = client.address,
             fingerprint = client.keyFingerprint,
@@ -113,7 +117,7 @@ internal class VisitRegistry(
             LeaveReason.Shutdown -> "server shutdown"
         }
         Log.info(
-            ProgramLogEvent.LEAVE,
+            VisitLogEvent.LEAVE,
             why,
             address = visit.clientAddress,
             fingerprint = visit.fingerprint,

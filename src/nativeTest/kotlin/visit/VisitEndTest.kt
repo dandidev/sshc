@@ -1,11 +1,20 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.takeChatEvents
+import io.github.dandidev.sshc.username
+import io.github.dandidev.sshc.view.INPUT_OVERFLOW_NOTICE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

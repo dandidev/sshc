@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.Profile
 

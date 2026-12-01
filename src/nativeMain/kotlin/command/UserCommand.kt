@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
@@ -8,6 +8,7 @@ import io.github.dandidev.sshc.chat.Renaming
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.Notice
 
 private const val COMMAND_PREFIX = "/"
 private const val LITERAL_SLASH_PREFIX = "//"
@@ -39,8 +40,8 @@ internal enum class UserCommand(
     val arguments: String,
     val help: String?,
     val needsArgument: Boolean,
-    /** Why the visit ends once the command is carried out, or null if it goes on. */
-    val leaveReason: LeaveReason? = null,
+    /** Whether the visit ends once the command is carried out. */
+    val endsVisit: Boolean = false,
 ) {
     NICK("/nick", "<name>", "change your name", needsArgument = true) {
         override fun run(argument: String, context: CommandContext) {
@@ -54,9 +55,9 @@ internal enum class UserCommand(
             if (color == null) context.show(Notice.UnknownColor(NickColor.entries.map { it.label })) else context.propose(ChatCommand.ChangeColor(context.fingerprint, color))
         }
     },
-    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, leaveReason = LeaveReason.Quit),
+    QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false, endsVisit = true),
     HELP("/help", "", help = null, needsArgument = false) {
-        override fun run(argument: String, context: CommandContext) = context.show(Notice.Help)
+        override fun run(argument: String, context: CommandContext) = context.show(Notice.Help(HELP_LINES))
     },
     WIDTH("/width", "[columns]", "wrap messages at that width; alone, ask your terminal", needsArgument = false) {
         override fun run(argument: String, context: CommandContext) {
@@ -84,11 +85,25 @@ internal enum class UserCommand(
     fun usage(): Notice = Notice.Usage("$word $arguments".trim())
 }
 
+// What /help shows besides the commands: keys and forms that aren't commands.
+private val HELP_EXTRAS = listOf(
+    "Ctrl-R" to "show again what you are typing",
+    "//text" to "send text starting with a slash",
+)
+
+/** The lines `/help` shows: every listed command from [UserCommand], then [HELP_EXTRAS], in aligned columns. */
+internal val HELP_LINES: List<String> = run {
+    val commands = UserCommand.entries.mapNotNull { command -> command.help?.let { "${command.word} ${command.arguments}".trim() to it } }
+    val entries = commands + HELP_EXTRAS
+    val column = entries.maxOf { it.first.length } + 1
+    entries.map { (syntax, help) -> "* ${syntax.padEnd(column)}$help" }
+}
+
 // Every answer a wish for another nick gets is logged, with the nick the person had when the chat decided, unless the
 // person isn't in the chat: then there is no nick to change.
 private fun logRenaming(context: CommandContext, wantedNick: String, outcome: CommandOutcome) {
     fun line(oldNick: String, what: String) = Log.info(
-        ProgramLogEvent.NICK,
+        UserCommandLogEvent.NICK,
         what,
         address = context.clientAddress,
         fingerprint = context.fingerprint,

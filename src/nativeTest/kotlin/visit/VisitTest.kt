@@ -1,9 +1,18 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
-import kotlin.test.BeforeTest
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
+import io.github.dandidev.sshc.protection.MESSAGE_BURST
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
+import io.github.dandidev.sshc.takeLogged
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

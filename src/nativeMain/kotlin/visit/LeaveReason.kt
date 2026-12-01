@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
 /** Why a visit ends: the person quit, the server threw them out, the connection was lost, or the server stops. */
 internal sealed interface LeaveReason {

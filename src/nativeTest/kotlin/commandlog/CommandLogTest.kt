@@ -1,9 +1,10 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.commandlog
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.freshChat
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

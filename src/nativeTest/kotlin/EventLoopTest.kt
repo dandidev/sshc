@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc
 
-import kotlin.test.BeforeTest
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.SshApiEvent
+import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

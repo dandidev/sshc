@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.MESSAGES_PER_SECOND
+import io.github.dandidev.sshc.protection.MESSAGES_PER_SECOND
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes

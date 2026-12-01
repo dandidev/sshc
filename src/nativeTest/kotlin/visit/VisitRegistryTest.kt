@@ -1,10 +1,24 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.commandlog.CommandLog
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.fakeSshServer
+import io.github.dandidev.sshc.freshChat
+import io.github.dandidev.sshc.loseConnection
+import io.github.dandidev.sshc.openOrNull
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.receive
+import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.takeChatEvents
+import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
+import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

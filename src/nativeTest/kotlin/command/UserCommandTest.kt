@@ -1,10 +1,12 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.terminal.Terminal
+import io.github.dandidev.sshc.view.Notice
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -131,9 +133,9 @@ class UserCommandTest {
     fun `only quit ends the visit and help writes the help`() {
         type("/quit")
         type("/help")
-        assertEquals(LeaveReason.Quit, UserCommand.QUIT.leaveReason)
-        assertTrue(UserCommand.entries.filter { it != UserCommand.QUIT }.all { it.leaveReason == null })
-        assertEquals(listOf<Notice>(Notice.Help), notices)
+        assertTrue(UserCommand.QUIT.endsVisit)
+        assertTrue(UserCommand.entries.filter { it != UserCommand.QUIT }.none { it.endsVisit })
+        assertEquals(listOf<Notice>(Notice.Help(HELP_LINES)), notices)
     }
 
     @Test

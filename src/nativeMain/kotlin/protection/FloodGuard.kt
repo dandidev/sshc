@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc
+package io.github.dandidev.sshc.protection
 
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
