@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
@@ -14,26 +15,23 @@ import io.github.dandidev.sshc.chat.Renaming
 internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
 
 /**
- * The chat: its users, its room and the rules for the whole chat (who is admitted, free nicks, colors). A
- * deterministic state machine: [apply] is the only way to change it. Reactor thread only.
+ * The chat held in memory: its users, its room and the rules for the whole chat (who is admitted, free nicks,
+ * colors). [apply] is the only way to change it. Reactor thread only.
  */
-internal open class Chat {
+internal class MemoryChat : Chat {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
 
-    /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    open fun profileOrNull(fingerprint: Fingerprint): Profile? = users[fingerprint]?.profile
+    override fun profileOrNull(fingerprint: Fingerprint): Profile? = users[fingerprint]?.profile
 
-    /** Takes the waiting events of every user, by their fingerprint. */
-    open fun takeEvents(): Map<Fingerprint, List<ChatEvent>> {
+    override fun takeEvents(): Map<Fingerprint, List<ChatEvent>> {
         val events = usersWithEvents.associate { it.fingerprint to it.takeEvents() }
         usersWithEvents.clear()
         return events
     }
 
-    /** Carries out [command] and returns what became of it, as `ChatApi.apply` tells. */
-    open fun apply(command: ChatCommand): CommandOutcome = when (command) {
+    override fun apply(command: ChatCommand): CommandOutcome = when (command) {
         is ChatCommand.Join -> admit(command)
         is ChatCommand.Say -> forUserOf(command) { applied { mainRoom.say(it, command.text) } }
         is ChatCommand.ChangeNick -> forUserOf(command) { changeNick(it, command.wantedNick) }

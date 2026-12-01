@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome

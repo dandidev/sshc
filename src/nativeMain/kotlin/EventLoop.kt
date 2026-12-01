@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.ChatApi
-import io.github.dandidev.sshc.commandlog.LocalCommandLog
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.SshApi
@@ -16,10 +15,11 @@ import kotlin.time.Duration
  * caused reaches the others in the same round.
  */
 internal class EventLoop(
+    private val chat: Chat,
     private val clock: () -> Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val visits = VisitRegistry(LocalCommandLog(), FloodGuard(clock))
+    private val visits = VisitRegistry(chat, FloodGuard(clock))
 
     /** Runs the loop until shutdown is requested. */
     fun run() {
@@ -55,7 +55,7 @@ internal class EventLoop(
     }
 
     private fun serveEvents() {
-        for ((fingerprint, events) in ChatApi.takeEvents()) {
+        for ((fingerprint, events) in chat.takeEvents()) {
             visits.visitOrNull(fingerprint)?.showEvents(events)
         }
     }

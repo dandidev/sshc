@@ -1,21 +1,16 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.ChatApi
+import io.github.dandidev.sshc.TestChat
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.commandlog.CommandLog
-import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.fakeSshServer
-import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.loseConnection
 import io.github.dandidev.sshc.openOrNull
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.receive
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.takeChatEvents
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
 import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
@@ -34,19 +29,10 @@ import kotlin.time.Duration.Companion.seconds
 /** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
-    private val proposed = mutableListOf<ChatCommand>()
-    private val ssh = fakeSshServer().also { freshChat() }
+    private val chat = TestChat()
+    private val ssh = fakeSshServer()
 
-    private fun registry(guard: FloodGuard): VisitRegistry {
-        val local = LocalCommandLog()
-        val recording = object : CommandLog {
-            override fun propose(command: ChatCommand): CommandOutcome {
-                proposed += command
-                return local.propose(command)
-            }
-        }
-        return VisitRegistry(recording, guard, pickColor = { NickColor.CYAN })
-    }
+    private fun registry(guard: FloodGuard) = VisitRegistry(chat, guard, pickColor = { NickColor.CYAN })
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }))
 
@@ -93,7 +79,7 @@ class VisitRegistryTest {
         val client = ssh.client("alice", clientAddress = "203.0.113.8:50002")
         val visit = visits.openOrNull(client)!!
         visit.receive(client.sends("/nick carol\n"))
-        visit.showEvents()
+        visit.showEvents(chat)
         assertEquals(listOf("INFO 203.0.113.8:50002 SHA256:alice 'alice' nick changed to 'carol'"), logged().filter { " nick " in it })
     }
 
@@ -152,7 +138,7 @@ class VisitRegistryTest {
         )
     }
 
-    private fun leavesProposed() = proposed.filterIsInstance<ChatCommand.LeaveChat>()
+    private fun leavesApplied() = chat.applied.filterIsInstance<ChatCommand.LeaveChat>()
 
     private fun lostVisit(name: String): Visit {
         val client = ssh.client(name)
@@ -165,8 +151,8 @@ class VisitRegistryTest {
     fun `a lost connection closes the visit and the person leaves the chat at once`() {
         val visit = lostVisit("alice")
         assertNull(visits.visitOrNull(visit.fingerprint))
-        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
-        assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesProposed())
+        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesApplied())
     }
 
     @Test
@@ -174,12 +160,12 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.receive(visit, client.sends("/quit\r"))
-        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")), "the person is still in the chat")
+        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")), "the person is still in the chat")
         assertTrue(client.isClosed)
         assertEquals(0, client.closeStatus)
         assertTrue(visits.all.isEmpty())
         assertNull(visits.visitOrNull(visit.fingerprint))
-        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
+        assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
     }
 
     @Test
@@ -187,8 +173,8 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.end(visit, visit.handleOverflow(Buffer.OUTPUT))
-        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
-        assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
+        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
     }
 
     @Test
@@ -264,11 +250,11 @@ class VisitRegistryTest {
     }
 
     @Test
-    fun `a join is proposed with the picked color`() {
+    fun `a join is given to the chat with the picked color`() {
         val first = visits.openOrNull(ssh.client("alice"))!!
-        val joins = proposed.filterIsInstance<ChatCommand.Join>()
+        val joins = chat.applied.filterIsInstance<ChatCommand.Join>()
         assertEquals(listOf(NickColor.CYAN), joins.map { it.color })
-        assertEquals(NickColor.CYAN, ChatApi.profileOrNull(first.fingerprint)?.color)
+        assertEquals(NickColor.CYAN, chat.profileOrNull(first.fingerprint)?.color)
     }
 
     @Test
@@ -297,10 +283,10 @@ class VisitRegistryTest {
     @Test
     fun `a refused client gets no visit and does not come into the chat`() {
         val bob = visits.openOrNull(ssh.client("bob"))!!
-        takeChatEvents(bob.fingerprint)
+        chat.takeEvents(bob.fingerprint)
         visits.openOrNull(ssh.client("ali\u0007ce"))
         assertEquals(listOf(bob), visits.all.toList())
-        assertTrue(takeChatEvents(bob.fingerprint).isEmpty())
+        assertTrue(chat.takeEvents(bob.fingerprint).isEmpty())
     }
 
     @Test

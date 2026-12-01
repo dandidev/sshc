@@ -17,7 +17,7 @@ Rooms, private conversations and three nodes. **Not built.** What runs today: [h
 
 ## Three nodes
 
-The chat is deterministic and changed only by `ChatCommand`s proposed to a `CommandLog`, which applies them at once today. With Raft it applies them after a majority.
+The chat is deterministic and changed only by the `ChatCommand`s given to `Chat.apply`, which applies them at once today. With Raft another `Chat` stands before it and applies them after a majority.
 
 - **Replicated:** users, rooms, who is logged in where.
 - **Local:** connection, terminal, visit, message limit.

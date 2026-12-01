@@ -19,6 +19,10 @@ internal const val INPUT_OVERFLOW_NOTICE = "* disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "* server shutting down"
 internal const val ALREADY_LOGGED_IN_NOTICE = "* you are already logged in, please try again in a minute"
 
+// A fingerprint is shown without its prefix and cut short, which is enough to tell two people apart next to a name.
+private const val FINGERPRINT_PREFIX = "SHA256:"
+private const val SHORT_FINGERPRINT_LENGTH = 8
+
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
     /** Returns the prompt: the nick in its color. */
@@ -63,7 +67,8 @@ internal object ChatView {
 
     private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
 
-    private fun short(fingerprint: Fingerprint): String = NickPolicy.shortFingerprint(fingerprint)
+    private fun short(fingerprint: Fingerprint): String =
+        fingerprint.text.substringAfter(FINGERPRINT_PREFIX).take(SHORT_FINGERPRINT_LENGTH)
 
     private fun textColorOf(color: NickColor): TextColor = when (color) {
         NickColor.RED -> TextColor.RED

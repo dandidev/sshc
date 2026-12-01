@@ -1,11 +1,10 @@
 package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Admission
-import io.github.dandidev.sshc.chat.ChatApi
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.view.Notice
 import kotlin.test.BeforeTest
@@ -18,22 +17,21 @@ private val FINGERPRINT = Fingerprint("SHA256:usercommand")
 
 /** How a typed line becomes a command, and what each command does. */
 class UserCommandTest {
-    private val profile get() = checkNotNull(ChatApi.profileOrNull(FINGERPRINT))
+    private val chat = Chat()
+    private val profile get() = checkNotNull(chat.profileOrNull(FINGERPRINT))
 
     private val proposed = mutableListOf<ChatCommand>()
     private val notices = mutableListOf<Notice>()
     private val context = CommandContext(
         FINGERPRINT, clientAddress = "203.0.113.7:50001", terminal = Terminal(output = {}),
-        propose = { proposed += it; ChatApi.apply(it) },
+        propose = { proposed += it; chat.apply(it) },
         pickColor = { NickColor.GREEN },
         show = { notices += it },
     )
 
-    // The chat lives as long as the process, so each test starts with a new one.
     @BeforeTest
     fun join() {
-        freshChat()
-        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join(FINGERPRINT, "alice", NickColor.RED)))
+        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(FINGERPRINT, "alice", NickColor.RED)))
     }
 
     private fun type(line: String) {
@@ -93,7 +91,7 @@ class UserCommandTest {
     }
 
     @Test
-    fun `nick and color are proposed to the log and change the user`() {
+    fun `nick and color are given to the chat and change the user`() {
         type("/nick ali")
         type("/color random")
         val expected = listOf<ChatCommand>(
@@ -113,7 +111,7 @@ class UserCommandTest {
 
     @Test
     fun `each nick that stays is answered with why`() {
-        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE)))
+        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE)))
         type("/nick BOB")
         type("/nick * alice")
         type("/nick alice")

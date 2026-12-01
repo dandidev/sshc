@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.LogOutput
 import io.github.dandidev.sshc.native.ShutdownSignal
@@ -69,6 +70,7 @@ fun main(args: Array<String>) {
     if (!isStarted) exitAfterLog(EXIT_STARTUP_FAILED)
 
     val eventLoop = EventLoop(
+        Chat(),
         clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )

@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.ChatApi
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
@@ -9,7 +9,6 @@ import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.command.CommandContext
 import io.github.dandidev.sshc.command.ParsedLine
 import io.github.dandidev.sshc.command.parseLine
-import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
@@ -24,7 +23,7 @@ private const val EXIT_STATUS_OK = 0
 /**
  * One person's visit over one connection, joining the [client], its [terminal] and the person's key, [fingerprint]. What
  * the client does that ends the visit it answers with the [LeaveReason]; what follows from it is for whoever holds the
- * visit, which gives it nothing more. What changes the chat goes to [commandLog]. Messages pass the [floodGuard] under
+ * visit, which gives it nothing more. What changes the chat goes to [chat]. Messages pass the [floodGuard] under
  * the user's key, so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
@@ -32,7 +31,7 @@ internal class Visit(
     /** The client's address and port, for the log. */
     val clientAddress: String,
     val fingerprint: Fingerprint,
-    private val commandLog: CommandLog,
+    private val chat: Chat,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
@@ -43,14 +42,14 @@ internal class Visit(
     )
     private val commandContext = CommandContext(
         fingerprint, clientAddress, terminal,
-        propose = commandLog::propose,
+        propose = chat::apply,
         pickColor = pickColor,
         show = ::show,
     )
 
     /** How the person looks in the chat now. Only for as long as they are in it: reading it later is a fault. */
     val profile: Profile
-        get() = checkNotNull(ChatApi.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
+        get() = checkNotNull(chat.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
 
     /**
      * Acts on the [chunks] the client sent, and returns why the visit ends as soon as something ends it, leaving the
@@ -104,7 +103,7 @@ internal class Visit(
     // Returns why the line ends the visit, or null if it doesn't.
     private fun handle(line: ParsedLine): LeaveReason? {
         when (line) {
-            is ParsedLine.Message -> commandLog.propose(ChatCommand.Say(fingerprint, line.text))
+            is ParsedLine.Message -> chat.apply(ChatCommand.Say(fingerprint, line.text))
             is ParsedLine.Command -> {
                 line.command.run(line.argument, commandContext)
                 return if (line.command.endsVisit) LeaveReason.Quit else null

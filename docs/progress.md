@@ -1,6 +1,6 @@
 # Progress
 
-State (2026-12-01): `v0.1.0` is tagged; since then `ssh` and `chat` each have one API object (`SshApi`, `ChatApi`) over a hidden class, and the program joins them. The rule for shown text is a module of its own (`text`), and the program is grouped into packages that depend one way.
+State (2026-12-01): `v0.1.0` is tagged; since then `ssh` has one API object (`SshApi`) over a hidden class and `chat` one interface (`Chat`), and the program joins them. The rule for shown text is a module of its own (`text`), and the program is grouped into packages that depend one way.
 
 This file holds the only task list. A finished task leaves it; a new one goes in only after the user has decided on it.
 
@@ -38,7 +38,8 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | Callbacks only store | chat logic in a callback crashed |
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
-| One public API object per module, hidden class behind it | one obvious way in; the module's tests replace the class |
+| `ssh` shows one public API object, hidden class behind it | one obvious way in; tests replace the class |
+| `chat` is a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, wrap without a seam of their own |
 | `DisplayText` is a module of its own, `text` | the chat and the log need the rule, not a screen |
 | The program's packages depend one way: `visit` → `command` → `view` | the file list tells where a typed line goes |
 | A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |

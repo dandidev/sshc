@@ -1,12 +1,10 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.ChatApi
+import io.github.dandidev.sshc.TestChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.fakeSshServer
-import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
@@ -36,8 +34,8 @@ private fun insertedAbove(vararg lines: String) =
 /** Whole people sending lines and reading what they see, over fake clients: no threads, SSH or sockets. */
 class VisitTest {
     private var now = Duration.ZERO
-    private val ssh = fakeSshServer().also { freshChat() }
-    private val commandLog = LocalCommandLog()
+    private val ssh = fakeSshServer()
+    private val chat = TestChat()
     private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
@@ -50,12 +48,12 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint)
-            .also { commandLog.propose(ChatCommand.Join(it, nick, NickColor.RED)) }
+            .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            client.id, client.clientAddress, fingerprint, commandLog, guard,
+            client.id, client.clientAddress, fingerprint, chat, guard,
             pickColor = { NickColor.RED },
-        ).also { it.showEvents() }
+        ).also { it.showEvents(chat) }
 
         fun send(text: String) {
             leaveReason = visit.receive(client.sends(text))
@@ -67,7 +65,7 @@ class VisitTest {
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            visit.showEvents()
+            visit.showEvents(chat)
             return client.takeSentText()
         }
 
@@ -325,7 +323,7 @@ class VisitTest {
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
             takeLogged(),
         )
-        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
+        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test
@@ -459,7 +457,7 @@ class VisitTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertEquals("alice", ChatApi.profileOrNull(alice.fingerprint)?.nick)
+        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test

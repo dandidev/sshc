@@ -1,10 +1,10 @@
 package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.log.quoted
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -20,14 +20,14 @@ private const val NO_ERROR = "no error"
 
 /**
  * The visits in progress, and the one home of how a visit begins and ends. It decides nothing about who comes in:
- * it proposes a join to [commandLog] and carries out the [Admission] the chat gives, a visit for someone admitted and
+ * it gives [chat] a join and carries out the [Admission] the chat gives, a visit for someone admitted and
  * a line and a close for someone refused. One key has one visit, as the chat admits a key once. It is also the one
  * home of what follows when a visit ends, whatever the [LeaveReason]: [end] writes the log's line, has the person
  * leave the chat and closes the visit; at a shutdown only the line and the close, see [shutDownAll]. Whatever is
  * random, the newcomer's color, it decides with [pickColor]. Reactor thread only.
  */
 internal class VisitRegistry(
-    private val commandLog: CommandLog,
+    private val chat: Chat,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
@@ -42,7 +42,7 @@ internal class VisitRegistry(
      */
     fun openOrNull(client: Client): Visit? {
         val fingerprint = Fingerprint(client.keyFingerprint)
-        val admission = commandLog.propose(ChatCommand.Join(fingerprint, client.username.toText(), pickColor()))
+        val admission = chat.apply(ChatCommand.Join(fingerprint, client.username.toText(), pickColor()))
         check(admission is Admission) { "a join is answered with an admission" }
         logAdmission(client, admission)
         when (admission) {
@@ -51,7 +51,7 @@ internal class VisitRegistry(
             Admission.AlreadyIn -> return refuse(client.id, Notice.AlreadyLoggedIn)
             is Admission.NickTaken -> return refuse(client.id, Notice.NickTaken(admission.nick))
         }
-        val visit = Visit(client.id, client.address, fingerprint, commandLog, floodGuard, pickColor)
+        val visit = Visit(client.id, client.address, fingerprint, chat, floodGuard, pickColor)
         visits[client.id] = visit
         visitsByFingerprint[fingerprint] = visit
         return visit
@@ -66,7 +66,7 @@ internal class VisitRegistry(
     /** Ends [visit] for [leaveReason]: the log gets its line, the person leaves the chat and the visit is closed. */
     fun end(visit: Visit, leaveReason: LeaveReason) {
         logLeave(visit, leaveReason) // while the chat still knows the nick
-        commandLog.propose(ChatCommand.LeaveChat(visit.fingerprint))
+        chat.apply(ChatCommand.LeaveChat(visit.fingerprint))
         visit.close(leaveReason)
         visits.remove(visit.client)
         visitsByFingerprint.remove(visit.fingerprint)

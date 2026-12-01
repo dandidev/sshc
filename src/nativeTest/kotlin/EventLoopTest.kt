@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.SshApiEvent
 import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
@@ -22,6 +23,7 @@ class EventLoopTest {
 
     private fun run() {
         val eventLoop = EventLoop(
+            Chat(),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
@@ -30,7 +32,6 @@ class EventLoopTest {
 
     @BeforeTest
     fun emptyTheLog() {
-        freshChat()
         takeLogged()
     }
 
