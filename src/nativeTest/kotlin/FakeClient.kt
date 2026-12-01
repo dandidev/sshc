@@ -1,12 +1,10 @@
 package io.github.dandidev.sshc
 
+import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
-import io.github.dandidev.sshc.ssh.RawUsername
 import io.github.dandidev.sshc.ssh.ConnectionEvent
-import io.github.dandidev.sshc.visit.LeaveReason
-import io.github.dandidev.sshc.visit.Visit
-import io.github.dandidev.sshc.visit.VisitRegistry
+import io.github.dandidev.sshc.ssh.RawUsername
 
 /** Returns [text] as the bytes of a user name, as a test writes one. */
 internal fun username(text: String) = RawUsername(text.encodeToByteArray())
@@ -45,6 +43,9 @@ internal class FakeClient(
     /** Returns the event of the client saying it won't send anything more. */
     fun endsInput() = ConnectionEvent.Received(id, emptyList(), isEndOfInput = true)
 
+    /** Returns the event of the client's [buffer] running full. */
+    fun overflows(buffer: Buffer) = ConnectionEvent.Overflowed(id, buffer)
+
     /** Returns the event of the connection ending, with libssh's [error] if it gave one. */
     fun ends(error: String? = null) = ConnectionEvent.Ended(id, error)
 
@@ -64,17 +65,3 @@ internal class FakeClient(
         isClosed = true
     }
 }
-
-/** Lets [client] in, as the event loop does once it has logged in. */
-internal fun VisitRegistry.openOrNull(client: FakeClient): Visit? = openOrNull(client.loggedInClient)
-
-/** Gives the visit what [received] holds, as the event loop does, and returns why it ends, if it does. */
-internal fun Visit.receive(received: ConnectionEvent.Received) = processReceived(received.chunks, received.isEndOfInput)
-
-/** Gives [visit] what [received] holds and ends it if that does, as the event loop does. */
-internal fun VisitRegistry.receive(visit: Visit, received: ConnectionEvent.Received) {
-    visit.receive(received)?.let { end(visit, it) }
-}
-
-/** Ends [visit] as the event loop does when its connection is over, with libssh's [error] if it gave one. */
-internal fun VisitRegistry.loseConnection(visit: Visit, error: String? = null) = end(visit, LeaveReason.Lost(error))

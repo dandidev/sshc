@@ -28,7 +28,7 @@ class ChatViewTest {
     @Test
     fun `shows every notice`() {
         fun text(notice: Notice) = ChatView.show(notice).map { it.plain }
-        assertEquals(listOf("* /quit  leave"), text(Notice.Help(listOf("* /quit  leave"))))
+        assertEquals(listOf("* /quit leave"), text(Notice.Help(listOf(HelpEntry("/quit", "leave")))))
         assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
         assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
         assertEquals(listOf("* unknown color — try: red, blue"), text(Notice.UnknownColor(listOf("red", "blue"))))
@@ -51,13 +51,23 @@ class ChatViewTest {
     }
 
     @Test
+    fun `help is shown in two aligned columns`() {
+        // The longest comes last, so that every entry has to count for the width.
+        val entries = listOf(HelpEntry("/quit", "leave"), HelpEntry("/nick <name>", "change your name"))
+        assertEquals(
+            listOf("* /quit        leave", "* /nick <name> change your name"),
+            ChatView.show(Notice.Help(entries)).map { it.plain },
+        )
+    }
+
+    @Test
     fun `the prompt is the colored nick and a colon`() {
-        assertEquals(StyledText(name, Span(": ")), ChatView.show(Prompt(alice)))
+        assertEquals(StyledText(name, Span(": ")), ChatView.prompt(alice))
     }
 
     @Test
     fun `every nick color has a color of its own on the terminal`() {
-        val colors = NickColor.entries.map { ChatView.show(Prompt(Profile("x", it))).spans.first().color }
+        val colors = NickColor.entries.map { ChatView.prompt(Profile("x", it)).spans.first().color }
         assertEquals(colors.size, colors.toSet().size)
     }
 }

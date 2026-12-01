@@ -32,5 +32,5 @@ internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
 /** Shows the visit what [chat] has for its person, as the event loop does, which shows only when there is something. */
 internal fun Visit.showEvents(chat: RecordingChat) {
     val events = chat.takeEvents(fingerprint)
-    if (events.isNotEmpty()) showEvents(events)
+    if (events.isNotEmpty()) show(events)
 }

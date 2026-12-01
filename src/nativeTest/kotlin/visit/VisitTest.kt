@@ -8,9 +8,11 @@ import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
-import io.github.dandidev.sshc.receive
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.visitlog.DropReason
+import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.visitlog.VisitLog
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,16 +53,16 @@ class VisitTest {
             .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            ssh, client.id, client.clientAddress, fingerprint, chat, guard,
+            client.id, fingerprint, VisitLog(client.clientAddress, fingerprint), ssh, chat, guard,
             pickColor = { NickColor.RED },
         ).also { it.showEvents(chat) }
 
         fun send(text: String) {
-            leaveReason = visit.receive(client.sends(text))
+            leaveReason = visit.handle(client.sends(text))
         }
 
         fun endInput() {
-            leaveReason = visit.receive(client.endsInput())
+            leaveReason = visit.handle(client.endsInput())
         }
 
         // What arrived since the last read, once it's delivered.

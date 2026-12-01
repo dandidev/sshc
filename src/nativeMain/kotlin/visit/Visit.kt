@@ -6,128 +6,106 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.command.CommandContext
-import io.github.dandidev.sshc.command.ParsedLine
-import io.github.dandidev.sshc.command.parseLine
+import io.github.dandidev.sshc.command.LineHandler
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.view.ChatView
 import io.github.dandidev.sshc.view.Notice
-import io.github.dandidev.sshc.view.Prompt
+import io.github.dandidev.sshc.view.show
+import io.github.dandidev.sshc.visitlog.DropReason
+import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val EXIT_STATUS_OK = 0
 
+/** Returns what a terminal of [client] writes to: the text goes out over this server. */
+internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(client, it.encodeToByteArray()) }
+
 /**
- * One person's visit over one connection, joining the [client], its [terminal] and the person's key, [fingerprint]. What
- * the client does that ends the visit it answers with the [LeaveReason]; what follows from it is for whoever holds the
- * visit, which gives it nothing more. What changes the chat goes to [chat]. Messages pass the [floodGuard] under
- * the user's key, so a new login doesn't start with a fresh allowance. Reactor thread only.
+ * One person's time in the chat over one connection, the [client]'s, from the welcome to its one end: what the
+ * connection does it shows on the person's terminal or gives to a [LineHandler], and [end] is all that follows when
+ * it is over. The person is named by [fingerprint]. Messages pass the [floodGuard] under that key, so a new login
+ * doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
-    private val server: SshServer,
     val client: ClientId,
-    /** The client's address and port, for the log. */
-    val clientAddress: String,
     val fingerprint: Fingerprint,
+    private val log: VisitLog,
+    private val server: SshServer,
     private val chat: Chat,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
     private val terminal = Terminal(
-        output = { server.send(client, it.encodeToByteArray()) },
-        prompt = { ChatView.show(Prompt(profile)) },
+        output = server.outputTo(client),
+        prompt = { ChatView.prompt(profile) },
         widthReport = { columns -> ChatView.show(columns?.let(Notice::WidthSet) ?: Notice.NoSizeSent) },
     )
-    private val commandContext = CommandContext(
-        fingerprint, clientAddress, terminal,
-        propose = chat::apply,
-        pickColor = pickColor,
-        show = ::show,
-    )
+    private val lineHandler = LineHandler(fingerprint, chat, terminal, log, pickColor)
 
-    /** How the person looks in the chat now. Only for as long as they are in it: reading it later is a fault. */
-    val profile: Profile
+    // Only for as long as the person is in the chat: reading it later is a fault.
+    private val profile: Profile
         get() = checkNotNull(chat.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
 
     /**
-     * Acts on the [chunks] the client sent, and returns why the visit ends as soon as something ends it, leaving the
-     * rest alone, or null if it goes on; [isEndOfInput] takes effect last.
+     * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
+     * leaving the rest alone, or null if it goes on.
      */
-    fun processReceived(chunks: List<ByteArray>, isEndOfInput: Boolean): LeaveReason? {
+    fun handle(event: ConnectionEvent): LeaveReason? = when (event) {
+        is ConnectionEvent.Received -> receive(event.chunks, event.isEndOfInput)
+        is ConnectionEvent.Overflowed -> handleOverflow(event.buffer)
+        is ConnectionEvent.Ended -> LeaveReason.Lost(event.error)
+        is ConnectionEvent.LoggedIn -> null // the login came before the visit
+    }
+
+    /** Shows the person the [events] of what happened in the chat. */
+    fun show(events: List<ChatEvent>) = terminal.showMeanwhile(events.map(ChatView::show))
+
+    /**
+     * Ends the visit for [leaveReason], which is the last call: at a shutdown the person is told, the log gets its
+     * line, the person leaves the chat, and the connection is closed at once, with exit status 0 after a quit.
+     */
+    fun end(leaveReason: LeaveReason) {
+        if (leaveReason == LeaveReason.Shutdown) terminal.showLast(ChatView.show(Notice.ShuttingDown))
+        log.left(leaveReason, profile.nick) // while the chat still knows the nick
+        chat.apply(ChatCommand.LeaveChat(fingerprint))
+        server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+    }
+
+    // The end of the input takes effect after what came before it.
+    private fun receive(chunks: List<ByteArray>, isEndOfInput: Boolean): LeaveReason? {
         for (bytes in chunks) {
-            receive(bytes)?.let { return it }
+            read(bytes)?.let { return it }
         }
         return if (isEndOfInput) handleInputEnd() else null
     }
 
-    /**
-     * Returns the drop that follows from the client's [buffer] having run full: a full input is told why, a full output
-     * isn't read.
-     */
-    fun handleOverflow(buffer: Buffer): LeaveReason = when (buffer) {
-        Buffer.INPUT -> dropForInputOverflow()
-        Buffer.OUTPUT -> LeaveReason.Dropped(DropReason.NOT_READING)
-    }
-
-    /** Shows the person the [events] of what happened to them. */
-    fun showEvents(events: List<ChatEvent>) {
-        terminal.showMeanwhile(events.map(ChatView::show))
-    }
-
-    /**
-     * Sends what it can of the output, then frees the client at once, with exit status 0 if [leaveReason] is a quit; a
-     * connection that is over is freed already.
-     */
-    fun close(leaveReason: LeaveReason) {
-        server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
-    }
-
-    /** Tells the person the server is shutting down, and closes. */
-    fun shutDown() {
-        terminal.showLast(ChatView.show(Notice.ShuttingDown))
-        close(LeaveReason.Shutdown)
-    }
-
     // A line that ends the visit stops the rest, and gets no prompt.
-    private fun receive(bytes: ByteArray): LeaveReason? {
+    private fun read(bytes: ByteArray): LeaveReason? {
         var leaveReason: LeaveReason? = null
         terminal.read(bytes) { line ->
-            leaveReason = withinMessageLimit { handle(parseLine(line)) }
+            leaveReason = handleLine(line)
             leaveReason == null
         }
         return leaveReason
     }
 
-    // Returns why the line ends the visit, or null if it doesn't.
-    private fun handle(line: ParsedLine): LeaveReason? {
-        when (line) {
-            is ParsedLine.Message -> chat.apply(ChatCommand.Say(fingerprint, line.text))
-            is ParsedLine.Command -> {
-                line.command.run(line.argument, commandContext)
-                return if (line.command.endsVisit) LeaveReason.Quit else null
-            }
-            is ParsedLine.Misused -> show(line.command.usage())
-            is ParsedLine.Unknown -> show(Notice.UnknownCommand(line.word))
-        }
-        return null
-    }
-
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
-    private inline fun withinMessageLimit(action: () -> LeaveReason?): LeaveReason? =
-        when (floodGuard.check(fingerprint)) {
-            FloodGuard.Verdict.Allowed -> action()
-            FloodGuard.Verdict.Refused -> {
-                show(Notice.TooManyMessages)
-                null
-            }
-            FloodGuard.Verdict.Flooding -> {
-                show(Notice.Flooding)
-                LeaveReason.Dropped(DropReason.FLOODING)
-            }
+    private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(fingerprint)) {
+        FloodGuard.Verdict.Allowed -> if (lineHandler.handle(line)) null else LeaveReason.Quit
+        FloodGuard.Verdict.Refused -> {
+            terminal.show(Notice.TooManyMessages)
+            null
         }
+        FloodGuard.Verdict.Flooding -> {
+            terminal.show(Notice.Flooding)
+            LeaveReason.Dropped(DropReason.FLOODING)
+        }
+    }
 
     // The person won't send anything more: for them, that's the same as a quit.
     private fun handleInputEnd(): LeaveReason {
@@ -136,11 +114,12 @@ internal class Visit(
         return LeaveReason.Quit
     }
 
-    // Told once, as the server reports a full input once: close sends it.
-    private fun dropForInputOverflow(): LeaveReason {
-        show(Notice.InputOverflow)
-        return LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
+    // A full input is told why, once, as the server reports it once; a full output isn't read.
+    private fun handleOverflow(buffer: Buffer): LeaveReason = when (buffer) {
+        Buffer.INPUT -> {
+            terminal.show(Notice.InputOverflow)
+            LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
+        }
+        Buffer.OUTPUT -> LeaveReason.Dropped(DropReason.NOT_READING)
     }
-
-    private fun show(notice: Notice) = terminal.show(ChatView.show(notice))
 }

@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.terminal.Span
 import io.github.dandidev.sshc.terminal.StyledText
+import io.github.dandidev.sshc.terminal.Terminal
 import io.github.dandidev.sshc.terminal.TextColor
 
 internal const val TOO_MANY_MESSAGES_NOTICE = "* too many messages, this one was not sent"
@@ -25,8 +26,8 @@ private const val SHORT_FINGERPRINT_LENGTH = 8
 
 /** The words and colors a person sees: each event, each notice and the prompt. The terminal lays them out. */
 internal object ChatView {
-    /** Returns the prompt: the nick in its color. */
-    fun show(prompt: Prompt): StyledText = StyledText(colored(prompt.profile), Span(": "))
+    /** Returns what stands before the text a person types: the nick of their [profile] in its color. */
+    fun prompt(profile: Profile): StyledText = StyledText(colored(profile), Span(": "))
 
     /** Returns the line a person sees for [event]. */
     fun show(event: ChatEvent): StyledText = when (event) {
@@ -40,7 +41,7 @@ internal object ChatView {
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
     fun show(notice: Notice): List<StyledText> = when (notice) {
-        is Notice.Help -> notice.lines.map(::plain)
+        is Notice.Help -> helpLines(notice.entries)
         is Notice.Usage -> listOf(plain("* usage: ${notice.text}"))
         is Notice.UnknownCommand -> listOf(plain("* unknown command ${notice.command}, try /help"))
         is Notice.UnknownColor -> listOf(plain("* unknown color — try: ${notice.known.joinToString(", ")}"))
@@ -63,6 +64,12 @@ internal object ChatView {
         Notice.RlwrapOff -> listOf(plain("* rlwrap off"))
     }
 
+    // In two aligned columns.
+    private fun helpLines(entries: List<HelpEntry>): List<StyledText> {
+        val column = entries.maxOf { it.syntax.length } + 1
+        return entries.map { plain("* ${it.syntax.padEnd(column)}${it.help}") }
+    }
+
     private fun plain(text: String): StyledText = StyledText(Span(text))
 
     private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
@@ -81,3 +88,6 @@ internal object ChatView {
         NickColor.PINK -> TextColor.PINK
     }
 }
+
+/** Shows the words of [notice] as a reply. */
+internal fun Terminal.show(notice: Notice) = show(ChatView.show(notice))

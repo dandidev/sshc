@@ -2,10 +2,13 @@ package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.NickColor
 
+/** One thing a person can type, its [syntax], with the [help] that says what it does. */
+internal data class HelpEntry(val syntax: String, val help: String)
+
 /** A message of the program to one person, as data; [ChatView] gives its words. */
 internal sealed interface Notice {
-    /** The list of commands, as the [lines] that the commands give. */
-    data class Help(val lines: List<String>) : Notice
+    /** The list of what can be typed, one of the [entries] a line. */
+    data class Help(val entries: List<HelpEntry>) : Notice
 
     /** A command used wrongly, with [text] telling how to use it. */
     data class Usage(val text: String) : Notice

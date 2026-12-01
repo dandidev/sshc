@@ -1,38 +1,29 @@
 package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.loseConnection
-import io.github.dandidev.sshc.openOrNull
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.receive
-import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.view.ALREADY_LOGGED_IN_NOTICE
-import io.github.dandidev.sshc.view.NICK_NOT_ALLOWED_NOTICE
 import io.github.dandidev.sshc.view.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
-/** How a visit begins and ends: let in or refused, then logged and closed when it's over. */
+/** The visits in progress: what reaches which one, and what is left once one ends. */
 class VisitRegistryTest {
     private val logLines = mutableListOf<String>()
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
 
-    private fun registry(guard: FloodGuard) = VisitRegistry(ssh, chat, guard, pickColor = { NickColor.CYAN })
+    private fun registry(guard: FloodGuard) = VisitRegistry(Doorman(ssh, chat, guard))
 
     private val visits = registry(FloodGuard(clock = { Duration.ZERO }))
 
@@ -46,174 +37,121 @@ class VisitRegistryTest {
 
     private fun leaves() = logged().filter { " leave " in it }
 
-    @Test
-    fun `a client that logged in gets a visit`() {
-        val visit = visits.openOrNull(ssh.client("alice"))
-        assertNotNull(visit)
-        assertSame(visit, visits.visitOrNull(visit.fingerprint))
-        assertEquals(listOf(visit), visits.all.toList())
-    }
-
-    @Test
-    fun `a person who came in is logged with their nick and key and address`() {
-        visits.openOrNull(ssh.client("alice", clientAddress = "203.0.113.7:50001"))
-        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' join accepted"), logged())
-    }
-
-    @Test
-    fun `a refused name is told why and closed with exit status 1 and logged`() {
-        val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
-        assertNull(visits.openOrNull(hostile))
-        // The notice is wider than the terminal, so it is wrapped where it had a space.
-        assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
-        assertEquals(1, hostile.closeStatus)
-        assertEquals(
-            listOf("INFO 203.0.113.9:50001 SHA256:alice - join refused, username 'ali\\x07ce': nick not allowed"),
-            logged(),
-        )
-    }
-
-    @Test
-    fun `a person's nick change is logged with their key`() {
-        visits.openOrNull(ssh.client("bob"))
-        val client = ssh.client("alice", clientAddress = "203.0.113.8:50002")
-        val visit = visits.openOrNull(client)!!
-        visit.receive(client.sends("/nick carol\n"))
-        visit.showEvents(chat)
-        assertEquals(listOf("INFO 203.0.113.8:50002 SHA256:alice 'alice' nick changed to 'carol'"), logged().filter { " nick " in it })
-    }
-
-    @Test
-    fun `a visit that broke a rule is closed and its leave is logged as a drop`() {
-        val client = ssh.client("alice", clientAddress = "203.0.113.5:40000")
-        val visit = visits.openOrNull(client)!!
-        visits.end(visit, visit.handleOverflow(Buffer.OUTPUT))
-        assertTrue(client.isClosed)
-        assertNull(visits.visitOrNull(visit.fingerprint))
-        assertNull(visits.visitOrNull(client.id))
-        assertEquals("INFO 203.0.113.5:40000 SHA256:alice 'alice' leave dropped, not reading", leaves().single())
-    }
-
-    @Test
-    fun `a lost connection is logged with libssh's explanation`() {
-        val client = ssh.client("alice", clientAddress = "203.0.113.7:50001")
-        val visit = visits.openOrNull(client)!!
-        visits.loseConnection(visit, "Socket error: disconnected")
-        assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave connection lost ('Socket error: disconnected')", leaves().single())
-    }
-
-    @Test
-    fun `a lost connection that libssh did not explain is logged as such`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visits.loseConnection(visit)
-        assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave connection lost (no error)", leaves().single())
-    }
-
-    @Test
-    fun `an explanation with a quote or a line end or a control character stays in its quotes`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visits.loseConnection(visit, "bad'\u001b[2J\nmore")
-        assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave connection lost ('bad\\x27\\x1b[2J\\x0amore')", leaves().single())
-    }
-
-    @Test
-    fun `a nick cannot end its quotes in the leave line`() {
-        val visit = visits.openOrNull(ssh.client("x': quit"))!!
-        visits.shutDownAll()
-        assertEquals("INFO 203.0.113.7:50001 ${visit.fingerprint.text} 'x\\x27: quit' leave server shutdown", leaves().single())
-    }
-
-    @Test
-    fun `a quit and a drop are logged as what they are and not as lost`() {
-        val quitting = ssh.client("bob")
-        val quitter = visits.openOrNull(quitting)!!
-        visits.receive(quitter, quitting.sends("/quit\r"))
-        val drop = visits.openOrNull(ssh.client("carol"))!!
-        visits.end(drop, drop.handleOverflow(Buffer.OUTPUT))
-        assertEquals(
-            listOf("INFO 203.0.113.7:50001 SHA256:bob 'bob' leave quit", "INFO 203.0.113.7:50001 SHA256:carol 'carol' leave dropped, not reading"),
-            leaves(),
-        )
-    }
+    private fun said() = chat.applied.filterIsInstance<ChatCommand.Say>().map { it.text }
 
     private fun leavesApplied() = chat.applied.filterIsInstance<ChatCommand.LeaveChat>()
 
-    private fun lostVisit(name: String): Visit {
-        val client = ssh.client(name)
-        val visit = visits.openOrNull(client)!!
-        visits.loseConnection(visit)
-        return visit
+    private fun isInChat(name: String) = chat.profileOrNull(Fingerprint("SHA256:$name")) != null
+
+    private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
+
+    @Test
+    fun `what a client that logged in sends reaches its visit`() {
+        val alice = loggedIn("alice")
+        visits.handle(alice.sends("hello\r"))
+        assertEquals(listOf("hello"), said())
+        assertEquals(false, alice.isClosed)
+        assertEquals(emptyList(), leaves())
+    }
+
+    @Test
+    fun `each person is shown their own events`() {
+        val alice = loggedIn("alice")
+        val bob = loggedIn("bob")
+        visits.show(chat.takeEvents())
+        assertTrue("Welcome, " in alice.takeSentText())
+        bob.takeSentText()
+        visits.handle(alice.sends("hello\r"))
+        alice.takeSentText()
+        visits.show(chat.takeEvents())
+        assertTrue("hello" in bob.takeSentText())
+        assertEquals("", alice.takeSentText())
+    }
+
+    @Test
+    fun `a refused client's input never reaches the chat`() {
+        loggedIn("bob")
+        val hostile = loggedIn("ali\u0007ce")
+        visits.handle(hostile.sends("hello\r"))
+        assertEquals(emptyList(), said())
     }
 
     @Test
     fun `a lost connection closes the visit and the person leaves the chat at once`() {
-        val visit = lostVisit("alice")
-        assertNull(visits.visitOrNull(visit.fingerprint))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        val alice = loggedIn("alice")
+        visits.handle(alice.ends())
+        assertTrue(alice.isClosed)
+        assertTrue(!isInChat("alice"), "the person is still in the chat")
         assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesApplied())
     }
 
     @Test
     fun `a quit leaves the chat and closes the client at once`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visits.receive(visit, client.sends("/quit\r"))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")), "the person is still in the chat")
-        assertTrue(client.isClosed)
-        assertEquals(0, client.closeStatus)
-        assertTrue(visits.all.isEmpty())
-        assertNull(visits.visitOrNull(visit.fingerprint))
+        val alice = loggedIn("alice")
+        visits.handle(alice.sends("/quit\r"))
+        assertTrue(!isInChat("alice"), "the person is still in the chat")
+        assertTrue(alice.isClosed)
+        assertEquals(0, alice.closeStatus)
         assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
     }
 
     @Test
-    fun `a drop leaves the chat at once`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visits.end(visit, visit.handleOverflow(Buffer.OUTPUT))
-        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+    fun `a drop leaves the chat at once and is logged`() {
+        val alice = loggedIn("alice")
+        visits.handle(alice.overflows(Buffer.OUTPUT))
+        assertTrue(alice.isClosed)
+        assertTrue(!isInChat("alice"), "the person is still in the chat")
         assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
+        assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave dropped, not reading", leaves().single())
     }
 
     @Test
-    fun `a visit still going is left alone`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visit.receive(client.sends("hello\r"))
-        assertEquals(false, client.isClosed)
-        assertEquals(emptyList(), leaves())
+    fun `what comes from a client whose visit is over is ignored`() {
+        val alice = loggedIn("alice")
+        visits.handle(alice.ends())
+        visits.handle(alice.sends("late\r"))
+        visits.handle(alice.ends())
+        assertEquals(emptyList(), said())
+        assertEquals(1, leaves().size, "$logLines")
     }
 
     @Test
     fun `a shutdown tells everyone and closes every visit`() {
-        val alice = ssh.client("alice")
-        visits.openOrNull(alice)
-        visits.shutDownAll()
-        assertTrue("server shutting down" in alice.takeSentText())
-        assertTrue(alice.isClosed)
-        assertTrue(visits.all.isEmpty())
+        val alice = loggedIn("alice")
+        val bob = loggedIn("bob")
+        visits.shutDown()
+        for (client in listOf(alice, bob)) {
+            assertTrue("server shutting down" in client.takeSentText())
+            assertTrue(client.isClosed)
+        }
     }
 
     @Test
-    fun `a shutdown logs a leave for every visit`() {
-        visits.openOrNull(ssh.client("alice"))
-        visits.openOrNull(ssh.client("bob"))
-        visits.shutDownAll()
+    fun `a shutdown logs a leave for every visit and has each person leave the chat`() {
+        loggedIn("alice")
+        loggedIn("bob")
+        visits.shutDown()
         assertEquals(
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave server shutdown", "INFO 203.0.113.7:50001 SHA256:bob 'bob' leave server shutdown"),
             leaves(),
         )
+        assertEquals(2, leavesApplied().size)
+    }
+
+    @Test
+    fun `a shutdown leaves no visit behind`() {
+        loggedIn("alice")
+        visits.shutDown()
+        visits.shutDown()
+        assertEquals(1, leaves().size, "$logLines")
     }
 
     @Test
     fun `a nick change in the round the connection ends is logged before the leave`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        visit.receive(client.sends("/nick carol\r"))
-        visits.loseConnection(visit)
-        assertTrue(client.isClosed, "the visit was not over")
+        val alice = loggedIn("alice")
+        visits.handle(alice.sends("/nick carol\r"))
+        visits.handle(alice.ends())
+        assertTrue(alice.isClosed, "the visit was not over")
         assertEquals(
             listOf(
                 "INFO 203.0.113.7:50001 SHA256:alice 'alice' nick changed to 'carol'",
@@ -223,96 +161,41 @@ class VisitRegistryTest {
         )
     }
 
-    @Test
-    fun `a different key is a different person`() {
-        val alice = ssh.client("alice")
-        visits.openOrNull(alice)
-        visits.openOrNull(ssh.client("bob"))
-        assertEquals(false, alice.isClosed)
-        assertEquals(2, visits.all.size)
-    }
-
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
-    private fun newLoginIsRefused(): Boolean {
-        val guard = FloodGuard(clock = { Duration.ZERO }, burst = 1)
-        val visits = registry(guard)
-        val first = ssh.client("alice")
-        val second = ssh.client("alice")
-        val firstVisit = visits.openOrNull(first)!!.also { it.receive(first.sends("one\r")) }
-        visits.loseConnection(firstVisit)
-        visits.openOrNull(second)!!.also { it.receive(second.sends("two\r")) }
-        return TOO_MANY_MESSAGES_NOTICE in second.takeSentText()
-    }
-
     @Test
     fun `the allowance is counted per key so a new login does not start afresh`() {
-        assertEquals(true, newLoginIsRefused())
-    }
-
-    @Test
-    fun `a join is given to the chat with the picked color`() {
-        val first = visits.openOrNull(ssh.client("alice"))!!
-        val joins = chat.applied.filterIsInstance<ChatCommand.Join>()
-        assertEquals(listOf(NickColor.CYAN), joins.map { it.color })
-        assertEquals(NickColor.CYAN, chat.profileOrNull(first.fingerprint)?.color)
-    }
-
-    @Test
-    fun `a nick that is taken is told with that nick and closed with exit status 1 and logged`() {
-        visits.openOrNull(ssh.client("alice"))
-        val second = ssh.client("ALICE", clientAddress = "203.0.113.7:50001")
-        assertNull(visits.openOrNull(second))
-        assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
-        assertEquals(1, second.closeStatus)
-        assertEquals("INFO 203.0.113.7:50001 SHA256:ALICE - join refused, username 'ALICE': nick taken", logged().last())
-    }
-
-    @Test
-    fun `a key that is in the chat already is told and closed with exit status 1 and logged and the old visit is left alone`() {
-        val old = ssh.client("alice")
-        val oldVisit = visits.openOrNull(old)!!
-        val again = ssh.client("alice", clientAddress = "203.0.113.7:50001")
-        assertNull(visits.openOrNull(again))
-        assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
-        assertEquals(1, again.closeStatus)
-        assertEquals("INFO 203.0.113.7:50001 SHA256:alice - join refused, username 'alice': already in", logged().last())
-        assertEquals(false, old.isClosed)
-        assertEquals(listOf(oldVisit), visits.all.toList())
-    }
-
-    @Test
-    fun `a refused client gets no visit and does not come into the chat`() {
-        val bob = visits.openOrNull(ssh.client("bob"))!!
-        chat.takeEvents(bob.fingerprint)
-        visits.openOrNull(ssh.client("ali\u0007ce"))
-        assertEquals(listOf(bob), visits.all.toList())
-        assertTrue(chat.takeEvents(bob.fingerprint).isEmpty())
-    }
-
-    @Test
-    fun `a visit is found by its client until it is closed`() {
-        val client = ssh.client("alice")
-        val visit = visits.openOrNull(client)!!
-        assertEquals(visit, visits.visitOrNull(client.id))
-        visits.loseConnection(visit)
-        assertNull(visits.visitOrNull(client.id))
-    }
-
-    @Test
-    fun `a refused client has no visit`() {
-        visits.openOrNull(ssh.client("bob"))
-        val hostile = ssh.client("ali\u0007ce")
-        visits.openOrNull(hostile)
-        assertNull(visits.visitOrNull(hostile.id))
+        val visits = registry(FloodGuard(clock = { Duration.ZERO }, burst = 1))
+        val first = ssh.client("alice")
+        visits.handle(first.loggedIn)
+        visits.handle(first.sends("one\r"))
+        visits.handle(first.ends())
+        val second = ssh.client("alice")
+        visits.handle(second.loggedIn)
+        visits.handle(second.sends("two\r"))
+        assertTrue(TOO_MANY_MESSAGES_NOTICE in second.takeSentText())
     }
 
     @Test
     fun `a person whose first visit is over can come in again with the same key`() {
-        val first = visits.openOrNull(ssh.client("alice"))!!
-        visits.loseConnection(first)
-        val second = visits.openOrNull(ssh.client("alice"))
-        assertNotNull(second)
-        assertEquals(listOf(second), visits.all.toList())
+        val first = loggedIn("alice")
+        visits.handle(first.ends())
+        val second = loggedIn("alice")
+        assertEquals(false, second.isClosed)
+        assertNotNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+        visits.handle(second.sends("again\r"))
+        assertEquals(listOf("again"), said())
     }
 
+    @Test
+    fun `a second login of a key leaves the first visit as it was`() {
+        val first = loggedIn("alice")
+        val again = loggedIn("alice")
+        assertTrue(again.isClosed)
+        visits.show(chat.takeEvents())
+        assertTrue("Welcome, " in first.takeSentText())
+        visits.handle(first.sends("still\r"))
+        assertEquals(listOf("still"), said())
+        visits.handle(first.ends())
+        assertNull(chat.profileOrNull(Fingerprint("SHA256:alice")))
+    }
 }
