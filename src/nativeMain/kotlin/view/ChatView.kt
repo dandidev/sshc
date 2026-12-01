@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -57,7 +58,7 @@ internal object ChatView {
 
     private fun colored(profile: Profile): Span = Span(profile.nick, textColorOf(profile.color))
 
-    private fun short(fingerprint: String): String = NickPolicy.shortFingerprint(fingerprint)
+    private fun short(fingerprint: Fingerprint): String = NickPolicy.shortFingerprint(fingerprint)
 
     private fun textColorOf(color: NickColor): TextColor = when (color) {
         NickColor.RED -> TextColor.RED

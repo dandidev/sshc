@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickPolicy
 import io.github.dandidev.sshc.chat.Profile
@@ -18,14 +19,14 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
  */
 internal open class Chat {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
-    private val users = mutableMapOf<String, User>() // by fingerprint: one user per key
+    private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
 
     /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    open fun profileOrNull(fingerprint: String): Profile? = users[fingerprint]?.profile
+    open fun profileOrNull(fingerprint: Fingerprint): Profile? = users[fingerprint]?.profile
 
     /** Takes the waiting events of every user, by their fingerprint. */
-    open fun takeEvents(): Map<String, List<ChatEvent>> {
+    open fun takeEvents(): Map<Fingerprint, List<ChatEvent>> {
         val events = usersWithEvents.associate { it.fingerprint to it.takeEvents() }
         usersWithEvents.clear()
         return events

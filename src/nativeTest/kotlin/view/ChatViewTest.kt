@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.view
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.terminal.Placement
@@ -14,7 +15,7 @@ import kotlin.test.assertEquals
 class ChatViewTest {
     private val alice = Profile("alice", NickColor.RED)
     private val name = Span("alice", TextColor.RED)
-    private val fingerprint = "SHA256:atfHV/yeRd+dZg"
+    private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg")
 
     @Test
     fun `shows every event`() {

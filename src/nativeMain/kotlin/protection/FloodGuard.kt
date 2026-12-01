@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.protection
 
+import io.github.dandidev.sshc.chat.Fingerprint
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
@@ -39,13 +40,13 @@ internal class FloodGuard(
     // What a key has left: the messages it may still send, counted at [countedAt], and the refused ones in a row.
     private class Allowance(var tokens: Double, var countedAt: Duration, var refusedInARow: Int = 0)
 
-    private val allowances = mutableMapOf<String, Allowance>()
+    private val allowances = mutableMapOf<Fingerprint, Allowance>()
 
     /** How many keys are kept now. */
     val keyCount: Int get() = allowances.size
 
     /** Takes one message from [key]'s allowance and returns what becomes of it. */
-    fun check(key: String): Verdict {
+    fun check(key: Fingerprint): Verdict {
         val now = clock()
         if (key !in allowances && allowances.size >= maxKeys) forgetIdle(now)
         val allowance = allowances.getOrPut(key) { Allowance(burst.toDouble(), now) }

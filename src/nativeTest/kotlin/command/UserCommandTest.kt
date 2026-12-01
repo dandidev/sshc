@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.command
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.terminal.Terminal
@@ -13,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-private const val FINGERPRINT = "SHA256:usercommand"
+private val FINGERPRINT = Fingerprint("SHA256:usercommand")
 
 /** How a typed line becomes a command, and what each command does. */
 class UserCommandTest {
@@ -113,7 +114,7 @@ class UserCommandTest {
 
     @Test
     fun `each nick that stays is answered with why`() {
-        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join("SHA256:bob", "bob", NickColor.BLUE)))
+        assertIs<Admission.Admitted>(ChatApi.apply(ChatCommand.Join(Fingerprint("SHA256:bob"), "bob", NickColor.BLUE)))
         type("/nick BOB")
         type("/nick * alice")
         type("/nick alice")

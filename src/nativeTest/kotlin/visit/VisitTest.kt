@@ -1,9 +1,10 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.fakeSshServer
 import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -48,7 +49,7 @@ class VisitTest {
 
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
-        val fingerprint = client.keyFingerprint
+        val fingerprint = Fingerprint(client.keyFingerprint)
             .also { commandLog.propose(ChatCommand.Join(it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(

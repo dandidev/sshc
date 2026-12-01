@@ -2,12 +2,13 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.internal.Chat
 import io.github.dandidev.sshc.ssh.SshApi
 import io.github.dandidev.sshc.visit.Visit
 
 // The chat's events not shown yet, by user: the chat gives everyone's at once, and a test shows one visit at a time.
-private val unshown = mutableMapOf<String, MutableList<ChatEvent>>()
+private val unshown = mutableMapOf<Fingerprint, MutableList<ChatEvent>>()
 
 /** Puts a new, empty chat behind [ChatApi], so that a test starts with nobody in it. */
 internal fun freshChat() {
@@ -19,7 +20,7 @@ internal fun freshChat() {
 internal fun fakeSshServer(): FakeSshServer = FakeSshServer().also { SshApi.server = it }
 
 /** Returns what the chat has for the user with [fingerprint] since the last call. */
-internal fun takeChatEvents(fingerprint: String): List<ChatEvent> {
+internal fun takeChatEvents(fingerprint: Fingerprint): List<ChatEvent> {
     for ((user, events) in ChatApi.takeEvents()) unshown.getOrPut(user) { mutableListOf() } += events
     return unshown.remove(fingerprint).orEmpty()
 }

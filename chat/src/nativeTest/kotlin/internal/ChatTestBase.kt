@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.chat.internal
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.assertNotNull
@@ -10,12 +11,12 @@ import kotlin.test.assertNotNull
 /** What the tests of the chat share: a chat, the users as a test follows them, and the commands every test applies. */
 abstract class ChatTestBase {
     internal val chat = Chat()
-    private val shown = mutableMapOf<String, MutableList<ChatEvent>>()
+    private val shown = mutableMapOf<Fingerprint, MutableList<ChatEvent>>()
 
     /** A user followed by their key, with what the chat has for them. */
-    protected inner class Person(val fingerprint: String) {
+    protected inner class Person(val fingerprint: Fingerprint) {
         val profile: Profile
-            get() = checkNotNull(chat.profileOrNull(fingerprint)) { "$fingerprint is not in the chat" }
+            get() = checkNotNull(chat.profileOrNull(fingerprint)) { "${fingerprint.text} is not in the chat" }
 
         /** Returns what the chat had for this person since the last call. */
         fun takeEvents(): List<ChatEvent> {
@@ -25,10 +26,10 @@ abstract class ChatTestBase {
     }
 
     /** Asks the chat to let [wantedNick] in with the key [fingerprint], and returns what it made of that. */
-    protected fun tryJoin(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): Admission =
+    protected fun tryJoin(wantedNick: String, fingerprint: Fingerprint = Fingerprint("SHA256:$wantedNick")): Admission =
         chat.apply(ChatCommand.Join(fingerprint, wantedNick, NickColor.RED)) as Admission
 
-    protected fun join(wantedNick: String, fingerprint: String = "SHA256:$wantedNick"): Person {
+    protected fun join(wantedNick: String, fingerprint: Fingerprint = Fingerprint("SHA256:$wantedNick")): Person {
         tryJoin(wantedNick, fingerprint)
         assertNotNull(chat.profileOrNull(fingerprint), wantedNick)
         return Person(fingerprint)

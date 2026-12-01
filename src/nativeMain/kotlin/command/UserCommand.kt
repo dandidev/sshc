@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.command
 import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Renaming
 import io.github.dandidev.sshc.log.Log
@@ -23,7 +24,7 @@ private const val RANDOM_COLOR = "random"
  * it, with [pickColor] for chance.
  */
 internal class CommandContext(
-    val fingerprint: String,
+    val fingerprint: Fingerprint,
     val clientAddress: String,
     val terminal: Terminal,
     val propose: (ChatCommand) -> CommandOutcome,
@@ -109,7 +110,7 @@ private fun logRenaming(context: CommandContext, wantedNick: String, outcome: Co
         UserCommandLogEvent.NICK,
         what,
         address = context.clientAddress,
-        fingerprint = context.fingerprint,
+        fingerprint = context.fingerprint.text,
         nick = oldNick,
     )
     fun refused(oldNick: String, why: String) = line(oldNick, "not changed to ${quoted(wantedNick)}: $why")

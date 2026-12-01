@@ -1,11 +1,12 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.commandlog.CommandLog
-import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.CommandOutcome
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.commandlog.CommandLog
+import io.github.dandidev.sshc.commandlog.LocalCommandLog
 import io.github.dandidev.sshc.fakeSshServer
 import io.github.dandidev.sshc.freshChat
 import io.github.dandidev.sshc.loseConnection
@@ -135,7 +136,7 @@ class VisitRegistryTest {
     fun `a nick cannot end its quotes in the leave line`() {
         val visit = visits.openOrNull(ssh.client("x': quit"))!!
         visits.shutDownAll()
-        assertEquals("INFO 203.0.113.7:50001 ${visit.fingerprint} 'x\\x27: quit' leave server shutdown", leaves().single())
+        assertEquals("INFO 203.0.113.7:50001 ${visit.fingerprint.text} 'x\\x27: quit' leave server shutdown", leaves().single())
     }
 
     @Test
@@ -164,8 +165,8 @@ class VisitRegistryTest {
     fun `a lost connection closes the visit and the person leaves the chat at once`() {
         val visit = lostVisit("alice")
         assertNull(visits.visitOrNull(visit.fingerprint))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"))
-        assertEquals(listOf(ChatCommand.LeaveChat("SHA256:alice")), leavesProposed())
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
+        assertEquals(listOf(ChatCommand.LeaveChat(Fingerprint("SHA256:alice"))), leavesProposed())
     }
 
     @Test
@@ -173,7 +174,7 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.receive(visit, client.sends("/quit\r"))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"), "the person is still in the chat")
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")), "the person is still in the chat")
         assertTrue(client.isClosed)
         assertEquals(0, client.closeStatus)
         assertTrue(visits.all.isEmpty())
@@ -186,7 +187,7 @@ class VisitRegistryTest {
         val client = ssh.client("alice")
         val visit = visits.openOrNull(client)!!
         visits.end(visit, visit.handleOverflow(Buffer.OUTPUT))
-        assertNull(ChatApi.profileOrNull("SHA256:alice"))
+        assertNull(ChatApi.profileOrNull(Fingerprint("SHA256:alice")))
         assertEquals(1, leavesProposed().size, "a leave was proposed more than once")
     }
 

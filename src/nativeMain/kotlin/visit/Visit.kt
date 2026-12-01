@@ -1,14 +1,15 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.chat.ChatApi
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.command.CommandContext
 import io.github.dandidev.sshc.command.ParsedLine
 import io.github.dandidev.sshc.command.parseLine
+import io.github.dandidev.sshc.commandlog.CommandLog
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
@@ -31,7 +32,7 @@ internal class Visit(
     val client: ClientId,
     /** The client's address and port, for the log. */
     val clientAddress: String,
-    val fingerprint: String,
+    val fingerprint: Fingerprint,
     private val commandLog: CommandLog,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
