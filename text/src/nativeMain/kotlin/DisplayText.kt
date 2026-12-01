@@ -37,15 +37,14 @@ public object DisplayText {
         var index = 0
         while (index < text.length) {
             val ch = text[index]
-            val low = text.getOrNull(index + 1)
-            when {
-                ch.isHighSurrogate() && low != null && low.isLowSurrogate() -> {
-                    if (isFormatAboveBmp((ch.code shl 10) + low.code + SURROGATE_OFFSET)) return false
-                    index += 2
-                }
-                ch.isSurrogate() || !isDisplayable(ch) || ch.category == CharCategory.FORMAT -> return false
-                else -> index++
+            val end = Characters.endAt(text, index)
+            val isShown = if (end - index == 2) {
+                !isFormatAboveBmp((ch.code shl 10) + text[index + 1].code + SURROGATE_OFFSET)
+            } else {
+                !ch.isSurrogate() && isDisplayable(ch) && ch.category != CharCategory.FORMAT
             }
+            if (!isShown) return false
+            index = end
         }
         return true
     }

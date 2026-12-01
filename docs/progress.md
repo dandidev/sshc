@@ -1,6 +1,6 @@
 # Progress
 
-State (2026-12-01): `v0.1.0` is tagged; since then `ssh` and `chat` each show one interface (`SshServer`, `Chat`), and the program joins them. The rule for shown text is a module of its own (`text`), and the program is grouped into packages that depend one way.
+State (2026-12-01): `v0.1.0` is tagged; since then `ssh` and `chat` each show one interface (`SshServer`, `Chat`), and the program joins them. What is known of text itself is a module of its own (`text`), and the program is grouped into packages that depend one way.
 
 This file holds the only task list. A finished task leaves it; a new one goes in only after the user has decided on it.
 
@@ -39,7 +39,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
-| `DisplayText` is a module of its own, `text` | the chat and the log need the rule, not a screen |
+| `text` holds what is known of text itself: UTF-8 bytes, characters and `DisplayText` | several modules need it, none of them a screen, and each rule has one home |
 | The program's packages depend one way: `visit` → `command` → `view`, with `visitlog` below `visit` and `command` | the file list tells where a typed line goes |
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |

@@ -1,6 +1,8 @@
 package io.github.dandidev.sshc.terminal.internal
 
+import io.github.dandidev.sshc.text.Characters
 import io.github.dandidev.sshc.text.DisplayText.isDisplayable
+import io.github.dandidev.sshc.text.Utf8Decoder
 
 internal const val MAX_LINE_LENGTH = 1024
 
@@ -50,7 +52,7 @@ internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
 
     private fun finishLineOrNull(): String? {
         // The length limit can cut a surrogate pair in half.
-        if (line.lastOrNull()?.isHighSurrogate() == true) line.setLength(line.length - 1)
+        if (Characters.isCutAtEnd(line)) line.setLength(line.length - 1)
         val text = line.toString().trim()
         line.clear()
         return text.ifEmpty { null }

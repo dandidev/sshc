@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.terminal.internal
 
+import io.github.dandidev.sshc.text.Characters
+
 // How text is laid out on an ANSI terminal: the codes, wrapping, and writing above the line being typed.
 
 internal const val CRLF = "\r\n"
@@ -65,7 +67,7 @@ internal fun wrapToWidth(text: String, columns: Int): List<String> {
             lastSpace = -1
         }
         if (ch == SPACE) lastSpace = line.length
-        val end = characterEnd(text, index)
+        val end = Characters.endAt(text, index)
         line.append(text, index, end)
         width++
         index = end
@@ -82,10 +84,6 @@ private fun terminalCodeEnd(text: String, start: Int): Int {
     return minOf(end + 1, text.length)
 }
 
-// Past the character at [start]: a surrogate pair, such as most emoji, is one character in two chars.
-private fun characterEnd(text: String, start: Int): Int =
-    if (text[start].isHighSurrogate() && start + 1 < text.length && text[start + 1].isLowSurrogate()) start + 2 else start + 1
-
 private fun visibleLengthOf(text: String): Int {
     var length = 0
     var index = 0
@@ -94,7 +92,7 @@ private fun visibleLengthOf(text: String): Int {
             index = terminalCodeEnd(text, index)
         } else {
             length++
-            index = characterEnd(text, index)
+            index = Characters.endAt(text, index)
         }
     }
     return length

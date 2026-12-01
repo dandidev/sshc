@@ -25,6 +25,7 @@ kotlin {
     sourceSets {
         nativeMain.dependencies {
             implementation(project(":log"))
+            implementation(project(":text"))
         }
         nativeTest.dependencies {
             implementation(kotlin("test"))

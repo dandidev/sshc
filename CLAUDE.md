@@ -6,9 +6,9 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 
 ## Where things are
 - `chat`: the chat (users, room, nick and color rules), without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
-- `text`: `DisplayText`, the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
+- `text`: what is known of text itself: UTF-8 bytes, characters, and `DisplayText`, the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
 - `terminal`: one person's screen and keyboard (lines in, text above the typed line, `/width`, `/rlwrap`). Contract: `terminal/README.md`.
-- `log`: the log of the process (`Log`), called where there is something to tell; it uses only `DisplayText`. Contract: `log/README.md`.
+- `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `FloodGuard`, `ChatView` (the screen's words), `VisitLog` (the log's words); `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
