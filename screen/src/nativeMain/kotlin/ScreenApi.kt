@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.screen
 
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.internal.ChatView
 import io.github.dandidev.sshc.terminal.StyledText
@@ -100,11 +99,11 @@ public sealed interface Notice {
     /** The person is dropped for sending too much input. */
     public data object InputOverflow : Notice
 
-    /** The person's name is no nick as it is, by the [rules]; written before they are closed. */
-    public data class NickNotAllowed(val rules: NickRules) : Notice
+    /** The person's name is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]; written before they are closed. */
+    public data object NickNotAllowed : Notice
 
-    /** A wish for a nick that isn't a nick as it is, by the [rules]. */
-    public data class NickChangeNotAllowed(val rules: NickRules) : Notice
+    /** A wish for a name that is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]. */
+    public data object NickChangeNotAllowed : Notice
 
     /** The server is stopping. */
     public data object ShuttingDown : Notice

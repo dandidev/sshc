@@ -134,13 +134,6 @@ public sealed interface NickRefusal {
 }
 
 /**
- * What a refused person needs to know of the rule for names, besides that only visible characters count and that no
- * space may stand at either end: the most characters a nick may have, [maxLength], and the one it mustn't start with,
- * [reservedFirst].
- */
-public data class NickRules(val maxLength: Int, val reservedFirst: Char)
-
-/**
  * A name that is a nick as it is: it shows whole, by the rule of [Text.isShown], so that two nicks can't look the same
  * and none can act on a terminal, and it holds no byte that wasn't UTF-8; it has 1 to [MAX_LENGTH] characters; it
  * neither starts nor ends with a space; and it doesn't start with the character its maker reserves. Nothing is tidied:
@@ -166,8 +159,5 @@ public class Nick private constructor(private val text: Text) {
                 !string.first().isWhitespace() && !string.last().isWhitespace() && string.first() != reservedFirst
             return if (isNick) Nick(text) else null
         }
-
-        /** Returns what a person whose name is refused is to be told of the rule, with [reservedFirst]. */
-        public fun rules(reservedFirst: Char): NickRules = NickRules(MAX_LENGTH, reservedFirst)
     }
 }

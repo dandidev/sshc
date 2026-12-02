@@ -96,9 +96,4 @@ class NickTest {
         assertFalse(isAllowed(Text.of("#alice"), reservedFirst = '#'))
         assertTrue(isAllowed(Text.of("*alice"), reservedFirst = '#'))
     }
-
-    @Test
-    fun `the rules a refused person is told are the ones enforced`() {
-        assertEquals(NickRules(maxLength = Nick.MAX_LENGTH, reservedFirst = '#'), Nick.rules(reservedFirst = '#'))
-    }
 }

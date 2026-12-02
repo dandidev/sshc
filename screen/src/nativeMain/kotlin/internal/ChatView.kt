@@ -4,7 +4,7 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.NickRules
+import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.Notice
@@ -20,6 +20,10 @@ internal const val TOO_MANY_MESSAGES_NOTICE = "${MARK}too many messages, this on
 internal const val FLOODING_NOTICE = "${MARK}disconnected: too many messages"
 internal const val INPUT_OVERFLOW_NOTICE = "${MARK}disconnected: too much input"
 internal const val SHUTDOWN_NOTICE = "${MARK}server shutting down"
+// The rule is told, so that a person whose name is refused knows what to change; its limits are the ones enforced.
+private const val NOT_ALLOWED = "this name is not allowed (only visible characters, at most ${Nick.MAX_LENGTH}, no space " +
+    "at either end and no ${Screen.NOTICE_MARK} at the start)"
+
 internal const val ALREADY_LOGGED_IN_NOTICE = "${MARK}you are already logged in, please try again in a minute"
 
 /** The words and colors a person sees: each event, each notice, the prompt and what the screen says of itself. */
@@ -59,9 +63,9 @@ internal object ChatView {
         Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
-        is Notice.NickNotAllowed -> listOf(plain("$MARK${notAllowed(notice.rules)}, please connect with another one"))
+        Notice.NickNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED, please connect with another one"))
         // the name isn't shown back: what makes it no nick may be what can't be seen
-        is Notice.NickChangeNotAllowed -> listOf(plain("$MARK${notAllowed(notice.rules)}"))
+        Notice.NickChangeNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED"))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }
 
@@ -75,11 +79,6 @@ internal object ChatView {
     fun widthReport(columns: Int?): List<StyledText> = listOf(
         plain(if (columns == null) "${MARK}your terminal didn't send its size, try /width <columns>" else "${MARK}width set to $columns"),
     )
-
-    // The rule is told, so that a person whose name is refused knows what to change.
-    private fun notAllowed(rules: NickRules): String =
-        "this name is not allowed (only visible characters, at most ${rules.maxLength}, no space at either end and " +
-            "no ${rules.reservedFirst} at the start)"
 
     // In two aligned columns.
     private fun helpLines(entries: List<HelpEntry>): List<StyledText> {

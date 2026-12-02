@@ -4,7 +4,6 @@ import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.Notice
-import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.text.Text
 
 private const val COMMAND_PREFIX = "/"
@@ -28,7 +27,7 @@ internal enum class UserCommand(
         // Trimmed already, so a space at either end can't be what refuses it.
         override fun parse(argument: String): ParsedLine {
             val wanted = Text.of(argument)
-            return Nick.ofOrNull(wanted, Screen.NOTICE_MARK)?.let(ParsedLine::ChangeNick) ?: ParsedLine.NickNotAllowed(wanted)
+            return nickOrNull(wanted)?.let(ParsedLine::ChangeNick) ?: ParsedLine.NickNotAllowed(wanted)
         }
     },
     COLOR("/color", "<name>", "change your color (/color $RANDOM_COLOR picks one)", needsArgument = true) {

@@ -4,8 +4,8 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.screen.Screen
@@ -33,10 +33,10 @@ internal class Doorman(
     fun admitOrNull(client: Client): Visit? {
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
         val log = VisitLog(client.address, fingerprint)
-        val nick = Nick.ofOrNull(client.username, Screen.NOTICE_MARK)
+        val nick = nickOrNull(client.username)
         if (nick == null) {
             log.refusedName(client.username)
-            refuse(client.id) { it.tell(Notice.NickNotAllowed(Nick.rules(Screen.NOTICE_MARK))) }
+            refuse(client.id) { it.tell(Notice.NickNotAllowed) }
             return null
         }
         val presence = client.id.presence()

@@ -49,12 +49,12 @@ internal class VisitLog(
             NickRefusal.Taken -> "nick taken"
             NickRefusal.Unchanged -> "unchanged"
         }
-        write(VisitLogEvent.NICK, "not changed to ${Log.quoted(refusal.wantedNick)}: $why", nick = refusal.oldNick)
+        writeRenameRefusal(refusal.oldNick, Log.quoted(refusal.wantedNick), why)
     }
 
     /** Writes that the wish of the person called [nick] for [wantedNick] was refused before the chat was asked, as it is no nick. */
     fun renameNotAllowed(nick: String, wantedNick: Text) {
-        write(VisitLogEvent.NICK, "not changed to ${Log.quoted(wantedNick)}: $NICK_NOT_ALLOWED", nick)
+        writeRenameRefusal(nick, Log.quoted(wantedNick), NICK_NOT_ALLOWED)
     }
 
     /** Writes that the person, called [nick] then, left for [leaveReason]. */
@@ -67,6 +67,10 @@ internal class VisitLog(
             LeaveReason.Shutdown -> "server shutdown"
         }
         write(VisitLogEvent.LEAVE, why, nick)
+    }
+
+    private fun writeRenameRefusal(nick: String, quotedWantedNick: String, why: String) {
+        write(VisitLogEvent.NICK, "not changed to $quotedWantedNick: $why", nick)
     }
 
     private fun writeRefusal(username: Text, why: String) {
