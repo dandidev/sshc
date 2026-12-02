@@ -9,7 +9,7 @@ import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.command.LineHandler
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.screen.Notice
+import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
@@ -76,7 +76,7 @@ internal class Visit(
      * line, the person leaves the chat, and the connection is closed at once, with exit status 0 after a quit.
      */
     fun end(leaveReason: LeaveReason) {
-        if (leaveReason == LeaveReason.Shutdown) screen.end(Notice.ShuttingDown)
+        if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
         log.left(leaveReason, profile.nick) // while the chat still knows the nick
         chat.apply(ChatCommand.LeaveChat(presence))
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
@@ -104,11 +104,11 @@ internal class Visit(
     private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(fingerprint)) {
         FloodGuard.Verdict.Allowed -> if (lineHandler.handle(line)) answered() else LeaveReason.Quit
         FloodGuard.Verdict.Refused -> {
-            screen.tell(Notice.TooManyMessages)
+            screen.tell(LocalNotice.TooManyMessages)
             null
         }
         FloodGuard.Verdict.Flooding -> {
-            screen.tell(Notice.Flooding)
+            screen.tell(LocalNotice.Flooding)
             LeaveReason.Dropped(DropReason.FLOODING)
         }
     }
@@ -145,7 +145,7 @@ internal class Visit(
     // A full input is told why, once, as the server reports it once; a full output isn't read.
     private fun handleOverflow(buffer: Buffer): LeaveReason = when (buffer) {
         Buffer.INPUT -> {
-            screen.tell(Notice.InputOverflow)
+            screen.tell(LocalNotice.InputOverflow)
             LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
         }
         Buffer.OUTPUT -> LeaveReason.Dropped(DropReason.NOT_READING)

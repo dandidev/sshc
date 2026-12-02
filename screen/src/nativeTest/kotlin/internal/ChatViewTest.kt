@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
-import io.github.dandidev.sshc.screen.Notice
+import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.terminal.TextSpan
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -32,19 +32,24 @@ class ChatViewTest {
 
     @Test
     fun `shows every notice`() {
-        fun text(notice: Notice) = ChatView.show(notice).map { it.plain }
-        assertEquals(listOf("* /quit leave"), text(Notice.Help(listOf(HelpEntry("/quit", "leave")))))
-        assertEquals(listOf("* usage: /nick <name>"), text(Notice.Usage("/nick <name>")))
-        assertEquals(listOf("* unknown command /foo, try /help"), text(Notice.UnknownCommand("/foo")))
-        assertEquals(listOf("* unknown color — try: red, blue"), text(Notice.UnknownColor(listOf("red", "blue"))))
-        assertEquals(listOf(TOO_MANY_MESSAGES_NOTICE), text(Notice.TooManyMessages))
-        assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
-        assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
-        assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
+        fun text(notice: LocalNotice) = ChatView.show(notice).map { it.plain }
+        assertEquals(listOf("* /quit leave"), text(LocalNotice.Help(listOf(HelpEntry("/quit", "leave")))))
+        assertEquals(listOf("* usage: /nick <name>"), text(LocalNotice.Usage("/nick <name>")))
+        assertEquals(listOf("* unknown command /foo, try /help"), text(LocalNotice.UnknownCommand("/foo")))
+        assertEquals(listOf("* unknown color — try: red, blue"), text(LocalNotice.UnknownColor(listOf("red", "blue"))))
+        assertEquals(listOf(TOO_MANY_MESSAGES_NOTICE), text(LocalNotice.TooManyMessages))
+        assertEquals(listOf(FLOODING_NOTICE), text(LocalNotice.Flooding))
+        assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(LocalNotice.InputOverflow))
+        assertEquals(listOf(SHUTDOWN_NOTICE), text(LocalNotice.ShuttingDown))
+        assertEquals(listOf("* press Enter to send your terminal size"), text(LocalNotice.PressEnterForWidth))
+        assertEquals(listOf("* width set to 60"), text(LocalNotice.WidthSet(60)))
+        assertEquals(listOf("* your terminal didn't send its size, try /width <columns>"), text(LocalNotice.WidthNotSent))
+        assertEquals(listOf("* rlwrap on"), text(LocalNotice.RlwrapOn))
+        assertEquals(listOf("* rlwrap off"), text(LocalNotice.RlwrapOff))
         // The limits told are the ones the nick rule enforces.
         val rule = "only visible characters, at most ${Nick.MAX_LENGTH}, no space at either end and no * at the start"
-        assertEquals(listOf("* this name is not allowed ($rule), please connect with another one"), text(Notice.NickNotAllowed))
-        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed))
+        assertEquals(listOf("* this name is not allowed ($rule), please connect with another one"), text(LocalNotice.NickNotAllowed))
+        assertEquals(listOf("* this name is not allowed ($rule)"), text(LocalNotice.NickChangeNotAllowed))
     }
 
     @Test
@@ -63,7 +68,7 @@ class ChatViewTest {
         val entries = listOf(HelpEntry("/quit", "leave"), HelpEntry("/nick <name>", "change your name"))
         assertEquals(
             listOf("* /quit        leave", "* /nick <name> change your name"),
-            ChatView.show(Notice.Help(entries)).map { it.plain },
+            ChatView.show(LocalNotice.Help(entries)).map { it.plain },
         )
     }
 

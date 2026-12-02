@@ -54,13 +54,13 @@ class ScreenApiTest {
 
     @Test
     fun `a notice is told as a reply where the cursor is`() {
-        screen.tell(Notice.UnknownCommand("/foo"))
+        screen.tell(LocalNotice.UnknownCommand("/foo"))
         assertEquals("* unknown command /foo, try /help\r\n", take())
     }
 
     @Test
     fun `the end starts on a line of its own with its notice if it has one`() {
-        screen.end(Notice.ShuttingDown)
+        screen.end(LocalNotice.ShuttingDown)
         assertEquals("\r\n* server shutting down\r\n", take())
         screen.end()
         assertEquals("\r\n", take())
