@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.text
+package io.github.dandidev.sshc.text.internal
 
 private val C0_CONTROLS = 0x00..0x1F
 private val DEL_AND_C1_CONTROLS = 0x7F..0x9F // U+009B alone is a CSI
@@ -21,9 +21,9 @@ private const val SURROGATE_OFFSET = 0x10000 - (0xD800 shl 10) - 0xDC00
  * The one rule for what may reach a terminal or the log, so that one person's input can't act on or fake
  * another's screen, and for what shows, so that two names can't look the same.
  */
-public object DisplayText {
+internal object DisplayText {
     /** Whether [ch] may be shown: false for control characters, line separators and bidi overrides. */
-    public fun isDisplayable(ch: Char): Boolean = when (ch.code) {
+    fun isDisplayable(ch: Char): Boolean = when (ch.code) {
         in C0_CONTROLS, in DEL_AND_C1_CONTROLS, in LINE_SEPARATORS, in BIDI_OVERRIDES, in BIDI_ISOLATES -> false
         else -> true
     }
@@ -33,7 +33,7 @@ public object DisplayText {
      * own, such as a zero-width space, a soft hyphen, a byte order mark, a direction mark or a tag character, and none
      * is half of a surrogate pair. It judges each code point, so a character above U+FFFF counts as one.
      */
-    public fun isVisible(text: String): Boolean {
+    fun isVisible(text: String): Boolean {
         var index = 0
         while (index < text.length) {
             val ch = text[index]

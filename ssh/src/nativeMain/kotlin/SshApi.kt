@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.ssh
 
 import io.github.dandidev.sshc.ssh.internal.LibSshServer
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 import kotlin.time.Duration
 
 // The API of the module `ssh`, the only thing it shows: calls go to an [SshServer], what happens comes back as
@@ -66,7 +66,7 @@ public data class Client(
     /** The client's numeric address and port, `ip:port`, or "unknown". */
     public val address: String,
     /** The SSH username, as the client sent it, untrusted. */
-    public val username: RawText,
+    public val username: Text,
     /** The fingerprint of the key the client proved, "SHA256:...". */
     public val keyFingerprint: String,
     /** The part of [keyFingerprint] that is short enough to show next to a name. */

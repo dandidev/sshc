@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.log
 
 import io.github.dandidev.sshc.log.Log.quoted
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,10 +16,10 @@ class QuotingTest {
 
     @Test
     fun `bytes a client sent are quoted without losing one`() {
-        assertEquals("'a\\xffb'", quoted(RawText(byteArrayOf('a'.code.toByte(), 0xff.toByte(), 'b'.code.toByte()))))
-        assertEquals("'\\x1b[2Jevil'", quoted(RawText("\u001b[2Jevil".encodeToByteArray())))
+        assertEquals("'a\\xffb'", quoted(Text.ofBytes(byteArrayOf('a'.code.toByte(), 0xff.toByte(), 'b'.code.toByte()))))
+        assertEquals("'\\x1b[2Jevil'", quoted(Text.of("\u001b[2Jevil")))
     }
 
     @Test
-    fun `an empty value is two quotes`() = assertEquals("''", quoted(RawText(ByteArray(0))))
+    fun `an empty value is two quotes`() = assertEquals("''", quoted(Text.ofBytes(ByteArray(0))))
 }

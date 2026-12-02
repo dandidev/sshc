@@ -112,7 +112,7 @@ class LibSshSessionTest {
         assertEquals(SshRequest.Other, wrapped.nextRequest())
         wrapped.session.rejectRequest()
         val signed = assertIs<SshRequest.PublicKeyAuth.SignedKey>(wrapped.nextRequest())
-        assertEquals(RawClient.USER, signed.username.toText())
+        assertEquals(RawClient.USER, signed.username.toString())
         assertEquals(fingerprintOf(wrapped.client.publicKey), signed.fingerprint)
     }
 

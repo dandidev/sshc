@@ -4,10 +4,10 @@ import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 
 /** Returns [text] as the bytes of a user name, as a test writes one. */
-internal fun username(text: String) = RawText(text.encodeToByteArray())
+internal fun username(text: String) = Text.of(text)
 
 /**
  * A logged-in client of a [FakeSshServer]: a test makes the events of what the client sends and how its connection fares,

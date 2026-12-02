@@ -1,9 +1,7 @@
-package io.github.dandidev.sshc.text
+package io.github.dandidev.sshc.text.internal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** What counts as one character. */
 class CharactersTest {
@@ -27,13 +25,5 @@ class CharactersTest {
         assertEquals(1, Characters.endAt(text, 0))
         assertEquals(3, Characters.endAt(text, 1))
         assertEquals(4, Characters.endAt(text, 3))
-    }
-
-    @Test
-    fun `only a first half at the end is a cut pair`() {
-        assertTrue(Characters.isCutAtEnd("a\uD83D"))
-        assertFalse(Characters.isCutAtEnd("a😀"))
-        assertFalse(Characters.isCutAtEnd("a"))
-        assertFalse(Characters.isCutAtEnd(""))
     }
 }

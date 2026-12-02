@@ -389,7 +389,7 @@ class LibSshServerRoundTest {
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_ADDRESS)
         val client = logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().client
-        assertEquals("alice", client.username.toText())
+        assertEquals("alice", client.username.toString())
         assertEquals("SHA256:alice", client.keyFingerprint)
         assertEquals("alice", client.shortKeyFingerprint)
         assertEquals(ALICE_ADDRESS, client.address)

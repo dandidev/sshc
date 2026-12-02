@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.text
+package io.github.dandidev.sshc.text.internal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,5 +62,14 @@ class Utf8Test {
         val text = Utf8.decode("Őry 中 😀".encodeToByteArray())
         assertEquals("Őry 中 😀", text)
         assertFalse(Utf8.isLossy(text))
+    }
+
+    @Test
+    fun `bytes are well formed when every byte is part of a well formed sequence`() {
+        assertTrue(Utf8.isWellFormed("a中😀".encodeToByteArray()))
+        assertTrue(Utf8.isWellFormed(ByteArray(0)))
+        assertFalse(Utf8.isWellFormed(bytes('a'.code, 0xFF)), "a byte no sequence uses")
+        assertFalse(Utf8.isWellFormed(bytes(0xE4, 0xB8)), "cut off at the end")
+        assertFalse(Utf8.isWellFormed(bytes('a'.code, 0x80)), "a continuation alone")
     }
 }

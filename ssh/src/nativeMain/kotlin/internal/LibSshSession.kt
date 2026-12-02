@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.ssh.internal
 
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -212,11 +212,11 @@ private fun publicKeyAuthOf(sshMessage: ssh_message): SshRequest.PublicKeyAuth =
     }
 
 // Empty if libssh gives no user name, so that a request without one still reaches the log.
-private fun usernameOf(sshMessage: ssh_message): RawText = usernameOrNull(sshMessage) ?: RawText(ByteArray(0))
+private fun usernameOf(sshMessage: ssh_message): Text = usernameOrNull(sshMessage) ?: Text.ofBytes(ByteArray(0))
 
 // The bytes as the client sent them, not decoded, so that what isn't UTF-8 survives.
-private fun usernameOrNull(sshMessage: ssh_message): RawText? =
-    ssh_message_auth_user(sshMessage)?.let { RawText(bytesOf(it)) }
+private fun usernameOrNull(sshMessage: ssh_message): Text? =
+    ssh_message_auth_user(sshMessage)?.let { Text.ofBytes(bytesOf(it)) }
 
 // The bytes of a C string, up to its terminating zero; the posix strlen binding takes only a Kotlin String.
 private fun bytesOf(text: CPointer<ByteVar>): ByteArray {

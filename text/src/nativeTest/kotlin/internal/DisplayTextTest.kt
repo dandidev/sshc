@@ -1,7 +1,7 @@
-package io.github.dandidev.sshc.text
+package io.github.dandidev.sshc.text.internal
 
-import io.github.dandidev.sshc.text.DisplayText.isDisplayable
-import io.github.dandidev.sshc.text.DisplayText.isVisible
+import io.github.dandidev.sshc.text.internal.DisplayText.isDisplayable
+import io.github.dandidev.sshc.text.internal.DisplayText.isVisible
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

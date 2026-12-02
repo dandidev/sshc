@@ -39,7 +39,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
-| `text` holds what is known of text itself: UTF-8 bytes, characters, text from outside and `DisplayText` | several modules need it, none of them a screen, and each rule has one home |
+| `text` hides UTF-8, characters and the rule for what may be shown behind one class, `Text`, and `TextStream` | several modules need it, none of them a screen; callers ask what they mean, not for the pieces |
 | The program's packages depend one way: `visit` → `command`, with `visitlog` below both | the file list tells where a typed line goes |
 | `screen` is a module of its own: all a person sees and types goes through `Screen`, and only it uses `terminal` | the screen had two ways in, the words and the terminal |
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |

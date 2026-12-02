@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.ssh.internal
 
 import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.text.RawText
+import io.github.dandidev.sshc.text.Text
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,7 +47,7 @@ internal sealed interface LoginProgress {
     data class Rejected(val reason: LoginRejection) : LoginProgress
     data class Completed(
         val channel: SshChannel,
-        val username: RawText,
+        val username: Text,
         val fingerprint: String,
     ) : LoginProgress
 }
@@ -65,9 +65,9 @@ internal class PendingLogin(
     private sealed interface Phase {
         data object KeyExchange : Phase
         data class Authenticating(val requests: Int = 0) : Phase
-        data class AwaitingChannel(val username: RawText, val fingerprint: String) : Phase
+        data class AwaitingChannel(val username: Text, val fingerprint: String) : Phase
         data class AwaitingShell(
-            val username: RawText,
+            val username: Text,
             val fingerprint: String,
             val channel: SshChannel,
         ) : Phase
@@ -191,15 +191,15 @@ internal class PendingLogin(
         } else refuse(request, shell.username)
     }
 
-    private fun refuse(request: SshRequest, username: RawText) {
+    private fun refuse(request: SshRequest, username: Text) {
         session.rejectRequest()
         val refused = if (request == SshRequest.ExecRequest) "exec refused" else "refused"
         log(SshLogEvent.REQUEST, refused, username)
     }
 
-    private fun logAuth(username: RawText, result: String) = log(SshLogEvent.AUTH, result, username)
+    private fun logAuth(username: Text, result: String) = log(SshLogEvent.AUTH, result, username)
 
-    private fun log(event: SshLogEvent, result: String, username: RawText) {
+    private fun log(event: SshLogEvent, result: String, username: Text) {
         val message = "$result, username ${Log.quoted(username)}"
         Log.info(event, message, address = clientAddress, fingerprint = fingerprint)
     }
