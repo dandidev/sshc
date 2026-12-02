@@ -113,20 +113,24 @@ tasks.register<Exec>("checkTest") {
     runOnlyWhenInputsChange()
 }
 
-// libssh's bindings reach the app through the ssh module, so the compiler doesn't stop the app from calling
-// libssh; this does. Test code may: TestClient is an SSH client of its own.
-val libsshUse = Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE)
+// What the main code of the root project must not use, though the compiler lets it: a module's dependencies reach
+// whoever uses the module, so libssh's bindings come through ssh and terminal through screen. Test code may use
+// libssh: TestClient is an SSH client of its own.
+val forbiddenInProgram = mapOf(
+    "libssh, which only the ssh module may use" to Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE),
+    "terminal, which only the screen module may use" to Regex("""\bio\.github\.dandidev\.sshc\.terminal\b"""),
+)
 
-tasks.register("checkLibsshBoundary") {
+tasks.register("checkModuleBoundary") {
     group = "verification"
-    description = "Fails if the main code of the root project uses libssh, which only the ssh module may call."
+    description = "Fails if the main code of the root project uses what only a module below it may use."
     val sources = fileTree("src/nativeMain/kotlin")
     inputs.files(sources)
     doLast {
-        val offenders = sources.files.filter { libsshUse.containsMatchIn(it.readText()) }
-        if (offenders.isNotEmpty()) {
-            throw GradleException("only the ssh module may use libssh: ${offenders.joinToString { it.name }}")
+        val offences = forbiddenInProgram.flatMap { (what, use) ->
+            sources.files.filter { use.containsMatchIn(it.readText()) }.map { "${it.name} uses $what" }
         }
+        if (offences.isNotEmpty()) throw GradleException(offences.joinToString("; "))
     }
 }
 
@@ -134,13 +138,13 @@ tasks.register("checkLibsshBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":chat:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkLibsshBoundary")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":chat:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkModuleBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":chat:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkLibsshBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":chat:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

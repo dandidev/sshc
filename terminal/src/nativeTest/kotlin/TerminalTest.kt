@@ -8,11 +8,11 @@ import kotlin.test.assertTrue
 /** One terminal on its own: its width and rlwrap mode, its prompt, and how it shows text. */
 class TerminalTest {
     private val screen = StringBuilder()
-    private var prompt = StyledText(Span("alice", TextColor.RED), Span(": "))
+    private var prompt = StyledText(TextSpan("alice", TextColor.RED), TextSpan(": "))
     private val terminal = Terminal(
         output = { screen.append(it) },
         prompt = { prompt },
-        widthReport = { columns -> listOf(StyledText(Span("size $columns"))) },
+        widthReport = { columns -> listOf(StyledText(TextSpan("size $columns"))) },
     )
 
     private fun take(): String = screen.toString().also { screen.clear() }
@@ -29,7 +29,7 @@ class TerminalTest {
         for (columns in listOf(120, 10_000)) assertTrue(terminal.trySetWidth(columns), "$columns")
         assertEquals("", take())
         assertTrue(terminal.trySetWidth(1))
-        terminal.show(listOf(StyledText(Span("ab"))))
+        terminal.show(listOf(StyledText(TextSpan("ab"))))
         assertEquals("a\r\nb\r\n", take())
     }
 
@@ -70,10 +70,10 @@ class TerminalTest {
         type("\r")
         take()
         terminal.turnRlwrapOn()
-        terminal.showMeanwhile(listOf(StyledText(Span("hi"))))
+        terminal.showMeanwhile(listOf(StyledText(TextSpan("hi"))))
         assertEquals("\r\u001b[Khi\r\n\u001b[31malice\u001b[0m: ", take())
         terminal.turnRlwrapOff()
-        terminal.showMeanwhile(listOf(StyledText(Span("hi"))))
+        terminal.showMeanwhile(listOf(StyledText(TextSpan("hi"))))
         assertTrue(take().startsWith("\u001bD"))
     }
 
@@ -109,7 +109,7 @@ class TerminalTest {
     @Test
     fun `the prompt is the one that holds after the lines`() {
         terminal.read("rename\r".encodeToByteArray()) {
-            prompt = StyledText(Span("carol: "))
+            prompt = StyledText(TextSpan("carol: "))
             true
         }
         assertEquals("\r\u001b[Kcarol: ", take())
@@ -118,7 +118,7 @@ class TerminalTest {
     @Test
     fun `every color has its own code`() {
         val codes = TextColor.entries.map { color ->
-            prompt = StyledText(Span("x", color))
+            prompt = StyledText(TextSpan("x", color))
             type("\r")
             take()
         }
@@ -127,7 +127,7 @@ class TerminalTest {
 
     @Test
     fun `before the first prompt an event is followed by one`() {
-        terminal.showMeanwhile(listOf(StyledText(Span("Welcome"))))
+        terminal.showMeanwhile(listOf(StyledText(TextSpan("Welcome"))))
         assertEquals("Welcome\r\n\u001b[31malice\u001b[0m: ", take())
     }
 
@@ -135,7 +135,7 @@ class TerminalTest {
     fun `after the prompt an event goes above the typed line`() {
         type("\r")
         take()
-        terminal.showMeanwhile(listOf(StyledText(Span("hi"))))
+        terminal.showMeanwhile(listOf(StyledText(TextSpan("hi"))))
         val written = take()
         assertTrue(written.contains("hi") && !written.contains("alice"), written)
         assertTrue(written.startsWith("\u001bD"), written)
@@ -144,20 +144,20 @@ class TerminalTest {
     @Test
     fun `a reply is written in one piece where the cursor is`() {
         val pieces = mutableListOf<String>()
-        Terminal(output = { pieces += it }).show(listOf(StyledText(Span("one")), StyledText(Span("two"))))
+        Terminal(output = { pieces += it }).show(listOf(StyledText(TextSpan("one")), StyledText(TextSpan("two"))))
         assertEquals(listOf("one\r\ntwo\r\n"), pieces)
     }
 
     @Test
     fun `a reply wider than the terminal breaks at a space`() {
         terminal.trySetWidth(10)
-        terminal.show(listOf(StyledText(Span("* name is not allowed"))))
+        terminal.show(listOf(StyledText(TextSpan("* name is not allowed"))))
         assertEquals("* name is\r\nnot\r\nallowed\r\n", take())
     }
 
     @Test
     fun `the last lines start on a line of its own`() {
-        terminal.showLast(listOf(StyledText(Span("bye"))))
+        terminal.showLast(listOf(StyledText(TextSpan("bye"))))
         assertEquals("\r\nbye\r\n", take())
         terminal.showLast()
         assertEquals("\r\n", take())

@@ -8,7 +8,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `chat`: the chat (users, room, whether a key is in or a nick is free) and the `Nick` type with its rule, without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
 - `text`: what is known of text itself behind one class, `Text`, and `Text.Stream` for text that arrives in pieces: UTF-8 bytes, characters and the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
 - `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
-- `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. Contract: `terminal/README.md`.
+- `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. API: `TerminalApi.kt`, `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
 - Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `ChatEvents`, `FloodGuard`, `VisitLog` (the log's words), and the module `screen`; `Main` and `ShutdownSignal` start it.
@@ -22,7 +22,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
 - **The signal handler is C only** (`shutdownsignal.def`): a Kotlin `staticCFunction` can crash a thread that is still starting.
-- **Only `ssh` uses libssh;** `checkLibsshBoundary` enforces it. A new libssh call goes behind `SshServer`.
+- **Only `ssh` uses libssh, and only `screen` uses `terminal`;** the compiler lets the program reach both, so `checkModuleBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
 - Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :chat:allTests :screen:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
@@ -56,7 +56,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Optimize only after measuring.**
 - **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshServer.startOrNull` takes: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
-- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. Each module has one clear way in. `ssh`, `chat` and `screen` show one API file each; `ssh` and `chat` a public interface and its factory, over hidden classes, which the program's tests replace or wrap by delegation; `screen` a class over hidden ones.
+- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. Each module has one clear way in. `ssh`, `chat`, `screen` and `terminal` show one API file each; `ssh` and `chat` a public interface and its factory, over hidden classes, which the program's tests replace or wrap by delegation; `screen` a class over hidden ones.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.
