@@ -7,16 +7,16 @@ import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.text.Text
-import io.github.dandidev.sshc.visit.ChatEvents
+import io.github.dandidev.sshc.visit.ChatGate
 import io.github.dandidev.sshc.visit.Visit
 
-/** A real chat that notes what it is given; its [events] give one user's at a time, as a test shows one visit at a time. */
+/** A real chat that notes what it is given, with the [gate] the program reaches it through. */
 internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
     /** The commands given to the chat, oldest first. */
     val applied = mutableListOf<ChatCommand>()
 
-    /** What the chat has said, which the visits and the doorman take from. */
-    val events = ChatEvents(chat)
+    /** The program's way to this chat: the doorman and the visits sit at it, so what they send is noted. */
+    val gate = ChatGate(this)
 
     override fun apply(command: ChatCommand) {
         applied += command
@@ -24,7 +24,7 @@ internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
     }
 
     /** Returns what the chat has for [presence] since the last call. */
-    fun takeEvents(presence: Presence): List<ChatEvent> = events.takeFor(presence)
+    fun takeEvents(presence: Presence): List<ChatEvent> = gate.seatFor(presence).takeAnswers()
 }
 
 /** Shows the visit what [chat] has for its person, as the event loop does, which shows only when there is something. */

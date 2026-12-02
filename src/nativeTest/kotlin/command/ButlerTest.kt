@@ -28,7 +28,7 @@ class ButlerTest {
         written.clear()
     }
     private val butler = Butler(
-        PRESENCE, chat, screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
+        chat.gate.seatFor(PRESENCE), screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
         pickColor = { NickColor.GREEN },
     )
 

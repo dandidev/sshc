@@ -21,7 +21,7 @@ import kotlin.time.Duration
 class DoormanTest {
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
-    private val doorman = Doorman(ssh, chat, chat.events, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
+    private val doorman = Doorman(ssh, chat.gate, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {

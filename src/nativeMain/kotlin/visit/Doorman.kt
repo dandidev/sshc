@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
@@ -18,14 +17,13 @@ private const val EXIT_STATUS_REFUSED = 1
 
 /**
  * The one at the door, asked for each client that has logged in whether it comes in. A name that is no nick it
- * refuses itself, as that needs no one else; otherwise it gives [chat] a join, with a color picked by [pickColor], and
- * carries out the answer the chat gives in [events]: a [Visit] for someone welcomed, and a line and a close for someone
+ * refuses itself, as that needs no one else; otherwise it takes a seat at the [gate] for the person and sends a join on it, with a color picked by [pickColor], and
+ * carries out the answer that comes back to the seat: a [Visit], which keeps the seat, for someone welcomed, and a line and a close for someone
  * refused. The log is told either way. Reactor thread only.
  */
 internal class Doorman(
     private val server: SshServer,
-    private val chat: Chat,
-    private val events: ChatEvents,
+    private val gate: ChatGate,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
@@ -39,13 +37,14 @@ internal class Doorman(
             refuse(client.id) { it.tell(LocalNotice.NickNotAllowed) }
             return null
         }
-        val presence = client.id.presence()
-        chat.apply(ChatCommand.Join(presence, fingerprint, nick, pickColor()))
-        val answer = events.takeFor(presence)
+        val seat = gate.seatFor(client.id.presence())
+        val color = pickColor()
+        seat.send { ChatCommand.Join(it, fingerprint, nick, color) }
+        val answer = seat.takeAnswers()
         return when (val first = answer.first()) { // the chat answers a join with the welcome or the refusal first
             is ChatEvent.Welcome -> {
                 log.welcomed(first)
-                Visit(client.id, fingerprint, first.profile, log, server, chat, events, floodGuard, pickColor)
+                Visit(client.id, fingerprint, first.profile, log, server, seat, floodGuard, pickColor)
                     .also { it.show(answer) }
             }
             is ChatEvent.JoinRefused -> {

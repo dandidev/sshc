@@ -5,7 +5,7 @@ import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.visit.ChatEvents
+import io.github.dandidev.sshc.visit.ChatGate
 import io.github.dandidev.sshc.visit.Doorman
 import io.github.dandidev.sshc.visit.Reception
 import kotlin.time.Duration
@@ -22,8 +22,8 @@ internal class EventLoop(
     private val clock: () -> Duration,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val chatEvents = ChatEvents(chat)
-    private val doorman = Doorman(server, chat, chatEvents, FloodGuard(clock))
+    private val gate = ChatGate(chat)
+    private val doorman = Doorman(server, gate, FloodGuard(clock))
     private val reception = Reception()
 
     /** Runs the loop until shutdown is requested. */
@@ -37,7 +37,7 @@ internal class EventLoop(
                 break
             }
             events.forEach(::handle)   // before the chat's events, so the others see a departure at once
-            reception.show(chatEvents.takeAll())
+            reception.show(gate.takeAll())
         }
 
         reception.shutDown()

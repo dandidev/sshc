@@ -43,7 +43,7 @@ class VisitEndTest {
         join("alice", client)
         return Visit(
             client.id, fingerprint("alice"), Profile("alice", NickColor.RED), VisitLog(client.clientAddress, fingerprint("alice")),
-            ssh, chat, chat.events, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
+            ssh, chat.gate.seatFor(client.id.presence()), FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
         )
     }
 

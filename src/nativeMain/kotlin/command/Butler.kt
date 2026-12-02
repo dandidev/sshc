@@ -1,22 +1,21 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.visit.ChatSeat
 import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
- * What a line typed by one person, stayed as [presence], does: [parseLine] has said what it asks for, and this carries
- * it out, giving [chat] what changes it and adjusting the person's [screen], or telling them why nothing is done. A
+ * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and
+ * this carries it out, sending what changes the chat from their [seat] and adjusting the person's [screen], or telling them why nothing is done. A
  * wish for a name that is no nick is answered here and told to the [log] with the person's [nick]; what the chat
  * answers is not its to tell. Whatever is random it decides with [pickColor]. Reactor thread only.
  */
 internal class Butler(
-    private val presence: Presence,
-    private val chat: Chat,
+    private val seat: ChatSeat,
     private val screen: Screen,
     private val log: VisitLog,
     private val nick: () -> String,
@@ -25,17 +24,18 @@ internal class Butler(
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
     fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
         is ParsedLine.ForChat -> {
-            chat.apply(commandOf(parsed))
+            seat.send(commandOf(parsed))
             true
         }
         is ParsedLine.Local -> carryOut(parsed)
     }
 
-    private fun commandOf(parsed: ParsedLine.ForChat): ChatCommand = when (parsed) {
-        is ParsedLine.ForChat.Message -> ChatCommand.Say(presence, parsed.text)
-        is ParsedLine.ForChat.ChangeNick -> ChatCommand.ChangeNick(presence, parsed.nick)
-        is ParsedLine.ForChat.ChangeColor -> ChatCommand.ChangeColor(presence, parsed.color)
-        ParsedLine.ForChat.RandomColor -> ChatCommand.ChangeColor(presence, pickColor())
+    // The command, for the presence the seat gives it.
+    private fun commandOf(parsed: ParsedLine.ForChat): (Presence) -> ChatCommand = when (parsed) {
+        is ParsedLine.ForChat.Message -> { presence -> ChatCommand.Say(presence, parsed.text) }
+        is ParsedLine.ForChat.ChangeNick -> { presence -> ChatCommand.ChangeNick(presence, parsed.nick) }
+        is ParsedLine.ForChat.ChangeColor -> { presence -> ChatCommand.ChangeColor(presence, parsed.color) }
+        ParsedLine.ForChat.RandomColor -> pickColor().let { color -> { presence -> ChatCommand.ChangeColor(presence, color) } }
     }
 
     // Returns false if the person asked to go.

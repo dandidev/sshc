@@ -55,8 +55,8 @@ class VisitTest {
             .also { chat.apply(ChatCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh, chat,
-            chat.events, guard, pickColor = { NickColor.RED },
+            client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh,
+            chat.gate.seatFor(client.id.presence()), guard, pickColor = { NickColor.RED },
         ).also { it.showEvents(chat) }
 
         fun send(text: String) {

@@ -27,7 +27,7 @@ class ReceptionTest {
 
     // The doorman and the reception, as the event loop joins them: a login meets the doorman first.
     private inner class House(guard: FloodGuard) {
-        private val doorman = Doorman(ssh, chat, chat.events, guard)
+        private val doorman = Doorman(ssh, chat.gate, guard)
         private val reception = Reception()
 
         fun handle(event: ConnectionEvent) {
@@ -71,12 +71,12 @@ class ReceptionTest {
     fun `each person is shown their own events`() {
         val alice = loggedIn("alice")
         val bob = loggedIn("bob")
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("Welcome, " in alice.takeSentText())
         bob.takeSentText()
         visits.handle(alice.sends("hello\r"))
         alice.takeSentText()
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("hello" in bob.takeSentText())
         assertEquals("", alice.takeSentText())
     }
@@ -200,7 +200,7 @@ class ReceptionTest {
         val first = loggedIn("alice")
         val again = loggedIn("alice")
         assertTrue(again.isClosed)
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("Welcome, " in first.takeSentText())
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())

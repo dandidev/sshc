@@ -11,7 +11,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. API: `TerminalApi.kt`, `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `Reception` → `Doorman`, `Visit` → `Butler`, `ChatEvents`, `FloodGuard`, `VisitLog` (the log's words), and the module `screen`; `Main` and `ShutdownSignal` start it.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it, named as in a house: `EventLoop` gives a login to the `Doorman`, who lets the person in and hands their `Visit` to the `Reception`, and everything else to the `Reception`; a `Visit` has its `Butler` (what a typed line does), `FloodGuard`, `VisitLog` (the log's words), the module `screen`, and a `ChatSeat` from the `ChatGate`, the program's one way to the chat; `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
