@@ -1,13 +1,12 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.command.LineHandler
+import io.github.dandidev.sshc.command.Butler
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -29,10 +28,9 @@ internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(cli
 
 /**
  * One person's time in the chat over one connection, the [client]'s, from the welcome to its one end: what the
- * connection does it shows on the person's screen or gives to a [LineHandler], and [end] is all that follows when
+ * connection does it shows on the person's screen or gives to a [Butler], and [end] is all that follows when
  * it is over. The person is named by [fingerprint], and looks like [profile] at first. Messages pass the [floodGuard]
- * under that key, so a new login doesn't start with a fresh allowance. What the chat tells the person comes through
- * [events], and the answers to a line are shown before its prompt. Reactor thread only.
+ * under that key, so a new login doesn't start with a fresh allowance. The person speaks to the chat from their [seat], and the answers to a line are shown before its prompt. Reactor thread only.
  */
 internal class Visit(
     val client: ClientId,
@@ -40,19 +38,18 @@ internal class Visit(
     profile: Profile,
     private val log: VisitLog,
     private val server: SshServer,
-    private val chat: Chat,
-    private val events: ChatEvents,
+    private val seat: ChatSeat,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
     /** The name the chat knows the person's stay by. */
-    val presence = client.presence()
+    val presence = seat.presence
 
     // How the person looks now, as the chat has told them: the prompt shows it.
     private var profile = profile
 
     private val screen = Screen(output = server.outputTo(client), profile = { this.profile })
-    private val lineHandler = LineHandler(presence, chat, screen, log, nick = { profile.nick }, pickColor)
+    private val butler = Butler(seat, screen, log, nick = { profile.nick }, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -78,7 +75,7 @@ internal class Visit(
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
         log.left(leaveReason, profile.nick) // while the chat still knows the nick
-        chat.apply(ChatCommand.LeaveChat(presence))
+        seat.send(ChatCommand::LeaveChat)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 
@@ -102,7 +99,7 @@ internal class Visit(
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(fingerprint)) {
-        FloodGuard.Verdict.Allowed -> if (lineHandler.handle(line)) answered() else LeaveReason.Quit
+        FloodGuard.Verdict.Allowed -> if (butler.handle(line)) answered() else LeaveReason.Quit
         FloodGuard.Verdict.Refused -> {
             screen.tell(LocalNotice.TooManyMessages)
             null
@@ -115,7 +112,7 @@ internal class Visit(
 
     // The chat answers at once, so the answer to the line is shown before its prompt.
     private fun answered(): LeaveReason? {
-        val answers = events.takeFor(presence)
+        val answers = seat.takeAnswers()
         answers.forEach(::follow)
         screen.reply(answers)
         return null

@@ -14,26 +14,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-private val PRESENCE = presence("linehandler")
+private val PRESENCE = presence("butler")
 
 // So wide that no reply is wrapped.
 private const val WIDTH = 10_000
 
 /** What a person's typed line does to the chat and the screen. */
-class LineHandlerTest {
+class ButlerTest {
     private val chat = RecordingChat()
     private val written = StringBuilder()
     private val screen = Screen(output = { written.append(it) }).also {
         it.trySetWidth(WIDTH)
         written.clear()
     }
-    private val handler = LineHandler(
-        PRESENCE, chat, screen, VisitLog("203.0.113.7:50001", fingerprint("linehandler")), nick = { "alice" },
+    private val butler = Butler(
+        chat.gate.seatFor(PRESENCE), screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
         pickColor = { NickColor.GREEN },
     )
 
     private fun type(line: String) {
-        assertTrue(handler.handle(line), "'$line' ended the visit")
+        assertTrue(butler.handle(line), "'$line' ended the visit")
     }
 
     // What the person is shown as replies since the last call.
@@ -67,7 +67,7 @@ class LineHandlerTest {
         val notAllowed = "* this name is not allowed (only visible characters, at most 24, no space at either end " +
             "and no * at the start)"
         assertEquals(shown(notAllowed), takeScreen())
-        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:linehandler 'alice' nick not changed to '*x': nick not allowed"), takeLogged())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:butler 'alice' nick not changed to '*x': nick not allowed"), takeLogged())
         assertTrue(chat.applied.isEmpty())
     }
 
@@ -97,7 +97,7 @@ class LineHandlerTest {
 
     @Test
     fun `quit is the person's last line and gives the chat nothing`() {
-        assertFalse(handler.handle("/quit"))
+        assertFalse(butler.handle("/quit"))
         assertTrue(chat.applied.isEmpty())
     }
 

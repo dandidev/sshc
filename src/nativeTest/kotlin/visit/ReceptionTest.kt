@@ -4,8 +4,11 @@ import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 import kotlin.test.BeforeTest
@@ -16,15 +19,28 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** The visits in progress: what reaches which one, and what is left once one ends. */
-class VisitRegistryTest {
+/** The visits in progress, with the doorman before them: what reaches which one, and what is left once one ends. */
+class ReceptionTest {
     private val logLines = mutableListOf<String>()
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
 
-    private fun registry(guard: FloodGuard) = VisitRegistry(Doorman(ssh, chat, chat.events, guard))
+    // The doorman and the reception, as the event loop joins them: a login meets the doorman first.
+    private inner class House(guard: FloodGuard) {
+        private val doorman = Doorman(ssh, chat.gate, guard)
+        private val reception = Reception()
 
-    private val visits = registry(FloodGuard(clock = { Duration.ZERO }))
+        fun handle(event: ConnectionEvent) {
+            if (event is ConnectionEvent.LoggedIn) doorman.admitOrNull(event.client)?.let(reception::checkIn)
+            else reception.handle(event)
+        }
+
+        fun show(events: Map<Presence, List<ChatEvent>>) = reception.show(events)
+
+        fun shutDown() = reception.shutDown()
+    }
+
+    private val visits = House(FloodGuard(clock = { Duration.ZERO }))
 
     @BeforeTest
     fun emptyTheLog() {
@@ -55,12 +71,12 @@ class VisitRegistryTest {
     fun `each person is shown their own events`() {
         val alice = loggedIn("alice")
         val bob = loggedIn("bob")
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("Welcome, " in alice.takeSentText())
         bob.takeSentText()
         visits.handle(alice.sends("hello\r"))
         alice.takeSentText()
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("hello" in bob.takeSentText())
         assertEquals("", alice.takeSentText())
     }
@@ -158,7 +174,7 @@ class VisitRegistryTest {
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
     @Test
     fun `the allowance is counted per key so a new login does not start afresh`() {
-        val visits = registry(FloodGuard(clock = { Duration.ZERO }, burst = 1))
+        val visits = House(FloodGuard(clock = { Duration.ZERO }, burst = 1))
         val first = ssh.client("alice")
         visits.handle(first.loggedIn)
         visits.handle(first.sends("one\r"))
@@ -184,7 +200,7 @@ class VisitRegistryTest {
         val first = loggedIn("alice")
         val again = loggedIn("alice")
         assertTrue(again.isClosed)
-        visits.show(chat.events.takeAll())
+        visits.show(chat.gate.takeAll())
         assertTrue("Welcome, " in first.takeSentText())
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())
