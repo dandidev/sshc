@@ -3,18 +3,15 @@ package io.github.dandidev.sshc.visit
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
-import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.LeaveReason
-import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
- * The front desk, and the house's one way to the [club]: it checks in whom the [Doorman] lets in, asking the club with
+ * The front desk inside the house, and the house's one way to the [club]: it checks in the guests the [Doorman] lets past, asking the club with
  * a color picked by [pickColor], gives each person it lets in a [Visit] with a [Badge], passes each visit what is for
  * it, and checks out the one that ends. What the club says for no one yet it keeps until it is handed out. Reactor
  * thread only.
@@ -29,10 +26,11 @@ internal class Reception(
     private val kept = LinkedHashMap<Presence, MutableList<ClubEvent>>()
 
     /**
-     * Checks in [client], whom the doorman let in as [nick]: the club is asked, and the person gets a visit and a badge
-     * if it lets them in, or is told why not and closed. The [log] is told either way.
+     * Checks in [guest], whom the doorman let past: the club is asked, and the person gets a visit and a badge if it
+     * lets them in, or is told why not and closed. The guest's log is told either way.
      */
-    fun checkIn(client: Client, nick: Nick, log: VisitLog) {
+    fun checkIn(guest: Guest) {
+        val (client, nick, log) = guest
         val presence = client.id.presence()
         val fingerprint = client.fingerprint()
         club.apply(ClubCommand.Join(presence, fingerprint, nick, pickColor()))

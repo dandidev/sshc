@@ -4,11 +4,12 @@ import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
+import io.github.dandidev.sshc.ALREADY_LOGGED_IN_NOTICE
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,27 +18,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** The visits in progress, with the doorman before them: what reaches which one, and what is left once one ends. */
-class ReceptionTest {
+/** The house as a whole: who comes in past the door and the reception, what reaches which visit, and what is left once one ends. */
+class ClubhouseTest {
     private val logLines = mutableListOf<String>()
     private val club = RecordingClub()
     private val ssh = FakeSshServer()
 
-    // The doorman and the reception, as the event loop joins them: a login meets the doorman first.
-    private inner class House(guard: FloodGuard) {
-        private val reception = Reception(ssh, club, guard)
-        private val doorman = Doorman(ssh, reception)
-
-        fun handle(event: ConnectionEvent) {
-            if (event is ConnectionEvent.LoggedIn) doorman.admit(event.client) else reception.handle(event)
-        }
-
-        fun deliver() = reception.deliver()
-
-        fun shutDown() = reception.shutDown()
-    }
-
-    private val visits = House(FloodGuard(clock = { Duration.ZERO }))
+    private val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {
@@ -127,7 +114,7 @@ class ReceptionTest {
     fun `a shutdown tells everyone and closes every visit`() {
         val alice = loggedIn("alice")
         val bob = loggedIn("bob")
-        visits.shutDown()
+        visits.close()
         for (client in listOf(alice, bob)) {
             assertTrue("server shutting down" in client.takeSentText())
             assertTrue(client.isClosed)
@@ -138,7 +125,7 @@ class ReceptionTest {
     fun `a shutdown logs a leave for every visit and has each person leave the club`() {
         loggedIn("alice")
         loggedIn("bob")
-        visits.shutDown()
+        visits.close()
         assertEquals(
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave server shutdown", "INFO 203.0.113.7:50001 SHA256:bob 'bob' leave server shutdown"),
             leaves(),
@@ -149,8 +136,8 @@ class ReceptionTest {
     @Test
     fun `a shutdown leaves no visit behind`() {
         loggedIn("alice")
-        visits.shutDown()
-        visits.shutDown()
+        visits.close()
+        visits.close()
         assertEquals(1, leaves().size, "$logLines")
     }
 
@@ -172,7 +159,7 @@ class ReceptionTest {
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
     @Test
     fun `the allowance is counted per key so a new login does not start afresh`() {
-        val visits = House(FloodGuard(clock = { Duration.ZERO }, burst = 1))
+        val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1))
         val first = ssh.client("alice")
         visits.handle(first.loggedIn)
         visits.handle(first.sends("one\r"))
@@ -203,5 +190,43 @@ class ReceptionTest {
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())
         visits.handle(first.ends())
+    }
+
+    @Test
+    fun `a guest is checked in under their presence and welcomed and logged`() {
+        val alice = ssh.client("alice", clientAddress = "203.0.113.7:50001")
+        visits.handle(alice.loggedIn)
+        assertEquals(listOf(alice.id.presence()), club.applied.filterIsInstance<ClubCommand.Join>().map { it.presence })
+        assertTrue("Welcome, " in alice.takeSentText())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' join accepted"), logged())
+    }
+
+    @Test
+    fun `a join is given to the club with the picked color`() {
+        loggedIn("alice")
+        assertEquals(listOf(NickColor.CYAN), club.applied.filterIsInstance<ClubCommand.Join>().map { it.color })
+    }
+
+    @Test
+    fun `a nick that is taken is told with that nick and closed with exit status 1`() {
+        loggedIn("alice")
+        val second = loggedIn("ALICE")
+        assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
+        assertEquals(1, second.closeStatus)
+    }
+
+    @Test
+    fun `a key that is in the club already is told and closed and the old client is left alone`() {
+        val old = loggedIn("alice")
+        val again = loggedIn("alice")
+        assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
+        assertEquals(1, again.closeStatus)
+        assertEquals(false, old.isClosed)
+    }
+
+    @Test
+    fun `a name that is no nick never reaches the club`() {
+        loggedIn("ali\u0007ce")
+        assertTrue(club.applied.isEmpty())
     }
 }

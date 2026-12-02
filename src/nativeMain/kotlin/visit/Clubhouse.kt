@@ -1,0 +1,35 @@
+package io.github.dandidev.sshc.visit
+
+import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.ssh.ConnectionEvent
+import io.github.dandidev.sshc.ssh.SshServer
+
+/**
+ * One house of the [club] on this node, and the one that knows how its parts follow each other: a login meets the
+ * [Doorman] outside, whoever he lets past goes on to the [Reception], and everything else that happens to a
+ * connection goes to the reception, which holds the visits. Under Raft every node has a house of the same club.
+ * Reactor thread only.
+ */
+internal class Clubhouse(
+    server: SshServer,
+    club: Club,
+    floodGuard: FloodGuard,
+    pickColor: () -> NickColor = { NickColor.entries.random() },
+) {
+    private val doorman = Doorman(server)
+    private val reception = Reception(server, club, floodGuard, pickColor)
+
+    /** Passes [event] to the part of the house it is for: a login to the door, anything else to the reception. */
+    fun handle(event: ConnectionEvent) {
+        if (event is ConnectionEvent.LoggedIn) doorman.admitOrNull(event.client)?.let(reception::checkIn)
+        else reception.handle(event)
+    }
+
+    /** Hands everyone inside what the club has said for them since. */
+    fun deliver() = reception.deliver()
+
+    /** Closes the house, as the server stops: everyone inside is checked out. */
+    fun close() = reception.shutDown()
+}
