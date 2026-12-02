@@ -1,0 +1,87 @@
+package io.github.dandidev.sshc.club.internal
+
+import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.Nick
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.NickRefusal
+import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
+
+// How many of its last messages #main keeps, to show to whoever joins.
+internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
+
+/**
+ * The club held in memory: its users, its room and what needs all of them to be decided (whether a key is in, whether
+ * a nick is free). Whether a name is a nick at all its sender has checked. [apply] is the only way to change it.
+ * Reactor thread only.
+ */
+internal class LocalClub : Club {
+    private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
+    private val users = mutableMapOf<Presence, User>() // one user for each presence, and one for each key
+    private val outbox = Outbox()
+
+    override fun takeEvents(): Map<Presence, List<ClubEvent>> = outbox.takeAll()
+
+    override fun apply(command: ClubCommand) {
+        when (command) {
+            is ClubCommand.Join -> admit(command)
+            is ClubCommand.Say -> users[command.presence]?.let { mainRoom.say(it, command.text) }
+            is ClubCommand.ChangeNick -> users[command.presence]?.let { changeNick(it, command.wantedNick) }
+            is ClubCommand.ChangeColor -> users[command.presence]?.let { changeColor(it, command.color) }
+            is ClubCommand.LeaveClub -> users[command.presence]?.let(::leave)
+        }
+    }
+
+    // The one place that decides who comes in: a key that is in the club already and a nick that is taken are refused,
+    // in that order; anyone else is a new user, welcomed, and announced to the others.
+    private fun admit(command: ClubCommand.Join) {
+        val nick = command.wantedNick
+        val refusal = when {
+            command.presence in users || users.values.any { it.fingerprint == command.fingerprint } -> JoinRefusal.AlreadyIn
+            isTaken(nick) -> JoinRefusal.NickTaken(nick.toString())
+            else -> null
+        }
+        if (refusal != null) {
+            outbox.post(command.presence, ClubEvent.JoinRefused(refusal))
+            return
+        }
+        val user = User(command.presence, command.fingerprint, Profile(nick.toString(), command.color), outbox)
+        users[command.presence] = user
+        user.post(ClubEvent.Welcome(user.profile))
+        mainRoom.join(user)
+    }
+
+    // The person's own nick is no one else's, so they may change its case; asking for the same one changes nothing.
+    private fun changeNick(user: User, wantedNick: Nick) {
+        val old = user.profile.nick
+        val refusal = when {
+            isTaken(wantedNick, asker = user) -> NickRefusal.Taken
+            wantedNick.toString() == old -> NickRefusal.Unchanged
+            else -> null
+        }
+        if (refusal != null) {
+            user.post(ClubEvent.NickRefused(old, wantedNick.toString(), refusal))
+            return
+        }
+        user.profile = user.profile.copy(nick = wantedNick.toString())
+        mainRoom.announce(ClubEvent.NickChanged(old, user.fingerprint, user.profile))
+    }
+
+    private fun changeColor(user: User, color: NickColor) {
+        user.profile = user.profile.copy(color = color)
+        user.post(ClubEvent.ColorChanged(user.profile))
+    }
+
+    private fun leave(user: User) {
+        users.remove(user.presence)
+        mainRoom.leave(user)
+        outbox.discard(user.presence) // someone gone is shown nothing more
+    }
+
+    // Whether someone in the club other than [asker] has [nick], whatever the letter case.
+    private fun isTaken(nick: Nick, asker: User? = null): Boolean =
+        users.values.any { it !== asker && it.profile.nick.equals(nick.toString(), ignoreCase = true) }
+}

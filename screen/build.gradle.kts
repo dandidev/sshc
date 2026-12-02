@@ -1,5 +1,5 @@
-// Everything one person sees and types: the words and colors for what happens in the chat, on a terminal of their
-// own. It knows nothing about SSH or the program; it shows the chat's data through the module terminal. What others
+// Everything one person sees and types: the words and colors for what happens in the club, on a terminal of their
+// own. It knows nothing about SSH or the program; it shows the club's data through the module terminal. What others
 // may use is its contract, described in README.md.
 plugins {
     kotlin("multiplatform")
@@ -17,8 +17,8 @@ kotlin {
 
     sourceSets {
         nativeMain.dependencies {
-            // The chat's data crosses this module's contract, so whoever uses it sees them.
-            api(project(":chat"))
+            // The club's data crosses this module's contract, so whoever uses it sees them.
+            api(project(":club"))
             implementation(project(":terminal"))
         }
         nativeTest.dependencies {

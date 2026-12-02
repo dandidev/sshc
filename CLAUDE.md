@@ -5,27 +5,27 @@
 A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/nativeInterop/cinterop/libssh.def`, installed on the system). Treat every client as hostile.
 
 ## Where things are
-- `chat`: the chat (users, room, whether a key is in or a nick is free) and the `Nick` type with its rule, without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
+- `club`: the club (users, room, whether a key is in or a nick is free) and the `Nick` type with its rule, without SSH or terminals. API: `ClubApi.kt`, `club/README.md`.
 - `text`: what is known of text itself behind one class, `Text`, and `Text.Stream` for text that arrives in pieces: UTF-8 bytes, characters and the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
 - `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. API: `TerminalApi.kt`, `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it, named as in a house: `EventLoop` gives a login to the `Doorman`, who only looks at the name and hands the person to the `Reception`, and everything else to the `Reception`, the house's one way to the chat, which checks people in, holds their visits and hands them what the chat says; a `Visit` has its `Badge` (what the person sends goes under their presence), `Butler` (what a typed line does), `FloodGuard`, `VisitLog` (the log's words) and the module `screen`; `Main` and `ShutdownSignal` start it.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it, named as in a house: `EventLoop` only decides when and gives every event to the `Clubhouse`, the one that knows how its parts follow each other; a login meets the `Doorman` outside, who looks only at the name and lets a `Guest` past, whom the house takes on to the `Reception`, the house's one way to the club, which checks people in, holds their visits and hands them what the club says; a `Visit` has its `Badge` (what the person sends goes under their presence), `Butler` (what a typed line does), `FloodGuard`, `VisitLog` (the log's words) and the module `screen`; `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
 ## Rules the design depends on
-- **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
-- **`Log` is an object,** called by name: the one exception to dependencies coming through the constructor, which is how the program's `SshServer` and `Chat` come. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what the chat tells it.
-- **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
+- **Threads:** `reactor` owns all libssh handles and club state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
+- **`Log` is an object,** called by name: the one exception to dependencies coming through the constructor, which is how the program's `SshServer` and `Club` come. `club` doesn't call `Log`: a node's log is that node's, and the club will run on every node, so the program logs what the club tells it.
+- **libssh callbacks only store and signal:** never send, and never run club logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
 - **The signal handler is C only** (`shutdownsignal.def`): a Kotlin `staticCFunction` can crash a thread that is still starting.
 - **Only `ssh` uses libssh, and only `screen` uses `terminal`;** the compiler lets the program reach both, so `checkModuleBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
-- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :chat:allTests :screen:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :chat:nativeTest --tests '<class>'`.
+- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
 - Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).
@@ -54,9 +54,9 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Thread ownership:** each mutable state has one owning thread; only immutable data or a thread-safe queue crosses threads. A new thread only for something that blocks.
 - **Every queue has a limit and an overflow rule,** unless another limit provably bounds it.
 - **Optimize only after measuring.**
-- **Each piece of knowledge has one home;** `ssh` and `chat` don't call the program back, but for the clock `SshServer.startOrNull` takes: it calls them and takes their events.
+- **Each piece of knowledge has one home;** `ssh` and `club` don't call the program back, but for the clock `SshServer.startOrNull` takes: it calls them and takes their events.
 - **One decision, one owner:** a value the program decides (a nick, a color, whether a name is allowed, when a user leaves) is decided by one class; everyone else asks that class or receives the result, never recomputes it.
-- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. Each module has one clear way in. `ssh`, `chat`, `screen` and `terminal` show one API file each; `ssh` and `chat` a public interface and its factory, over hidden classes, which the program's tests replace or wrap by delegation; `screen` a class over hidden ones.
+- **A module shows a contract and hides the rest:** `explicitApi()`, the rest in `internal`, described in its `README.md`. Each module has one clear way in. `ssh`, `club`, `screen` and `terminal` show one API file each; `ssh` and `club` a public interface and its factory, over hidden classes, which the program's tests replace or wrap by delegation; `screen` a class over hidden ones.
 - **Native code** sits in a thin adapter that owns native memory and turns C errors into domain types.
 - **Kotlin style:** `.claude/rules/kotlin.md`. SOLID: a second responsibility is flagged with a split proposed.
 - **Names say what the code does;** constants are named `SCREAMING_SNAKE_CASE` in the narrowest scope.
@@ -67,20 +67,21 @@ One word per concept, in code, comments and documents; generated libssh names st
 | Word | Means | Avoid |
 |---|---|---|
 | `client` | the program on the other end | `peer` (fine for TCP), `source` |
-| `user` | the person in the chat | `member`, `client` |
+| `user` | the person in the club | `member`, `client` |
 | `connection` | one established SSH connection | `conn` |
 | `session` | the libssh object in `ssh` | other meanings |
 | `visit` | one user's time on one connection, in the program | `session` |
 | `login` / `auth` | the whole login / its authentication step | each other |
 | `join` / `leave` / `quit` | enter the room / removed from it / the user asks to go | `enter`, `exit` |
-| `room` | a place lines go to; today only `#main` | `channel` (the SSH channel) |
+| `club` | the shared place with the rooms and their users, the same on every node | `chat` (the product's name, not a part) |
+| `room` | a place in the club that lines go to; today only `#main` | `channel` (the SSH channel) |
 | `drop` / `refuse` | throw a client out / deny one request; during the login `ssh` says `reject` for both (`LoginRejection`, `rejectRequest`) | each other, `kick` |
 | `close` / `stop` | free native resources, at once (`closeNow`) / end the server | `release` |
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
 | `send` / `queue` / `flush` / `post` | the `SshServer` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
 | `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |
-| `ForChat` / `Local` | what a typed line asks of the chat (later agreed on by all nodes) / what this node answers alone; on the way out `ChatEvent` / `LocalNotice` | `remote`, `screen command` |
-| `message` / `sshMessage` | a chat message / a libssh message | `msg` |
+| `ForClub` / `Local` | what a typed line asks of the club (later agreed on by all nodes) / what this node answers alone; on the way out `ClubEvent` / `LocalNotice` | `remote`, `screen command` |
+| `message` / `sshMessage` | a message in a room / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |
 | `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `username` on a `Client`) | `id`, `name` |
 | `clock()`, `now: Duration` | monotonic time | wall clock under these names |

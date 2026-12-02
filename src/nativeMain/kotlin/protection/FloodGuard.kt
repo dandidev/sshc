@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.protection
 
-import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.club.Fingerprint
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 

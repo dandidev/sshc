@@ -30,7 +30,7 @@ enum class ClientKind {
 }
 
 /**
- * One person in the chat, typing into a real terminal and reading what it shows.
+ * One person in the club, typing into a real terminal and reading what it shows.
  *
  * It exists so that screen tests read like what a user does: type, press Enter, look at the screen.
  * Each user runs OpenSSH in a tmux window, with `rlwrap` in front of it for [ClientKind.RLWRAP], and

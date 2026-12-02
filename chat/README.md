@@ -1,3 +1,0 @@
-# chat
-
-Users and the room, deterministic and without SSH or terminals: only what needs all users to be decided, as whether a key is in or a nick is free, which under Raft is what the nodes agree on. Whether a name is a nick at all needs no one else, so whoever takes a name in checks it with `Nick.ofOrNull`, and the chat is given only nicks. The API is [`ChatApi.kt`](src/nativeMain/kotlin/ChatApi.kt), documented there: the interface `Chat`, its factory and the data that crosses. One way in and one way out: `apply` takes a command and returns nothing, and `takeEvents` gives, for each `Presence`, everything that came of it, an answer to whoever asked included (`Welcome`, `JoinRefused`, `NickRefused`, `ColorChanged`) and what happened in the room.

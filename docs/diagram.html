@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="hu"><head>
+<meta charset="utf-8">
+<title>sshc – hívásábra</title>
+<!--
+  A self-contained, editable call diagram of sshc. All content is in the "data" block below:
+    columns of boxes, each box with x, y, an optional depth (deep/shallow) and its rows;
+    edges as [from, to, kind], where an end is "box", "box/row" or an icon's id.
+  Drag a box to move it, drag the background to pan, use the wheel to zoom.
+  "Mentés" downloads this file with the new positions in it.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 12px system-ui, sans-serif; }
+  #canvas { width: 100%; height: 100%; background: #f6f7f9; cursor: grab; touch-action: none; user-select: none; }
+  #canvas.panning { cursor: grabbing; }
+  #panel { position: fixed; top: 10px; right: 10px; background: #fff; border: 1px solid #c9ced6; border-radius: 8px;
+           padding: 10px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  #panel button { font: inherit; padding: 4px 12px; margin-right: 4px; cursor: pointer; }
+  #legend { margin-top: 8px; display: grid; grid-template-columns: 44px auto; gap: 3px 8px; align-items: center; }
+  .box { cursor: move; }
+  .box > rect.frame { fill: #fff; stroke: #4b5563; stroke-width: 1; }
+  .box .title { font-weight: 600; font-size: 13px; fill: #111827; }
+  .box .row { font: 11.5px ui-monospace, monospace; fill: #111827; }
+  .box .row.private { fill: #6b7280; }
+  .box .row.type { font-style: italic; fill: #4b5563; }
+  .box .badge text { font-size: 10px; font-weight: 700; }
+  .badge.deep rect { fill: #1f3a8a; }  .badge.deep text { fill: #fff; }
+  .badge.shallow rect { fill: #fff; stroke: #6b7280; }  .badge.shallow text { fill: #4b5563; }
+  .libssh > rect.frame { fill: #fff4e5; stroke: #b45309; }
+  .libssh .title { font: 600 12px ui-monospace, monospace; }
+  .libssh .sub { font-size: 10px; fill: #92400e; }
+  .icon .title { text-anchor: middle; }
+  .icon > rect.frame { fill: transparent; stroke: none; }
+  .edge { fill: none; stroke-width: 1.1; opacity: .6; }
+  .edge.call { stroke: #475569; }
+  .edge.new { stroke: #15803d; stroke-dasharray: 6 4; }
+  .edge.impl { stroke: #7e22ce; stroke-dasharray: 2 3; }
+  .edge.ref { stroke: #0e7490; stroke-dasharray: 8 3 2 3; }
+  .edge.lib { stroke: #c2410c; }
+  .edge.callback { stroke: #c2410c; stroke-dasharray: 5 3; }
+  .edge.log { stroke: #a16207; opacity: .35; }
+  .edge.net { stroke: #111827; stroke-width: 2; opacity: .8; }
+  .edgelabel { font-size: 11px; fill: #111827; }
+</style>
+</head>
+<body>
+<svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="panel">
+  <button id="save">Mentés</button><button id="fit">Teljes ábra</button>
+  <div id="legend"></div>
+</div>
+<script type="application/json" id="data">
+{
+ "icons": [
+  {"id":"terminal","shape":"terminal","title":"a csatlakozott user","x":0,"y":1090},
+  {"id":"disk","shape":"disk","title":"log (stdout)","x":2234,"y":2153}
+ ],
+ "boxes": [
+  {"id":"libssh:ssh_bind_new","title":"ssh_bind_new","sub":"libssh","module":"libssh","x":330,"y":19},
+  {"id":"libssh:ssh_bind_get_fd","title":"ssh_bind_get_fd","sub":"libssh","module":"libssh","x":330,"y":61},
+  {"id":"libssh:ssh_bind_listen","title":"ssh_bind_listen","sub":"libssh","module":"libssh","x":330,"y":103},
+  {"id":"libssh:ssh_bind_options_set","title":"ssh_bind_options_set","sub":"libssh","module":"libssh","x":330,"y":145},
+  {"id":"libssh:ssh_get_error","title":"ssh_get_error","sub":"libssh","module":"libssh","x":330,"y":187},
+  {"id":"libssh:ssh_bind_accept","title":"ssh_bind_accept","sub":"libssh","module":"libssh","x":330,"y":229},
+  {"id":"libssh:ssh_free","title":"ssh_free","sub":"libssh","module":"libssh","x":330,"y":271},
+  {"id":"libssh:ssh_get_fd","title":"ssh_get_fd","sub":"libssh","module":"libssh","x":330,"y":313},
+  {"id":"libssh:ssh_new","title":"ssh_new","sub":"libssh","module":"libssh","x":330,"y":355},
+  {"id":"libssh:ssh_set_blocking","title":"ssh_set_blocking","sub":"libssh","module":"libssh","x":330,"y":397},
+  {"id":"libssh:ssh_bind_free","title":"ssh_bind_free","sub":"libssh","module":"libssh","x":330,"y":439},
+  {"id":"libssh:ssh_is_connected","title":"ssh_is_connected","sub":"libssh","module":"libssh","x":330,"y":481},
+  {"id":"libssh:ssh_handle_key_exchange","title":"ssh_handle_key_exchange","sub":"libssh","module":"libssh","x":330,"y":523},
+  {"id":"libssh:ssh_set_auth_methods","title":"ssh_set_auth_methods","sub":"libssh","module":"libssh","x":330,"y":565},
+  {"id":"libssh:ssh_message_get","title":"ssh_message_get","sub":"libssh","module":"libssh","x":330,"y":607},
+  {"id":"libssh:ssh_message_auth_reply_pk_ok_simple","title":"ssh_message_auth_reply_pk_ok_simple","sub":"libssh","module":"libssh","x":330,"y":649},
+  {"id":"libssh:ssh_message_auth_reply_success","title":"ssh_message_auth_reply_success","sub":"libssh","module":"libssh","x":330,"y":691},
+  {"id":"libssh:ssh_message_channel_request_open_reply_accept","title":"ssh_message_channel_request_open_reply_accept","sub":"libssh","module":"libssh","x":330,"y":733},
+  {"id":"libssh:ssh_message_channel_request_reply_success","title":"ssh_message_channel_request_reply_success","sub":"libssh","module":"libssh","x":330,"y":775},
+  {"id":"libssh:ssh_message_reply_default","title":"ssh_message_reply_default","sub":"libssh","module":"libssh","x":330,"y":817},
+  {"id":"libssh:ssh_set_message_callback","title":"ssh_set_message_callback","sub":"libssh","module":"libssh","x":330,"y":859},
+  {"id":"libssh:ssh_disconnect","title":"ssh_disconnect","sub":"libssh","module":"libssh","x":330,"y":901},
+  {"id":"libssh:ssh_message_free","title":"ssh_message_free","sub":"libssh","module":"libssh","x":330,"y":943},
+  {"id":"libssh:ssh_message_subtype","title":"ssh_message_subtype","sub":"libssh","module":"libssh","x":330,"y":985},
+  {"id":"libssh:ssh_message_type","title":"ssh_message_type","sub":"libssh","module":"libssh","x":330,"y":1027},
+  {"id":"libssh:ssh_message_auth_pubkey","title":"ssh_message_auth_pubkey","sub":"libssh","module":"libssh","x":330,"y":1069},
+  {"id":"libssh:ssh_message_auth_publickey_state","title":"ssh_message_auth_publickey_state","sub":"libssh","module":"libssh","x":330,"y":1111},
+  {"id":"libssh:ssh_message_auth_user","title":"ssh_message_auth_user","sub":"libssh","module":"libssh","x":330,"y":1153},
+  {"id":"libssh:ssh_clean_pubkey_hash","title":"ssh_clean_pubkey_hash","sub":"libssh","module":"libssh","x":330,"y":1195},
+  {"id":"libssh:ssh_get_fingerprint_hash","title":"ssh_get_fingerprint_hash","sub":"libssh","module":"libssh","x":330,"y":1237},
+  {"id":"libssh:ssh_get_publickey_hash","title":"ssh_get_publickey_hash","sub":"libssh","module":"libssh","x":330,"y":1279},
+  {"id":"libssh:ssh_string_free_char","title":"ssh_string_free_char","sub":"libssh","module":"libssh","x":330,"y":1321},
+  {"id":"libssh:ssh_event_new","title":"ssh_event_new","sub":"libssh","module":"libssh","x":330,"y":1363},
+  {"id":"libssh:ssh_event_add_fd","title":"ssh_event_add_fd","sub":"libssh","module":"libssh","x":330,"y":1405},
+  {"id":"libssh:ssh_event_remove_fd","title":"ssh_event_remove_fd","sub":"libssh","module":"libssh","x":330,"y":1447},
+  {"id":"libssh:ssh_event_add_session","title":"ssh_event_add_session","sub":"libssh","module":"libssh","x":330,"y":1489},
+  {"id":"libssh:ssh_event_remove_session","title":"ssh_event_remove_session","sub":"libssh","module":"libssh","x":330,"y":1531},
+  {"id":"libssh:ssh_event_dopoll","title":"ssh_event_dopoll","sub":"libssh","module":"libssh","x":330,"y":1573},
+  {"id":"libssh:ssh_event_free","title":"ssh_event_free","sub":"libssh","module":"libssh","x":330,"y":1615},
+  {"id":"libssh:ssh_channel_is_eof","title":"ssh_channel_is_eof","sub":"libssh","module":"libssh","x":330,"y":1657},
+  {"id":"libssh:channel_close_function","title":"channel_close_function","sub":"libssh callback","module":"libssh","x":330,"y":1699},
+  {"id":"libssh:channel_data_function","title":"channel_data_function","sub":"libssh callback","module":"libssh","x":330,"y":1741},
+  {"id":"libssh:channel_eof_function","title":"channel_eof_function","sub":"libssh callback","module":"libssh","x":330,"y":1783},
+  {"id":"libssh:channel_write_wontblock_function","title":"channel_write_wontblock_function","sub":"libssh callback","module":"libssh","x":330,"y":1825},
+  {"id":"libssh:ssh_set_channel_callbacks","title":"ssh_set_channel_callbacks","sub":"libssh","module":"libssh","x":330,"y":1867},
+  {"id":"libssh:ssh_channel_read_nonblocking","title":"ssh_channel_read_nonblocking","sub":"libssh","module":"libssh","x":330,"y":1909},
+  {"id":"libssh:ssh_channel_write","title":"ssh_channel_write","sub":"libssh","module":"libssh","x":330,"y":1951},
+  {"id":"libssh:ssh_channel_request_send_exit_status","title":"ssh_channel_request_send_exit_status","sub":"libssh","module":"libssh","x":330,"y":1993},
+  {"id":"libssh:ssh_channel_send_eof","title":"ssh_channel_send_eof","sub":"libssh","module":"libssh","x":330,"y":2035},
+  {"id":"libssh:ssh_channel_close","title":"ssh_channel_close","sub":"libssh","module":"libssh","x":330,"y":2077},
+  {"id":"libssh:ssh_channel_free","title":"ssh_channel_free","sub":"libssh","module":"libssh","x":330,"y":2119},
+  {"id":"SshAcceptor","title":"SshAcceptor","module":"ssh","rows":[{"id":"init","label":"init","style":"private"},{"id":"fd (get)","label":"+ fd (get)","style":""},{"id":"tryStartListening()","label":"+ tryStartListening()","style":""},{"id":"acceptSessionOrNull()","label":"+ acceptSessionOrNull()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"hasPendingConnection()","label":"- hasPendingConnection()","style":"private"},{"id":"enableKeepalive()","label":"- enableKeepalive()","style":"private"}],"depth":"mély","x":760,"y":0},
+  {"id":"LibSshSession","title":"LibSshSession","module":"ssh","rows":[{"id":"init","label":"init","style":"private"},{"id":"isConnected (get)","label":"+ isConnected (get)","style":""},{"id":"lastError (get)","label":"+ lastError (get)","style":""},{"id":"continueKeyExchange()","label":"+ continueKeyExchange()","style":""},{"id":"allowOnlyPublicKeyAuth()","label":"+ allowOnlyPublicKeyAuth()","style":""},{"id":"nextRequestOrNull()","label":"+ nextRequestOrNull()","style":""},{"id":"requestSignature()","label":"+ requestSignature()","style":""},{"id":"acceptAuthentication()","label":"+ acceptAuthentication()","style":""},{"id":"acceptChannelOrNull()","label":"+ acceptChannelOrNull()","style":""},{"id":"acceptShell()","label":"+ acceptShell()","style":""},{"id":"rejectRequest()","label":"+ rejectRequest()","style":""},{"id":"discardFurtherRequests()","label":"+ discardFurtherRequests()","style":""},{"id":"joinPoller()","label":"+ joinPoller()","style":""},{"id":"pollNow()","label":"+ pollNow()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"answer()","label":"- answer()","style":"private"},{"id":"unansweredRequest()","label":"- unansweredRequest()","style":"private"},{"id":"freeRequest()","label":"- freeRequest()","style":"private"}],"depth":"sekély","x":760,"y":179},
+  {"id":"LibSshSession.kt","title":"LibSshSession.kt (fájlszintű)","module":"ssh","rows":[{"id":"discardSshMessage","label":"- discardSshMessage","style":"private"},{"id":"requestOf()","label":"- requestOf()","style":"private"},{"id":"publicKeyAuthOf()","label":"- publicKeyAuthOf()","style":"private"},{"id":"usernameOf()","label":"- usernameOf()","style":"private"},{"id":"usernameOrNull()","label":"- usernameOrNull()","style":"private"},{"id":"bytesOf()","label":"- bytesOf()","style":"private"},{"id":"fingerprintOrNull()","label":"- fingerprintOrNull()","style":"private"},{"id":"clientAddressOf()","label":"- clientAddressOf()","style":"private"}],"depth":"mély","x":760,"y":545},
+  {"id":"Poller","title":"Poller","module":"ssh","rows":[{"id":"init","label":"init","style":"private"},{"id":"addFd()","label":"+ addFd()","style":""},{"id":"removeFd()","label":"+ removeFd()","style":""},{"id":"addSession()","label":"+ addSession()","style":""},{"id":"removeSession()","label":"+ removeSession()","style":""},{"id":"waitForEvents()","label":"+ waitForEvents()","style":""},{"id":"close()","label":"+ close()","style":""}],"depth":"sekély","x":760,"y":741},
+  {"id":"Poller.kt","title":"Poller.kt (fájlszintű)","module":"ssh","rows":[{"id":"onReadable","label":"- onReadable","style":"private"}],"depth":"sekély","x":760,"y":920},
+  {"id":"LibSshChannel","title":"LibSshChannel","module":"ssh","rows":[{"id":"isEof (get)","label":"+ isEof (get)","style":""},{"id":"setListener()","label":"+ setListener()","style":""},{"id":"readAvailableOrNull()","label":"+ readAvailableOrNull()","style":""},{"id":"writeSomeOrNull()","label":"+ writeSomeOrNull()","style":""},{"id":"sendExitStatus()","label":"+ sendExitStatus()","style":""},{"id":"sendEof()","label":"+ sendEof()","style":""},{"id":"sendClose()","label":"+ sendClose()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"onData","label":"- onData","style":"private"},{"id":"onEof","label":"- onEof","style":"private"},{"id":"onClose","label":"- onClose","style":"private"},{"id":"onWindowOpen","label":"- onWindowOpen","style":"private"},{"id":"listenerOf()","label":"- listenerOf()","style":"private"}],"depth":"sekély","x":760,"y":997},
+  {"id":"ConnectionTable","title":"ConnectionTable","module":"ssh","rows":[{"id":"processLogins()","label":"+ processLogins()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"admitNewClient()","label":"- admitNewClient()","style":"private"},{"id":"endUnfinished()","label":"- endUnfinished()","style":"private"},{"id":"logFailed()","label":"- logFailed()","style":"private"},{"id":"logRejected()","label":"- logRejected()","style":"private"},{"id":"signalEndedClients()","label":"- signalEndedClients()","style":"private"},{"id":"handOver()","label":"- handOver()","style":"private"}],"depth":"mély","x":1254,"y":0},
+  {"id":"PendingLogin","title":"PendingLogin","module":"ssh","rows":[{"id":"clientAddress (get)","label":"+ clientAddress (get)","style":""},{"id":"step()","label":"+ step()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"finish()","label":"- finish()","style":"private"},{"id":"handleRequest()","label":"- handleRequest()","style":"private"},{"id":"authenticate()","label":"- authenticate()","style":"private"},{"id":"openChannel()","label":"- openChannel()","style":"private"},{"id":"startShell()","label":"- startShell()","style":"private"},{"id":"refuse()","label":"- refuse()","style":"private"},{"id":"logAuth()","label":"- logAuth()","style":"private"},{"id":"log()","label":"- log()","style":"private"},{"id":"Phase","label":"◇ Phase","style":"type"},{"id":"Phase.KeyExchange","label":"◇ Phase.KeyExchange","style":"type"},{"id":"Phase.Authenticating","label":"◇ Phase.Authenticating","style":"type"},{"id":"Phase.AwaitingChannel","label":"◇ Phase.AwaitingChannel","style":"type"},{"id":"Phase.AwaitingShell","label":"◇ Phase.AwaitingShell","style":"type"},{"id":"Phase.Finished","label":"◇ Phase.Finished","style":"type"}],"depth":"mély","x":1254,"y":196},
+  {"id":"SshSession","title":"«interface» SshSession","module":"ssh","rows":[{"id":"continueKeyExchange()","label":"+ continueKeyExchange()","style":""},{"id":"allowOnlyPublicKeyAuth()","label":"+ allowOnlyPublicKeyAuth()","style":""},{"id":"nextRequestOrNull()","label":"+ nextRequestOrNull()","style":""},{"id":"requestSignature()","label":"+ requestSignature()","style":""},{"id":"acceptAuthentication()","label":"+ acceptAuthentication()","style":""},{"id":"acceptChannelOrNull()","label":"+ acceptChannelOrNull()","style":""},{"id":"acceptShell()","label":"+ acceptShell()","style":""},{"id":"rejectRequest()","label":"+ rejectRequest()","style":""},{"id":"discardFurtherRequests()","label":"+ discardFurtherRequests()","style":""},{"id":"joinPoller()","label":"+ joinPoller()","style":""},{"id":"pollNow()","label":"+ pollNow()","style":""},{"id":"close()","label":"+ close()","style":""}],"depth":"sekély","x":1254,"y":545},
+  {"id":"SshRequest","title":"«interface» SshRequest","module":"ssh","rows":[{"id":"Auth","label":"◇ Auth","style":"type"},{"id":"PublicKeyAuth","label":"◇ PublicKeyAuth","style":"type"},{"id":"PublicKeyAuth.KeyQuery","label":"◇ PublicKeyAuth.KeyQuery","style":"type"},{"id":"PublicKeyAuth.SignedKey","label":"◇ PublicKeyAuth.SignedKey","style":"type"},{"id":"PublicKeyAuth.Unreadable","label":"◇ PublicKeyAuth.Unreadable","style":"type"},{"id":"PublicKeyAuth.Unverified","label":"◇ PublicKeyAuth.Unverified","style":"type"},{"id":"PasswordAuth","label":"◇ PasswordAuth","style":"type"},{"id":"OtherAuthMethod","label":"◇ OtherAuthMethod","style":"type"},{"id":"SessionChannel","label":"◇ SessionChannel","style":"type"},{"id":"ShellRequest","label":"◇ ShellRequest","style":"type"},{"id":"ExecRequest","label":"◇ ExecRequest","style":"type"},{"id":"Other","label":"◇ Other","style":"type"}],"depth":"sekély","x":1254,"y":809},
+  {"id":"KeyExchangeStatus","title":"«interface» KeyExchangeStatus","module":"ssh","rows":[{"id":"Done","label":"◇ Done","style":"type"},{"id":"Pending","label":"◇ Pending","style":"type"},{"id":"Failed","label":"◇ Failed","style":"type"}],"depth":"sekély","x":1254,"y":1073},
+  {"id":"LoginProgress","title":"«interface» LoginProgress","module":"ssh","rows":[{"id":"InProgress","label":"◇ InProgress","style":"type"},{"id":"Failed","label":"◇ Failed","style":"type"},{"id":"Rejected","label":"◇ Rejected","style":"type"},{"id":"Completed","label":"◇ Completed","style":"type"}],"depth":"sekély","x":1254,"y":1184},
+  {"id":"LoginEnd","title":"«enum» LoginEnd","module":"ssh","rows":[],"depth":"sekély","x":1254,"y":1312},
+  {"id":"LoginRejection","title":"«enum» LoginRejection","module":"ssh","rows":[],"depth":"sekély","x":1254,"y":1366},
+  {"id":"SshChannel","title":"«interface» SshChannel","module":"ssh","rows":[{"id":"setListener()","label":"+ setListener()","style":""},{"id":"readAvailableOrNull()","label":"+ readAvailableOrNull()","style":""},{"id":"writeSomeOrNull()","label":"+ writeSomeOrNull()","style":""},{"id":"sendExitStatus()","label":"+ sendExitStatus()","style":""},{"id":"sendEof()","label":"+ sendEof()","style":""},{"id":"sendClose()","label":"+ sendClose()","style":""}],"depth":"sekély","x":1254,"y":1420},
+  {"id":"ChannelListener","title":"«interface» ChannelListener","module":"ssh","rows":[{"id":"onData()","label":"+ onData()","style":""},{"id":"onEof()","label":"+ onEof()","style":""},{"id":"onChannelClose()","label":"+ onChannelClose()","style":""},{"id":"onWindowOpen()","label":"+ onWindowOpen()","style":""}],"depth":"sekély","x":1254,"y":1582},
+  {"id":"LibSshConnection","title":"LibSshConnection","module":"ssh","rows":[{"id":"hasInput (get)","label":"- hasInput (get)","style":"private"},{"id":"clientAddress (get)","label":"+ clientAddress (get)","style":""},{"id":"disconnectReason (get)","label":"+ disconnectReason (get)","style":""},{"id":"isDisconnected (get)","label":"+ isDisconnected (get)","style":""},{"id":"startReading()","label":"+ startReading()","style":""},{"id":"notifyIfDisconnected()","label":"+ notifyIfDisconnected()","style":""},{"id":"notifyOnActivity()","label":"+ notifyOnActivity()","style":""},{"id":"takeReceived()","label":"+ takeReceived()","style":""},{"id":"queue()","label":"+ queue()","style":""},{"id":"flush()","label":"+ flush()","style":""},{"id":"closeGracefully()","label":"+ closeGracefully()","style":""},{"id":"closeNow()","label":"+ closeNow()","style":""},{"id":"onData()","label":"+ onData()","style":""},{"id":"onEof()","label":"+ onEof()","style":""},{"id":"onChannelClose()","label":"+ onChannelClose()","style":""},{"id":"onWindowOpen()","label":"+ onWindowOpen()","style":""},{"id":"writeWhatFits()","label":"- writeWhatFits()","style":"private"},{"id":"trySendUnsent()","label":"- trySendUnsent()","style":"private"},{"id":"isGracePeriodOver()","label":"- isGracePeriodOver()","style":"private"}],"depth":"mély","x":1254,"y":1710},
+  {"id":"SshServer.kt","title":"SshServer.kt (fájlszintű)","module":"ssh","rows":[{"id":"startSshServer()","label":"+ startSshServer()","style":""}],"depth":"sekély","x":1748,"y":0},
+  {"id":"LibSshServer","title":"LibSshServer","module":"ssh","rows":[{"id":"init","label":"init","style":"private"},{"id":"tryStartListening()","label":"+ tryStartListening()","style":""},{"id":"waitForEvents()","label":"+ waitForEvents()","style":""},{"id":"processLogins()","label":"+ processLogins()","style":""},{"id":"hasPendingLoginWork (get)","label":"+ hasPendingLoginWork (get)","style":""},{"id":"alsoWakeOn()","label":"+ alsoWakeOn()","style":""},{"id":"stop()","label":"+ stop()","style":""}],"depth":"sekély","x":1748,"y":77},
+  {"id":"SshServer","title":"«interface» SshServer","module":"ssh","rows":[{"id":"waitForEvents()","label":"+ waitForEvents()","style":""},{"id":"processLogins()","label":"+ processLogins()","style":""},{"id":"alsoWakeOn()","label":"+ alsoWakeOn()","style":""},{"id":"stop()","label":"+ stop()","style":""}],"depth":"mély","x":1748,"y":256},
+  {"id":"ClientConnection","title":"«interface» ClientConnection","module":"ssh","rows":[{"id":"notifyOnActivity()","label":"+ notifyOnActivity()","style":""},{"id":"takeReceived()","label":"+ takeReceived()","style":""},{"id":"queue()","label":"+ queue()","style":""},{"id":"flush()","label":"+ flush()","style":""},{"id":"closeGracefully()","label":"+ closeGracefully()","style":""},{"id":"closeNow()","label":"+ closeNow()","style":""}],"depth":"mély","x":1748,"y":384},
+  {"id":"Received","title":"Received","module":"ssh","rows":[],"depth":"sekély","x":1748,"y":546},
+  {"id":"Buffer","title":"«enum» Buffer","module":"ssh","rows":[],"depth":"sekély","x":1748,"y":600},
+  {"id":"RawUsername","title":"RawUsername","module":"ssh","rows":[{"id":"toBytes()","label":"+ toBytes()","style":""},{"id":"toText()","label":"+ toText()","style":""},{"id":"equals()","label":"+ equals()","style":""},{"id":"hashCode()","label":"+ hashCode()","style":""},{"id":"toString()","label":"+ toString()","style":""}],"depth":"sekély","x":1748,"y":654},
+  {"id":"SshLogEvent","title":"«enum» SshLogEvent","module":"ssh","rows":[],"depth":"sekély","x":1748,"y":799},
+  {"id":"Log","title":"«object» Log","module":"log","rows":[{"id":"info()","label":"+ info()","style":""},{"id":"error(Enum\u003c*>, String, String, String, String)","label":"+ error(Enum\u003c*>, String, String, String, String)","style":""},{"id":"error(Enum\u003c*>, String, String, String, String, Throwable)","label":"+ error(Enum\u003c*>, String, String, String, String, Throwable)","style":""},{"id":"columns()","label":"- columns()","style":"private"},{"id":"write()","label":"- write()","style":"private"},{"id":"Level","label":"◇ Level","style":"type"}],"depth":"mély","x":1748,"y":2343},
+  {"id":"Main.kt","title":"Main.kt (fájlszintű)","module":"program","rows":[{"id":"exitWithUsage()","label":"- exitWithUsage()","style":"private"},{"id":"exitAfterLog()","label":"- exitAfterLog()","style":"private"},{"id":"logUnhandledExceptions()","label":"- logUnhandledExceptions()","style":"private"},{"id":"main()","label":"+ main()","style":""}],"depth":"sekély","x":2234,"y":0},
+  {"id":"ShutdownSignal","title":"«object» ShutdownSignal","module":"program","rows":[{"id":"fd (get)","label":"+ fd (get)","style":""},{"id":"install()","label":"+ install()","style":""},{"id":"tryConsumeRequest()","label":"+ tryConsumeRequest()","style":""}],"depth":"mély","x":2234,"y":128},
+  {"id":"WakeSchedule","title":"WakeSchedule","module":"program","rows":[{"id":"size (get)","label":"+ size (get)","style":""},{"id":"wakeAt()","label":"+ wakeAt()","style":""},{"id":"untilNextWake()","label":"+ untilNextWake()","style":""},{"id":"dropPassed()","label":"+ dropPassed()","style":""}],"depth":"sekély","x":2234,"y":239},
+  {"id":"EventLoop","title":"EventLoop","module":"program","rows":[{"id":"init","label":"init","style":"private"},{"id":"run()","label":"+ run()","style":""},{"id":"letIn()","label":"- letIn()","style":"private"},{"id":"serveActivity()","label":"- serveActivity()","style":"private"},{"id":"serveEvents()","label":"- serveEvents()","style":"private"}],"depth":"mély","x":2234,"y":367},
+  {"id":"VisitRegistry","title":"VisitRegistry","module":"program","rows":[{"id":"all (get)","label":"+ all (get)","style":""},{"id":"openOrNull()","label":"+ openOrNull()","style":""},{"id":"visitOrNull()","label":"+ visitOrNull()","style":""},{"id":"closeIfOver()","label":"+ closeIfOver()","style":""},{"id":"refuse()","label":"- refuse()","style":"private"},{"id":"shutDownAll()","label":"+ shutDownAll()","style":""},{"id":"logAdmission()","label":"- logAdmission()","style":"private"},{"id":"logLeave()","label":"- logLeave()","style":"private"}],"depth":"mély","x":2234,"y":512},
+  {"id":"LogQueue","title":"LogQueue","module":"log","rows":[{"id":"queue()","label":"+ queue()","style":""},{"id":"drain()","label":"+ drain()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"takeQueued()","label":"+ takeQueued()","style":""},{"id":"logQueue","label":"- logQueue","style":"private"}],"depth":"sekély","x":2267,"y":2343},
+  {"id":"LogOutput","title":"«object» LogOutput","module":"log","rows":[{"id":"start()","label":"+ start()","style":""},{"id":"stop()","label":"+ stop()","style":""},{"id":"takeQueued()","label":"+ takeQueued()","style":""}],"depth":"sekély","x":2507,"y":2343},
+  {"id":"Visit","title":"Visit","module":"program","rows":[{"id":"init","label":"init","style":"private"},{"id":"shouldClose (get)","label":"+ shouldClose (get)","style":""},{"id":"dropReason (get)","label":"- dropReason (get)","style":"private"},{"id":"leaveReason (get)","label":"+ leaveReason (get)","style":""},{"id":"isClosed (get)","label":"+ isClosed (get)","style":""},{"id":"isProducingOutput (get)","label":"- isProducingOutput (get)","style":"private"},{"id":"processReceived()","label":"+ processReceived()","style":""},{"id":"showEvents()","label":"+ showEvents()","style":""},{"id":"flush()","label":"+ flush()","style":""},{"id":"endIfDisconnected()","label":"+ endIfDisconnected()","style":""},{"id":"close()","label":"+ close()","style":""},{"id":"shutDown()","label":"+ shutDown()","style":""},{"id":"receive()","label":"- receive()","style":"private"},{"id":"handle()","label":"- handle()","style":"private"},{"id":"withinMessageLimit()","label":"- withinMessageLimit()","style":"private"},{"id":"handleInputEnd()","label":"- handleInputEnd()","style":"private"},{"id":"dropForInputOverflow()","label":"- dropForInputOverflow()","style":"private"},{"id":"markDropped()","label":"- markDropped()","style":"private"},{"id":"end()","label":"- end()","style":"private"},{"id":"show()","label":"- show()","style":"private"},{"id":"promptText()","label":"- promptText()","style":"private"},{"id":"beginQuit()","label":"- beginQuit()","style":"private"},{"id":"Phase","label":"◇ Phase","style":"type"},{"id":"Phase.Open","label":"◇ Phase.Open","style":"type"},{"id":"Phase.Quitting","label":"◇ Phase.Quitting","style":"type"},{"id":"Phase.Ending","label":"◇ Phase.Ending","style":"type"},{"id":"Phase.Closed","label":"◇ Phase.Closed","style":"type"}],"depth":"mély","x":2681,"y":0},
+  {"id":"UserCommand.kt","title":"UserCommand.kt (fájlszintű)","module":"program","rows":[{"id":"logRenaming()","label":"- logRenaming()","style":"private"},{"id":"parseLine()","label":"+ parseLine()","style":""},{"id":"commandOf()","label":"- commandOf()","style":"private"}],"depth":"sekély","x":2681,"y":519},
+  {"id":"UserCommand","title":"«enum» UserCommand","module":"program","rows":[{"id":"run() · NICK","label":"+ run() · NICK","style":""},{"id":"run() · COLOR","label":"+ run() · COLOR","style":""},{"id":"run() · QUIT","label":"+ run() · QUIT","style":""},{"id":"run() · HELP","label":"+ run() · HELP","style":""},{"id":"run() · WIDTH","label":"+ run() · WIDTH","style":""},{"id":"run() · RLWRAP","label":"+ run() · RLWRAP","style":""},{"id":"run()","label":"+ run()","style":""},{"id":"usage()","label":"+ usage()","style":""}],"depth":"sekély","x":2681,"y":630},
+  {"id":"CommandContext","title":"CommandContext","module":"program","rows":[],"depth":"sekély","x":2681,"y":826},
+  {"id":"ParsedLine","title":"«interface» ParsedLine","module":"program","rows":[{"id":"Message","label":"◇ Message","style":"type"},{"id":"Command","label":"◇ Command","style":"type"},{"id":"Misused","label":"◇ Misused","style":"type"},{"id":"Unknown","label":"◇ Unknown","style":"type"}],"depth":"sekély","x":2681,"y":880},
+  {"id":"CommandLog","title":"«interface» CommandLog","module":"program","rows":[{"id":"propose()","label":"+ propose()","style":""}],"depth":"sekély","x":2681,"y":1008},
+  {"id":"LocalCommandLog","title":"LocalCommandLog","module":"program","rows":[{"id":"propose()","label":"+ propose()","style":""}],"depth":"sekély","x":2681,"y":1085},
+  {"id":"FloodGuard","title":"FloodGuard","module":"program","rows":[{"id":"keyCount (get)","label":"+ keyCount (get)","style":""},{"id":"check()","label":"+ check()","style":""},{"id":"forgetIdle()","label":"- forgetIdle()","style":"private"},{"id":"Verdict","label":"◇ Verdict","style":"type"},{"id":"Verdict.Allowed","label":"◇ Verdict.Allowed","style":"type"},{"id":"Verdict.Refused","label":"◇ Verdict.Refused","style":"type"},{"id":"Verdict.Flooding","label":"◇ Verdict.Flooding","style":"type"},{"id":"Allowance","label":"◇ Allowance","style":"type"}],"depth":"mély","x":2681,"y":1162},
+  {"id":"Quoting.kt","title":"Quoting.kt (fájlszintű)","module":"log","rows":[{"id":"quoted(String)","label":"+ quoted(String)","style":""},{"id":"quoted(ByteArray)","label":"+ quoted(ByteArray)","style":""}],"depth":"sekély","x":2815,"y":2343},
+  {"id":"ChatView","title":"«object» ChatView","module":"program","rows":[{"id":"show(Prompt)","label":"+ show(Prompt)","style":""},{"id":"show(ChatEvent)","label":"+ show(ChatEvent)","style":""},{"id":"show(Notice)","label":"+ show(Notice)","style":""},{"id":"plain()","label":"- plain()","style":"private"},{"id":"colored()","label":"- colored()","style":"private"},{"id":"short()","label":"- short()","style":"private"},{"id":"textColorOf()","label":"- textColorOf()","style":"private"}],"depth":"mély","x":3159,"y":0},
+  {"id":"Notice","title":"«interface» Notice","module":"program","rows":[{"id":"Help","label":"◇ Help","style":"type"},{"id":"Usage","label":"◇ Usage","style":"type"},{"id":"UnknownCommand","label":"◇ UnknownCommand","style":"type"},{"id":"UnknownColor","label":"◇ UnknownColor","style":"type"},{"id":"TooManyMessages","label":"◇ TooManyMessages","style":"type"},{"id":"Flooding","label":"◇ Flooding","style":"type"},{"id":"InputOverflow","label":"◇ InputOverflow","style":"type"},{"id":"NickNotAllowed","label":"◇ NickNotAllowed","style":"type"},{"id":"NickTaken","label":"◇ NickTaken","style":"type"},{"id":"AlreadyLoggedIn","label":"◇ AlreadyLoggedIn","style":"type"},{"id":"ShuttingDown","label":"◇ ShuttingDown","style":"type"}],"depth":"sekély","x":3159,"y":179},
+  {"id":"Prompt","title":"Prompt","module":"program","rows":[],"depth":"sekély","x":3159,"y":426},
+  {"id":"LeaveReason","title":"«interface» LeaveReason","module":"program","rows":[{"id":"Quit","label":"◇ Quit","style":"type"},{"id":"Dropped","label":"◇ Dropped","style":"type"},{"id":"Lost","label":"◇ Lost","style":"type"},{"id":"Shutdown","label":"◇ Shutdown","style":"type"}],"depth":"sekély","x":3159,"y":480},
+  {"id":"DropReason","title":"«enum» DropReason","module":"program","rows":[],"depth":"sekély","x":3159,"y":608},
+  {"id":"ProgramLogEvent","title":"«enum» ProgramLogEvent","module":"program","rows":[],"depth":"sekély","x":3159,"y":662},
+  {"id":"Escaping.kt","title":"Escaping.kt (fájlszintű)","module":"log","rows":[{"id":"escaped()","label":"+ escaped()","style":""},{"id":"isShown()","label":"- isShown()","style":"private"},{"id":"hex()","label":"- hex()","style":"private"},{"id":"utf8LengthAt()","label":"- utf8LengthAt()","style":"private"}],"depth":"mély","x":3162,"y":2343},
+  {"id":"Chat","title":"Chat","module":"chat","rows":[{"id":"init","label":"init","style":"private"},{"id":"userOrNull()","label":"+ userOrNull()","style":""},{"id":"apply()","label":"+ apply()","style":""},{"id":"forUserOf()","label":"- forUserOf()","style":"private"},{"id":"applied()","label":"- applied()","style":"private"},{"id":"admit()","label":"- admit()","style":"private"},{"id":"changeNick()","label":"- changeNick()","style":"private"},{"id":"changeColor()","label":"- changeColor()","style":"private"},{"id":"leave()","label":"- leave()","style":"private"},{"id":"isTaken()","label":"- isTaken()","style":"private"}],"depth":"mély","x":3606,"y":0},
+  {"id":"Room","title":"Room","module":"chat","rows":[{"id":"history (get)","label":"+ history (get)","style":""},{"id":"join()","label":"+ join()","style":""},{"id":"leave()","label":"+ leave()","style":""},{"id":"say()","label":"+ say()","style":""},{"id":"announce()","label":"+ announce()","style":""},{"id":"broadcast()","label":"- broadcast()","style":"private"}],"depth":"sekély","x":3606,"y":230},
+  {"id":"User","title":"User","module":"chat","rows":[{"id":"takeEvents()","label":"+ takeEvents()","style":""},{"id":"post()","label":"+ post()","style":""}],"depth":"sekély","x":3606,"y":392},
+  {"id":"NickPolicy","title":"«object» NickPolicy","module":"chat","rows":[{"id":"isAllowed()","label":"+ isAllowed()","style":""},{"id":"shortFingerprint()","label":"+ shortFingerprint()","style":""},{"id":"codePointCount()","label":"- codePointCount()","style":"private"}],"depth":"sekély","x":3606,"y":486},
+  {"id":"ChatCommand","title":"«interface» ChatCommand","module":"chat","rows":[{"id":"Join","label":"◇ Join","style":"type"},{"id":"Say","label":"◇ Say","style":"type"},{"id":"ChangeNick","label":"◇ ChangeNick","style":"type"},{"id":"ChangeColor","label":"◇ ChangeColor","style":"type"},{"id":"LeaveChat","label":"◇ LeaveChat","style":"type"}],"depth":"sekély","x":3606,"y":597},
+  {"id":"CommandOutcome","title":"«interface» CommandOutcome","module":"chat","rows":[{"id":"Applied","label":"◇ Applied","style":"type"},{"id":"NotInChat","label":"◇ NotInChat","style":"type"}],"depth":"sekély","x":3606,"y":742},
+  {"id":"Admission","title":"«interface» Admission","module":"chat","rows":[{"id":"Admitted","label":"◇ Admitted","style":"type"},{"id":"NickNotAllowed","label":"◇ NickNotAllowed","style":"type"},{"id":"AlreadyIn","label":"◇ AlreadyIn","style":"type"},{"id":"NickTaken","label":"◇ NickTaken","style":"type"}],"depth":"sekély","x":3606,"y":836},
+  {"id":"Renaming","title":"«interface» Renaming","module":"chat","rows":[{"id":"Renamed","label":"◇ Renamed","style":"type"},{"id":"NickTaken","label":"◇ NickTaken","style":"type"},{"id":"NickNotAllowed","label":"◇ NickNotAllowed","style":"type"},{"id":"Unchanged","label":"◇ Unchanged","style":"type"}],"depth":"sekély","x":3606,"y":964},
+  {"id":"ChatEvent","title":"«interface» ChatEvent","module":"chat","rows":[{"id":"Welcome","label":"◇ Welcome","style":"type"},{"id":"Joined","label":"◇ Joined","style":"type"},{"id":"Left","label":"◇ Left","style":"type"},{"id":"Said","label":"◇ Said","style":"type"},{"id":"NickChanged","label":"◇ NickChanged","style":"type"},{"id":"NickTaken","label":"◇ NickTaken","style":"type"},{"id":"NickNotAllowed","label":"◇ NickNotAllowed","style":"type"},{"id":"ColorChanged","label":"◇ ColorChanged","style":"type"}],"depth":"sekély","x":3606,"y":1092},
+  {"id":"Profile","title":"Profile","module":"chat","rows":[],"depth":"sekély","x":3606,"y":1288},
+  {"id":"NickColor","title":"«enum» NickColor","module":"chat","rows":[{"id":"namedOrNull()","label":"+ namedOrNull()","style":""}],"depth":"sekély","x":3606,"y":1342},
+  {"id":"Terminal","title":"Terminal","module":"terminal","rows":[{"id":"init","label":"init","style":"private"},{"id":"read()","label":"+ read()","style":""},{"id":"askWidth()","label":"+ askWidth()","style":""},{"id":"trySetWidth()","label":"+ trySetWidth()","style":""},{"id":"turnRlwrapOn()","label":"+ turnRlwrapOn()","style":""},{"id":"turnRlwrapOff()","label":"+ turnRlwrapOff()","style":""},{"id":"showPrompt()","label":"+ showPrompt()","style":""},{"id":"show()","label":"+ show()","style":""},{"id":"showMeanwhile()","label":"- showMeanwhile()","style":"private"},{"id":"acceptWidthAnswer()","label":"- acceptWidthAnswer()","style":"private"},{"id":"reportWidthAnswer()","label":"- reportWidthAnswer()","style":"private"},{"id":"widthSetText()","label":"- widthSetText()","style":"private"},{"id":"reply()","label":"- reply()","style":"private"},{"id":"asLines()","label":"- asLines()","style":"private"},{"id":"ansiOf(StyledText)","label":"- ansiOf(StyledText)","style":"private"},{"id":"ansiOf(TextColor)","label":"- ansiOf(TextColor)","style":"private"},{"id":"WidthAnswer","label":"◇ WidthAnswer","style":"type"}],"depth":"mély","x":4076,"y":0},
+  {"id":"TypedLines","title":"TypedLines","module":"terminal","rows":[],"depth":"sekély","x":4076,"y":349},
+  {"id":"LineReader","title":"LineReader","module":"terminal","rows":[{"id":"init","label":"init","style":"private"},{"id":"read()","label":"+ read()","style":""},{"id":"finishLineOrNull()","label":"- finishLineOrNull()","style":"private"},{"id":"containsLineEnd()","label":"+ containsLineEnd()","style":""}],"depth":"mély","x":4076,"y":403},
+  {"id":"ReadEvent","title":"«interface» ReadEvent","module":"terminal","rows":[{"id":"Line","label":"◇ Line","style":"type"},{"id":"CursorPosition","label":"◇ CursorPosition","style":"type"}],"depth":"sekély","x":4076,"y":531},
+  {"id":"EscapeFilter","title":"EscapeFilter","module":"terminal","rows":[{"id":"takeCursorPositionOrNull()","label":"+ takeCursorPositionOrNull()","style":""},{"id":"tryPassChar()","label":"+ tryPassChar()","style":""},{"id":"cursorPositionOrNull()","label":"- cursorPositionOrNull()","style":"private"},{"id":"State","label":"◇ State","style":"type"}],"depth":"mély","x":4076,"y":625},
+  {"id":"Utf8Decoder","title":"Utf8Decoder","module":"terminal","rows":[{"id":"decode()","label":"+ decode()","style":""},{"id":"unfinishedTailLength()","label":"- unfinishedTailLength()","style":"private"}],"depth":"mély","x":4076,"y":753},
+  {"id":"ScreenText.kt","title":"ScreenText.kt (fájlszintű)","module":"terminal","rows":[{"id":"wrapToWidth()","label":"+ wrapToWidth()","style":""},{"id":"terminalCodeEnd()","label":"- terminalCodeEnd()","style":"private"},{"id":"characterEnd()","label":"- characterEnd()","style":"private"},{"id":"visibleLengthOf()","label":"- visibleLengthOf()","style":"private"},{"id":"insertAboveTypedLine()","label":"+ insertAboveTypedLine()","style":""}],"depth":"mély","x":4076,"y":847},
+  {"id":"StyledText","title":"StyledText","module":"terminal","rows":[{"id":"plain (get)","label":"+ plain (get)","style":""},{"id":"equals()","label":"+ equals()","style":""},{"id":"hashCode()","label":"+ hashCode()","style":""},{"id":"toString()","label":"+ toString()","style":""}],"depth":"sekély","x":4076,"y":992},
+  {"id":"Span","title":"Span","module":"terminal","rows":[],"depth":"sekély","x":4076,"y":1120},
+  {"id":"TextColor","title":"«enum» TextColor","module":"terminal","rows":[],"depth":"sekély","x":4076,"y":1174},
+  {"id":"Placement","title":"«interface» Placement","module":"terminal","rows":[{"id":"Reply","label":"◇ Reply","style":"type"},{"id":"Meanwhile","label":"◇ Meanwhile","style":"type"},{"id":"Last","label":"◇ Last","style":"type"}],"depth":"sekély","x":4076,"y":1228},
+  {"id":"DisplayText","title":"«object» DisplayText","module":"terminal","rows":[{"id":"isDisplayable()","label":"+ isDisplayable()","style":""},{"id":"isVisible()","label":"+ isVisible()","style":""},{"id":"isFormatAboveBmp()","label":"- isFormatAboveBmp()","style":"private"}],"depth":"mély","x":4076,"y":1339}
+ ],
+ "edges": [
+  ["ChannelListener/onChannelClose()","LibSshConnection/onChannelClose()","impl"],
+  ["ChannelListener/onData()","LibSshConnection/onData()","impl"],
+  ["ChannelListener/onEof()","LibSshConnection/onEof()","impl"],
+  ["ChannelListener/onWindowOpen()","LibSshConnection/onWindowOpen()","impl"],
+  ["Chat/admit()","Admission/Admitted","new"],
+  ["Chat/admit()","Admission/NickTaken","new"],
+  ["Chat/admit()","Chat/isTaken()","call"],
+  ["Chat/admit()","ChatEvent/Welcome","new"],
+  ["Chat/admit()","NickPolicy/isAllowed()","call"],
+  ["Chat/admit()","Profile","new"],
+  ["Chat/admit()","Room/join()","call"],
+  ["Chat/admit()","User","new"],
+  ["Chat/admit()","User/post()","call"],
+  ["Chat/apply()","Chat/admit()","call"],
+  ["Chat/apply()","Chat/applied()","call"],
+  ["Chat/apply()","Chat/changeColor()","call"],
+  ["Chat/apply()","Chat/changeNick()","call"],
+  ["Chat/apply()","Chat/forUserOf()","call"],
+  ["Chat/apply()","Chat/leave()","call"],
+  ["Chat/apply()","Room/say()","call"],
+  ["Chat/changeColor()","ChatEvent/ColorChanged","new"],
+  ["Chat/changeColor()","User/post()","call"],
+  ["Chat/changeNick()","Chat/isTaken()","call"],
+  ["Chat/changeNick()","ChatEvent/NickChanged","new"],
+  ["Chat/changeNick()","ChatEvent/NickNotAllowed","new"],
+  ["Chat/changeNick()","ChatEvent/NickTaken","new"],
+  ["Chat/changeNick()","NickPolicy/isAllowed()","call"],
+  ["Chat/changeNick()","Renaming/NickNotAllowed","new"],
+  ["Chat/changeNick()","Renaming/NickTaken","new"],
+  ["Chat/changeNick()","Renaming/Renamed","new"],
+  ["Chat/changeNick()","Renaming/Unchanged","new"],
+  ["Chat/changeNick()","Room/announce()","call"],
+  ["Chat/changeNick()","User/post()","call"],
+  ["Chat/init","Room","new"],
+  ["Chat/leave()","Room/leave()","call"],
+  ["ChatView/colored()","ChatView/textColorOf()","call"],
+  ["ChatView/colored()","Span","new"],
+  ["ChatView/plain()","Span","new"],
+  ["ChatView/plain()","StyledText","new"],
+  ["ChatView/short()","NickPolicy/shortFingerprint()","call"],
+  ["ChatView/show(ChatEvent)","ChatView/colored()","call"],
+  ["ChatView/show(ChatEvent)","ChatView/short()","call"],
+  ["ChatView/show(ChatEvent)","Span","new"],
+  ["ChatView/show(ChatEvent)","StyledText","new"],
+  ["ChatView/show(Notice)","ChatView/plain()","call"],
+  ["ChatView/show(Notice)","ChatView/plain()","ref"],
+  ["ChatView/show(Prompt)","ChatView/colored()","call"],
+  ["ChatView/show(Prompt)","Span","new"],
+  ["ChatView/show(Prompt)","StyledText","new"],
+  ["ClientConnection/closeGracefully()","LibSshConnection/closeGracefully()","impl"],
+  ["ClientConnection/closeNow()","LibSshConnection/closeNow()","impl"],
+  ["ClientConnection/flush()","LibSshConnection/flush()","impl"],
+  ["ClientConnection/notifyOnActivity()","LibSshConnection/notifyOnActivity()","impl"],
+  ["ClientConnection/queue()","LibSshConnection/queue()","impl"],
+  ["ClientConnection/takeReceived()","LibSshConnection/takeReceived()","impl"],
+  ["CommandLog/propose()","LocalCommandLog/propose()","impl"],
+  ["ConnectionTable/admitNewClient()","ConnectionTable/endUnfinished()","call"],
+  ["ConnectionTable/admitNewClient()","ConnectionTable/logRejected()","call"],
+  ["ConnectionTable/admitNewClient()","PendingLogin","new"],
+  ["ConnectionTable/admitNewClient()","PendingLogin/step()","call"],
+  ["ConnectionTable/admitNewClient()","SshSession/close()","call"],
+  ["ConnectionTable/close()","PendingLogin/close()","ref"],
+  ["ConnectionTable/endUnfinished()","ConnectionTable/logFailed()","call"],
+  ["ConnectionTable/endUnfinished()","ConnectionTable/logRejected()","call"],
+  ["ConnectionTable/endUnfinished()","PendingLogin/clientAddress (get)","call"],
+  ["ConnectionTable/endUnfinished()","PendingLogin/close()","call"],
+  ["ConnectionTable/handOver()","LibSshConnection","new"],
+  ["ConnectionTable/handOver()","LibSshConnection/startReading()","call"],
+  ["ConnectionTable/logFailed()","PendingLogin/clientAddress (get)","call"],
+  ["ConnectionTable/logFailed()","Quoting.kt/quoted(String)","call"],
+  ["ConnectionTable/logFailed()","disk","log"],
+  ["ConnectionTable/logRejected()","disk","log"],
+  ["ConnectionTable/processLogins()","ConnectionTable/admitNewClient()","call"],
+  ["ConnectionTable/processLogins()","ConnectionTable/endUnfinished()","call"],
+  ["ConnectionTable/processLogins()","ConnectionTable/handOver()","call"],
+  ["ConnectionTable/processLogins()","ConnectionTable/signalEndedClients()","call"],
+  ["ConnectionTable/processLogins()","PendingLogin/step()","call"],
+  ["ConnectionTable/signalEndedClients()","LibSshConnection/notifyIfDisconnected()","ref"],
+  ["DisplayText/isVisible()","DisplayText/isDisplayable()","call"],
+  ["DisplayText/isVisible()","DisplayText/isFormatAboveBmp()","call"],
+  ["EscapeFilter/cursorPositionOrNull()","ReadEvent/CursorPosition","new"],
+  ["EscapeFilter/tryPassChar()","EscapeFilter/cursorPositionOrNull()","call"],
+  ["Escaping.kt/escaped()","Escaping.kt/hex()","call"],
+  ["Escaping.kt/escaped()","Escaping.kt/isShown()","call"],
+  ["Escaping.kt/escaped()","Escaping.kt/utf8LengthAt()","call"],
+  ["Escaping.kt/isShown()","DisplayText/isVisible()","call"],
+  ["EventLoop/init","Chat","new"],
+  ["EventLoop/init","FloodGuard","new"],
+  ["EventLoop/init","LocalCommandLog","new"],
+  ["EventLoop/init","VisitRegistry","new"],
+  ["EventLoop/letIn()","ClientConnection/notifyOnActivity()","call"],
+  ["EventLoop/letIn()","VisitRegistry/openOrNull()","call"],
+  ["EventLoop/run()","EventLoop/letIn()","ref"],
+  ["EventLoop/run()","EventLoop/serveActivity()","call"],
+  ["EventLoop/run()","EventLoop/serveEvents()","call"],
+  ["EventLoop/run()","SshServer/processLogins()","call"],
+  ["EventLoop/run()","SshServer/waitForEvents()","call"],
+  ["EventLoop/run()","VisitRegistry/shutDownAll()","call"],
+  ["EventLoop/run()","WakeSchedule/dropPassed()","call"],
+  ["EventLoop/run()","WakeSchedule/untilNextWake()","call"],
+  ["EventLoop/run()","disk","log"],
+  ["EventLoop/serveActivity()","Visit/flush()","call"],
+  ["EventLoop/serveActivity()","Visit/isClosed (get)","call"],
+  ["EventLoop/serveActivity()","Visit/processReceived()","call"],
+  ["EventLoop/serveActivity()","VisitRegistry/closeIfOver()","call"],
+  ["EventLoop/serveEvents()","Visit/flush()","call"],
+  ["EventLoop/serveEvents()","Visit/shouldClose (get)","call"],
+  ["EventLoop/serveEvents()","Visit/showEvents()","call"],
+  ["EventLoop/serveEvents()","VisitRegistry/closeIfOver()","call"],
+  ["EventLoop/serveEvents()","VisitRegistry/visitOrNull()","call"],
+  ["FloodGuard/check()","FloodGuard/forgetIdle()","call"],
+  ["LibSshChannel/close()","libssh:ssh_channel_close","lib"],
+  ["LibSshChannel/close()","libssh:ssh_channel_free","lib"],
+  ["LibSshChannel/isEof (get)","libssh:ssh_channel_is_eof","lib"],
+  ["LibSshChannel/onClose","ChannelListener/onChannelClose()","call"],
+  ["LibSshChannel/onClose","LibSshChannel/listenerOf()","call"],
+  ["LibSshChannel/onData","ChannelListener/onData()","call"],
+  ["LibSshChannel/onData","LibSshChannel/listenerOf()","call"],
+  ["LibSshChannel/onEof","ChannelListener/onEof()","call"],
+  ["LibSshChannel/onEof","LibSshChannel/listenerOf()","call"],
+  ["LibSshChannel/onWindowOpen","ChannelListener/onWindowOpen()","call"],
+  ["LibSshChannel/onWindowOpen","LibSshChannel/listenerOf()","call"],
+  ["LibSshChannel/readAvailableOrNull()","libssh:ssh_channel_read_nonblocking","lib"],
+  ["LibSshChannel/sendClose()","libssh:ssh_channel_close","lib"],
+  ["LibSshChannel/sendEof()","libssh:ssh_channel_send_eof","lib"],
+  ["LibSshChannel/sendExitStatus()","libssh:ssh_channel_request_send_exit_status","lib"],
+  ["LibSshChannel/setListener()","libssh:channel_close_function","lib"],
+  ["LibSshChannel/setListener()","libssh:channel_data_function","lib"],
+  ["LibSshChannel/setListener()","libssh:channel_eof_function","lib"],
+  ["LibSshChannel/setListener()","libssh:channel_write_wontblock_function","lib"],
+  ["LibSshChannel/setListener()","libssh:ssh_set_channel_callbacks","lib"],
+  ["LibSshChannel/writeSomeOrNull()","libssh:ssh_channel_write","lib"],
+  ["LibSshConnection/closeGracefully()","SshChannel/sendClose()","call"],
+  ["LibSshConnection/closeGracefully()","SshChannel/sendEof()","call"],
+  ["LibSshConnection/closeGracefully()","SshChannel/sendExitStatus()","call"],
+  ["LibSshConnection/closeNow()","LibSshConnection/writeWhatFits()","call"],
+  ["LibSshConnection/closeNow()","SshChannel/sendExitStatus()","ref"],
+  ["LibSshConnection/closeNow()","SshSession/close()","call"],
+  ["LibSshConnection/flush()","LibSshConnection/writeWhatFits()","call"],
+  ["LibSshConnection/isDisconnected (get)","LibSshConnection/isGracePeriodOver()","call"],
+  ["LibSshConnection/notifyIfDisconnected()","LibSshConnection/isDisconnected (get)","call"],
+  ["LibSshConnection/notifyOnActivity()","LibSshConnection/hasInput (get)","call"],
+  ["LibSshConnection/onData()","LibSshConnection/hasInput (get)","call"],
+  ["LibSshConnection/onEof()","LibSshConnection/hasInput (get)","call"],
+  ["LibSshConnection/startReading()","LibSshConnection/onData()","call"],
+  ["LibSshConnection/startReading()","LibSshConnection/onEof()","call"],
+  ["LibSshConnection/startReading()","SshChannel/readAvailableOrNull()","call"],
+  ["LibSshConnection/startReading()","SshChannel/setListener()","call"],
+  ["LibSshConnection/startReading()","SshSession/joinPoller()","call"],
+  ["LibSshConnection/takeReceived()","Received","new"],
+  ["LibSshConnection/trySendUnsent()","SshChannel/writeSomeOrNull()","call"],
+  ["LibSshConnection/writeWhatFits()","LibSshConnection/trySendUnsent()","call"],
+  ["LibSshConnection/writeWhatFits()","SshSession/pollNow()","call"],
+  ["LibSshServer/alsoWakeOn()","Poller/addFd()","call"],
+  ["LibSshServer/init","ConnectionTable","new"],
+  ["LibSshServer/init","Poller","new"],
+  ["LibSshServer/init","SshAcceptor","new"],
+  ["LibSshServer/init","SshAcceptor/acceptSessionOrNull()","ref"],
+  ["LibSshServer/processLogins()","ConnectionTable/processLogins()","call"],
+  ["LibSshServer/stop()","ConnectionTable/close()","call"],
+  ["LibSshServer/stop()","Poller/close()","call"],
+  ["LibSshServer/stop()","Poller/removeFd()","ref"],
+  ["LibSshServer/stop()","SshAcceptor/close()","call"],
+  ["LibSshServer/tryStartListening()","LibSshServer/alsoWakeOn()","call"],
+  ["LibSshServer/tryStartListening()","SshAcceptor/fd (get)","call"],
+  ["LibSshServer/tryStartListening()","SshAcceptor/tryStartListening()","call"],
+  ["LibSshServer/waitForEvents()","Poller/waitForEvents()","call"],
+  ["LibSshSession.kt/fingerprintOrNull()","libssh:ssh_clean_pubkey_hash","lib"],
+  ["LibSshSession.kt/fingerprintOrNull()","libssh:ssh_get_fingerprint_hash","lib"],
+  ["LibSshSession.kt/fingerprintOrNull()","libssh:ssh_get_publickey_hash","lib"],
+  ["LibSshSession.kt/fingerprintOrNull()","libssh:ssh_string_free_char","lib"],
+  ["LibSshSession.kt/publicKeyAuthOf()","LibSshSession.kt/fingerprintOrNull()","ref"],
+  ["LibSshSession.kt/publicKeyAuthOf()","LibSshSession.kt/usernameOf()","call"],
+  ["LibSshSession.kt/publicKeyAuthOf()","LibSshSession.kt/usernameOrNull()","call"],
+  ["LibSshSession.kt/publicKeyAuthOf()","SshRequest/PublicKeyAuth.KeyQuery","new"],
+  ["LibSshSession.kt/publicKeyAuthOf()","SshRequest/PublicKeyAuth.SignedKey","new"],
+  ["LibSshSession.kt/publicKeyAuthOf()","SshRequest/PublicKeyAuth.Unverified","new"],
+  ["LibSshSession.kt/publicKeyAuthOf()","libssh:ssh_message_auth_pubkey","lib"],
+  ["LibSshSession.kt/publicKeyAuthOf()","libssh:ssh_message_auth_publickey_state","lib"],
+  ["LibSshSession.kt/requestOf()","LibSshSession.kt/publicKeyAuthOf()","call"],
+  ["LibSshSession.kt/requestOf()","LibSshSession.kt/usernameOf()","call"],
+  ["LibSshSession.kt/requestOf()","SshRequest/OtherAuthMethod","new"],
+  ["LibSshSession.kt/requestOf()","SshRequest/PasswordAuth","new"],
+  ["LibSshSession.kt/requestOf()","libssh:ssh_message_subtype","lib"],
+  ["LibSshSession.kt/requestOf()","libssh:ssh_message_type","lib"],
+  ["LibSshSession.kt/usernameOf()","LibSshSession.kt/usernameOrNull()","call"],
+  ["LibSshSession.kt/usernameOf()","RawUsername","new"],
+  ["LibSshSession.kt/usernameOrNull()","LibSshSession.kt/bytesOf()","call"],
+  ["LibSshSession.kt/usernameOrNull()","RawUsername","new"],
+  ["LibSshSession.kt/usernameOrNull()","libssh:ssh_message_auth_user","lib"],
+  ["LibSshSession/acceptAuthentication()","LibSshSession/answer()","call"],
+  ["LibSshSession/acceptAuthentication()","libssh:ssh_message_auth_reply_success","lib"],
+  ["LibSshSession/acceptChannelOrNull()","LibSshChannel","new"],
+  ["LibSshSession/acceptChannelOrNull()","LibSshSession/freeRequest()","call"],
+  ["LibSshSession/acceptChannelOrNull()","LibSshSession/unansweredRequest()","call"],
+  ["LibSshSession/acceptChannelOrNull()","libssh:ssh_message_channel_request_open_reply_accept","lib"],
+  ["LibSshSession/acceptShell()","LibSshSession/answer()","call"],
+  ["LibSshSession/acceptShell()","libssh:ssh_message_channel_request_reply_success","lib"],
+  ["LibSshSession/allowOnlyPublicKeyAuth()","libssh:ssh_set_auth_methods","lib"],
+  ["LibSshSession/answer()","LibSshSession/freeRequest()","call"],
+  ["LibSshSession/answer()","LibSshSession/unansweredRequest()","call"],
+  ["LibSshSession/close()","LibSshChannel/close()","call"],
+  ["LibSshSession/close()","LibSshSession/freeRequest()","call"],
+  ["LibSshSession/close()","Poller/removeFd()","call"],
+  ["LibSshSession/close()","Poller/removeSession()","call"],
+  ["LibSshSession/close()","libssh:ssh_disconnect","lib"],
+  ["LibSshSession/close()","libssh:ssh_free","lib"],
+  ["LibSshSession/continueKeyExchange()","KeyExchangeStatus/Failed","new"],
+  ["LibSshSession/continueKeyExchange()","libssh:ssh_get_error","lib"],
+  ["LibSshSession/continueKeyExchange()","libssh:ssh_handle_key_exchange","lib"],
+  ["LibSshSession/discardFurtherRequests()","libssh:ssh_set_message_callback","lib"],
+  ["LibSshSession/freeRequest()","libssh:ssh_message_free","lib"],
+  ["LibSshSession/init","LibSshSession.kt/clientAddressOf()","call"],
+  ["LibSshSession/init","Poller/addFd()","call"],
+  ["LibSshSession/init","libssh:ssh_get_fd","lib"],
+  ["LibSshSession/isConnected (get)","libssh:ssh_is_connected","lib"],
+  ["LibSshSession/joinPoller()","Poller/addSession()","call"],
+  ["LibSshSession/joinPoller()","Poller/removeFd()","call"],
+  ["LibSshSession/lastError (get)","libssh:ssh_get_error","lib"],
+  ["LibSshSession/nextRequestOrNull()","LibSshSession.kt/requestOf()","call"],
+  ["LibSshSession/nextRequestOrNull()","LibSshSession/freeRequest()","call"],
+  ["LibSshSession/nextRequestOrNull()","libssh:ssh_message_get","lib"],
+  ["LibSshSession/pollNow()","Poller/waitForEvents()","call"],
+  ["LibSshSession/rejectRequest()","LibSshSession/answer()","call"],
+  ["LibSshSession/rejectRequest()","libssh:ssh_message_reply_default","lib"],
+  ["LibSshSession/requestSignature()","LibSshSession/answer()","call"],
+  ["LibSshSession/requestSignature()","libssh:ssh_message_auth_reply_pk_ok_simple","lib"],
+  ["LineReader/init","EscapeFilter","new"],
+  ["LineReader/init","Utf8Decoder","new"],
+  ["LineReader/read()","DisplayText/isDisplayable()","call"],
+  ["LineReader/read()","EscapeFilter/takeCursorPositionOrNull()","call"],
+  ["LineReader/read()","EscapeFilter/tryPassChar()","call"],
+  ["LineReader/read()","LineReader/finishLineOrNull()","call"],
+  ["LineReader/read()","ReadEvent/Line","new"],
+  ["LineReader/read()","Utf8Decoder/decode()","call"],
+  ["LocalCommandLog/propose()","Chat/apply()","call"],
+  ["Log/columns()","Quoting.kt/quoted(String)","call"],
+  ["Log/error(Enum\u003c*>, String, String, String, String)","Log/columns()","call"],
+  ["Log/error(Enum\u003c*>, String, String, String, String)","Log/write()","call"],
+  ["Log/error(Enum\u003c*>, String, String, String, String, Throwable)","Log/columns()","call"],
+  ["Log/error(Enum\u003c*>, String, String, String, String, Throwable)","Log/write()","call"],
+  ["Log/info()","Log/columns()","call"],
+  ["Log/info()","Log/write()","call"],
+  ["Log/write()","DisplayText/isDisplayable()","ref"],
+  ["Log/write()","LogQueue/queue()","call"],
+  ["LogOutput/start()","LogQueue/drain()","call"],
+  ["LogOutput/stop()","LogQueue/close()","call"],
+  ["LogOutput/takeQueued()","LogQueue/takeQueued()","call"],
+  ["Main.kt/exitAfterLog()","LogOutput/stop()","call"],
+  ["Main.kt/logUnhandledExceptions()","Main.kt/exitAfterLog()","call"],
+  ["Main.kt/logUnhandledExceptions()","disk","log"],
+  ["Main.kt/main()","EventLoop","new"],
+  ["Main.kt/main()","EventLoop/run()","call"],
+  ["Main.kt/main()","LogOutput/start()","call"],
+  ["Main.kt/main()","LogOutput/stop()","call"],
+  ["Main.kt/main()","Main.kt/exitAfterLog()","call"],
+  ["Main.kt/main()","Main.kt/exitWithUsage()","call"],
+  ["Main.kt/main()","Main.kt/logUnhandledExceptions()","call"],
+  ["Main.kt/main()","ShutdownSignal/fd (get)","call"],
+  ["Main.kt/main()","ShutdownSignal/install()","call"],
+  ["Main.kt/main()","ShutdownSignal/tryConsumeRequest()","ref"],
+  ["Main.kt/main()","SshServer.kt/startSshServer()","call"],
+  ["Main.kt/main()","SshServer/alsoWakeOn()","call"],
+  ["Main.kt/main()","SshServer/stop()","call"],
+  ["Main.kt/main()","WakeSchedule","new"],
+  ["Main.kt/main()","WakeSchedule/wakeAt()","ref"],
+  ["Main.kt/main()","disk","log"],
+  ["NickPolicy/isAllowed()","DisplayText/isVisible()","call"],
+  ["NickPolicy/isAllowed()","NickPolicy/codePointCount()","call"],
+  ["PendingLogin/authenticate()","LoginProgress/Failed","new"],
+  ["PendingLogin/authenticate()","LoginProgress/Rejected","new"],
+  ["PendingLogin/authenticate()","PendingLogin/finish()","call"],
+  ["PendingLogin/authenticate()","PendingLogin/logAuth()","call"],
+  ["PendingLogin/authenticate()","SshSession/acceptAuthentication()","call"],
+  ["PendingLogin/authenticate()","SshSession/rejectRequest()","call"],
+  ["PendingLogin/authenticate()","SshSession/requestSignature()","call"],
+  ["PendingLogin/close()","SshSession/close()","call"],
+  ["PendingLogin/handleRequest()","PendingLogin/authenticate()","call"],
+  ["PendingLogin/handleRequest()","PendingLogin/openChannel()","call"],
+  ["PendingLogin/handleRequest()","PendingLogin/startShell()","call"],
+  ["PendingLogin/handleRequest()","SshSession/rejectRequest()","call"],
+  ["PendingLogin/log()","PendingLogin/clientAddress (get)","call"],
+  ["PendingLogin/log()","Quoting.kt/quoted(ByteArray)","call"],
+  ["PendingLogin/log()","RawUsername/toBytes()","call"],
+  ["PendingLogin/log()","disk","log"],
+  ["PendingLogin/logAuth()","PendingLogin/log()","call"],
+  ["PendingLogin/openChannel()","LoginProgress/Failed","new"],
+  ["PendingLogin/openChannel()","PendingLogin/finish()","call"],
+  ["PendingLogin/openChannel()","PendingLogin/refuse()","call"],
+  ["PendingLogin/openChannel()","SshSession/acceptChannelOrNull()","call"],
+  ["PendingLogin/refuse()","PendingLogin/log()","call"],
+  ["PendingLogin/refuse()","SshSession/rejectRequest()","call"],
+  ["PendingLogin/startShell()","LoginProgress/Completed","new"],
+  ["PendingLogin/startShell()","PendingLogin/finish()","call"],
+  ["PendingLogin/startShell()","PendingLogin/refuse()","call"],
+  ["PendingLogin/startShell()","SshSession/acceptShell()","call"],
+  ["PendingLogin/startShell()","SshSession/discardFurtherRequests()","call"],
+  ["PendingLogin/step()","LoginProgress/Failed","new"],
+  ["PendingLogin/step()","LoginProgress/Rejected","new"],
+  ["PendingLogin/step()","PendingLogin/finish()","ref"],
+  ["PendingLogin/step()","PendingLogin/handleRequest()","call"],
+  ["PendingLogin/step()","SshSession/allowOnlyPublicKeyAuth()","call"],
+  ["PendingLogin/step()","SshSession/continueKeyExchange()","call"],
+  ["PendingLogin/step()","SshSession/nextRequestOrNull()","call"],
+  ["Poller/addFd()","libssh:ssh_event_add_fd","lib"],
+  ["Poller/addSession()","libssh:ssh_event_add_session","lib"],
+  ["Poller/close()","libssh:ssh_event_free","lib"],
+  ["Poller/init","libssh:ssh_event_new","lib"],
+  ["Poller/removeFd()","libssh:ssh_event_remove_fd","lib"],
+  ["Poller/removeSession()","libssh:ssh_event_remove_session","lib"],
+  ["Poller/waitForEvents()","libssh:ssh_event_dopoll","lib"],
+  ["Quoting.kt/quoted(ByteArray)","Escaping.kt/escaped()","call"],
+  ["Quoting.kt/quoted(String)","Quoting.kt/quoted(ByteArray)","call"],
+  ["RawUsername/toString()","RawUsername/toText()","call"],
+  ["Room/announce()","Room/broadcast()","call"],
+  ["Room/broadcast()","User/post()","call"],
+  ["Room/join()","ChatEvent/Joined","new"],
+  ["Room/join()","Room/broadcast()","call"],
+  ["Room/join()","User/post()","call"],
+  ["Room/leave()","ChatEvent/Left","new"],
+  ["Room/leave()","Room/broadcast()","call"],
+  ["Room/say()","ChatEvent/Said","new"],
+  ["Room/say()","Room/broadcast()","call"],
+  ["ScreenText.kt/visibleLengthOf()","ScreenText.kt/characterEnd()","call"],
+  ["ScreenText.kt/visibleLengthOf()","ScreenText.kt/terminalCodeEnd()","call"],
+  ["ScreenText.kt/wrapToWidth()","ScreenText.kt/characterEnd()","call"],
+  ["ScreenText.kt/wrapToWidth()","ScreenText.kt/terminalCodeEnd()","call"],
+  ["ScreenText.kt/wrapToWidth()","ScreenText.kt/visibleLengthOf()","call"],
+  ["ShutdownSignal/tryConsumeRequest()","ShutdownSignal/fd (get)","call"],
+  ["SshAcceptor/acceptSessionOrNull()","LibSshSession","new"],
+  ["SshAcceptor/acceptSessionOrNull()","SshAcceptor/enableKeepalive()","call"],
+  ["SshAcceptor/acceptSessionOrNull()","SshAcceptor/hasPendingConnection()","call"],
+  ["SshAcceptor/acceptSessionOrNull()","disk","log"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_bind_accept","lib"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_free","lib"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_get_error","lib"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_get_fd","lib"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_new","lib"],
+  ["SshAcceptor/acceptSessionOrNull()","libssh:ssh_set_blocking","lib"],
+  ["SshAcceptor/close()","libssh:ssh_bind_free","lib"],
+  ["SshAcceptor/fd (get)","libssh:ssh_bind_get_fd","lib"],
+  ["SshAcceptor/hasPendingConnection()","SshAcceptor/fd (get)","call"],
+  ["SshAcceptor/init","libssh:ssh_bind_new","lib"],
+  ["SshAcceptor/tryStartListening()","SshAcceptor/fd (get)","call"],
+  ["SshAcceptor/tryStartListening()","disk","log"],
+  ["SshAcceptor/tryStartListening()","libssh:ssh_bind_listen","lib"],
+  ["SshAcceptor/tryStartListening()","libssh:ssh_bind_options_set","lib"],
+  ["SshAcceptor/tryStartListening()","libssh:ssh_get_error","lib"],
+  ["SshChannel/readAvailableOrNull()","LibSshChannel/readAvailableOrNull()","impl"],
+  ["SshChannel/sendClose()","LibSshChannel/sendClose()","impl"],
+  ["SshChannel/sendEof()","LibSshChannel/sendEof()","impl"],
+  ["SshChannel/sendExitStatus()","LibSshChannel/sendExitStatus()","impl"],
+  ["SshChannel/setListener()","LibSshChannel/setListener()","impl"],
+  ["SshChannel/writeSomeOrNull()","LibSshChannel/writeSomeOrNull()","impl"],
+  ["SshServer.kt/startSshServer()","LibSshServer","new"],
+  ["SshServer.kt/startSshServer()","LibSshServer/stop()","call"],
+  ["SshServer.kt/startSshServer()","LibSshServer/tryStartListening()","call"],
+  ["SshServer/alsoWakeOn()","LibSshServer/alsoWakeOn()","impl"],
+  ["SshServer/processLogins()","LibSshServer/processLogins()","impl"],
+  ["SshServer/stop()","LibSshServer/stop()","impl"],
+  ["SshServer/waitForEvents()","LibSshServer/waitForEvents()","impl"],
+  ["SshSession/acceptAuthentication()","LibSshSession/acceptAuthentication()","impl"],
+  ["SshSession/acceptChannelOrNull()","LibSshSession/acceptChannelOrNull()","impl"],
+  ["SshSession/acceptShell()","LibSshSession/acceptShell()","impl"],
+  ["SshSession/allowOnlyPublicKeyAuth()","LibSshSession/allowOnlyPublicKeyAuth()","impl"],
+  ["SshSession/close()","LibSshSession/close()","impl"],
+  ["SshSession/continueKeyExchange()","LibSshSession/continueKeyExchange()","impl"],
+  ["SshSession/discardFurtherRequests()","LibSshSession/discardFurtherRequests()","impl"],
+  ["SshSession/joinPoller()","LibSshSession/joinPoller()","impl"],
+  ["SshSession/nextRequestOrNull()","LibSshSession/nextRequestOrNull()","impl"],
+  ["SshSession/pollNow()","LibSshSession/pollNow()","impl"],
+  ["SshSession/rejectRequest()","LibSshSession/rejectRequest()","impl"],
+  ["SshSession/requestSignature()","LibSshSession/requestSignature()","impl"],
+  ["Terminal/ansiOf(StyledText)","Terminal/ansiOf(TextColor)","call"],
+  ["Terminal/asLines()","Terminal/ansiOf(StyledText)","call"],
+  ["Terminal/askWidth()","Terminal/reply()","call"],
+  ["Terminal/init","LineReader","new"],
+  ["Terminal/read()","LineReader/containsLineEnd()","call"],
+  ["Terminal/read()","LineReader/read()","call"],
+  ["Terminal/read()","Terminal/acceptWidthAnswer()","call"],
+  ["Terminal/read()","TypedLines","new"],
+  ["Terminal/reply()","Span","new"],
+  ["Terminal/reply()","StyledText","new"],
+  ["Terminal/reply()","Terminal/show()","call"],
+  ["Terminal/reportWidthAnswer()","Terminal/reply()","call"],
+  ["Terminal/reportWidthAnswer()","Terminal/widthSetText()","call"],
+  ["Terminal/show()","Terminal/asLines()","call"],
+  ["Terminal/show()","Terminal/showMeanwhile()","call"],
+  ["Terminal/showMeanwhile()","ScreenText.kt/insertAboveTypedLine()","call"],
+  ["Terminal/showMeanwhile()","ScreenText.kt/wrapToWidth()","call"],
+  ["Terminal/showMeanwhile()","Terminal/ansiOf(StyledText)","call"],
+  ["Terminal/showMeanwhile()","Terminal/asLines()","call"],
+  ["Terminal/showPrompt()","Terminal/ansiOf(StyledText)","call"],
+  ["Terminal/showPrompt()","Terminal/reportWidthAnswer()","call"],
+  ["Terminal/trySetWidth()","Terminal/reply()","call"],
+  ["Terminal/trySetWidth()","Terminal/widthSetText()","call"],
+  ["Terminal/turnRlwrapOff()","Terminal/reply()","call"],
+  ["Terminal/turnRlwrapOn()","Terminal/reply()","call"],
+  ["UserCommand.kt/commandOf()","ParsedLine/Command","new"],
+  ["UserCommand.kt/commandOf()","ParsedLine/Misused","new"],
+  ["UserCommand.kt/logRenaming()","Quoting.kt/quoted(String)","call"],
+  ["UserCommand.kt/logRenaming()","disk","log"],
+  ["UserCommand.kt/parseLine()","ParsedLine/Message","new"],
+  ["UserCommand.kt/parseLine()","ParsedLine/Unknown","new"],
+  ["UserCommand.kt/parseLine()","UserCommand.kt/commandOf()","call"],
+  ["UserCommand/run()","UserCommand/run() · COLOR","impl"],
+  ["UserCommand/run()","UserCommand/run() · HELP","impl"],
+  ["UserCommand/run()","UserCommand/run() · NICK","impl"],
+  ["UserCommand/run()","UserCommand/run() · QUIT","impl"],
+  ["UserCommand/run()","UserCommand/run() · RLWRAP","impl"],
+  ["UserCommand/run()","UserCommand/run() · WIDTH","impl"],
+  ["UserCommand/run() · COLOR","ChatCommand/ChangeColor","new"],
+  ["UserCommand/run() · COLOR","NickColor/namedOrNull()","call"],
+  ["UserCommand/run() · COLOR","Notice/UnknownColor","new"],
+  ["UserCommand/run() · NICK","ChatCommand/ChangeNick","new"],
+  ["UserCommand/run() · NICK","UserCommand.kt/logRenaming()","call"],
+  ["UserCommand/run() · RLWRAP","Terminal/turnRlwrapOff()","call"],
+  ["UserCommand/run() · RLWRAP","Terminal/turnRlwrapOn()","call"],
+  ["UserCommand/run() · RLWRAP","UserCommand/usage()","call"],
+  ["UserCommand/run() · WIDTH","Terminal/askWidth()","call"],
+  ["UserCommand/run() · WIDTH","Terminal/trySetWidth()","call"],
+  ["UserCommand/run() · WIDTH","UserCommand/usage()","call"],
+  ["UserCommand/usage()","Notice/Usage","new"],
+  ["Utf8Decoder/decode()","Utf8Decoder/unfinishedTailLength()","call"],
+  ["Visit/beginQuit()","ClientConnection/closeGracefully()","call"],
+  ["Visit/close()","ClientConnection/closeNow()","call"],
+  ["Visit/dropForInputOverflow()","Visit/markDropped()","call"],
+  ["Visit/dropForInputOverflow()","Visit/show()","call"],
+  ["Visit/endIfDisconnected()","Visit/end()","call"],
+  ["Visit/flush()","ClientConnection/flush()","call"],
+  ["Visit/flush()","Visit/beginQuit()","call"],
+  ["Visit/flush()","Visit/end()","call"],
+  ["Visit/flush()","Visit/isProducingOutput (get)","call"],
+  ["Visit/flush()","Visit/markDropped()","call"],
+  ["Visit/handle()","ChatCommand/Say","new"],
+  ["Visit/handle()","CommandLog/propose()","call"],
+  ["Visit/handle()","Notice/UnknownCommand","new"],
+  ["Visit/handle()","UserCommand/run()","call"],
+  ["Visit/handle()","UserCommand/usage()","call"],
+  ["Visit/handle()","Visit/show()","call"],
+  ["Visit/handleInputEnd()","Terminal/show()","call"],
+  ["Visit/init","ClientConnection/queue()","call"],
+  ["Visit/init","CommandContext","new"],
+  ["Visit/init","CommandLog/propose()","ref"],
+  ["Visit/init","Terminal","new"],
+  ["Visit/init","Visit/show()","ref"],
+  ["Visit/leaveReason (get)","LeaveReason/Dropped","new"],
+  ["Visit/leaveReason (get)","LeaveReason/Lost","new"],
+  ["Visit/leaveReason (get)","Visit/dropReason (get)","call"],
+  ["Visit/processReceived()","ClientConnection/takeReceived()","call"],
+  ["Visit/processReceived()","Visit/dropForInputOverflow()","call"],
+  ["Visit/processReceived()","Visit/dropReason (get)","call"],
+  ["Visit/processReceived()","Visit/handleInputEnd()","call"],
+  ["Visit/processReceived()","Visit/isClosed (get)","call"],
+  ["Visit/processReceived()","Visit/markDropped()","call"],
+  ["Visit/processReceived()","Visit/receive()","call"],
+  ["Visit/processReceived()","Visit/shouldClose (get)","call"],
+  ["Visit/promptText()","ChatView/show(Prompt)","call"],
+  ["Visit/promptText()","Prompt","new"],
+  ["Visit/receive()","Terminal/read()","call"],
+  ["Visit/receive()","Terminal/showPrompt()","call"],
+  ["Visit/receive()","UserCommand.kt/parseLine()","call"],
+  ["Visit/receive()","Visit/handle()","call"],
+  ["Visit/receive()","Visit/promptText()","call"],
+  ["Visit/receive()","Visit/withinMessageLimit()","call"],
+  ["Visit/show()","ChatView/show(Notice)","call"],
+  ["Visit/show()","Terminal/show()","call"],
+  ["Visit/showEvents()","ChatView/show(ChatEvent)","ref"],
+  ["Visit/showEvents()","Placement/Meanwhile","new"],
+  ["Visit/showEvents()","Terminal/show()","call"],
+  ["Visit/showEvents()","User/takeEvents()","call"],
+  ["Visit/showEvents()","Visit/isProducingOutput (get)","call"],
+  ["Visit/showEvents()","Visit/promptText()","call"],
+  ["Visit/shutDown()","Visit/close()","call"],
+  ["Visit/shutDown()","Visit/flush()","call"],
+  ["Visit/shutDown()","Visit/leaveReason (get)","call"],
+  ["Visit/shutDown()","Visit/show()","call"],
+  ["Visit/withinMessageLimit()","FloodGuard/check()","call"],
+  ["Visit/withinMessageLimit()","Visit/show()","call"],
+  ["VisitRegistry/closeIfOver()","ChatCommand/LeaveChat","new"],
+  ["VisitRegistry/closeIfOver()","CommandLog/propose()","call"],
+  ["VisitRegistry/closeIfOver()","Visit/close()","call"],
+  ["VisitRegistry/closeIfOver()","Visit/endIfDisconnected()","call"],
+  ["VisitRegistry/closeIfOver()","Visit/leaveReason (get)","call"],
+  ["VisitRegistry/closeIfOver()","Visit/shouldClose (get)","call"],
+  ["VisitRegistry/closeIfOver()","VisitRegistry/logLeave()","call"],
+  ["VisitRegistry/logAdmission()","Quoting.kt/quoted(ByteArray)","call"],
+  ["VisitRegistry/logAdmission()","RawUsername/toBytes()","call"],
+  ["VisitRegistry/logAdmission()","disk","log"],
+  ["VisitRegistry/logLeave()","Quoting.kt/quoted(String)","call"],
+  ["VisitRegistry/logLeave()","disk","log"],
+  ["VisitRegistry/openOrNull()","Chat/userOrNull()","call"],
+  ["VisitRegistry/openOrNull()","ChatCommand/Join","new"],
+  ["VisitRegistry/openOrNull()","CommandLog/propose()","call"],
+  ["VisitRegistry/openOrNull()","Notice/NickTaken","new"],
+  ["VisitRegistry/openOrNull()","RawUsername/toText()","call"],
+  ["VisitRegistry/openOrNull()","Visit","new"],
+  ["VisitRegistry/openOrNull()","VisitRegistry/logAdmission()","call"],
+  ["VisitRegistry/openOrNull()","VisitRegistry/refuse()","call"],
+  ["VisitRegistry/refuse()","ChatView/show(Notice)","call"],
+  ["VisitRegistry/refuse()","ClientConnection/closeNow()","call"],
+  ["VisitRegistry/refuse()","ClientConnection/queue()","call"],
+  ["VisitRegistry/refuse()","Terminal","new"],
+  ["VisitRegistry/refuse()","Terminal/show()","call"],
+  ["VisitRegistry/shutDownAll()","Visit/shutDown()","call"],
+  ["VisitRegistry/shutDownAll()","VisitRegistry/logLeave()","call"],
+  ["disk","Log/error(Enum\u003c*>, String, String, String, String)","log"],
+  ["disk","Log/error(Enum\u003c*>, String, String, String, String, Throwable)","log"],
+  ["disk","Log/info()","log"],
+  ["libssh:channel_close_function","LibSshChannel/onClose","callback"],
+  ["libssh:channel_data_function","LibSshChannel/onData","callback"],
+  ["libssh:channel_eof_function","LibSshChannel/onEof","callback"],
+  ["libssh:channel_write_wontblock_function","LibSshChannel/onWindowOpen","callback"],
+  ["libssh:ssh_channel_write","terminal","net","olvas"],
+  ["libssh:ssh_event_add_fd","Poller.kt/onReadable","callback"],
+  ["libssh:ssh_set_message_callback","LibSshSession.kt/discardSshMessage","callback"],
+  ["terminal","libssh:channel_data_function","net","gépel"],
+  ["terminal","libssh:ssh_bind_accept","net","kapcsolódik"]
+ ]
+}
+</script>
+<script>
+(() => {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const HEADER = 26, ROW = 17, PAD = 8;
+  const MODULE_COLORS = { program: "#dbeafe", ssh: "#fde68a", chat: "#d1fae5", terminal: "#ede9fe", log: "#fee2e2" };
+  const EDGE_NAMES = {
+    call: "hívás", new: "létrehozza", impl: "interface → megvalósítás", ref: "átadott függvény",
+    lib: "libssh hívás", callback: "libssh hívja vissza", log: "log hívás", net: "kapcsolat a userrel",
+  };
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const svg = document.getElementById("canvas");
+  const nodes = new Map();   // id -> { item, group, width, height, rows: Map(rowId -> index) }
+  const links = [];
+  const view = { x: 0, y: 0, scale: 1 };
+
+  const make = (tag, attributes = {}, parent) => {
+    const element = document.createElementNS(NS, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    if (parent) parent.appendChild(element);
+    return element;
+  };
+  const text = (parent, x, y, content, className) => {
+    const element = make("text", { x, y, class: className || "" }, parent);
+    element.textContent = content;
+    return element;
+  };
+
+  const defs = make("defs", {}, svg);
+  const world = make("g", {}, svg);
+  const edgeLayer = make("g", {}, world);
+  const nodeLayer = make("g", {}, world);
+
+  const COLORS = { call: "#475569", new: "#15803d", impl: "#7e22ce", ref: "#0e7490",
+                   lib: "#c2410c", callback: "#c2410c", log: "#a16207", net: "#111827" };
+  for (const [kind, color] of Object.entries(COLORS)) {
+    const marker = make("marker", { id: "arrow-" + kind, viewBox: "0 0 8 8", refX: 7, refY: 4,
+                                    markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    make("path", { d: "M0,0 L8,4 L0,8 z", fill: color }, marker);
+  }
+
+  function register(item, group, width, height, rows) {
+    nodes.set(item.id, { item, group, width, height, rows: rows || new Map() });
+    place(item.id);
+    draggable(item, group);
+  }
+  const place = (id) => {
+    const { item, group } = nodes.get(id);
+    group.setAttribute("transform", `translate(${item.x},${item.y})`);
+  };
+
+  function drawBox(box) {
+    const isLib = box.module === "libssh";
+    const group = make("g", { class: "box" + (isLib ? " libssh" : "") }, nodeLayer);
+    const rows = box.rows || [];
+    const widest = Math.max(0, ...rows.map((row) => row.label.length * 7 + 2 * PAD));
+    const title = box.title.length * (isLib ? 7.4 : 7.8) + 2 * PAD + (box.depth ? 62 : 0);
+    const width = Math.ceil(Math.max(150, widest, title));
+    const height = isLib ? 34 : HEADER + rows.length * ROW + (rows.length ? 6 : 0);
+    make("rect", { class: "frame", width, height, rx: 6 }, group);
+    if (isLib) {
+      text(group, PAD, 15, box.title, "title");
+      text(group, PAD, 28, box.sub, "sub");
+    } else {
+      make("path", { d: `M1,${HEADER} V6 Q1,1 6,1 H${width - 6} Q${width - 1},1 ${width - 1},6 V${HEADER} z`,
+                     fill: MODULE_COLORS[box.module] }, group);
+      text(group, PAD, 17, box.title, "title");
+    }
+    if (box.depth) {
+      const badge = make("g", { class: "badge " + (box.depth === "mély" ? "deep" : "shallow") }, group);
+      make("rect", { x: width - 52, y: 5, width: 46, height: 16, rx: 8 }, badge);
+      text(badge, width - 29, 16.5, box.depth).setAttribute("text-anchor", "middle");
+    }
+    const index = new Map();
+    rows.forEach((row, i) => {
+      index.set(row.id, i);
+      text(group, PAD, HEADER + 14 + i * ROW, row.label, "row " + (row.style || ""));
+    });
+    register(box, group, width, height, index);
+  }
+
+  function drawIcon(icon) {
+    const group = make("g", { class: "box icon" }, nodeLayer);
+    const width = 170, height = 150;
+    make("rect", { class: "frame", width, height }, group);
+    if (icon.shape === "terminal") {
+      make("rect", { x: 20, y: 6, width: 130, height: 96, rx: 8, fill: "#111827" }, group);
+      make("rect", { x: 20, y: 6, width: 130, height: 16, rx: 8, fill: "#374151" }, group);
+      for (const [i, color] of ["#ef4444", "#f59e0b", "#22c55e"].entries())
+        make("circle", { cx: 32 + i * 12, cy: 14, r: 3.5, fill: color }, group);
+      text(group, 32, 48, "$ ssh nick@host").setAttribute("style", "font:12px monospace;fill:#86efac");
+      text(group, 32, 68, "nick: _").setAttribute("style", "font:12px monospace;fill:#e5e7eb");
+    } else {
+      const body = { fill: "#e5e7eb", stroke: "#374151", "stroke-width": 1.5 };
+      make("path", { d: "M40,22 V92 C40,102 60,108 85,108 S130,102 130,92 V22", ...body }, group);
+      make("ellipse", { cx: 85, cy: 22, rx: 45, ry: 15, ...body, fill: "#f3f4f6" }, group);
+      for (const y of [48, 72])
+        make("path", { d: `M40,${y} C40,${y + 10} 60,${y + 16} 85,${y + 16} S130,${y + 10} 130,${y}`,
+                       fill: "none", stroke: "#374151" }, group);
+    }
+    text(group, width / 2, 128, icon.title, "title");
+    register(icon, group, width, height);
+  }
+
+  // An end of an edge: the node, and the height on it where the edge attaches.
+  function end(reference) {
+    const slash = reference.indexOf("/");
+    const id = slash < 0 ? reference : reference.slice(0, slash);
+    const node = nodes.get(id);
+    if (!node) throw new Error("unknown edge end: " + reference);
+    if (slash < 0) return { node, dy: node.item.shape ? node.height / 2 - 20 : Math.min(node.height, HEADER) / 2 + 2 };
+    const row = node.rows.get(reference.slice(slash + 1));
+    if (row === undefined) throw new Error("unknown edge end: " + reference);
+    return { node, dy: HEADER + 10 + row * ROW };
+  }
+
+  function route(link) {
+    const a = end(link.from), b = end(link.to);
+    const ax = a.node.item.x, bx = b.node.item.x;
+    const y1 = a.node.item.y + a.dy, y2 = b.node.item.y + b.dy;
+    let x1, x2, c1, c2;
+    if (bx >= ax + a.node.width) {            // target to the right
+      x1 = ax + a.node.width; x2 = bx;
+      const bend = Math.max(40, (x2 - x1) / 2); c1 = x1 + bend; c2 = x2 - bend;
+    } else if (bx + b.node.width <= ax) {     // target to the left
+      x1 = ax; x2 = bx + b.node.width;
+      const bend = Math.max(40, (x1 - x2) / 2); c1 = x1 - bend; c2 = x2 + bend;
+    } else {                                  // above, below or itself: loop on the right side
+      x1 = ax + a.node.width; x2 = bx + b.node.width;
+      const bend = Math.max(x1, x2) + 22 + Math.min(70, Math.abs(y2 - y1) / 5); c1 = bend; c2 = bend;
+    }
+    link.path.setAttribute("d", `M${x1},${y1} C${c1},${y1} ${c2},${y2} ${x2},${y2}`);
+    if (link.label) { link.label.setAttribute("x", (x1 + x2) / 2 - 20); link.label.setAttribute("y", (y1 + y2) / 2 - 6); }
+  }
+
+  function draggable(item, group) {
+    group.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      nodeLayer.appendChild(group);
+      follow(group, event, (dx, dy) => {
+        item.x = Math.round(item.x + dx / view.scale);
+        item.y = Math.round(item.y + dy / view.scale);
+        place(item.id);
+        links.filter((link) => link.ids.includes(item.id)).forEach(route);
+      });
+    });
+  }
+  function follow(target, down, move) {
+    let { clientX, clientY } = down;
+    target.setPointerCapture(down.pointerId);
+    const onMove = (event) => {
+      move(event.clientX - clientX, event.clientY - clientY);
+      ({ clientX, clientY } = event);
+    };
+    const onUp = () => {
+      svg.classList.remove("panning");
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onUp);
+      target.removeEventListener("pointercancel", onUp);
+    };
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onUp);
+    target.addEventListener("pointercancel", onUp);
+  }
+
+  const show = () => world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.scale})`);
+  svg.addEventListener("pointerdown", (event) => {
+    svg.classList.add("panning");
+    follow(svg, event, (dx, dy) => { view.x += dx; view.y += dy; show(); });
+  });
+  svg.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const scale = Math.min(4, Math.max(0.05, view.scale * Math.exp(-event.deltaY * 0.0012)));
+    view.x = event.clientX - (event.clientX - view.x) * scale / view.scale;
+    view.y = event.clientY - (event.clientY - view.y) * scale / view.scale;
+    view.scale = scale;
+    show();
+  }, { passive: false });
+
+  function fit() {
+    const all = [...nodes.values()];
+    const left = Math.min(...all.map((n) => n.item.x)), top = Math.min(...all.map((n) => n.item.y));
+    const right = Math.max(...all.map((n) => n.item.x + n.width)), bottom = Math.max(...all.map((n) => n.item.y + n.height));
+    const height = svg.clientHeight;
+    const width = svg.clientWidth - document.getElementById("panel").offsetWidth - 10; // the panel covers nothing
+    view.scale = Math.min(width / (right - left + 80), height / (bottom - top + 80));
+    view.x = (width - (right - left) * view.scale) / 2 - left * view.scale;
+    view.y = (height - (bottom - top) * view.scale) / 2 - top * view.scale;
+    show();
+  }
+
+  // One box or edge per line, so that a change in the content is easy to see.
+  function serialized() {
+    const list = (items) => "[\n" + items.map((item) => "  " + JSON.stringify(item)).join(",\n") + "\n ]";
+    const json = `{\n "icons": ${list(data.icons)},\n "boxes": ${list(data.boxes)},\n "edges": ${list(data.edges)}\n}`;
+    return json.replace(/</g, "\\u003c");
+  }
+  document.getElementById("save").addEventListener("click", () => {
+    const copy = document.documentElement.cloneNode(true);
+    copy.querySelector("#canvas").replaceChildren();
+    copy.querySelector("#canvas").removeAttribute("class");
+    copy.querySelector("#legend").replaceChildren();
+    copy.querySelector("#data").textContent = "\n" + serialized() + "\n";
+    const file = new Blob(["<!doctype html>\n" + copy.outerHTML + "\n"], { type: "text/html" });
+    const anchor = document.createElement("a");
+    anchor.href = URL.createObjectURL(file);
+    anchor.download = "diagram.html";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+  });
+  document.getElementById("fit").addEventListener("click", fit);
+
+  const legend = document.getElementById("legend");
+  for (const [kind, name] of Object.entries(EDGE_NAMES)) {
+    const sample = make("svg", { width: 44, height: 10 });
+    make("path", { d: "M0,5 H42", class: "edge " + kind, "marker-end": `url(#arrow-${kind})` }, sample);
+    const label = document.createElement("span");
+    label.textContent = name;
+    legend.append(sample, label);
+  }
+
+  data.boxes.forEach(drawBox);
+  data.icons.forEach(drawIcon);
+  for (const [from, to, kind, label] of data.edges) {
+    const path = make("path", { class: "edge " + kind, "marker-end": `url(#arrow-${kind})` }, edgeLayer);
+    const link = { from, to, path, ids: [from.split("/")[0], to.split("/")[0]] };
+    if (label) link.label = text(edgeLayer, 0, 0, label, "edgelabel");
+    links.push(link);
+    route(link);
+  }
+  fit();
+})();
+</script>
+</body></html>

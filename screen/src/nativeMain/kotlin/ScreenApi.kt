@@ -1,13 +1,13 @@
 package io.github.dandidev.sshc.screen
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.screen.internal.ChatView
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.screen.internal.ClubView
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.Terminal
 
 // The API of the module `screen`: the only file that declares anything public. What the client sends goes into a
-// [Screen], and what the person is to be told goes in as data: [ChatEvent]s and [LocalNotice]s.
+// [Screen], and what the person is to be told goes in as data: [ClubEvent]s and [LocalNotice]s.
 
 /**
  * Everything one person sees and types over one connection, and the one way into the module: it knows how their
@@ -20,8 +20,8 @@ public class Screen(
 ) {
     private val terminal = Terminal(
         output = output,
-        prompt = { profile()?.let(ChatView::prompt) ?: StyledText() },
-        widthReport = { columns -> ChatView.show(columns?.let(LocalNotice::WidthSet) ?: LocalNotice.WidthNotSent) },
+        prompt = { profile()?.let(ClubView::prompt) ?: StyledText() },
+        widthReport = { columns -> ClubView.show(columns?.let(LocalNotice::WidthSet) ?: LocalNotice.WidthNotSent) },
     )
 
     /**
@@ -30,17 +30,17 @@ public class Screen(
      */
     public fun read(bytes: ByteArray, onLine: (String) -> Boolean): Unit = terminal.read(bytes, onLine)
 
-    /** Shows [events] of what happened in the chat while the person may be typing. */
-    public fun show(events: List<ChatEvent>): Unit = terminal.showMeanwhile(events.map(ChatView::show))
+    /** Shows [events] of what happened in the club while the person may be typing. */
+    public fun show(events: List<ClubEvent>): Unit = terminal.showMeanwhile(events.map(ClubView::show))
 
     /** Tells the person [events], the answers to what they have just entered, as the reply, where the cursor is. */
-    public fun reply(events: List<ChatEvent>): Unit = terminal.show(events.map(ChatView::show))
+    public fun reply(events: List<ClubEvent>): Unit = terminal.show(events.map(ClubView::show))
 
     /** Tells the person [notice] as the reply to what they have just entered. */
-    public fun tell(notice: LocalNotice): Unit = terminal.show(ChatView.show(notice))
+    public fun tell(notice: LocalNotice): Unit = terminal.show(ClubView.show(notice))
 
     /** Ends the cursor's line and tells the person [notice], if any, as the last thing of the connection. */
-    public fun end(notice: LocalNotice? = null): Unit = terminal.showLast(notice?.let(ChatView::show).orEmpty())
+    public fun end(notice: LocalNotice? = null): Unit = terminal.showLast(notice?.let(ClubView::show).orEmpty())
 
     /** Asks the terminal for its width and tells the person to press Enter, whose answer is told them then. */
     public fun askWidth() {
@@ -77,8 +77,8 @@ public class Screen(
 public data class HelpEntry(val syntax: String, val help: String)
 
 /**
- * A message to one person from the program on their node, not from the chat, as data; the [Screen] has its words.
- * What the chat says is a [ChatEvent]: the two are all a person is told.
+ * A message to one person from the program on their node, not from the club, as data; the [Screen] has its words.
+ * What the club says is a [ClubEvent]: the two are all a person is told.
  */
 public sealed interface LocalNotice {
     /** The list of what can be typed, one of the [entries] a line. */
@@ -102,10 +102,10 @@ public sealed interface LocalNotice {
     /** The person is dropped for sending too much input. */
     public data object InputOverflow : LocalNotice
 
-    /** The person's name is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]; written before they are closed. */
+    /** The person's name is no nick as it is, by the rule of [io.github.dandidev.sshc.club.Nick]; written before they are closed. */
     public data object NickNotAllowed : LocalNotice
 
-    /** A wish for a name that is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]. */
+    /** A wish for a name that is no nick as it is, by the rule of [io.github.dandidev.sshc.club.Nick]. */
     public data object NickChangeNotAllowed : LocalNotice
 
     /** The person is to press Enter, so that the answer to the question for the width arrives. */

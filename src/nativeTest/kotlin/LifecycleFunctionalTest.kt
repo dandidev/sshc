@@ -247,7 +247,7 @@ class LifecycleFunctionalTest {
     }
 
     @Test
-    fun `a stalled stdout does not stop the chat even with a full log queue`() = withServer { server ->
+    fun `a stalled stdout does not stop the club even with a full log queue`() = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")
         val alice = server.connect("alice")

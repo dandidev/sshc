@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.screen
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.JoinRefusal
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Profile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -44,10 +44,10 @@ class ScreenApiTest {
     }
 
     @Test
-    fun `what happens in the chat is shown with the prompt before the first one and above the typed line after`() {
-        screen.show(listOf(ChatEvent.Welcome(profile)))
+    fun `what happens in the club is shown with the prompt before the first one and above the typed line after`() {
+        screen.show(listOf(ClubEvent.Welcome(profile)))
         assertEquals("Welcome, \u001b[31malice\u001b[0m! Type /help for commands.\r\n$ALICE_PROMPT", take())
-        screen.show(listOf(ChatEvent.Said(profile, "hi")))
+        screen.show(listOf(ClubEvent.Said(profile, "hi")))
         val above = take()
         assertTrue(above.startsWith("\u001bD") && "hi" in above, above)
     }
@@ -69,7 +69,7 @@ class ScreenApiTest {
     @Test
     fun `someone without a profile is told a notice and given an empty prompt`() {
         val refused = Screen(output = { written.append(it) })
-        refused.reply(listOf(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)))
+        refused.reply(listOf(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn)))
         take()
         refused.read("x\r".encodeToByteArray()) { true }
         assertEquals(CLEAR, take())
@@ -108,11 +108,11 @@ class ScreenApiTest {
         take()
         screen.turnRlwrapOn()
         assertEquals("* rlwrap on\r\n", take())
-        screen.show(listOf(ChatEvent.Said(profile, "hi")))
+        screen.show(listOf(ClubEvent.Said(profile, "hi")))
         assertTrue(take().startsWith(CLEAR), "the typed line was kept")
         screen.turnRlwrapOff()
         assertEquals("* rlwrap off\r\n", take())
-        screen.show(listOf(ChatEvent.Said(profile, "hi")))
+        screen.show(listOf(ClubEvent.Said(profile, "hi")))
         assertTrue(take().startsWith("\u001bD"))
     }
 }

@@ -11,6 +11,6 @@ internal sealed interface LeaveReason {
     /** The connection ended with no quit and no drop; [error] is libssh's explanation, or null if it has none. */
     data class Lost(val error: String?) : LeaveReason
 
-    /** The server stops with the visit still going, and the chat ends with it. */
+    /** The server stops with the visit still going, which ends with it. */
     data object Shutdown : LeaveReason
 }
