@@ -14,7 +14,7 @@ import io.github.dandidev.sshc.visitlog.VisitLog
  * wish for a name that is no nick is answered here and told to the [log] with the person's [nick]; what the chat
  * answers is not its to tell. Whatever is random it decides with [pickColor]. Reactor thread only.
  */
-internal class LineHandler(
+internal class Butler(
     private val presence: Presence,
     private val chat: Chat,
     private val screen: Screen,

@@ -7,7 +7,7 @@ import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.command.LineHandler
+import io.github.dandidev.sshc.command.Butler
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -29,7 +29,7 @@ internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(cli
 
 /**
  * One person's time in the chat over one connection, the [client]'s, from the welcome to its one end: what the
- * connection does it shows on the person's screen or gives to a [LineHandler], and [end] is all that follows when
+ * connection does it shows on the person's screen or gives to a [Butler], and [end] is all that follows when
  * it is over. The person is named by [fingerprint], and looks like [profile] at first. Messages pass the [floodGuard]
  * under that key, so a new login doesn't start with a fresh allowance. What the chat tells the person comes through
  * [events], and the answers to a line are shown before its prompt. Reactor thread only.
@@ -52,7 +52,7 @@ internal class Visit(
     private var profile = profile
 
     private val screen = Screen(output = server.outputTo(client), profile = { this.profile })
-    private val lineHandler = LineHandler(presence, chat, screen, log, nick = { profile.nick }, pickColor)
+    private val butler = Butler(presence, chat, screen, log, nick = { profile.nick }, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -102,7 +102,7 @@ internal class Visit(
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(fingerprint)) {
-        FloodGuard.Verdict.Allowed -> if (lineHandler.handle(line)) answered() else LeaveReason.Quit
+        FloodGuard.Verdict.Allowed -> if (butler.handle(line)) answered() else LeaveReason.Quit
         FloodGuard.Verdict.Refused -> {
             screen.tell(LocalNotice.TooManyMessages)
             null
