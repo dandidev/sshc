@@ -1,17 +1,14 @@
 package io.github.dandidev.sshc.chat.internal
 
-import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.CommandOutcome
-import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.chat.Renaming
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -27,8 +24,8 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `a person who is let in is told so with their name as the nick`() {
-        assertEquals(Admission.Admitted("Őry Béla"), tryJoin("Őry Béla"))
-        assertEquals("Őry Béla", chat.profileOrNull(presence("Őry Béla"))?.nick)
+        val person = tryJoin("Őry Béla")
+        assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(Profile("Őry Béla", NickColor.RED))), person.takeEvents())
     }
 
     @Test
@@ -58,15 +55,14 @@ class ChatTest : ChatTestBase() {
         say(alice, "one")
         alice.takeEvents()
         tryJoin("ali\u0007ce", presence("evil"), fingerprint("evil"))
-        assertNull(chat.profileOrNull(presence("evil")))
         assertTrue(alice.takeEvents().isEmpty())
     }
 
     @Test
     fun `a name a terminal could act on is refused and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", presence("evil"), fingerprint("evil")))
-        assertNull(chat.profileOrNull(presence("evil")))
+        val evil = tryJoin("ali\u0007ce", presence("evil"), fingerprint("evil"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), evil.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -75,47 +71,51 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        assertEquals(Admission.AlreadyIn, tryJoin("someone-else", fingerprint = alice.fingerprint))
-        assertEquals("alice", chat.profileOrNull(alice.presence)?.nick)
-        assertTrue(alice.takeEvents().isEmpty(), "welcomed again")
+        val again = tryJoin("someone-else", presence("again"), alice.fingerprint)
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)), again.takeEvents(), "told to who asked")
+        assertEquals("alice", alice.profile.nick)
+        assertTrue(alice.takeEvents().isEmpty(), "told what is meant for the one who asked")
         assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
     fun `a presence that is in the chat already is refused as a key is`() {
         val alice = joined("alice")
-        assertEquals(Admission.AlreadyIn, tryJoin("other", alice.presence, fingerprint("other")))
-        assertEquals("alice", chat.profileOrNull(alice.presence)?.nick)
-        assertNull(chat.profileOrNull(presence("other")))
+        tryJoin("other", alice.presence, fingerprint("other"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)), alice.takeEvents())
+        assertEquals("alice", alice.profile.nick)
     }
 
     @Test
     fun `a nick that is taken is refused with that nick and nobody hears of it`() {
         val bob = joined("bob")
-        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", presence("other"), fingerprint("other")))
-        assertNull(chat.profileOrNull(presence("other")))
+        val other = tryJoin("BOB", presence("other"), fingerprint("other"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickTaken("BOB"))), other.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
     fun `a taken nick is told as the name asked for it`() {
         joined("bob")
-        assertEquals(Admission.NickTaken("BOB"), tryJoin("BOB", presence("other"), fingerprint("other")))
+        val other = tryJoin("BOB", presence("other"), fingerprint("other"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickTaken("BOB"))), other.takeEvents())
     }
 
     @Test
     fun `a name that is no name is refused before a key that is in or a nick that is taken`() {
         val alice = joined("alice")
-        assertEquals(Admission.NickNotAllowed(rules), tryJoin("ali\u0007ce", fingerprint = alice.fingerprint))
-        assertEquals(Admission.AlreadyIn, tryJoin("alice", fingerprint = alice.fingerprint), "the key before the nick")
+        val first = tryJoin("ali\u0007ce", presence("first"), alice.fingerprint)
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), first.takeEvents())
+        val second = tryJoin("alice", presence("second"), alice.fingerprint)
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)), second.takeEvents(), "the key before the nick")
     }
 
     @Test
     fun `a name that is no nick as it is is refused and not tidied`() {
         for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(MAX_NICK_LENGTH + 1), "")) {
-            assertEquals(Admission.NickNotAllowed(rules), tryJoin(name, presence("x"), fingerprint("x")), name)
+            val refused = tryJoin(name, presence("x"), fingerprint("x")).takeEvents()
+            assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), refused, name)
         }
-        assertNull(chat.profileOrNull(presence("x")))
     }
 
     @Test
@@ -140,13 +140,13 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `nobody can take someone else's nick`() {
+    fun `nobody can take someone else's nick and the one who asked is told with the nick they keep`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "BOB")
         assertEquals("alice", alice.profile.nick)
-        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf<ChatEvent>(ChatEvent.NickRefused("alice", "BOB", NickRefusal.Taken)), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -162,9 +162,10 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(alice, "ali\u200Bce"))
+        changeNick(alice, "ali\u200Bce")
         assertEquals("alice", alice.profile.nick)
-        assertTrue(alice.takeEvents().isEmpty())
+        val expected = ChatEvent.NickRefused("alice", "ali\u200Bce", NickRefusal.NotAllowed(rules))
+        assertEquals(listOf<ChatEvent>(expected), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -172,30 +173,32 @@ class ChatTest : ChatTestBase() {
     fun `a nick change is refused by the same rule as a join`() {
         val alice = joined("alice")
         for (name in listOf("* alice", " alice", "alice ", "a".repeat(MAX_NICK_LENGTH + 1))) {
-            assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(alice, name), name)
+            changeNick(alice, name)
+            val expected = ChatEvent.NickRefused("alice", name, NickRefusal.NotAllowed(rules))
+            assertEquals(listOf<ChatEvent>(expected), alice.takeEvents(), name)
         }
         assertEquals("alice", alice.profile.nick)
     }
 
     @Test
-    fun `the same nick is no change and nobody hears of it`() {
+    fun `the same nick is no change and the person is told so while nobody else hears of it`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "alice")
         assertEquals("alice", alice.profile.nick)
-        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf<ChatEvent>(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged)), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
-    fun `the color the command brings is set and nobody hears of it`() {
+    fun `the color the command brings is set and told to the person while nobody else hears of it`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents() // bob's join
         changeColor(alice, NickColor.GREEN)
         assertEquals(NickColor.GREEN, alice.profile.color)
-        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf<ChatEvent>(ChatEvent.ColorChanged(Profile("alice", NickColor.GREEN))), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -222,58 +225,13 @@ class ChatTest : ChatTestBase() {
     fun `a person who left can come in again`() {
         val old = joined("alice")
         leave(old)
-        assertEquals(Admission.Admitted("alice"), tryJoin("alice"))
+        assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(Profile("alice", NickColor.RED))), tryJoin("alice").takeEvents())
     }
 
     @Test
     fun `a newcomer gets the color the join brings`() {
         chat.apply(ChatCommand.Join(presence("alice"), fingerprint("alice"), "alice", NickColor.CYAN))
-        assertEquals(NickColor.CYAN, chat.profileOrNull(presence("alice"))?.color)
-    }
-
-    @Test
-    fun `a nick that changes is answered with the old nick and the new one`() {
-        assertEquals(Renaming.Renamed("alice", "carol"), changeNick(joined("alice"), "carol"))
-    }
-
-    @Test
-    fun `a wanted nick that is taken is answered with the nick the person keeps`() {
-        val alice = joined("alice")
-        joined("bob")
-        assertEquals(Renaming.NickTaken("alice"), changeNick(alice, "BOB"))
-    }
-
-    @Test
-    fun `a wanted nick that is no nick is answered with the nick the person keeps`() {
-        assertEquals(Renaming.NickNotAllowed("alice", rules), changeNick(joined("alice"), "* alice"))
-    }
-
-    @Test
-    fun `a wish for the nick the person has is answered as unchanged`() {
-        assertEquals(Renaming.Unchanged("alice"), changeNick(joined("alice"), "alice"))
-    }
-
-    @Test
-    fun `a new color is answered with the color`() {
-        assertEquals(CommandOutcome.ColorChanged(NickColor.BLUE), changeColor(joined("alice"), NickColor.BLUE))
-    }
-
-    @Test
-    fun `a message and a leave are answered as applied`() {
-        val alice = joined("alice")
-        assertEquals(CommandOutcome.Applied, say(alice, "hi"))
-        assertEquals(CommandOutcome.Applied, leave(alice))
-    }
-
-    @Test
-    fun `commands about someone not in the chat are answered as such`() {
-        val commands = listOf(
-            ChatCommand.Say(presence("ghost"), "hi"),
-            ChatCommand.ChangeNick(presence("ghost"), "carol"),
-            ChatCommand.ChangeColor(presence("ghost"), NickColor.RED),
-            ChatCommand.LeaveChat(presence("ghost")),
-        )
-        assertEquals(List(commands.size) { CommandOutcome.NotInChat }, commands.map(chat::apply))
+        assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(Profile("alice", NickColor.CYAN))), chat.takeEvents().getValue(presence("alice")))
     }
 
     @Test
@@ -286,6 +244,7 @@ class ChatTest : ChatTestBase() {
             ChatCommand.LeaveChat(presence("ghost")),
         )) chat.apply(command)
         assertTrue(bob.takeEvents().isEmpty())
+        assertTrue(chat.takeEvents().isEmpty(), "told nobody, the one who is not there included")
     }
 
     @Test
@@ -301,8 +260,6 @@ class ChatTest : ChatTestBase() {
         )
         val events = chats.map { chat -> commands.map { chat.apply(it); chat.takeEvents() } }
         assertEquals(events[0], events[1])
-        assertEquals(chats[0].profileOrNull(presence("alice")), chats[1].profileOrNull(presence("alice")))
-        assertNull(chats[1].profileOrNull(presence("bob")))
     }
 
     @Test

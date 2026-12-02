@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.chat.internal
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,7 +15,16 @@ private const val HISTORY_MESSAGES = 5
 class RoomTest {
     private val room = Room(historyMessages = HISTORY_MESSAGES)
 
-    private fun user(nick: String) = User(presence(nick), fingerprint(nick), Profile(nick, NickColor.RED), onEvents = {})
+    private val outbox = Outbox()
+    private val shown = mutableMapOf<Presence, MutableList<ChatEvent>>()
+
+    private fun user(nick: String) = User(presence(nick), fingerprint(nick), Profile(nick, NickColor.RED), outbox)
+
+    // What the room has posted for [user] since the last call.
+    private fun User.takeEvents(): List<ChatEvent> {
+        for ((key, events) in outbox.takeAll()) shown.getOrPut(key) { mutableListOf() } += events
+        return shown.remove(presence).orEmpty()
+    }
 
     private fun joined(nick: String) = user(nick).also { room.join(it); it.takeEvents() }
 

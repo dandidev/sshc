@@ -109,8 +109,8 @@ class ChatFunctionalTest {
     fun `the prompt shows the new nick after a rename`() = twoUsers { _, alice, _ ->
         alice.awaitPrompt("alice")
         alice.send("/nick carol\r")
+        alice.await("is now") // told before the prompt, which already shows the new nick
         alice.awaitPrompt("carol")
-        alice.await("is now")
     }
 
     @Test

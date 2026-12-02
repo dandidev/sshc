@@ -3,32 +3,27 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.CommandOutcome
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.visit.ChatEvents
 import io.github.dandidev.sshc.visit.Visit
 
-/**
- * A real chat that notes what it is given, and gives its events one user at a time: a chat gives everyone's at once,
- * and a test shows one visit at a time.
- */
+/** A real chat that notes what it is given; its [events] give one user's at a time, as a test shows one visit at a time. */
 internal class RecordingChat(private val chat: Chat = Chat(Screen.NOTICE_MARK)) : Chat by chat {
     /** The commands given to the chat, oldest first. */
     val applied = mutableListOf<ChatCommand>()
 
-    private val unshown = mutableMapOf<Presence, MutableList<ChatEvent>>()
+    /** What the chat has said, which the visits and the doorman take from. */
+    val events = ChatEvents(chat)
 
-    override fun apply(command: ChatCommand): CommandOutcome {
+    override fun apply(command: ChatCommand) {
         applied += command
-        return chat.apply(command)
+        chat.apply(command)
     }
 
     /** Returns what the chat has for [presence] since the last call. */
-    fun takeEvents(presence: Presence): List<ChatEvent> {
-        for ((user, events) in takeEvents()) unshown.getOrPut(user) { mutableListOf() } += events
-        return unshown.remove(presence).orEmpty()
-    }
+    fun takeEvents(presence: Presence): List<ChatEvent> = events.takeFor(presence)
 }
 
 /** Shows the visit what [chat] has for its person, as the event loop does, which shows only when there is something. */

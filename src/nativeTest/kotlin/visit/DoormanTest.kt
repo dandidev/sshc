@@ -21,7 +21,7 @@ import kotlin.time.Duration
 class DoormanTest {
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
-    private val doorman = Doorman(ssh, chat, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
+    private val doorman = Doorman(ssh, chat, chat.events, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {
@@ -48,10 +48,8 @@ class DoormanTest {
 
     @Test
     fun `a join is given to the chat with the picked color`() {
-        val client = ssh.client("alice")
-        admit(client)
+        admit(ssh.client("alice"))
         assertEquals(listOf(NickColor.CYAN), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.color })
-        assertEquals(NickColor.CYAN, chat.profileOrNull(client.id.presence())?.color)
     }
 
     @Test

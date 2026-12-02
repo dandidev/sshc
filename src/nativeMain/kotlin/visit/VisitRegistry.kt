@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.visitlog.LeaveReason
 
 /**
  * The visits in progress, by the presence each stays as: the [doorman] decides who gets one, the registry passes each
- * what is for it, and takes out the one that ends. One key has one visit, as the chat admits a key once. Reactor
+ * what is for it, and takes out the one that ends. Reactor
  * thread only.
  */
 internal class VisitRegistry(private val doorman: Doorman) {

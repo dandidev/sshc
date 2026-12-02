@@ -6,6 +6,7 @@ import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
@@ -40,8 +41,8 @@ class VisitEndTest {
     private fun connect(): Visit {
         join("alice", client)
         return Visit(
-            client.id, fingerprint("alice"), VisitLog(client.clientAddress, fingerprint("alice")), ssh, chat,
-            FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
+            client.id, fingerprint("alice"), Profile("alice", NickColor.RED), VisitLog(client.clientAddress, fingerprint("alice")),
+            ssh, chat, chat.events, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
         )
     }
 
@@ -107,7 +108,7 @@ class VisitEndTest {
         val visit = connect()
         takeLogged()
         visit.end(LeaveReason.Quit)
-        assertNull(chat.profileOrNull(visit.presence))
+        assertEquals(listOf(ChatCommand.LeaveChat(visit.presence)), chat.applied.filterIsInstance<ChatCommand.LeaveChat>())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
     }
 

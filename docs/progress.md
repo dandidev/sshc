@@ -49,7 +49,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
 | The log is one object, `Log`, for writing, quoting and starting the thread; how bytes are written out safely is the `text`'s | each module has one way in |
 | `ssh` gives a key's fingerprint with its short form, which the chat carries to the screen | only the one who makes the fingerprint knows its format |
-| A person's own command is answered by its outcome; events are what happens in the room | one path for every reply, also behind Raft |
+| The chat has one way in, `apply`, and one way out, `takeEvents`: a command's answer is an event for the `Presence` that asked, so `apply` returns nothing; `ChatEvents` lets the doorman and each visit take their own, and the answer to a line is shown before its prompt (a rename is told before the new prompt) | one path for every reply, also behind Raft, which needs exactly one command in and one event out |
 | Replies wrap at the width, as events do | a long reply broke words |
 | The terminal writes the prompt itself and has a call for each place text goes; it holds no words, and is given the prompt, the width report and a handler for the lines | the program need not know when a prompt is due, and one place has the words |
 | A key's fingerprint is a `Fingerprint` in the chat and the program | it can't be mistaken for a nick |

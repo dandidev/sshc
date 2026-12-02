@@ -1,8 +1,10 @@
 package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
@@ -38,20 +40,24 @@ class ChatViewTest {
         assertEquals(listOf(TOO_MANY_MESSAGES_NOTICE), text(Notice.TooManyMessages))
         assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
-        // The rules come with the refusal, whatever they are.
+        assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
+    }
+
+    @Test
+    fun `shows the answers to a join and to a wish`() {
+        fun text(event: ChatEvent) = ChatView.show(event).plain
         val rules = NickRules(maxLength = 7, reservedFirst = '#')
         val rule = "only visible characters, at most 7, no space at either end and no # at the start"
         assertEquals(
-            listOf("* this name is not allowed ($rule), please connect with another one"),
-            text(Notice.NickNotAllowed(rules)),
+            "* this name is not allowed ($rule), please connect with another one",
+            text(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))),
         )
-        assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
-        assertEquals(listOf("* name 'alice' is taken, please connect with another one"), text(Notice.NickTaken("alice")))
-        assertEquals(listOf("* name 'bob' is taken"), text(Notice.NickChangeTaken("bob")))
-        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed(rules)))
-        assertEquals(listOf("* you are already alice"), text(Notice.NickUnchanged("alice")))
-        assertEquals(listOf("* color set to red"), text(Notice.ColorChanged(NickColor.RED)))
-        assertEquals(listOf(ALREADY_LOGGED_IN_NOTICE), text(Notice.AlreadyLoggedIn))
+        assertEquals("* name 'alice' is taken, please connect with another one", text(ChatEvent.JoinRefused(JoinRefusal.NickTaken("alice"))))
+        assertEquals(ALREADY_LOGGED_IN_NOTICE, text(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)))
+        assertEquals("* name 'bob' is taken", text(ChatEvent.NickRefused("alice", "bob", NickRefusal.Taken)))
+        assertEquals("* this name is not allowed ($rule)", text(ChatEvent.NickRefused("alice", "x", NickRefusal.NotAllowed(rules))))
+        assertEquals("* you are already alice", text(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged)))
+        assertEquals("* color set to red", text(ChatEvent.ColorChanged(Profile("alice", NickColor.RED))))
     }
 
     @Test

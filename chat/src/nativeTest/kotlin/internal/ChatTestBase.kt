@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.chat.internal
 
-import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
@@ -9,7 +8,6 @@ import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
-import kotlin.test.assertNotNull
 
 /** Returns the fingerprint of the key of the user called [name]. */
 internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
@@ -23,36 +21,57 @@ abstract class ChatTestBase {
 
     /** What the chat tells someone it refuses a name. */
     protected val rules = NickRules(MAX_NICK_LENGTH, reservedFirst = '*')
-    private val shown = mutableMapOf<Presence, MutableList<ChatEvent>>()
+    private val pending = mutableMapOf<Presence, MutableList<ChatEvent>>()
+    private val profiles = mutableMapOf<Presence, Profile>()
+    private val fingerprints = mutableMapOf<Presence, Fingerprint>()
 
-    /** A user followed by their presence, with what the chat has for them. */
-    protected inner class Person(val presence: Presence, val fingerprint: Fingerprint) {
-        val profile: Profile
-            get() = checkNotNull(chat.profileOrNull(presence)) { "${fingerprint.text} is not in the chat" }
-
-        /** Returns what the chat had for this person since the last call. */
-        fun takeEvents(): List<ChatEvent> {
-            for ((key, events) in chat.takeEvents()) shown.getOrPut(key) { mutableListOf() } += events
-            return shown.remove(presence).orEmpty()
+    // Takes everything the chat has, keeps it by presence and follows how each person looks from what they were told.
+    private fun drain() {
+        for ((presence, events) in chat.takeEvents()) {
+            pending.getOrPut(presence) { mutableListOf() } += events
+            for (event in events) {
+                when (event) {
+                    is ChatEvent.Welcome -> profiles[presence] = event.profile
+                    is ChatEvent.NickChanged -> if (event.fingerprint == fingerprints[presence]) profiles[presence] = event.profile
+                    is ChatEvent.ColorChanged -> profiles[presence] = event.profile
+                    else -> {}
+                }
+            }
         }
     }
 
-    /** Asks the chat to let [wantedNick] in with the key [fingerprint], and returns what it made of that. */
+    /** A person followed by their presence, with what the chat has told them. */
+    protected inner class Person(val presence: Presence, val fingerprint: Fingerprint) {
+        /** How the person looks, from what the chat has told them. */
+        val profile: Profile
+            get() {
+                drain()
+                return checkNotNull(profiles[presence]) { "${fingerprint.text} was not welcomed" }
+            }
+
+        /** Returns what the chat had for this person since the last call. */
+        fun takeEvents(): List<ChatEvent> {
+            drain()
+            return pending.remove(presence).orEmpty()
+        }
+    }
+
+    /** Asks the chat to let [wantedNick] in with the key [fingerprint]; what comes of it is the person's events. */
     protected fun tryJoin(
         wantedNick: String,
         presence: Presence = presence(wantedNick),
         fingerprint: Fingerprint = fingerprint(wantedNick),
-    ): Admission = chat.apply(ChatCommand.Join(presence, fingerprint, wantedNick, NickColor.RED)) as Admission
+    ): Person {
+        fingerprints[presence] = fingerprint
+        chat.apply(ChatCommand.Join(presence, fingerprint, wantedNick, NickColor.RED))
+        return Person(presence, fingerprint)
+    }
 
     protected fun join(
         wantedNick: String,
         presence: Presence = presence(wantedNick),
         fingerprint: Fingerprint = fingerprint(wantedNick),
-    ): Person {
-        tryJoin(wantedNick, presence, fingerprint)
-        assertNotNull(chat.profileOrNull(presence), wantedNick)
-        return Person(presence, fingerprint)
-    }
+    ): Person = tryJoin(wantedNick, presence, fingerprint)
 
     protected fun joined(wantedNick: String) = join(wantedNick).also { it.takeEvents() }
 

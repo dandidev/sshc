@@ -1,7 +1,9 @@
 package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
@@ -33,6 +35,22 @@ internal object ChatView {
         is ChatEvent.Said -> StyledText(colored(event.profile), Span(": ${event.text}"))
         // the fingerprint shows it's the same person
         is ChatEvent.NickChanged -> StyledText(Span("$MARK${event.oldNick} (${event.fingerprint.short}) is now "), colored(event.profile))
+        is ChatEvent.ColorChanged -> plain("${MARK}color set to ${event.profile.color.label}")
+        is ChatEvent.JoinRefused -> plain(
+            when (val refusal = event.refusal) {
+                is JoinRefusal.NickNotAllowed -> "$MARK${notAllowed(refusal.rules)}, please connect with another one"
+                JoinRefusal.AlreadyIn -> ALREADY_LOGGED_IN_NOTICE
+                is JoinRefusal.NickTaken -> "${MARK}name '${refusal.nick}' is taken, please connect with another one"
+            },
+        )
+        // the wanted name isn't shown back when it is no nick: what makes it none may be what can't be seen
+        is ChatEvent.NickRefused -> plain(
+            when (val refusal = event.refusal) {
+                is NickRefusal.NotAllowed -> "$MARK${notAllowed(refusal.rules)}"
+                NickRefusal.Taken -> "${MARK}name '${event.wantedNick}' is taken"
+                NickRefusal.Unchanged -> "${MARK}you are already ${event.oldNick}"
+            },
+        )
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
@@ -44,15 +62,6 @@ internal object ChatView {
         Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
-        is Notice.NickNotAllowed ->
-            listOf(plain("$MARK${notAllowed(notice.rules)}, please connect with another one"))
-        is Notice.NickTaken -> listOf(plain("${MARK}name '${notice.nick}' is taken, please connect with another one"))
-        is Notice.NickChangeTaken -> listOf(plain("${MARK}name '${notice.nick}' is taken"))
-        // the name isn't shown back: what makes it no nick may be what can't be seen
-        is Notice.NickChangeNotAllowed -> listOf(plain("$MARK${notAllowed(notice.rules)}"))
-        is Notice.NickUnchanged -> listOf(plain("${MARK}you are already ${notice.nick}"))
-        is Notice.ColorChanged -> listOf(plain("${MARK}color set to ${notice.color.label}"))
-        Notice.AlreadyLoggedIn -> listOf(plain(ALREADY_LOGGED_IN_NOTICE))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }
 

@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.screen
 
 import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Profile
 import kotlin.test.Test
@@ -68,7 +69,7 @@ class ScreenApiTest {
     @Test
     fun `someone without a profile is told a notice and given an empty prompt`() {
         val refused = Screen(output = { written.append(it) })
-        refused.tell(Notice.AlreadyLoggedIn)
+        refused.reply(listOf(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)))
         take()
         refused.read("x\r".encodeToByteArray()) { true }
         assertEquals(CLEAR, take())

@@ -1,8 +1,11 @@
 package io.github.dandidev.sshc.visitlog
 
-import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.ChatEvent
+import io.github.dandidev.sshc.chat.JoinRefusal
+import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.NickRules
-import io.github.dandidev.sshc.chat.Renaming
+import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.username
@@ -24,15 +27,15 @@ class VisitLogTest {
 
     @Test
     fun `a person who came in is logged with their nick and key and address`() {
-        log.joined(Admission.Admitted("alice"), username("alice"))
+        log.welcomed(ChatEvent.Welcome(Profile("alice", NickColor.RED)))
         assertEquals(listOf("$WHO 'alice' join accepted"), takeLogged())
     }
 
     @Test
     fun `each refusal is logged with the user name and why`() {
-        log.joined(Admission.NickNotAllowed(RULES), username("ali\u0007ce"))
-        log.joined(Admission.AlreadyIn, username("alice"))
-        log.joined(Admission.NickTaken("ALICE"), username("ALICE"))
+        log.refused(JoinRefusal.NickNotAllowed(RULES), username("ali\u0007ce"))
+        log.refused(JoinRefusal.AlreadyIn, username("alice"))
+        log.refused(JoinRefusal.NickTaken("ALICE"), username("ALICE"))
         val expected = listOf(
             "$WHO - join refused, username 'ali\\x07ce': nick not allowed",
             "$WHO - join refused, username 'alice': already in",
@@ -43,10 +46,10 @@ class VisitLogTest {
 
     @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
-        log.renamed("carol", Renaming.Renamed("alice", "carol"))
-        log.renamed("bob", Renaming.NickTaken("alice"))
-        log.renamed("*x", Renaming.NickNotAllowed("alice", RULES))
-        log.renamed("alice", Renaming.Unchanged("alice"))
+        log.renamed(ChatEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
+        log.renameRefused(ChatEvent.NickRefused("alice", "bob", NickRefusal.Taken))
+        log.renameRefused(ChatEvent.NickRefused("alice", "*x", NickRefusal.NotAllowed(RULES)))
+        log.renameRefused(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",
             "$WHO 'alice' nick not changed to 'bob': nick taken",
