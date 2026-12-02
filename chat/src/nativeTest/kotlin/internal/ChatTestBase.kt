@@ -8,6 +8,7 @@ import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.text.Text
 
 /** Returns the fingerprint of the key of the user called [name]. */
 internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
@@ -63,7 +64,7 @@ abstract class ChatTestBase {
         fingerprint: Fingerprint = fingerprint(wantedNick),
     ): Person {
         fingerprints[presence] = fingerprint
-        chat.apply(ChatCommand.Join(presence, fingerprint, wantedNick, NickColor.RED))
+        chat.apply(ChatCommand.Join(presence, fingerprint, Text.of(wantedNick), NickColor.RED))
         return Person(presence, fingerprint)
     }
 
@@ -80,7 +81,7 @@ abstract class ChatTestBase {
     protected fun leave(user: Person) = chat.apply(ChatCommand.LeaveChat(user.presence))
 
     protected fun changeNick(user: Person, wantedNick: String) =
-        chat.apply(ChatCommand.ChangeNick(user.presence, wantedNick))
+        chat.apply(ChatCommand.ChangeNick(user.presence, Text.of(wantedNick)))
 
     protected fun changeColor(user: Person, color: NickColor) =
         chat.apply(ChatCommand.ChangeColor(user.presence, color))

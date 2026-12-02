@@ -6,6 +6,7 @@ import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.text.Text
 
 private const val RANDOM_COLOR = "random"
 
@@ -47,7 +48,7 @@ internal class LineHandler(
 
     // What comes of a wish is the chat's answer, told to the person with the events.
     private fun changeNick(wantedNick: String) {
-        chat.apply(ChatCommand.ChangeNick(presence, wantedNick))
+        chat.apply(ChatCommand.ChangeNick(presence, Text.of(wantedNick)))
     }
 
     private fun changeColor(name: String) {

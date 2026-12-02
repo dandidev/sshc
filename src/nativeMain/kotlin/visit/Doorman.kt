@@ -30,7 +30,7 @@ internal class Doorman(
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
         val log = VisitLog(client.address, fingerprint)
         val presence = client.id.presence()
-        chat.apply(ChatCommand.Join(presence, fingerprint, client.username.toString(), pickColor()))
+        chat.apply(ChatCommand.Join(presence, fingerprint, client.username, pickColor()))
         val answer = events.takeFor(presence)
         return when (val first = answer.first()) { // the chat answers a join with the welcome or the refusal first
             is ChatEvent.Welcome -> {

@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.command
 
+import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
@@ -47,7 +48,7 @@ class LineHandlerTest {
         type("/nick ali")
         type("/color random")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeNick(PRESENCE, "ali"),
+            ChatCommand.ChangeNick(PRESENCE, Text.of("ali")),
             ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN),
         )
         assertEquals(expected, chat.applied)

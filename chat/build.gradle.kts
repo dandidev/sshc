@@ -16,7 +16,8 @@ kotlin {
 
     sourceSets {
         nativeMain.dependencies {
-            implementation(project(":text"))
+            // The nick a person wants crosses this module's contract, so whoever uses it sees it.
+            api(project(":text"))
         }
         nativeTest.dependencies {
             implementation(kotlin("test"))

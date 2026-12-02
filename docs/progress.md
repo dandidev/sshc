@@ -39,12 +39,13 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The signal handler is C | a Kotlin one crashed a starting thread |
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
-| `text` hides UTF-8, characters and the rule for what may be shown behind one class, `Text`, and `TextStream` | several modules need it, none of them a screen; callers ask what they mean, not for the pieces |
+| `text` hides UTF-8, characters and the rule for what may be shown behind one class, `Text`, with `Text.Stream` for text in pieces | several modules need it, none of them a screen; callers ask what they mean, not for the pieces |
 | The program's packages depend one way: `visit` → `command`, with `visitlog` below both | the file list tells where a typed line goes |
 | `screen` is a module of its own: all a person sees and types goes through `Screen`, and only it uses `terminal` | the screen had two ways in, the words and the terminal |
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
+| The nick a person wants comes into the chat as `Text` (`Join`, `ChangeNick`), not as a string | the chat sees the bytes as they came, so a name with a byte that isn't UTF-8 needs no sentinel character to be recognised |
 | The chat's commands and events name a person by a `Presence` that the program gives, and the key only keeps one person from being in twice | a second login with the same key must not be told what is meant for the first |
 | The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
 | The log is one object, `Log`, for writing, quoting and starting the thread; how bytes are written out safely is the `text`'s | each module has one way in |
