@@ -2,7 +2,6 @@ package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.Notice
@@ -30,7 +29,7 @@ internal class LineHandler(
             is ParsedLine.ChangeNick -> chat.apply(ChatCommand.ChangeNick(presence, parsed.nick))
             is ParsedLine.NickNotAllowed -> {
                 log.renameNotAllowed(nick(), parsed.wantedNick)
-                screen.tell(Notice.NickChangeNotAllowed(Nick.rules(Screen.NOTICE_MARK)))
+                screen.tell(Notice.NickChangeNotAllowed)
             }
             is ParsedLine.ChangeColor -> chat.apply(ChatCommand.ChangeColor(presence, parsed.color))
             ParsedLine.RandomColor -> chat.apply(ChatCommand.ChangeColor(presence, pickColor()))

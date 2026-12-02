@@ -5,7 +5,7 @@ import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.NickRules
+import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.Notice
@@ -41,11 +41,10 @@ class ChatViewTest {
         assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
         assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
-        // The rules come with the refusal, whatever they are.
-        val rules = NickRules(maxLength = 7, reservedFirst = '#')
-        val rule = "only visible characters, at most 7, no space at either end and no # at the start"
-        assertEquals(listOf("* this name is not allowed ($rule), please connect with another one"), text(Notice.NickNotAllowed(rules)))
-        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed(rules)))
+        // The limits told are the ones the nick rule enforces.
+        val rule = "only visible characters, at most ${Nick.MAX_LENGTH}, no space at either end and no * at the start"
+        assertEquals(listOf("* this name is not allowed ($rule), please connect with another one"), text(Notice.NickNotAllowed))
+        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed))
     }
 
     @Test
