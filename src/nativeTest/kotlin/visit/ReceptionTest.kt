@@ -4,8 +4,6 @@ import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
@@ -27,15 +25,14 @@ class ReceptionTest {
 
     // The doorman and the reception, as the event loop joins them: a login meets the doorman first.
     private inner class House(guard: FloodGuard) {
-        private val doorman = Doorman(ssh, chat.gate, guard)
-        private val reception = Reception()
+        private val reception = Reception(ssh, chat, guard)
+        private val doorman = Doorman(ssh, reception)
 
         fun handle(event: ConnectionEvent) {
-            if (event is ConnectionEvent.LoggedIn) doorman.admitOrNull(event.client)?.let(reception::checkIn)
-            else reception.handle(event)
+            if (event is ConnectionEvent.LoggedIn) doorman.admit(event.client) else reception.handle(event)
         }
 
-        fun show(events: Map<Presence, List<ChatEvent>>) = reception.show(events)
+        fun deliver() = reception.deliver()
 
         fun shutDown() = reception.shutDown()
     }
@@ -59,10 +56,11 @@ class ReceptionTest {
     private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
 
     @Test
-    fun `what a client that logged in sends reaches its visit`() {
+    fun `what a client that logged in sends reaches the chat under its own presence`() {
         val alice = loggedIn("alice")
         visits.handle(alice.sends("hello\r"))
         assertEquals(listOf("hello"), said())
+        assertEquals(listOf(alice.id.presence()), chat.applied.filterIsInstance<ChatCommand.Say>().map { it.presence })
         assertEquals(false, alice.isClosed)
         assertEquals(emptyList(), leaves())
     }
@@ -71,12 +69,12 @@ class ReceptionTest {
     fun `each person is shown their own events`() {
         val alice = loggedIn("alice")
         val bob = loggedIn("bob")
-        visits.show(chat.gate.takeAll())
+        visits.deliver()
         assertTrue("Welcome, " in alice.takeSentText())
         bob.takeSentText()
         visits.handle(alice.sends("hello\r"))
         alice.takeSentText()
-        visits.show(chat.gate.takeAll())
+        visits.deliver()
         assertTrue("hello" in bob.takeSentText())
         assertEquals("", alice.takeSentText())
     }
@@ -200,7 +198,7 @@ class ReceptionTest {
         val first = loggedIn("alice")
         val again = loggedIn("alice")
         assertTrue(again.isClosed)
-        visits.show(chat.gate.takeAll())
+        visits.deliver()
         assertTrue("Welcome, " in first.takeSentText())
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())

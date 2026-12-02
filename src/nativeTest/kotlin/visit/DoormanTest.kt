@@ -17,26 +17,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** Who comes in: let in with a visit, or told why not and closed. */
+/** Who comes in: a name that is no nick is turned away at the door, anyone else is checked in by the reception. */
 class DoormanTest {
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
-    private val doorman = Doorman(ssh, chat.gate, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
+    private val doorman = Doorman(ssh, Reception(ssh, chat, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN }))
 
     @BeforeTest
     fun emptyTheLog() {
         takeLogged()
     }
 
-    private fun admit(client: FakeClient): Visit? = doorman.admitOrNull(client.loggedInClient)
+    private fun admit(client: FakeClient) = doorman.admit(client.loggedInClient)
 
     @Test
-    fun `a client the chat admits gets a visit of its connection and presence`() {
+    fun `a client whose name is a nick is checked in under its presence and welcomed`() {
         val client = ssh.client("alice")
-        val visit = admit(client)
-        assertNotNull(visit)
-        assertEquals(client.id, visit.client)
-        assertEquals(client.id.presence(), visit.presence)
+        admit(client)
+        assertEquals(listOf(client.id.presence()), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.presence })
+        assertTrue("Welcome, " in client.takeSentText())
         assertEquals(false, client.isClosed)
     }
 
@@ -55,7 +54,7 @@ class DoormanTest {
     @Test
     fun `a name that is no nick is refused without asking the chat and told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
-        assertNull(admit(hostile))
+        admit(hostile)
         assertTrue(chat.applied.isEmpty(), "the chat was asked")
         // The notice is wider than the terminal, so it is wrapped where it had a space.
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
@@ -70,7 +69,7 @@ class DoormanTest {
     fun `a nick that is taken is told with that nick and closed with exit status 1`() {
         admit(ssh.client("alice"))
         val second = ssh.client("ALICE")
-        assertNull(admit(second))
+        admit(second)
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
     }
@@ -80,17 +79,20 @@ class DoormanTest {
         val old = ssh.client("alice")
         admit(old)
         val again = ssh.client("alice")
-        assertNull(admit(again))
+        admit(again)
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
         assertEquals(false, old.isClosed)
     }
 
     @Test
-    fun `a refused client does not come into the chat`() {
-        val bob = checkNotNull(admit(ssh.client("bob")))
-        chat.takeEvents(bob.presence)
-        admit(ssh.client("ali\u0007ce"))
-        assertTrue(chat.takeEvents(bob.presence).isEmpty())
+    fun `a client the chat refuses gets no visit and what it sends is ignored`() {
+        val reception = Reception(ssh, chat, FloodGuard(clock = { Duration.ZERO }))
+        val doorman = Doorman(ssh, reception)
+        doorman.admit(ssh.client("bob").loggedInClient)
+        val again = ssh.client("bob")
+        doorman.admit(again.loggedInClient)
+        reception.handle(again.sends("hello\r"))
+        assertTrue(chat.applied.none { it is ChatCommand.Say })
     }
 }
