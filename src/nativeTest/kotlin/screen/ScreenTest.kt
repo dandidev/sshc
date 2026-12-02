@@ -27,25 +27,25 @@ class ScreenTest {
     // ---- with rlwrap off: plain ssh -T, messages go above the typed line
 
     @Test
-    fun `with rlwrap off a message to someone not typing comes above the prompt`() = chat(ClientKind.PLAIN) { messageToIdle() }
+    fun `with rlwrap off a message to someone not typing comes above the prompt`() = conversation(ClientKind.PLAIN) { messageToIdle() }
 
     @Test
-    fun `with rlwrap off the cursor stays after the prompt when a message comes`() = chat(ClientKind.PLAIN) { cursorAfterMessageToIdle() }
+    fun `with rlwrap off the cursor stays after the prompt when a message comes`() = conversation(ClientKind.PLAIN) { cursorAfterMessageToIdle() }
 
     @Test
-    fun `with rlwrap off a message comes above the line being typed`() = chat(ClientKind.PLAIN) { messageWhileTyping() }
+    fun `with rlwrap off a message comes above the line being typed`() = conversation(ClientKind.PLAIN) { messageWhileTyping() }
 
     @Test
-    fun `with rlwrap off the cursor stays at the end of the typed text when a message comes`() = chat(ClientKind.PLAIN) { cursorAfterMessageWhileTyping() }
+    fun `with rlwrap off the cursor stays at the end of the typed text when a message comes`() = conversation(ClientKind.PLAIN) { cursorAfterMessageWhileTyping() }
 
     @Test
-    fun `with rlwrap off typing goes on after a message`() = chat(ClientKind.PLAIN) { typingGoesOn() }
+    fun `with rlwrap off typing goes on after a message`() = conversation(ClientKind.PLAIN) { typingGoesOn() }
 
     @Test
-    fun `with rlwrap off several messages come in order above the typed line`() = chat(ClientKind.PLAIN) { severalMessages() }
+    fun `with rlwrap off several messages come in order above the typed line`() = conversation(ClientKind.PLAIN) { severalMessages() }
 
     @Test
-    fun `with rlwrap off a long message is wrapped between words by the server`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a long message is wrapped between words by the server`() = conversation(ClientKind.PLAIN) {
         alice.say(LONG_MESSAGE)
         bobSees(
             "alice: " + "aaaa ".repeat(14).trimEnd(),
@@ -55,7 +55,7 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off a message is wrapped to the width set with the width command`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a message is wrapped to the width set with the width command`() = conversation(ClientKind.PLAIN) {
         bob.type("/width 40")
         bob.pressEnter()
         bobSees("bob: /width 40", "* width set to 40", "bob:")
@@ -70,7 +70,7 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off the answer to a color command comes under the sent line before the new prompt`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off the answer to a color command comes under the sent line before the new prompt`() = conversation(ClientKind.PLAIN) {
         bob.say("/color purple")
         bobSees("bob: /color purple", "* unknown color — try: red, green, yellow, blue, magenta, cyan, orange, pink", "bob:")
         bob.say("/color Green")
@@ -81,7 +81,7 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off a refused nick is told with the rule under the sent line and the nick stays`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a refused nick is told with the rule under the sent line and the nick stays`() = conversation(ClientKind.PLAIN) {
         bob.say("/nick *bob")
         bobSees(
             "bob: /nick *bob",
@@ -92,13 +92,13 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off a wish for one's own nick is answered under the sent line`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a wish for one's own nick is answered under the sent line`() = conversation(ClientKind.PLAIN) {
         bob.say("/nick bob")
         bobSees("bob: /nick bob", "* you are already bob", "bob:")
     }
 
     @Test
-    fun `with rlwrap off a quit ends ssh with exit status 0`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a quit ends ssh with exit status 0`() = conversation(ClientKind.PLAIN) {
         bob.say("/quit")
         bob.awaitScreen("ssh to exit with status 0") { screen -> screen.rows.any { it == "exit 0" } }
     }
@@ -124,22 +124,22 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off the sent line stays and a message after it comes above the new prompt`() = chat(ClientKind.PLAIN) { messageAfterSending() }
+    fun `with rlwrap off the sent line stays and a message after it comes above the new prompt`() = conversation(ClientKind.PLAIN) { messageAfterSending() }
 
     @Test
-    fun `with rlwrap off a conversation back and forth shows every line once and in order`() = chat(ClientKind.PLAIN) { conversation() }
+    fun `with rlwrap off a conversation back and forth shows every line once and in order`() = conversation(ClientKind.PLAIN) { conversation() }
 
     @Test
-    fun `with rlwrap off a message at the moment of Enter comes before or after the sent line`() = chat(ClientKind.PLAIN) { messageAtEnter() }
+    fun `with rlwrap off a message at the moment of Enter comes before or after the sent line`() = conversation(ClientKind.PLAIN) { messageAtEnter() }
 
     @Test
-    fun `with rlwrap off Backspace after a message erases only the typed text`() = chat(ClientKind.PLAIN) { backspaceAfterMessage() }
+    fun `with rlwrap off Backspace after a message erases only the typed text`() = conversation(ClientKind.PLAIN) { backspaceAfterMessage() }
 
     @Test
-    fun `with rlwrap off the cursor goes back to the prompt when Backspace erased the typed text`() = chat(ClientKind.PLAIN) { cursorAfterBackspace() }
+    fun `with rlwrap off the cursor goes back to the prompt when Backspace erased the typed text`() = conversation(ClientKind.PLAIN) { cursorAfterBackspace() }
 
     @Test
-    fun `with rlwrap off a message splits a typed line longer than a row`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off a message splits a typed line longer than a row`() = conversation(ClientKind.PLAIN) {
         typeLongLineAndReceive()
         bobSees(
             "bob: " + LONG_TYPED.take(75),
@@ -149,7 +149,7 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off Ctrl-R shows the split typed line again whole`() = chat(ClientKind.PLAIN) {
+    fun `with rlwrap off Ctrl-R shows the split typed line again whole`() = conversation(ClientKind.PLAIN) {
         typeLongLineAndReceive()
         bob.pressCtrlR()
         bobSees(
@@ -162,120 +162,120 @@ class ScreenTest {
     }
 
     @Test
-    fun `with rlwrap off a split typed line is still sent whole`() = chat(ClientKind.PLAIN) { splitLineSentWhole() }
+    fun `with rlwrap off a split typed line is still sent whole`() = conversation(ClientKind.PLAIN) { splitLineSentWhole() }
 
     @Test
-    fun `with rlwrap off a message at the bottom of the screen scrolls the screen and keeps the typed line`() = chat(ClientKind.PLAIN) { messageAtBottom() }
+    fun `with rlwrap off a message at the bottom of the screen scrolls the screen and keeps the typed line`() = conversation(ClientKind.PLAIN) { messageAtBottom() }
 
     @Test
-    fun `with rlwrap off the cursor stays at the end of the typed text at the bottom of the screen`() = chat(ClientKind.PLAIN) { cursorAtBottom() }
+    fun `with rlwrap off the cursor stays at the end of the typed text at the bottom of the screen`() = conversation(ClientKind.PLAIN) { cursorAtBottom() }
 
     @Test
-    fun `with rlwrap off both users typing see the other's message above their own typed line`() = chat(ClientKind.PLAIN) { bothTyping() }
+    fun `with rlwrap off both users typing see the other's message above their own typed line`() = conversation(ClientKind.PLAIN) { bothTyping() }
 
     // ---- with rlwrap on: rlwrap -A ssh -T, the line is cleared, the messages and a new prompt follow
 
     @Test
-    fun `with rlwrap on a message to someone not typing comes above the prompt`() = chat(ClientKind.RLWRAP) { messageToIdle() }
+    fun `with rlwrap on a message to someone not typing comes above the prompt`() = conversation(ClientKind.RLWRAP) { messageToIdle() }
 
     @Test
-    fun `with rlwrap on the cursor stays after the prompt when a message comes`() = chat(ClientKind.RLWRAP) { cursorAfterMessageToIdle() }
+    fun `with rlwrap on the cursor stays after the prompt when a message comes`() = conversation(ClientKind.RLWRAP) { cursorAfterMessageToIdle() }
 
     @Test
-    fun `with rlwrap on a message comes above the line being typed`() = chat(ClientKind.RLWRAP) { messageWhileTyping() }
+    fun `with rlwrap on a message comes above the line being typed`() = conversation(ClientKind.RLWRAP) { messageWhileTyping() }
 
     @Test
-    fun `with rlwrap on the cursor stays at the end of the typed text when a message comes`() = chat(ClientKind.RLWRAP) { cursorAfterMessageWhileTyping() }
+    fun `with rlwrap on the cursor stays at the end of the typed text when a message comes`() = conversation(ClientKind.RLWRAP) { cursorAfterMessageWhileTyping() }
 
     @Test
-    fun `with rlwrap on typing goes on after a message`() = chat(ClientKind.RLWRAP) { typingGoesOn() }
+    fun `with rlwrap on typing goes on after a message`() = conversation(ClientKind.RLWRAP) { typingGoesOn() }
 
     @Test
-    fun `with rlwrap on several messages come in order above the typed line`() = chat(ClientKind.RLWRAP) { severalMessages() }
+    fun `with rlwrap on several messages come in order above the typed line`() = conversation(ClientKind.RLWRAP) { severalMessages() }
 
     @Test
-    fun `with rlwrap on a long message is wrapped by the terminal`() = chat(ClientKind.RLWRAP) {
+    fun `with rlwrap on a long message is wrapped by the terminal`() = conversation(ClientKind.RLWRAP) {
         alice.say(LONG_MESSAGE)
         val shown = "alice: $LONG_MESSAGE"
         bobSees(shown.take(80), shown.drop(80), "bob:")
     }
 
     @Test
-    fun `with rlwrap on the sent line stays and a message after it comes above the new prompt`() = chat(ClientKind.RLWRAP) { messageAfterSending() }
+    fun `with rlwrap on the sent line stays and a message after it comes above the new prompt`() = conversation(ClientKind.RLWRAP) { messageAfterSending() }
 
     @Test
-    fun `with rlwrap on a conversation back and forth shows every line once and in order`() = chat(ClientKind.RLWRAP) { conversation() }
+    fun `with rlwrap on a conversation back and forth shows every line once and in order`() = conversation(ClientKind.RLWRAP) { conversation() }
 
     @Test
-    fun `with rlwrap on a message at the moment of Enter comes before or after the sent line`() = chat(ClientKind.RLWRAP) { messageAtEnter() }
+    fun `with rlwrap on a message at the moment of Enter comes before or after the sent line`() = conversation(ClientKind.RLWRAP) { messageAtEnter() }
 
     @Test
-    fun `with rlwrap on Backspace after a message erases only the typed text`() = chat(ClientKind.RLWRAP) { backspaceAfterMessage() }
+    fun `with rlwrap on Backspace after a message erases only the typed text`() = conversation(ClientKind.RLWRAP) { backspaceAfterMessage() }
 
     @Test
-    fun `with rlwrap on the cursor goes back to the prompt when Backspace erased the typed text`() = chat(ClientKind.RLWRAP) { cursorAfterBackspace() }
+    fun `with rlwrap on the cursor goes back to the prompt when Backspace erased the typed text`() = conversation(ClientKind.RLWRAP) { cursorAfterBackspace() }
 
     @Test
-    fun `with rlwrap on a typed line longer than a row stays whole when a message comes`() = chat(ClientKind.RLWRAP) {
+    fun `with rlwrap on a typed line longer than a row stays whole when a message comes`() = conversation(ClientKind.RLWRAP) {
         typeLongLineAndReceive()
         bobSees("alice: hello", "bob: " + LONG_TYPED.take(75), LONG_TYPED.drop(75))
     }
 
     @Test
-    fun `with rlwrap on the cursor stays at the end of a typed line longer than a row`() = chat(ClientKind.RLWRAP) {
+    fun `with rlwrap on the cursor stays at the end of a typed line longer than a row`() = conversation(ClientKind.RLWRAP) {
         typeLongLineAndReceive()
         bobSees("alice: hello", "bob: " + LONG_TYPED.take(75), LONG_TYPED.drop(75))
         bobsCursorIs(column = LONG_TYPED.length - 75, row = header.size + 2)
     }
 
     @Test
-    fun `with rlwrap on a typed line longer than a row is sent whole`() = chat(ClientKind.RLWRAP) { splitLineSentWhole() }
+    fun `with rlwrap on a typed line longer than a row is sent whole`() = conversation(ClientKind.RLWRAP) { splitLineSentWhole() }
 
     @Test
-    fun `with rlwrap on a message at the bottom of the screen scrolls the screen and keeps the typed line`() = chat(ClientKind.RLWRAP) { messageAtBottom() }
+    fun `with rlwrap on a message at the bottom of the screen scrolls the screen and keeps the typed line`() = conversation(ClientKind.RLWRAP) { messageAtBottom() }
 
     @Test
-    fun `with rlwrap on the cursor stays at the end of the typed text at the bottom of the screen`() = chat(ClientKind.RLWRAP) { cursorAtBottom() }
+    fun `with rlwrap on the cursor stays at the end of the typed text at the bottom of the screen`() = conversation(ClientKind.RLWRAP) { cursorAtBottom() }
 
     @Test
-    fun `with rlwrap on both users typing see the other's message above their own typed line`() = chat(ClientKind.RLWRAP) { bothTyping() }
+    fun `with rlwrap on both users typing see the other's message above their own typed line`() = conversation(ClientKind.RLWRAP) { bothTyping() }
 
     // ---- the situations, the same in both modes
 
-    private fun Chat.messageToIdle() {
+    private fun Conversation.messageToIdle() {
         alice.say("hello")
         bobSees("alice: hello", "bob:")
     }
 
-    private fun Chat.cursorAfterMessageToIdle() {
+    private fun Conversation.cursorAfterMessageToIdle() {
         messageToIdle()
         bobsCursorIs(column = PROMPT_COLUMN, row = header.size + 1)
     }
 
-    private fun Chat.messageWhileTyping() {
+    private fun Conversation.messageWhileTyping() {
         bobTypes("szia")
         alice.say("hello")
         bobSees("alice: hello", "bob: szia")
     }
 
-    private fun Chat.cursorAfterMessageWhileTyping() {
+    private fun Conversation.cursorAfterMessageWhileTyping() {
         messageWhileTyping()
         bobsCursorIs(column = PROMPT_COLUMN + "szia".length, row = header.size + 1)
     }
 
-    private fun Chat.typingGoesOn() {
+    private fun Conversation.typingGoesOn() {
         messageWhileTyping()
         bob.type(" mi van")
         bobSees("alice: hello", "bob: szia mi van")
     }
 
-    private fun Chat.severalMessages() {
+    private fun Conversation.severalMessages() {
         bobTypes("szia")
         for (number in 1..3) alice.say("hello $number")
         bobSees("alice: hello 1", "alice: hello 2", "alice: hello 3", "bob: szia")
     }
 
-    private fun Chat.messageAfterSending() {
+    private fun Conversation.messageAfterSending() {
         bobTypes("szia")
         bob.pressEnter()
         bobSees("bob: szia", "bob:")
@@ -283,7 +283,7 @@ class ScreenTest {
         bobSees("bob: szia", "alice: hello", "bob:")
     }
 
-    private fun Chat.conversation() {
+    private fun Conversation.conversation() {
         val rows = mutableListOf<String>()
         for (round in 1..3) {
             alice.say("question $round")
@@ -296,7 +296,7 @@ class ScreenTest {
         }
     }
 
-    private fun Chat.messageAtEnter() {
+    private fun Conversation.messageAtEnter() {
         bobTypes("szia")
         alice.type("hello")
         bob.pressEnter()
@@ -306,7 +306,7 @@ class ScreenTest {
         bob.awaitScreen("the sent line and the message, in either order") { it == after || it == before }
     }
 
-    private fun Chat.backspaceAfterMessage() {
+    private fun Conversation.backspaceAfterMessage() {
         messageWhileTyping()
         bob.backspace("szia".length)
         bobSees("alice: hello", "bob:")
@@ -314,19 +314,19 @@ class ScreenTest {
         bobSees("alice: hello", "bob: x")
     }
 
-    private fun Chat.cursorAfterBackspace() {
+    private fun Conversation.cursorAfterBackspace() {
         messageWhileTyping()
         bob.backspace("szia".length)
         bobSees("alice: hello", "bob:")
         bobsCursorIs(column = PROMPT_COLUMN, row = header.size + 1)
     }
 
-    private fun Chat.typeLongLineAndReceive() {
+    private fun Conversation.typeLongLineAndReceive() {
         bobTypes(LONG_TYPED)
         alice.say("hello")
     }
 
-    private fun Chat.splitLineSentWhole() {
+    private fun Conversation.splitLineSentWhole() {
         typeLongLineAndReceive()
         bob.awaitScreen("alice's message") { it.count("alice: hello") == 1 }
         bob.pressEnter()
@@ -343,7 +343,7 @@ class ScreenTest {
 
     // Empty lines move the prompt down a row each, without counting against the message limit. One at a
     // time: Enters that reach the server together get one prompt, while the terminal shows a row for each.
-    private fun Chat.fillScreen() {
+    private fun Conversation.fillScreen() {
         val full = TmuxScreen(List(SCREEN_ROWS) { "bob:" })
         while (true) {
             val before = bob.screen()
@@ -353,7 +353,7 @@ class ScreenTest {
         }
     }
 
-    private fun Chat.messageAtBottom() {
+    private fun Conversation.messageAtBottom() {
         fillScreen()
         bob.type("szia")
         bob.awaitScreen("the typed text") { it.lastRow == "bob: szia" }
@@ -361,12 +361,12 @@ class ScreenTest {
         bob.awaitScreen(TmuxScreen(List(SCREEN_ROWS - 2) { "bob:" } + listOf("alice: hello", "bob: szia")))
     }
 
-    private fun Chat.cursorAtBottom() {
+    private fun Conversation.cursorAtBottom() {
         messageAtBottom()
         assertEquals(PROMPT_COLUMN + "szia".length to SCREEN_ROWS - 1, bob.cursor(), "bob's cursor")
     }
 
-    private fun Chat.bothTyping() {
+    private fun Conversation.bothTyping() {
         bobTypes("foo")
         alice.type("bar")
         alice.pressEnter()
@@ -379,10 +379,10 @@ class ScreenTest {
         )
     }
 
-    // ---- the chat around each test
+    // ---- the conversation around each test
 
     /** bob runs [kind], alice a plain ssh -T; [header] is what bob's screen shows above the conversation. */
-    private class Chat(val bob: ScreenUser, val alice: ScreenUser, val header: List<String>) {
+    private class Conversation(val bob: ScreenUser, val alice: ScreenUser, val header: List<String>) {
         /** Waits until bob's screen is [header] and then [rows]. */
         fun bobSees(vararg rows: String) = bob.awaitScreen(TmuxScreen(header + rows))
 
@@ -400,7 +400,7 @@ class ScreenTest {
         }
     }
 
-    private fun chat(kind: ClientKind, test: Chat.() -> Unit) = withServer { server ->
+    private fun conversation(kind: ClientKind, test: Conversation.() -> Unit) = withServer { server ->
         val tmux = Tmux()
         try {
             val bob = ScreenUser(tmux, server, "bob", kind)
@@ -411,9 +411,9 @@ class ScreenTest {
                 ClientKind.PLAIN -> listOf(WELCOME_BOB, joined)
                 ClientKind.RLWRAP -> listOf(WELCOME_BOB, "bob: /rlwrap on", "* rlwrap on", joined)
             }
-            val chat = Chat(bob, alice, header)
-            chat.bobSees("bob:")
-            chat.test()
+            val conversation = Conversation(bob, alice, header)
+            conversation.bobSees("bob:")
+            conversation.test()
         } finally {
             tmux.close()
         }

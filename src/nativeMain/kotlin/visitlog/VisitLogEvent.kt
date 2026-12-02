@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visitlog
+package io.github.dandidev.sshc.houselog
 
 /** What a log line about a visit tells of, written as the line's event. */
 internal enum class VisitLogEvent {

@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.houselog.LeaveReason
 
 /**
  * The front desk inside the house, and the house's one way to the [club]: it checks in the guests the [Doorman] lets past, asking the club with

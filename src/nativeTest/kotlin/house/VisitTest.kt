@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
@@ -12,9 +12,9 @@ import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.visitlog.DropReason
-import io.github.dandidev.sshc.visitlog.LeaveReason
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.houselog.DropReason
+import io.github.dandidev.sshc.houselog.LeaveReason
+import io.github.dandidev.sshc.houselog.VisitLog
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

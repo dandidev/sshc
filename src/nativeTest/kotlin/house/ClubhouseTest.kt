@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer

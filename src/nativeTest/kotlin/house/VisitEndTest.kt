@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
@@ -15,9 +15,9 @@ import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.INPUT_OVERFLOW_NOTICE
 import io.github.dandidev.sshc.SHUTDOWN_NOTICE
 import io.github.dandidev.sshc.fingerprint
-import io.github.dandidev.sshc.visitlog.DropReason
-import io.github.dandidev.sshc.visitlog.LeaveReason
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.houselog.DropReason
+import io.github.dandidev.sshc.houselog.LeaveReason
+import io.github.dandidev.sshc.houselog.VisitLog
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

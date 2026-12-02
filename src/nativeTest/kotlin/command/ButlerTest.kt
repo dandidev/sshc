@@ -7,7 +7,7 @@ import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.houselog.VisitLog
 import io.github.dandidev.sshc.screen.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals

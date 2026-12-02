@@ -5,8 +5,8 @@ import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
-import io.github.dandidev.sshc.visit.Badge
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.house.Badge
+import io.github.dandidev.sshc.houselog.VisitLog
 
 /**
  * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and

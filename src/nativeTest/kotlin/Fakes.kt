@@ -7,8 +7,8 @@ import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.text.Text
-import io.github.dandidev.sshc.visit.Badge
-import io.github.dandidev.sshc.visit.Visit
+import io.github.dandidev.sshc.house.Badge
+import io.github.dandidev.sshc.house.Visit
 
 /** A real club that notes what it is given, and gives its events one person at a time, as a test follows one visit at a time. */
 internal class RecordingClub(private val club: Club = Club()) : Club by club {

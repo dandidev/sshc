@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visitlog
+package io.github.dandidev.sshc.houselog
 
 /**
  * The reason the server threw a person out of the club, with the [words] the log says it in, whichever part decided

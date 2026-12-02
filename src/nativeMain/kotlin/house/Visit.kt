@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
@@ -15,9 +15,9 @@ import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.visitlog.DropReason
-import io.github.dandidev.sshc.visitlog.LeaveReason
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.houselog.DropReason
+import io.github.dandidev.sshc.houselog.LeaveReason
+import io.github.dandidev.sshc.houselog.VisitLog
 
 private const val EXIT_STATUS_OK = 0
 private const val EXIT_STATUS_REFUSED = 1

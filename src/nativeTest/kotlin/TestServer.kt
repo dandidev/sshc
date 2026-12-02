@@ -99,7 +99,7 @@ class TestServer(maxConnections: Int? = null) {
 
     /**
      * Carries on with a real login as [user] on [fd], a connection so far silent, to show the server hasn't given up
-     * on it. Two logins at once need two names, as a key is in the chat once.
+     * on it. Two logins at once need two names, as a key is in the club once.
      */
     fun loginOver(fd: Int, user: String = "survivor"): TestClient {
         sockets.remove(fd) // the client owns it from here on

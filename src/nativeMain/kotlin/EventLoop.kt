@@ -5,7 +5,7 @@ import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.visit.Clubhouse
+import io.github.dandidev.sshc.house.Clubhouse
 import kotlin.time.Duration
 
 /**

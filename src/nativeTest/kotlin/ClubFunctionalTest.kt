@@ -15,7 +15,7 @@ private const val BACK_TO_TYPED_LINE = "\u001b8\u001b[1B"
 private const val CLEAR_TO_END = "\u001b[K"
 
 /** What users see of each other through real SSH connections. */
-class ChatFunctionalTest {
+class ClubFunctionalTest {
     private fun twoUsers(test: (TestServer, TestClient, TestClient) -> Unit) = withServer { server ->
         val bob = server.connect("bob")
         bob.await("Welcome")

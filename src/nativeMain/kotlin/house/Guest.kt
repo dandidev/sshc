@@ -1,8 +1,8 @@
-package io.github.dandidev.sshc.visit
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.ssh.Client
-import io.github.dandidev.sshc.visitlog.VisitLog
+import io.github.dandidev.sshc.houselog.VisitLog
 
 /**
  * Someone the [Doorman] let past the door: the [client] they came with, the [nick] their name is, and the [log] of
