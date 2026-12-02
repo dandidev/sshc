@@ -9,7 +9,6 @@ import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.ALREADY_LOGGED_IN_NOTICE
 import io.github.dandidev.sshc.NICK_NOT_ALLOWED_NOTICE
-import io.github.dandidev.sshc.fingerprint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,7 +21,7 @@ import kotlin.time.Duration
 class DoormanTest {
     private val chat = RecordingChat()
     private val ssh = FakeSshServer()
-    private val doorman = Doorman(ssh, chat, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
+    private val doorman = Doorman(ssh, chat, chat.events, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {
@@ -32,12 +31,12 @@ class DoormanTest {
     private fun admit(client: FakeClient): Visit? = doorman.admitOrNull(client.loggedInClient)
 
     @Test
-    fun `a client the chat admits gets a visit of its connection and key`() {
+    fun `a client the chat admits gets a visit of its connection and presence`() {
         val client = ssh.client("alice")
         val visit = admit(client)
         assertNotNull(visit)
         assertEquals(client.id, visit.client)
-        assertEquals(fingerprint("alice"), visit.fingerprint)
+        assertEquals(client.id.presence(), visit.presence)
         assertEquals(false, client.isClosed)
     }
 
@@ -51,7 +50,6 @@ class DoormanTest {
     fun `a join is given to the chat with the picked color`() {
         admit(ssh.client("alice"))
         assertEquals(listOf(NickColor.CYAN), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.color })
-        assertEquals(NickColor.CYAN, chat.profileOrNull(fingerprint("alice"))?.color)
     }
 
     @Test
@@ -90,8 +88,8 @@ class DoormanTest {
     @Test
     fun `a refused client does not come into the chat`() {
         val bob = checkNotNull(admit(ssh.client("bob")))
-        chat.takeEvents(bob.fingerprint)
+        chat.takeEvents(bob.presence)
         admit(ssh.client("ali\u0007ce"))
-        assertTrue(chat.takeEvents(bob.fingerprint).isEmpty())
+        assertTrue(chat.takeEvents(bob.presence).isEmpty())
     }
 }

@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc.visitlog
 
-import io.github.dandidev.sshc.chat.Admission
+import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.Renaming
+import io.github.dandidev.sshc.chat.JoinRefusal
+import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.text.Text
 
@@ -17,28 +18,34 @@ internal class VisitLog(
     private val address: String,
     private val fingerprint: Fingerprint,
 ) {
-    /** Writes what the chat made of the wish to come in; a refusal quotes the [username] it came with. */
-    fun joined(admission: Admission, username: Text) {
-        fun refused(why: String) = "refused, username ${Log.quoted(username)}: $why"
-        val message = when (admission) {
-            is Admission.Admitted -> "accepted"
-            is Admission.NickNotAllowed -> refused("nick not allowed")
-            Admission.AlreadyIn -> refused("already in")
-            is Admission.NickTaken -> refused("nick taken")
-        }
-        write(VisitLogEvent.JOIN, message, nick = (admission as? Admission.Admitted)?.nick)
+    /** Writes that the chat let the person in, as [welcome] tells. */
+    fun welcomed(welcome: ChatEvent.Welcome) {
+        write(VisitLogEvent.JOIN, "accepted", nick = welcome.profile.nick)
     }
 
-    /** Writes what became of a wish for [wantedNick], with the nick the person had when the chat decided. */
-    fun renamed(wantedNick: String, renaming: Renaming) {
-        fun refused(why: String) = "not changed to ${Log.quoted(wantedNick)}: $why"
-        val message = when (renaming) {
-            is Renaming.Renamed -> "changed to ${Log.quoted(renaming.newNick)}"
-            is Renaming.NickTaken -> refused("nick taken")
-            is Renaming.NickNotAllowed -> refused("nick not allowed")
-            is Renaming.Unchanged -> refused("unchanged")
+    /** Writes that the chat refused the person for [refusal]; it quotes the [username] the person came with. */
+    fun refused(refusal: JoinRefusal, username: Text) {
+        val why = when (refusal) {
+            is JoinRefusal.NickNotAllowed -> "nick not allowed"
+            JoinRefusal.AlreadyIn -> "already in"
+            is JoinRefusal.NickTaken -> "nick taken"
         }
-        write(VisitLogEvent.NICK, message, nick = renaming.oldNick)
+        write(VisitLogEvent.JOIN, "refused, username ${Log.quoted(username)}: $why", nick = null)
+    }
+
+    /** Writes that the person's wish for another nick was granted, as [change] tells. */
+    fun renamed(change: ChatEvent.NickChanged) {
+        write(VisitLogEvent.NICK, "changed to ${Log.quoted(change.profile.nick)}", nick = change.oldNick)
+    }
+
+    /** Writes that the person's wish for another nick was refused, as [refusal] tells. */
+    fun renameRefused(refusal: ChatEvent.NickRefused) {
+        val why = when (refusal.refusal) {
+            is NickRefusal.NotAllowed -> "nick not allowed"
+            NickRefusal.Taken -> "nick taken"
+            NickRefusal.Unchanged -> "unchanged"
+        }
+        write(VisitLogEvent.NICK, "not changed to ${Log.quoted(refusal.wantedNick)}: $why", nick = refusal.oldNick)
     }
 
     /** Writes that the person, called [nick] then, left for [leaveReason]. */

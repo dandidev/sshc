@@ -29,7 +29,7 @@ The chat is deterministic and changed only by the `ChatCommand`s given to `Chat.
 ## Open
 
 - Raft itself: library or own, node links, snapshots.
-- `Doorman.admitOrNull` and `/nick` expect the answer at once; they must wait for the applied command.
+- `Doorman.admitOrNull` takes the chat's answer to a join right after applying it, and `Visit` takes the answers to a line before its prompt (`ChatEvents.takeFor`); with a majority to wait for, both must wait for the event.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes must not pile up.

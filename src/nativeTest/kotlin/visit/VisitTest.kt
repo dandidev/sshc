@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
@@ -50,11 +51,11 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
-            .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
+            .also { chat.apply(ChatCommand.Join(client.id.presence(), it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            client.id, fingerprint, VisitLog(client.clientAddress, fingerprint), ssh, chat, guard,
-            pickColor = { NickColor.RED },
+            client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh, chat,
+            chat.events, guard, pickColor = { NickColor.RED },
         ).also { it.showEvents(chat) }
 
         fun send(text: String) {
@@ -284,14 +285,13 @@ class VisitTest {
     }
 
     @Test
-    fun `a rename changes the prompt`() {
+    fun `a rename is told to the person before the new prompt`() {
         val alice = Client("alice")
         alice.read()
         alice.send("/nick carol\n")
         val seen = alice.read()
-        assertTrue(seen.startsWith("$CLEAR\u001b[31mcarol\u001b[0m: "), seen)
-        assertTrue("\u001b7\r\u001b[1L* alice (" in seen, seen)
-        assertTrue(seen.endsWith("is now \u001b[31mcarol\u001b[0m\u001b8\u001b[1B"), seen)
+        assertTrue(seen.startsWith("* alice ("), seen)
+        assertTrue(seen.endsWith("is now \u001b[31mcarol\u001b[0m\r\n$CLEAR\u001b[31mcarol\u001b[0m: "), seen)
     }
 
     @Test
@@ -325,7 +325,6 @@ class VisitTest {
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
             takeLogged(),
         )
-        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
     }
 
     @Test
@@ -459,7 +458,7 @@ class VisitTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
+        assertTrue(chat.applied.none { it is ChatCommand.ChangeNick }, "a nick change after the drop reached the chat")
     }
 
     @Test

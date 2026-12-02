@@ -11,13 +11,13 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. Contract: `terminal/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
-- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `FloodGuard`, `VisitLog` (the log's words), and the module `screen`; `Main` and `ShutdownSignal` start it.
+- Root project (`src/nativeMain`, `src/nativeTest`): the program that joins them and the functional, screen and load tests. Each calls only what is below it: `EventLoop` → `VisitRegistry` → `Doorman`, `Visit` → `LineHandler`, `ChatEvents`, `FloodGuard`, `VisitLog` (the log's words), and the module `screen`; `Main` and `ShutdownSignal` start it.
 - The stories: `docs/how-it-works.md`; libssh behaviour: `docs/architecture.md`; tests: `docs/testing.md`; limits: `docs/parameters.md`; tasks: `docs/progress.md`.
 - One target, `linuxX64("native")`; all code in `nativeMain`.
 
 ## Rules the design depends on
 - **Threads:** `reactor` owns all libssh handles and chat state, so nothing needs locks; `log` exists only because stdout can block; `main` starts them and shuts down reactor, server, log in that order.
-- **`Log` is an object,** called by name: the one exception to dependencies coming through the constructor, which is how the program's `SshServer` and `Chat` come. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what a command returns.
+- **`Log` is an object,** called by name: the one exception to dependencies coming through the constructor, which is how the program's `SshServer` and `Chat` come. `chat` doesn't call `Log`: a node's log is that node's, and the chat will run on every node, so the program logs what the chat tells it.
 - **libssh callbacks only store and signal:** never send, and never run chat logic, in one. `ssh_channel_write` runs libssh's poll, so output is only queued while handling input and sent outside it.
 - **libssh behaviours** (each pinned in `ssh`, explained in `docs/architecture.md`): a session logging in stays out of the shared `ssh_event`; `SshAcceptor` sets `O_NONBLOCK` itself; after the login every other SSH request is discarded unanswered; the window takes only what fits; the input's end comes after the bytes taken with it.
 - **The server refuses every pty,** so the client stays in line mode and sends whole lines. The client's terminal holds the typed line: never clear or redraw it (except with `/rlwrap on`).
