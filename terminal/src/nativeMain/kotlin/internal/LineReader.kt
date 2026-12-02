@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc.terminal.internal
 
 import io.github.dandidev.sshc.text.Text
-import io.github.dandidev.sshc.text.TextStream
 
 internal const val MAX_LINE_LENGTH = 1024
 
@@ -29,7 +28,7 @@ internal sealed interface ReadEvent {
  * displayable text only.
  */
 internal class LineReader(private val maxLineLength: Int = MAX_LINE_LENGTH) {
-    private val stream = TextStream()
+    private val stream = Text.Stream()
     private val escapes = EscapeFilter()
     private val line = StringBuilder()
 
