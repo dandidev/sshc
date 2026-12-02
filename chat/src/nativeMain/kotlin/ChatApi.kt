@@ -26,11 +26,8 @@ public interface Chat {
     public fun takeEvents(): Map<Presence, List<ChatEvent>>
 }
 
-/**
- * Returns a new, empty chat that applies each command at once. No nick in it starts with [reservedFirst], which its
- * user keeps for lines of its own.
- */
-public fun Chat(reservedFirst: Char): Chat = LocalChat(reservedFirst)
+/** Returns a new, empty chat that applies each command at once. */
+public fun Chat(): Chat = LocalChat()
 
 /**
  * A person's stay in the chat, named by whoever sends the commands about it, so that what the chat has to say to them
@@ -57,7 +54,7 @@ public sealed interface ChatCommand {
     public data class Join(
         override val presence: Presence,
         val fingerprint: Fingerprint,
-        val wantedNick: Text,
+        val wantedNick: Nick,
         val color: NickColor,
     ) : ChatCommand
 
@@ -65,7 +62,7 @@ public sealed interface ChatCommand {
     public data class Say(override val presence: Presence, val text: String) : ChatCommand
 
     /** A wish to be called [wantedNick]. */
-    public data class ChangeNick(override val presence: Presence, val wantedNick: Text) : ChatCommand
+    public data class ChangeNick(override val presence: Presence, val wantedNick: Nick) : ChatCommand
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
     public data class ChangeColor(override val presence: Presence, val color: NickColor) : ChatCommand
@@ -120,9 +117,6 @@ public sealed interface ChatEvent {
 
 /** Why a person is not let in. */
 public sealed interface JoinRefusal {
-    /** The wanted nick isn't a nick as it is, by the [rules]. */
-    public data class NickNotAllowed(val rules: NickRules) : JoinRefusal
-
     /** The key is in the chat already: one key is one person, who is in the chat once. */
     public data object AlreadyIn : JoinRefusal
 
@@ -132,9 +126,6 @@ public sealed interface JoinRefusal {
 
 /** Why a person is not given the nick they wished for. */
 public sealed interface NickRefusal {
-    /** The wanted nick isn't a nick as it is, by the [rules]. */
-    public data class NotAllowed(val rules: NickRules) : NickRefusal
-
     /** Someone else has the wanted nick. */
     public data object Taken : NickRefusal
 
@@ -148,3 +139,35 @@ public sealed interface NickRefusal {
  * [reservedFirst].
  */
 public data class NickRules(val maxLength: Int, val reservedFirst: Char)
+
+/**
+ * A name that is a nick as it is: it shows whole, by the rule of [Text.isShown], so that two nicks can't look the same
+ * and none can act on a terminal, and it holds no byte that wasn't UTF-8; it has 1 to [MAX_LENGTH] characters; it
+ * neither starts nor ends with a space; and it doesn't start with the character its maker reserves. Nothing is tidied:
+ * a name is a nick or it is none. Made only by [ofOrNull], so one that exists is allowed; whoever takes a name in
+ * checks it, and the chat is given only nicks. A value: two are equal when their text is.
+ */
+public class Nick private constructor(private val text: Text) {
+    /** Returns the nick as a string. */
+    override fun toString(): String = text.toString()
+
+    override fun equals(other: Any?): Boolean = other is Nick && other.text == text
+
+    override fun hashCode(): Int = text.hashCode()
+
+    public companion object {
+        /** The most characters a nick may have, an emoji counting as one. */
+        public const val MAX_LENGTH: Int = 24
+
+        /** Returns [text] as a nick, or null if it isn't one as it is; none starts with [reservedFirst]. */
+        public fun ofOrNull(text: Text, reservedFirst: Char): Nick? {
+            val string = text.toString()
+            val isNick = string.isNotEmpty() && text.isShown && text.length <= MAX_LENGTH &&
+                !string.first().isWhitespace() && !string.last().isWhitespace() && string.first() != reservedFirst
+            return if (isNick) Nick(text) else null
+        }
+
+        /** Returns what a person whose name is refused is to be told of the rule, with [reservedFirst]. */
+        public fun rules(reservedFirst: Char): NickRules = NickRules(MAX_LENGTH, reservedFirst)
+    }
+}

@@ -5,7 +5,7 @@
 A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/nativeInterop/cinterop/libssh.def`, installed on the system). Treat every client as hostile.
 
 ## Where things are
-- `chat`: the chat (users, room, nick and color rules), without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
+- `chat`: the chat (users, room, whether a key is in or a nick is free) and the `Nick` type with its rule, without SSH or terminals. API: `ChatApi.kt`, `chat/README.md`.
 - `text`: what is known of text itself behind one class, `Text`, and `Text.Stream` for text that arrives in pieces: UTF-8 bytes, characters and the one rule for what may be shown, on a screen or in the log. Contract: `text/README.md`.
 - `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. Contract: `terminal/README.md`.

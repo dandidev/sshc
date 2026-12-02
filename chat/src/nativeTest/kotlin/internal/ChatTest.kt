@@ -7,7 +7,6 @@ import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.Profile
-import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -55,16 +54,8 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         say(alice, "one")
         alice.takeEvents()
-        tryJoin("ali\u0007ce", presence("evil"), fingerprint("evil"))
+        tryJoin("ALICE", presence("other"), fingerprint("other"))
         assertTrue(alice.takeEvents().isEmpty())
-    }
-
-    @Test
-    fun `a name a terminal could act on is refused and nobody hears of it`() {
-        val bob = joined("bob")
-        val evil = tryJoin("ali\u0007ce", presence("evil"), fingerprint("evil"))
-        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), evil.takeEvents())
-        assertTrue(bob.takeEvents().isEmpty())
     }
 
     @Test
@@ -103,30 +94,10 @@ class ChatTest : ChatTestBase() {
     }
 
     @Test
-    fun `a name that is no name is refused before a key that is in or a nick that is taken`() {
+    fun `a key that is in is refused before the nick is looked at`() {
         val alice = joined("alice")
-        val first = tryJoin("ali\u0007ce", presence("first"), alice.fingerprint)
-        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), first.takeEvents())
         val second = tryJoin("alice", presence("second"), alice.fingerprint)
-        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)), second.takeEvents(), "the key before the nick")
-    }
-
-    @Test
-    fun `a name that is no nick as it is is refused and not tidied`() {
-        for (name in listOf("* alice", " alice", "alice ", "ali\u200Bce", "a".repeat(MAX_NICK_LENGTH + 1), "")) {
-            val refused = tryJoin(name, presence("x"), fingerprint("x")).takeEvents()
-            assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), refused, name)
-        }
-    }
-
-    @Test
-    fun `a name with a byte that is no UTF-8 is refused as it came`() {
-        val evil = presence("evil")
-        chat.apply(ChatCommand.Join(evil, fingerprint("evil"), Text.ofBytes(byteArrayOf(0x61, 0xFF.toByte())), NickColor.RED))
-        assertEquals(
-            listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))),
-            chat.takeEvents().getValue(evil),
-        )
+        assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)), second.takeEvents())
     }
 
     @Test
@@ -166,29 +137,6 @@ class ChatTest : ChatTestBase() {
         val alice = joined("alice")
         changeNick(alice, "Alice")
         assertEquals("Alice", alice.profile.nick)
-    }
-
-    @Test
-    fun `a nick that is no nick as it is is refused and nobody hears of it`() {
-        val alice = joined("alice")
-        val bob = joined("bob")
-        alice.takeEvents()
-        changeNick(alice, "ali\u200Bce")
-        assertEquals("alice", alice.profile.nick)
-        val expected = ChatEvent.NickRefused("alice", "ali\u200Bce", NickRefusal.NotAllowed(rules))
-        assertEquals(listOf<ChatEvent>(expected), alice.takeEvents())
-        assertTrue(bob.takeEvents().isEmpty())
-    }
-
-    @Test
-    fun `a nick change is refused by the same rule as a join`() {
-        val alice = joined("alice")
-        for (name in listOf("* alice", " alice", "alice ", "a".repeat(MAX_NICK_LENGTH + 1))) {
-            changeNick(alice, name)
-            val expected = ChatEvent.NickRefused("alice", name, NickRefusal.NotAllowed(rules))
-            assertEquals(listOf<ChatEvent>(expected), alice.takeEvents(), name)
-        }
-        assertEquals("alice", alice.profile.nick)
     }
 
     @Test
@@ -241,7 +189,7 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `a newcomer gets the color the join brings`() {
-        chat.apply(ChatCommand.Join(presence("alice"), fingerprint("alice"), Text.of("alice"), NickColor.CYAN))
+        chat.apply(ChatCommand.Join(presence("alice"), fingerprint("alice"), nick("alice"), NickColor.CYAN))
         assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(Profile("alice", NickColor.CYAN))), chat.takeEvents().getValue(presence("alice")))
     }
 
@@ -250,7 +198,7 @@ class ChatTest : ChatTestBase() {
         val bob = joined("bob")
         for (command in listOf(
             ChatCommand.Say(presence("ghost"), "hi"),
-            ChatCommand.ChangeNick(presence("ghost"), Text.of("bob")),
+            ChatCommand.ChangeNick(presence("ghost"), nick("bob")),
             ChatCommand.ChangeColor(presence("ghost"), NickColor.RED),
             ChatCommand.LeaveChat(presence("ghost")),
         )) chat.apply(command)
@@ -260,12 +208,12 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `the same commands give the same state on two chats`() {
-        val chats = List(2) { Chat(reservedFirst = '*') }
+        val chats = List(2) { Chat() }
         val commands = listOf(
-            ChatCommand.Join(presence("alice"), fingerprint("alice"), Text.of("alice"), NickColor.RED),
-            ChatCommand.Join(presence("bob"), fingerprint("bob"), Text.of("bob"), NickColor.BLUE),
+            ChatCommand.Join(presence("alice"), fingerprint("alice"), nick("alice"), NickColor.RED),
+            ChatCommand.Join(presence("bob"), fingerprint("bob"), nick("bob"), NickColor.BLUE),
             ChatCommand.Say(presence("alice"), "hi"),
-            ChatCommand.ChangeNick(presence("bob"), Text.of("carol")),
+            ChatCommand.ChangeNick(presence("bob"), nick("carol")),
             ChatCommand.ChangeColor(presence("alice"), NickColor.GREEN),
             ChatCommand.LeaveChat(presence("bob")),
         )

@@ -24,7 +24,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Chat(Screen.NOTICE_MARK),
+            Chat(),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )

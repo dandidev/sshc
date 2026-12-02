@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
@@ -35,7 +35,7 @@ class VisitEndTest {
 
     // Returns the client of the person who came in.
     private fun join(username: String, client: FakeClient = ssh.client(username)): FakeClient {
-        chat.apply(ChatCommand.Join(client.id.presence(), fingerprint(username), Text.of(username), NickColor.RED))
+        chat.apply(ChatCommand.Join(client.id.presence(), fingerprint(username), nick(username), NickColor.RED))
         return client
     }
 

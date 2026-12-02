@@ -52,7 +52,7 @@ internal class Visit(
     private var profile = profile
 
     private val screen = Screen(output = server.outputTo(client), profile = { this.profile })
-    private val lineHandler = LineHandler(presence, chat, screen, pickColor)
+    private val lineHandler = LineHandler(presence, chat, screen, log, nick = { profile.nick }, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,

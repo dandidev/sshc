@@ -2,11 +2,13 @@ package io.github.dandidev.sshc.command
 
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.Notice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.text.Text
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val RANDOM_COLOR = "random"
 
@@ -19,6 +21,8 @@ internal class LineHandler(
     private val presence: Presence,
     private val chat: Chat,
     private val screen: Screen,
+    private val log: VisitLog,
+    private val nick: () -> String,
     private val pickColor: () -> NickColor,
 ) {
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
@@ -46,9 +50,15 @@ internal class LineHandler(
         }
     }
 
-    // What comes of a wish is the chat's answer, told to the person with the events.
+    // A name that is no nick needs no one else to be refused; what comes of any other wish is the chat's answer.
     private fun changeNick(wantedNick: String) {
-        chat.apply(ChatCommand.ChangeNick(presence, Text.of(wantedNick)))
+        val text = Text.of(wantedNick)
+        val nick = Nick.ofOrNull(text, Screen.NOTICE_MARK)
+        if (nick == null) {
+            log.renameNotAllowed(this.nick(), text)
+            return screen.tell(Notice.NickChangeNotAllowed(Nick.rules(Screen.NOTICE_MARK)))
+        }
+        chat.apply(ChatCommand.ChangeNick(presence, nick))
     }
 
     private fun changeColor(name: String) {

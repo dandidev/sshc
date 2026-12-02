@@ -8,6 +8,7 @@ import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.text.Text
 
 private const val NO_ERROR = "no error"
+private const val NICK_NOT_ALLOWED = "nick not allowed"
 
 /**
  * What the log is told of one person's visit, and the one home of those words: whether they came in, each wish for
@@ -26,11 +27,15 @@ internal class VisitLog(
     /** Writes that the chat refused the person for [refusal]; it quotes the [username] the person came with. */
     fun refused(refusal: JoinRefusal, username: Text) {
         val why = when (refusal) {
-            is JoinRefusal.NickNotAllowed -> "nick not allowed"
             JoinRefusal.AlreadyIn -> "already in"
             is JoinRefusal.NickTaken -> "nick taken"
         }
-        write(VisitLogEvent.JOIN, "refused, username ${Log.quoted(username)}: $why", nick = null)
+        writeRefusal(username, why)
+    }
+
+    /** Writes that the person was refused before the chat was asked, as their [username] is no nick. */
+    fun refusedName(username: Text) {
+        writeRefusal(username, NICK_NOT_ALLOWED)
     }
 
     /** Writes that the person's wish for another nick was granted, as [change] tells. */
@@ -41,11 +46,15 @@ internal class VisitLog(
     /** Writes that the person's wish for another nick was refused, as [refusal] tells. */
     fun renameRefused(refusal: ChatEvent.NickRefused) {
         val why = when (refusal.refusal) {
-            is NickRefusal.NotAllowed -> "nick not allowed"
             NickRefusal.Taken -> "nick taken"
             NickRefusal.Unchanged -> "unchanged"
         }
         write(VisitLogEvent.NICK, "not changed to ${Log.quoted(refusal.wantedNick)}: $why", nick = refusal.oldNick)
+    }
+
+    /** Writes that the wish of the person called [nick] for [wantedNick] was refused before the chat was asked, as it is no nick. */
+    fun renameNotAllowed(nick: String, wantedNick: Text) {
+        write(VisitLogEvent.NICK, "not changed to ${Log.quoted(wantedNick)}: $NICK_NOT_ALLOWED", nick)
     }
 
     /** Writes that the person, called [nick] then, left for [leaveReason]. */
@@ -58,6 +67,10 @@ internal class VisitLog(
             LeaveReason.Shutdown -> "server shutdown"
         }
         write(VisitLogEvent.LEAVE, why, nick)
+    }
+
+    private fun writeRefusal(username: Text, why: String) {
+        write(VisitLogEvent.JOIN, "refused, username ${Log.quoted(username)}: $why", nick = null)
     }
 
     private fun write(event: VisitLogEvent, message: String, nick: String?) {

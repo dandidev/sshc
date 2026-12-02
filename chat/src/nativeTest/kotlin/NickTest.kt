@@ -1,6 +1,5 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.chat
 
-import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,10 +13,16 @@ private val INVISIBLE = listOf('­', '​', '‌', '‍', '‎', '‏', '⁠', '
 private val DANGEROUS = listOf('\u0000', '\u0007', '\t', '\n', '\r', '\u001b', '\u007f', '\u0085', '\u009b', ' ', '‮', '⁦')
 
 /** The one rule for a nick: a name is a nick as it is, or it is refused; nothing is tidied. */
-class NickPolicyTest {
-    private val policy = NickPolicy(reservedFirst = '*')
+class NickTest {
+    private fun isAllowed(nick: Text, reservedFirst: Char = '*') = Nick.ofOrNull(nick, reservedFirst) != null
 
-    private fun isAllowed(nick: String) = policy.isAllowed(Text.of(nick))
+    private fun isAllowed(nick: String) = isAllowed(Text.of(nick))
+
+    @Test
+    fun `a nick is the name it was made of`() {
+        assertEquals("Őry Béla", Nick.ofOrNull(Text.of("Őry Béla"), '*').toString())
+        assertEquals(Nick.ofOrNull(Text.of("alice"), '*'), Nick.ofOrNull(Text.of("alice"), '*'))
+    }
 
     @Test
     fun `a name of visible characters is a nick as it is`() {
@@ -56,20 +61,20 @@ class NickPolicyTest {
 
     @Test
     fun `a name that held a byte that is no UTF-8 is refused`() {
-        assertFalse(policy.isAllowed(Text.ofBytes(byteArrayOf(0x61, 0xFF.toByte(), 0x62))))
-        assertFalse(policy.isAllowed(Text.of("ali�ce")), "as it can't be told from the replacement character")
+        assertFalse(isAllowed(Text.ofBytes(byteArrayOf(0x61, 0xFF.toByte(), 0x62))))
+        assertFalse(isAllowed(Text.of("ali�ce")), "as it can't be told from the replacement character")
     }
 
     @Test
     fun `a name of the most characters is a nick and one more is refused`() {
-        assertTrue(isAllowed("a".repeat(MAX_NICK_LENGTH)))
-        assertFalse(isAllowed("a".repeat(MAX_NICK_LENGTH + 1)))
+        assertTrue(isAllowed("a".repeat(Nick.MAX_LENGTH)))
+        assertFalse(isAllowed("a".repeat(Nick.MAX_LENGTH + 1)))
     }
 
     @Test
     fun `an emoji counts as one character`() {
-        assertTrue(isAllowed("a".repeat(MAX_NICK_LENGTH - 1) + "😀"))
-        assertFalse(isAllowed("a".repeat(MAX_NICK_LENGTH) + "😀"))
+        assertTrue(isAllowed("a".repeat(Nick.MAX_LENGTH - 1) + "😀"))
+        assertFalse(isAllowed("a".repeat(Nick.MAX_LENGTH) + "😀"))
     }
 
     @Test
@@ -88,13 +93,12 @@ class NickPolicyTest {
 
     @Test
     fun `the character reserved is the one given`() {
-        val other = NickPolicy(reservedFirst = '#')
-        assertFalse(other.isAllowed(Text.of("#alice")))
-        assertTrue(other.isAllowed(Text.of("*alice")))
+        assertFalse(isAllowed(Text.of("#alice"), reservedFirst = '#'))
+        assertTrue(isAllowed(Text.of("*alice"), reservedFirst = '#'))
     }
 
     @Test
     fun `the rules a refused person is told are the ones enforced`() {
-        assertEquals(NickRules(maxLength = MAX_NICK_LENGTH, reservedFirst = '#'), NickPolicy(reservedFirst = '#').rules)
+        assertEquals(NickRules(maxLength = Nick.MAX_LENGTH, reservedFirst = '#'), Nick.rules(reservedFirst = '#'))
     }
 }

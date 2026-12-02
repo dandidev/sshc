@@ -4,17 +4,16 @@ import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.NickRules
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.username
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 private const val WHO = "INFO 203.0.113.7:50001 SHA256:alice"
-private val RULES = NickRules(maxLength = 24, reservedFirst = '*')
 
 /** The words the log gets about one person's visit. */
 class VisitLogTest {
@@ -33,7 +32,7 @@ class VisitLogTest {
 
     @Test
     fun `each refusal is logged with the user name and why`() {
-        log.refused(JoinRefusal.NickNotAllowed(RULES), username("ali\u0007ce"))
+        log.refusedName(username("ali\u0007ce"))
         log.refused(JoinRefusal.AlreadyIn, username("alice"))
         log.refused(JoinRefusal.NickTaken("ALICE"), username("ALICE"))
         val expected = listOf(
@@ -48,7 +47,7 @@ class VisitLogTest {
     fun `each answer to a wish for another nick is logged with the old nick`() {
         log.renamed(ChatEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
         log.renameRefused(ChatEvent.NickRefused("alice", "bob", NickRefusal.Taken))
-        log.renameRefused(ChatEvent.NickRefused("alice", "*x", NickRefusal.NotAllowed(RULES)))
+        log.renameNotAllowed("alice", Text.of("*x"))
         log.renameRefused(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",

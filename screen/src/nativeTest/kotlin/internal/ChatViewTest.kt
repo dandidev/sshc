@@ -41,21 +41,19 @@ class ChatViewTest {
         assertEquals(listOf(FLOODING_NOTICE), text(Notice.Flooding))
         assertEquals(listOf(INPUT_OVERFLOW_NOTICE), text(Notice.InputOverflow))
         assertEquals(listOf(SHUTDOWN_NOTICE), text(Notice.ShuttingDown))
+        // The rules come with the refusal, whatever they are.
+        val rules = NickRules(maxLength = 7, reservedFirst = '#')
+        val rule = "only visible characters, at most 7, no space at either end and no # at the start"
+        assertEquals(listOf("* this name is not allowed ($rule), please connect with another one"), text(Notice.NickNotAllowed(rules)))
+        assertEquals(listOf("* this name is not allowed ($rule)"), text(Notice.NickChangeNotAllowed(rules)))
     }
 
     @Test
     fun `shows the answers to a join and to a wish`() {
         fun text(event: ChatEvent) = ChatView.show(event).plain
-        val rules = NickRules(maxLength = 7, reservedFirst = '#')
-        val rule = "only visible characters, at most 7, no space at either end and no # at the start"
-        assertEquals(
-            "* this name is not allowed ($rule), please connect with another one",
-            text(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))),
-        )
         assertEquals("* name 'alice' is taken, please connect with another one", text(ChatEvent.JoinRefused(JoinRefusal.NickTaken("alice"))))
         assertEquals(ALREADY_LOGGED_IN_NOTICE, text(ChatEvent.JoinRefused(JoinRefusal.AlreadyIn)))
         assertEquals("* name 'bob' is taken", text(ChatEvent.NickRefused("alice", "bob", NickRefusal.Taken)))
-        assertEquals("* this name is not allowed ($rule)", text(ChatEvent.NickRefused("alice", "x", NickRefusal.NotAllowed(rules))))
         assertEquals("* you are already alice", text(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged)))
         assertEquals("* color set to red", text(ChatEvent.ColorChanged(Profile("alice", NickColor.RED))))
     }
