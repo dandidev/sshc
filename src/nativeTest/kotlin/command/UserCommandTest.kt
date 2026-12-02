@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.text.Text
@@ -13,10 +13,10 @@ import kotlin.test.assertTrue
 /** How a typed line is read, and what is known of each command. */
 class UserCommandTest {
     @Test
-    fun `plain text is a message`() = assertEquals(ParsedLine.ForChat.Message("hello /nick"), parseLine("hello /nick"))
+    fun `plain text is a message`() = assertEquals(ParsedLine.ForClub.Message("hello /nick"), parseLine("hello /nick"))
 
     @Test
-    fun `a double slash sends a literal slash`() = assertEquals(ParsedLine.ForChat.Message("/etc/passwd"), parseLine("//etc/passwd"))
+    fun `a double slash sends a literal slash`() = assertEquals(ParsedLine.ForClub.Message("/etc/passwd"), parseLine("//etc/passwd"))
 
     @Test
     fun `unknown commands never become messages`() {
@@ -27,7 +27,7 @@ class UserCommandTest {
 
     @Test
     fun `a command gets its trimmed argument`() {
-        assertEquals(ParsedLine.ForChat.ChangeNick(nick("Őry Béla")), parseLine("/nick   Őry Béla "))
+        assertEquals(ParsedLine.ForClub.ChangeNick(nick("Őry Béla")), parseLine("/nick   Őry Béla "))
     }
 
     @Test
@@ -45,8 +45,8 @@ class UserCommandTest {
 
     @Test
     fun `a color is found by its name in any letter case or picked at random`() {
-        assertEquals(ParsedLine.ForChat.ChangeColor(NickColor.BLUE), parseLine("/color Blue"))
-        assertEquals(ParsedLine.ForChat.RandomColor, parseLine("/color RANDOM"))
+        assertEquals(ParsedLine.ForClub.ChangeColor(NickColor.BLUE), parseLine("/color Blue"))
+        assertEquals(ParsedLine.ForClub.RandomColor, parseLine("/color RANDOM"))
         assertEquals(
             ParsedLine.Local.Refused(LocalNotice.UnknownColor(NickColor.entries.map { it.label })),
             parseLine("/color purple"),
@@ -71,8 +71,8 @@ class UserCommandTest {
     }
 
     @Test
-    fun `what changes the chat is for the chat and the rest is answered here`() {
-        for (line in listOf("hi", "/nick bob", "/color red", "/color random")) assertIs<ParsedLine.ForChat>(parseLine(line), line)
+    fun `what changes the club is for the club and the rest is answered here`() {
+        for (line in listOf("hi", "/nick bob", "/color red", "/color random")) assertIs<ParsedLine.ForClub>(parseLine(line), line)
         for (line in listOf("/nick *x", "/width", "/width 60", "/rlwrap on", "/help", "/quit", "/foo")) {
             assertIs<ParsedLine.Local>(parseLine(line), line)
         }
@@ -108,6 +108,6 @@ class UserCommandTest {
 
     @Test
     fun `a line with an at sign is a plain message now that there are no private messages`() {
-        assertEquals(ParsedLine.ForChat.Message("@bob szia"), parseLine("@bob szia"))
+        assertEquals(ParsedLine.ForClub.Message("@bob szia"), parseLine("@bob szia"))
     }
 }

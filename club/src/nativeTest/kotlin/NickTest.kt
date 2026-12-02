@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.chat
+package io.github.dandidev.sshc.club
 
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test

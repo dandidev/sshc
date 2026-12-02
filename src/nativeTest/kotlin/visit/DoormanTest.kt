@@ -2,9 +2,9 @@ package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
-import io.github.dandidev.sshc.RecordingChat
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.RecordingClub
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.ALREADY_LOGGED_IN_NOTICE
@@ -19,9 +19,9 @@ import kotlin.time.Duration
 
 /** Who comes in: a name that is no nick is turned away at the door, anyone else is checked in by the reception. */
 class DoormanTest {
-    private val chat = RecordingChat()
+    private val club = RecordingClub()
     private val ssh = FakeSshServer()
-    private val doorman = Doorman(ssh, Reception(ssh, chat, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN }))
+    private val doorman = Doorman(ssh, Reception(ssh, club, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN }))
 
     @BeforeTest
     fun emptyTheLog() {
@@ -34,7 +34,7 @@ class DoormanTest {
     fun `a client whose name is a nick is checked in under its presence and welcomed`() {
         val client = ssh.client("alice")
         admit(client)
-        assertEquals(listOf(client.id.presence()), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.presence })
+        assertEquals(listOf(client.id.presence()), club.applied.filterIsInstance<ClubCommand.Join>().map { it.presence })
         assertTrue("Welcome, " in client.takeSentText())
         assertEquals(false, client.isClosed)
     }
@@ -46,16 +46,16 @@ class DoormanTest {
     }
 
     @Test
-    fun `a join is given to the chat with the picked color`() {
+    fun `a join is given to the club with the picked color`() {
         admit(ssh.client("alice"))
-        assertEquals(listOf(NickColor.CYAN), chat.applied.filterIsInstance<ChatCommand.Join>().map { it.color })
+        assertEquals(listOf(NickColor.CYAN), club.applied.filterIsInstance<ClubCommand.Join>().map { it.color })
     }
 
     @Test
-    fun `a name that is no nick is refused without asking the chat and told why and closed with exit status 1 and logged`() {
+    fun `a name that is no nick is refused without asking the club and told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         admit(hostile)
-        assertTrue(chat.applied.isEmpty(), "the chat was asked")
+        assertTrue(club.applied.isEmpty(), "the club was asked")
         // The notice is wider than the terminal, so it is wrapped where it had a space.
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
         assertEquals(1, hostile.closeStatus)
@@ -75,7 +75,7 @@ class DoormanTest {
     }
 
     @Test
-    fun `a key that is in the chat already is told and closed and the old client is left alone`() {
+    fun `a key that is in the club already is told and closed and the old client is left alone`() {
         val old = ssh.client("alice")
         admit(old)
         val again = ssh.client("alice")
@@ -86,13 +86,13 @@ class DoormanTest {
     }
 
     @Test
-    fun `a client the chat refuses gets no visit and what it sends is ignored`() {
-        val reception = Reception(ssh, chat, FloodGuard(clock = { Duration.ZERO }))
+    fun `a client the club refuses gets no visit and what it sends is ignored`() {
+        val reception = Reception(ssh, club, FloodGuard(clock = { Duration.ZERO }))
         val doorman = Doorman(ssh, reception)
         doorman.admit(ssh.client("bob").loggedInClient)
         val again = ssh.client("bob")
         doorman.admit(again.loggedInClient)
         reception.handle(again.sends("hello\r"))
-        assertTrue(chat.applied.none { it is ChatCommand.Say })
+        assertTrue(club.applied.none { it is ClubCommand.Say })
     }
 }

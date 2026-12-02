@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.takeLogged
@@ -19,16 +19,16 @@ private val PRESENCE = presence("butler")
 // So wide that no reply is wrapped.
 private const val WIDTH = 10_000
 
-/** What a person's typed line does to the chat and the screen. */
+/** What a person's typed line does to the club and the screen. */
 class ButlerTest {
-    private val chat = RecordingChat()
+    private val club = RecordingClub()
     private val written = StringBuilder()
     private val screen = Screen(output = { written.append(it) }).also {
         it.trySetWidth(WIDTH)
         written.clear()
     }
     private val butler = Butler(
-        chat.badgeFor(PRESENCE), screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
+        club.badgeFor(PRESENCE), screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
         pickColor = { NickColor.GREEN },
     )
 
@@ -43,62 +43,62 @@ class ButlerTest {
     private fun shown(vararg lines: String): String = lines.joinToString("") { "$it\r\n" }
 
     @Test
-    fun `a message is given to the chat and not answered`() {
+    fun `a message is given to the club and not answered`() {
         type("hello")
-        assertEquals(listOf<ChatCommand>(ChatCommand.Say(PRESENCE, "hello")), chat.applied)
+        assertEquals(listOf<ClubCommand>(ClubCommand.Say(PRESENCE, "hello")), club.applied)
         assertEquals("", takeScreen())
     }
 
     @Test
-    fun `nick and color are given to the chat`() {
+    fun `nick and color are given to the club`() {
         type("/nick ali")
         type("/color random")
-        val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeNick(PRESENCE, nick("ali")),
-            ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN),
+        val expected = listOf<ClubCommand>(
+            ClubCommand.ChangeNick(PRESENCE, nick("ali")),
+            ClubCommand.ChangeColor(PRESENCE, NickColor.GREEN),
         )
-        assertEquals(expected, chat.applied)
+        assertEquals(expected, club.applied)
     }
 
     @Test
-    fun `a name that is no nick is told with the rule and logged and gives the chat nothing`() {
+    fun `a name that is no nick is told with the rule and logged and gives the club nothing`() {
         takeLogged()
         type("/nick *x")
         val notAllowed = "* this name is not allowed (only visible characters, at most 24, no space at either end " +
             "and no * at the start)"
         assertEquals(shown(notAllowed), takeScreen())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:butler 'alice' nick not changed to '*x': nick not allowed"), takeLogged())
-        assertTrue(chat.applied.isEmpty())
+        assertTrue(club.applied.isEmpty())
     }
 
     @Test
     fun `a color is found by its name in any letter case`() {
         type("/color Blue")
         type("/color PINK")
-        val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeColor(PRESENCE, NickColor.BLUE),
-            ChatCommand.ChangeColor(PRESENCE, NickColor.PINK),
+        val expected = listOf<ClubCommand>(
+            ClubCommand.ChangeColor(PRESENCE, NickColor.BLUE),
+            ClubCommand.ChangeColor(PRESENCE, NickColor.PINK),
         )
-        assertEquals(expected, chat.applied)
+        assertEquals(expected, club.applied)
     }
 
     @Test
     fun `random is the color that was picked`() {
         type("/color RANDOM")
-        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN)), chat.applied)
+        assertEquals(listOf<ClubCommand>(ClubCommand.ChangeColor(PRESENCE, NickColor.GREEN)), club.applied)
     }
 
     @Test
-    fun `a word that is no color gets the list of colors and gives the chat nothing`() {
+    fun `a word that is no color gets the list of colors and gives the club nothing`() {
         type("/color purple")
         assertEquals(shown("* unknown color — try: red, green, yellow, blue, magenta, cyan, orange, pink"), takeScreen())
-        assertTrue(chat.applied.isEmpty())
+        assertTrue(club.applied.isEmpty())
     }
 
     @Test
-    fun `quit is the person's last line and gives the chat nothing`() {
+    fun `quit is the person's last line and gives the club nothing`() {
         assertFalse(butler.handle("/quit"))
-        assertTrue(chat.applied.isEmpty())
+        assertTrue(club.applied.isEmpty())
     }
 
     @Test
@@ -109,11 +109,11 @@ class ButlerTest {
     }
 
     @Test
-    fun `a misused and an unknown command are answered and give the chat nothing`() {
+    fun `a misused and an unknown command are answered and give the club nothing`() {
         type("/nick")
         type("/foo secret")
         assertEquals(shown("* usage: /nick <name>", "* unknown command /foo, try /help"), takeScreen())
-        assertTrue(chat.applied.isEmpty())
+        assertTrue(club.applied.isEmpty())
     }
 
     @Test

@@ -1,4 +1,4 @@
-// The chat: its rooms, users and commands. It knows nothing about SSH or screens; for which names may be shown it
+// The club: its rooms, users and commands. It knows nothing about SSH or screens; for which names may be shown it
 // uses the module text. What others may use is its contract, described in README.md.
 plugins {
     kotlin("multiplatform")

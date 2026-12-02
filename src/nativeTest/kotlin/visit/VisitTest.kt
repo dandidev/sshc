@@ -1,12 +1,12 @@
 package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.FakeSshServer
-import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.Fingerprint
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
@@ -39,7 +39,7 @@ private fun insertedAbove(vararg lines: String) =
 class VisitTest {
     private var now = Duration.ZERO
     private val ssh = FakeSshServer()
-    private val chat = RecordingChat()
+    private val club = RecordingClub()
     private val floodGuard = FloodGuard(clock = { now })
     private val alicePrompt = "\u001b[31malice\u001b[0m: "
     private val bobPrompt = "\u001b[31mbob\u001b[0m: "
@@ -52,12 +52,12 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
-            .also { chat.apply(ChatCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
+            .also { club.apply(ClubCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
             client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh,
-            chat.badgeFor(client.id.presence()), guard, pickColor = { NickColor.RED },
-        ).also { it.showEvents(chat) }
+            club.badgeFor(client.id.presence()), guard, pickColor = { NickColor.RED },
+        ).also { it.showEvents(club) }
 
         fun send(text: String) {
             leaveReason = visit.handle(client.sends(text))
@@ -69,7 +69,7 @@ class VisitTest {
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            visit.showEvents(chat)
+            visit.showEvents(club)
             return client.takeSentText()
         }
 
@@ -459,7 +459,7 @@ class VisitTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertTrue(chat.applied.none { it is ChatCommand.ChangeNick }, "a nick change after the drop reached the chat")
+        assertTrue(club.applied.none { it is ClubCommand.ChangeNick }, "a nick change after the drop reached the club")
     }
 
     @Test

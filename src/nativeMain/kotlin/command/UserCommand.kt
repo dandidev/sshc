@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.chat.Nick
-import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.club.Nick
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.text.Text
@@ -27,14 +27,14 @@ internal enum class UserCommand(
         // Trimmed already, so a space at either end can't be what refuses it.
         override fun parse(argument: String): ParsedLine {
             val wanted = Text.of(argument)
-            return nickOrNull(wanted)?.let(ParsedLine.ForChat::ChangeNick) ?: ParsedLine.Local.NickNotAllowed(wanted)
+            return nickOrNull(wanted)?.let(ParsedLine.ForClub::ChangeNick) ?: ParsedLine.Local.NickNotAllowed(wanted)
         }
     },
     COLOR("/color", "<name>", "change your color (/color $RANDOM_COLOR picks one)", needsArgument = true) {
         override fun parse(argument: String): ParsedLine {
-            if (argument.equals(RANDOM_COLOR, ignoreCase = true)) return ParsedLine.ForChat.RandomColor
+            if (argument.equals(RANDOM_COLOR, ignoreCase = true)) return ParsedLine.ForClub.RandomColor
             val color = NickColor.namedOrNull(argument) ?: return ParsedLine.Local.Refused(LocalNotice.UnknownColor(NickColor.entries.map { it.label }))
-            return ParsedLine.ForChat.ChangeColor(color)
+            return ParsedLine.ForClub.ChangeColor(color)
         }
     },
     QUIT("/quit", "", "leave (or Ctrl-C, Ctrl-D)", needsArgument = false) {
@@ -81,26 +81,26 @@ internal val HELP_ENTRIES: List<HelpEntry> =
 
 /**
  * What a typed line asks for, each argument already the value it stands for, so that whoever carries it out checks
- * nothing. It is either [ForChat], what changes the chat and every node will one day agree on, or [Local], what this
+ * nothing. It is either [ForClub], what changes the club and every node will one day agree on, or [Local], what this
  * node answers for this connection alone; a line that asks for nothing that can be done is [Local.Refused].
  */
 internal sealed interface ParsedLine {
-    /** What goes to the chat as a command. */
-    sealed interface ForChat : ParsedLine {
+    /** What goes to the club as a command. */
+    sealed interface ForClub : ParsedLine {
         /** Text for the room. */
-        data class Message(val text: String) : ForChat
+        data class Message(val text: String) : ForClub
 
         /** A wish to be called [nick]. */
-        data class ChangeNick(val nick: Nick) : ForChat
+        data class ChangeNick(val nick: Nick) : ForClub
 
         /** A wish for the color [color]. */
-        data class ChangeColor(val color: NickColor) : ForChat
+        data class ChangeColor(val color: NickColor) : ForClub
 
-        /** A wish for a color picked at random, which is picked before it goes to the chat. */
-        data object RandomColor : ForChat
+        /** A wish for a color picked at random, which is picked before it goes to the club. */
+        data object RandomColor : ForClub
     }
 
-    /** What is answered here, for this connection, and never reaches the chat. */
+    /** What is answered here, for this connection, and never reaches the club. */
     sealed interface Local : ParsedLine {
         /** A wish for [wantedNick], which is no nick as it is; kept apart from [Refused], as it is logged. */
         data class NickNotAllowed(val wantedNick: Text) : Local
@@ -130,8 +130,8 @@ internal sealed interface ParsedLine {
 
 /** Returns what [line] asks for; "//" sends a literal leading slash. */
 internal fun parseLine(line: String): ParsedLine {
-    if (!line.startsWith(COMMAND_PREFIX)) return ParsedLine.ForChat.Message(line)
-    if (line.startsWith(LITERAL_SLASH_PREFIX)) return ParsedLine.ForChat.Message(line.removePrefix(COMMAND_PREFIX))
+    if (!line.startsWith(COMMAND_PREFIX)) return ParsedLine.ForClub.Message(line)
+    if (line.startsWith(LITERAL_SLASH_PREFIX)) return ParsedLine.ForClub.Message(line.removePrefix(COMMAND_PREFIX))
     val word = line.substringBefore(ARGUMENT_SEPARATOR)
     val argument = line.substringAfter(ARGUMENT_SEPARATOR, "").trim()
     val command = UserCommand.entries.firstOrNull { it.word == word } ?: return ParsedLine.Local.Refused(LocalNotice.UnknownCommand(word))

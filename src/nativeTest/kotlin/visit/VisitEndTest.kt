@@ -2,12 +2,12 @@ package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
-import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
@@ -24,18 +24,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** What ends a visit, and what its end does, over a fake client and a real chat. */
+/** What ends a visit, and what its end does, over a fake client and a real club. */
 class VisitEndTest {
     private val ssh = FakeSshServer()
-    private val chat = RecordingChat()
+    private val club = RecordingClub()
     private val client = ssh.client("alice")
 
-    // Another person in the chat, to see what reaches it.
-    private val bob = join("bob").also { chat.takeEvents(it.id.presence()) }
+    // Another person in the club, to see what reaches it.
+    private val bob = join("bob").also { club.takeEvents(it.id.presence()) }
 
     // Returns the client of the person who came in.
     private fun join(username: String, client: FakeClient = ssh.client(username)): FakeClient {
-        chat.apply(ChatCommand.Join(client.id.presence(), fingerprint(username), nick(username), NickColor.RED))
+        club.apply(ClubCommand.Join(client.id.presence(), fingerprint(username), nick(username), NickColor.RED))
         return client
     }
 
@@ -43,15 +43,15 @@ class VisitEndTest {
         join("alice", client)
         return Visit(
             client.id, fingerprint("alice"), Profile("alice", NickColor.RED), VisitLog(client.clientAddress, fingerprint("alice")),
-            ssh, chat.badgeFor(client.id.presence()), FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
+            ssh, club.badgeFor(client.id.presence()), FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
         )
     }
 
     // The messages bob was shown since the last call.
-    private fun bobHeard(): List<String> = chat.takeEvents(bob.id.presence()).filterIsInstance<ChatEvent.Said>().map { it.text }
+    private fun bobHeard(): List<String> = club.takeEvents(bob.id.presence()).filterIsInstance<ClubEvent.Said>().map { it.text }
 
     @Test
-    fun `what the client sent reaches the chat and does not end the visit`() {
+    fun `what the client sent reaches the club and does not end the visit`() {
         val visit = connect()
         assertNull(visit.handle(client.sends("hello\r")))
         assertEquals(listOf("hello"), bobHeard())
@@ -65,9 +65,9 @@ class VisitEndTest {
     }
 
     @Test
-    fun `the chat's output is sent`() {
+    fun `the club's output is sent`() {
         val visit = connect()
-        visit.showEvents(chat)
+        visit.showEvents(club)
         assertTrue("Welcome" in client.takeSentText())
     }
 
@@ -105,11 +105,11 @@ class VisitEndTest {
     }
 
     @Test
-    fun `an end has the person leave the chat and logs why`() {
+    fun `an end has the person leave the club and logs why`() {
         val visit = connect()
         takeLogged()
         visit.end(LeaveReason.Quit)
-        assertEquals(listOf(ChatCommand.LeaveChat(visit.presence)), chat.applied.filterIsInstance<ChatCommand.LeaveChat>())
+        assertEquals(listOf(ClubCommand.LeaveClub(visit.presence)), club.applied.filterIsInstance<ClubCommand.LeaveClub>())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
     }
 

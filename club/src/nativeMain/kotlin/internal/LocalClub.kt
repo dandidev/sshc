@@ -1,43 +1,43 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.club.internal
 
-import io.github.dandidev.sshc.chat.Chat
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.JoinRefusal
-import io.github.dandidev.sshc.chat.Nick
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.Presence
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.Nick
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.NickRefusal
+import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 
 // How many of its last messages #main keeps, to show to whoever joins.
 internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
 
 /**
- * The chat held in memory: its users, its room and what needs all of them to be decided (whether a key is in, whether
+ * The club held in memory: its users, its room and what needs all of them to be decided (whether a key is in, whether
  * a nick is free). Whether a name is a nick at all its sender has checked. [apply] is the only way to change it.
  * Reactor thread only.
  */
-internal class LocalChat : Chat {
+internal class LocalClub : Club {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
     private val users = mutableMapOf<Presence, User>() // one user for each presence, and one for each key
     private val outbox = Outbox()
 
-    override fun takeEvents(): Map<Presence, List<ChatEvent>> = outbox.takeAll()
+    override fun takeEvents(): Map<Presence, List<ClubEvent>> = outbox.takeAll()
 
-    override fun apply(command: ChatCommand) {
+    override fun apply(command: ClubCommand) {
         when (command) {
-            is ChatCommand.Join -> admit(command)
-            is ChatCommand.Say -> users[command.presence]?.let { mainRoom.say(it, command.text) }
-            is ChatCommand.ChangeNick -> users[command.presence]?.let { changeNick(it, command.wantedNick) }
-            is ChatCommand.ChangeColor -> users[command.presence]?.let { changeColor(it, command.color) }
-            is ChatCommand.LeaveChat -> users[command.presence]?.let(::leave)
+            is ClubCommand.Join -> admit(command)
+            is ClubCommand.Say -> users[command.presence]?.let { mainRoom.say(it, command.text) }
+            is ClubCommand.ChangeNick -> users[command.presence]?.let { changeNick(it, command.wantedNick) }
+            is ClubCommand.ChangeColor -> users[command.presence]?.let { changeColor(it, command.color) }
+            is ClubCommand.LeaveClub -> users[command.presence]?.let(::leave)
         }
     }
 
-    // The one place that decides who comes in: a key that is in the chat already and a nick that is taken are refused,
+    // The one place that decides who comes in: a key that is in the club already and a nick that is taken are refused,
     // in that order; anyone else is a new user, welcomed, and announced to the others.
-    private fun admit(command: ChatCommand.Join) {
+    private fun admit(command: ClubCommand.Join) {
         val nick = command.wantedNick
         val refusal = when {
             command.presence in users || users.values.any { it.fingerprint == command.fingerprint } -> JoinRefusal.AlreadyIn
@@ -45,12 +45,12 @@ internal class LocalChat : Chat {
             else -> null
         }
         if (refusal != null) {
-            outbox.post(command.presence, ChatEvent.JoinRefused(refusal))
+            outbox.post(command.presence, ClubEvent.JoinRefused(refusal))
             return
         }
         val user = User(command.presence, command.fingerprint, Profile(nick.toString(), command.color), outbox)
         users[command.presence] = user
-        user.post(ChatEvent.Welcome(user.profile))
+        user.post(ClubEvent.Welcome(user.profile))
         mainRoom.join(user)
     }
 
@@ -63,16 +63,16 @@ internal class LocalChat : Chat {
             else -> null
         }
         if (refusal != null) {
-            user.post(ChatEvent.NickRefused(old, wantedNick.toString(), refusal))
+            user.post(ClubEvent.NickRefused(old, wantedNick.toString(), refusal))
             return
         }
         user.profile = user.profile.copy(nick = wantedNick.toString())
-        mainRoom.announce(ChatEvent.NickChanged(old, user.fingerprint, user.profile))
+        mainRoom.announce(ClubEvent.NickChanged(old, user.fingerprint, user.profile))
     }
 
     private fun changeColor(user: User, color: NickColor) {
         user.profile = user.profile.copy(color = color)
-        user.post(ChatEvent.ColorChanged(user.profile))
+        user.post(ClubEvent.ColorChanged(user.profile))
     }
 
     private fun leave(user: User) {
@@ -81,7 +81,7 @@ internal class LocalChat : Chat {
         outbox.discard(user.presence) // someone gone is shown nothing more
     }
 
-    // Whether someone in the chat other than [asker] has [nick], whatever the letter case.
+    // Whether someone in the club other than [asker] has [nick], whatever the letter case.
     private fun isTaken(nick: Nick, asker: User? = null): Boolean =
         users.values.any { it !== asker && it.profile.nick.equals(nick.toString(), ignoreCase = true) }
 }

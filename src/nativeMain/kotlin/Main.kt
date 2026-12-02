@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.native.ShutdownSignal
 import io.github.dandidev.sshc.ssh.SshServer
@@ -52,7 +52,7 @@ fun main(args: Array<String>) {
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
         ?: DEFAULT_MAX_CONNECTIONS
-    signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the chat
+    signal(SIGPIPE, SIG_IGN) // a closed stdout must lose the log only, not stop the club
 
     Log.start() // first, as the server logs from its start
     logUnhandledExceptions()
@@ -69,7 +69,7 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        Chat(),
+        Club(),
         clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )

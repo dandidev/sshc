@@ -1,10 +1,10 @@
 package io.github.dandidev.sshc.visitlog
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.JoinRefusal
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.NickRefusal
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.text.Text
@@ -26,7 +26,7 @@ class VisitLogTest {
 
     @Test
     fun `a person who came in is logged with their nick and key and address`() {
-        log.welcomed(ChatEvent.Welcome(Profile("alice", NickColor.RED)))
+        log.welcomed(ClubEvent.Welcome(Profile("alice", NickColor.RED)))
         assertEquals(listOf("$WHO 'alice' join accepted"), takeLogged())
     }
 
@@ -45,10 +45,10 @@ class VisitLogTest {
 
     @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
-        log.renamed(ChatEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
-        log.renameRefused(ChatEvent.NickRefused("alice", "bob", NickRefusal.Taken))
+        log.renamed(ClubEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
+        log.renameRefused(ClubEvent.NickRefused("alice", "bob", NickRefusal.Taken))
         log.renameNotAllowed("alice", Text.of("*x"))
-        log.renameRefused(ChatEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))
+        log.renameRefused(ClubEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",
             "$WHO 'alice' nick not changed to 'bob': nick taken",

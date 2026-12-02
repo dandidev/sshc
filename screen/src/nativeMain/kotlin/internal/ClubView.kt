@@ -1,11 +1,11 @@
 package io.github.dandidev.sshc.screen.internal
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.JoinRefusal
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickRefusal
-import io.github.dandidev.sshc.chat.Nick
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.NickRefusal
+import io.github.dandidev.sshc.club.Nick
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -27,26 +27,26 @@ private const val NOT_ALLOWED = "this name is not allowed (only visible characte
 internal const val ALREADY_LOGGED_IN_NOTICE = "${MARK}you are already logged in, please try again in a minute"
 
 /** The words and colors a person sees: each event, each notice, the prompt and what the screen says of itself. */
-internal object ChatView {
+internal object ClubView {
     /** Returns what stands before the text a person types: the nick of their [profile] in its color. */
     fun prompt(profile: Profile): StyledText = StyledText(colored(profile), TextSpan(": "))
 
     /** Returns the line a person sees for [event]. */
-    fun show(event: ChatEvent): StyledText = when (event) {
-        is ChatEvent.Welcome -> StyledText(TextSpan("Welcome, "), colored(event.profile), TextSpan("! Type /help for commands."))
-        is ChatEvent.Joined -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) joined"))
-        is ChatEvent.Left -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) left"))
-        is ChatEvent.Said -> StyledText(colored(event.profile), TextSpan(": ${event.text}"))
+    fun show(event: ClubEvent): StyledText = when (event) {
+        is ClubEvent.Welcome -> StyledText(TextSpan("Welcome, "), colored(event.profile), TextSpan("! Type /help for commands."))
+        is ClubEvent.Joined -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) joined"))
+        is ClubEvent.Left -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) left"))
+        is ClubEvent.Said -> StyledText(colored(event.profile), TextSpan(": ${event.text}"))
         // the fingerprint shows it's the same person
-        is ChatEvent.NickChanged -> StyledText(TextSpan("$MARK${event.oldNick} (${event.fingerprint.short}) is now "), colored(event.profile))
-        is ChatEvent.ColorChanged -> plain("${MARK}color set to ${event.profile.color.label}")
-        is ChatEvent.JoinRefused -> plain(
+        is ClubEvent.NickChanged -> StyledText(TextSpan("$MARK${event.oldNick} (${event.fingerprint.short}) is now "), colored(event.profile))
+        is ClubEvent.ColorChanged -> plain("${MARK}color set to ${event.profile.color.label}")
+        is ClubEvent.JoinRefused -> plain(
             when (val refusal = event.refusal) {
                 JoinRefusal.AlreadyIn -> ALREADY_LOGGED_IN_NOTICE
                 is JoinRefusal.NickTaken -> "${MARK}name '${refusal.nick}' is taken, please connect with another one"
             },
         )
-        is ChatEvent.NickRefused -> plain(
+        is ClubEvent.NickRefused -> plain(
             when (event.refusal) {
                 NickRefusal.Taken -> "${MARK}name '${event.wantedNick}' is taken"
                 NickRefusal.Unchanged -> "${MARK}you are already ${event.oldNick}"

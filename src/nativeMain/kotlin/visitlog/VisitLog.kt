@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.visitlog
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.JoinRefusal
-import io.github.dandidev.sshc.chat.NickRefusal
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Fingerprint
+import io.github.dandidev.sshc.club.JoinRefusal
+import io.github.dandidev.sshc.club.NickRefusal
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.text.Text
 
@@ -19,12 +19,12 @@ internal class VisitLog(
     private val address: String,
     private val fingerprint: Fingerprint,
 ) {
-    /** Writes that the chat let the person in, as [welcome] tells. */
-    fun welcomed(welcome: ChatEvent.Welcome) {
+    /** Writes that the club let the person in, as [welcome] tells. */
+    fun welcomed(welcome: ClubEvent.Welcome) {
         write(VisitLogEvent.JOIN, "accepted", nick = welcome.profile.nick)
     }
 
-    /** Writes that the chat refused the person for [refusal]; it quotes the [username] the person came with. */
+    /** Writes that the club refused the person for [refusal]; it quotes the [username] the person came with. */
     fun refused(refusal: JoinRefusal, username: Text) {
         val why = when (refusal) {
             JoinRefusal.AlreadyIn -> "already in"
@@ -33,18 +33,18 @@ internal class VisitLog(
         writeRefusal(username, why)
     }
 
-    /** Writes that the person was refused before the chat was asked, as their [username] is no nick. */
+    /** Writes that the person was refused before the club was asked, as their [username] is no nick. */
     fun refusedName(username: Text) {
         writeRefusal(username, NICK_NOT_ALLOWED)
     }
 
     /** Writes that the person's wish for another nick was granted, as [change] tells. */
-    fun renamed(change: ChatEvent.NickChanged) {
+    fun renamed(change: ClubEvent.NickChanged) {
         write(VisitLogEvent.NICK, "changed to ${Log.quoted(change.profile.nick)}", nick = change.oldNick)
     }
 
     /** Writes that the person's wish for another nick was refused, as [refusal] tells. */
-    fun renameRefused(refusal: ChatEvent.NickRefused) {
+    fun renameRefused(refusal: ClubEvent.NickRefused) {
         val why = when (refusal.refusal) {
             NickRefusal.Taken -> "nick taken"
             NickRefusal.Unchanged -> "unchanged"
@@ -52,7 +52,7 @@ internal class VisitLog(
         writeRenameRefusal(refusal.oldNick, Log.quoted(refusal.wantedNick), why)
     }
 
-    /** Writes that the wish of the person called [nick] for [wantedNick] was refused before the chat was asked, as it is no nick. */
+    /** Writes that the wish of the person called [nick] for [wantedNick] was refused before the club was asked, as it is no nick. */
     fun renameNotAllowed(nick: String, wantedNick: Text) {
         writeRenameRefusal(nick, Log.quoted(wantedNick), NICK_NOT_ALLOWED)
     }

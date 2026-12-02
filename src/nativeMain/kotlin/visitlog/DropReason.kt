@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.visitlog
 
 /**
- * The reason the server threw a person out of the chat, with the [words] the log says it in, whichever part decided
+ * The reason the server threw a person out of the club, with the [words] the log says it in, whichever part decided
  * it. A client dropped during its login is `ssh`'s to log.
  */
 internal enum class DropReason(val words: String) {

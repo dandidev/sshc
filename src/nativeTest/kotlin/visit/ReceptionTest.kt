@@ -2,8 +2,8 @@ package io.github.dandidev.sshc.visit
 
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
-import io.github.dandidev.sshc.RecordingChat
-import io.github.dandidev.sshc.chat.ChatCommand
+import io.github.dandidev.sshc.RecordingClub
+import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
@@ -20,12 +20,12 @@ import kotlin.time.Duration
 /** The visits in progress, with the doorman before them: what reaches which one, and what is left once one ends. */
 class ReceptionTest {
     private val logLines = mutableListOf<String>()
-    private val chat = RecordingChat()
+    private val club = RecordingClub()
     private val ssh = FakeSshServer()
 
     // The doorman and the reception, as the event loop joins them: a login meets the doorman first.
     private inner class House(guard: FloodGuard) {
-        private val reception = Reception(ssh, chat, guard)
+        private val reception = Reception(ssh, club, guard)
         private val doorman = Doorman(ssh, reception)
 
         fun handle(event: ConnectionEvent) {
@@ -49,18 +49,18 @@ class ReceptionTest {
 
     private fun leaves() = logged().filter { " leave " in it }
 
-    private fun said() = chat.applied.filterIsInstance<ChatCommand.Say>().map { it.text }
+    private fun said() = club.applied.filterIsInstance<ClubCommand.Say>().map { it.text }
 
-    private fun leavesApplied() = chat.applied.filterIsInstance<ChatCommand.LeaveChat>()
+    private fun leavesApplied() = club.applied.filterIsInstance<ClubCommand.LeaveClub>()
 
     private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
 
     @Test
-    fun `what a client that logged in sends reaches the chat under its own presence`() {
+    fun `what a client that logged in sends reaches the club under its own presence`() {
         val alice = loggedIn("alice")
         visits.handle(alice.sends("hello\r"))
         assertEquals(listOf("hello"), said())
-        assertEquals(listOf(alice.id.presence()), chat.applied.filterIsInstance<ChatCommand.Say>().map { it.presence })
+        assertEquals(listOf(alice.id.presence()), club.applied.filterIsInstance<ClubCommand.Say>().map { it.presence })
         assertEquals(false, alice.isClosed)
         assertEquals(emptyList(), leaves())
     }
@@ -80,7 +80,7 @@ class ReceptionTest {
     }
 
     @Test
-    fun `a refused client's input never reaches the chat`() {
+    fun `a refused client's input never reaches the club`() {
         loggedIn("bob")
         val hostile = loggedIn("ali\u0007ce")
         visits.handle(hostile.sends("hello\r"))
@@ -88,28 +88,28 @@ class ReceptionTest {
     }
 
     @Test
-    fun `a lost connection closes the visit and the person leaves the chat at once`() {
+    fun `a lost connection closes the visit and the person leaves the club at once`() {
         val alice = loggedIn("alice")
         visits.handle(alice.ends())
         assertTrue(alice.isClosed)
-        assertEquals(listOf(ChatCommand.LeaveChat(alice.id.presence())), leavesApplied())
+        assertEquals(listOf(ClubCommand.LeaveClub(alice.id.presence())), leavesApplied())
     }
 
     @Test
-    fun `a quit leaves the chat and closes the client at once`() {
+    fun `a quit leaves the club and closes the client at once`() {
         val alice = loggedIn("alice")
         visits.handle(alice.sends("/quit\r"))
         assertTrue(alice.isClosed)
         assertEquals(0, alice.closeStatus)
-        assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
+        assertEquals(1, leavesApplied().size, "the club was given a leave more than once")
     }
 
     @Test
-    fun `a drop leaves the chat at once and is logged`() {
+    fun `a drop leaves the club at once and is logged`() {
         val alice = loggedIn("alice")
         visits.handle(alice.overflows(Buffer.OUTPUT))
         assertTrue(alice.isClosed)
-        assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
+        assertEquals(1, leavesApplied().size, "the club was given a leave more than once")
         assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave dropped, not reading", leaves().single())
     }
 
@@ -135,7 +135,7 @@ class ReceptionTest {
     }
 
     @Test
-    fun `a shutdown logs a leave for every visit and has each person leave the chat`() {
+    fun `a shutdown logs a leave for every visit and has each person leave the club`() {
         loggedIn("alice")
         loggedIn("bob")
         visits.shutDown()

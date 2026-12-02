@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.chat.Chat
+import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
@@ -24,7 +24,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Chat(),
+            Club(),
             clock = { now },
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
@@ -40,7 +40,7 @@ class EventLoopTest {
     private fun logged(): List<String> = logLines.also { it += takeLogged() }
 
     @Test
-    fun `a client whose login is done joins the chat in that round`() {
+    fun `a client whose login is done joins the club in that round`() {
         val alice = server.client("alice")
         server.rounds += { server.events += alice.loggedIn }
         server.rounds += { assertTrue("Welcome" in alice.takeSentText(), "welcomed in the first round") }
@@ -48,7 +48,7 @@ class EventLoopTest {
     }
 
     @Test
-    fun `a client with a name the chat refuses is told why and dropped`() {
+    fun `a client with a name the club refuses is told why and dropped`() {
         val hostile = server.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")

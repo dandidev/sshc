@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.chat.ChatCommand
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.Presence
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.visit.Badge
@@ -10,8 +10,8 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and
- * this carries it out, sending what changes the chat with their [badge] and adjusting the person's [screen], or telling them why nothing is done. A
- * wish for a name that is no nick is answered here and told to the [log] with the person's [nick]; what the chat
+ * this carries it out, sending what changes the club with their [badge] and adjusting the person's [screen], or telling them why nothing is done. A
+ * wish for a name that is no nick is answered here and told to the [log] with the person's [nick]; what the club
  * answers is not its to tell. Whatever is random it decides with [pickColor]. Reactor thread only.
  */
 internal class Butler(
@@ -23,7 +23,7 @@ internal class Butler(
 ) {
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
     fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
-        is ParsedLine.ForChat -> {
+        is ParsedLine.ForClub -> {
             badge.send(commandOf(parsed))
             true
         }
@@ -31,11 +31,11 @@ internal class Butler(
     }
 
     // The command, for the presence the badge gives it.
-    private fun commandOf(parsed: ParsedLine.ForChat): (Presence) -> ChatCommand = when (parsed) {
-        is ParsedLine.ForChat.Message -> { presence -> ChatCommand.Say(presence, parsed.text) }
-        is ParsedLine.ForChat.ChangeNick -> { presence -> ChatCommand.ChangeNick(presence, parsed.nick) }
-        is ParsedLine.ForChat.ChangeColor -> { presence -> ChatCommand.ChangeColor(presence, parsed.color) }
-        ParsedLine.ForChat.RandomColor -> pickColor().let { color -> { presence -> ChatCommand.ChangeColor(presence, color) } }
+    private fun commandOf(parsed: ParsedLine.ForClub): (Presence) -> ClubCommand = when (parsed) {
+        is ParsedLine.ForClub.Message -> { presence -> ClubCommand.Say(presence, parsed.text) }
+        is ParsedLine.ForClub.ChangeNick -> { presence -> ClubCommand.ChangeNick(presence, parsed.nick) }
+        is ParsedLine.ForClub.ChangeColor -> { presence -> ClubCommand.ChangeColor(presence, parsed.color) }
+        ParsedLine.ForClub.RandomColor -> pickColor().let { color -> { presence -> ClubCommand.ChangeColor(presence, color) } }
     }
 
     // Returns false if the person asked to go.

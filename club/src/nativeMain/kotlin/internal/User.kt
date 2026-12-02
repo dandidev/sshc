@@ -1,12 +1,12 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.club.internal
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.Presence
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Fingerprint
+import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 
 /**
- * A person in the chat. It decides nothing: the chat does. What is for them goes to the [outbox] under their
+ * A person in the club. It decides nothing: the club does. What is for them goes to the [outbox] under their
  * [presence].
  */
 internal class User(
@@ -21,7 +21,7 @@ internal class User(
     var profile: Profile = profile
 
     /** Queues [event] for the person. */
-    fun post(event: ChatEvent) {
+    fun post(event: ClubEvent) {
         outbox.post(presence, event)
     }
 }

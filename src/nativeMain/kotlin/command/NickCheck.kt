@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.chat.Nick
+import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.text.Text
 

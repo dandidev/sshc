@@ -1,10 +1,10 @@
-package io.github.dandidev.sshc.chat.internal
+package io.github.dandidev.sshc.club.internal
 
-import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Fingerprint
-import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.Presence
-import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Fingerprint
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,12 +16,12 @@ class RoomTest {
     private val room = Room(historyMessages = HISTORY_MESSAGES)
 
     private val outbox = Outbox()
-    private val shown = mutableMapOf<Presence, MutableList<ChatEvent>>()
+    private val shown = mutableMapOf<Presence, MutableList<ClubEvent>>()
 
     private fun user(nick: String) = User(presence(nick), fingerprint(nick), Profile(nick, NickColor.RED), outbox)
 
     // What the room has posted for [user] since the last call.
-    private fun User.takeEvents(): List<ChatEvent> {
+    private fun User.takeEvents(): List<ClubEvent> {
         for ((key, events) in outbox.takeAll()) shown.getOrPut(key) { mutableListOf() } += events
         return shown.remove(presence).orEmpty()
     }
@@ -34,7 +34,7 @@ class RoomTest {
         val bob = user("bob")
         room.join(bob)
         assertTrue(bob.takeEvents().isEmpty())
-        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
     }
 
     @Test
@@ -44,7 +44,7 @@ class RoomTest {
         alice.takeEvents()
         room.say(alice, "hi")
         assertTrue(alice.takeEvents().isEmpty())
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "hi")), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Said(alice.profile, "hi")), bob.takeEvents())
     }
 
     @Test
@@ -52,10 +52,10 @@ class RoomTest {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        val event = ChatEvent.NickChanged("alice", alice.fingerprint, alice.profile)
+        val event = ClubEvent.NickChanged("alice", alice.fingerprint, alice.profile)
         room.announce(event)
-        assertEquals(listOf<ChatEvent>(event), alice.takeEvents())
-        assertEquals(listOf<ChatEvent>(event), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(event), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(event), bob.takeEvents())
     }
 
     @Test
@@ -64,7 +64,7 @@ class RoomTest {
         val bob = joined("bob")
         room.leave(alice)
         room.leave(alice)
-        assertEquals(1, bob.takeEvents().count { it is ChatEvent.Left })
+        assertEquals(1, bob.takeEvents().count { it is ClubEvent.Left })
     }
 
     @Test
@@ -74,7 +74,7 @@ class RoomTest {
         alice.profile = alice.profile.copy(nick = "carol")
         room.say(alice, "two")
         assertEquals(
-            listOf(ChatEvent.Said(Profile("alice", NickColor.RED), "one"), ChatEvent.Said(Profile("carol", NickColor.RED), "two")),
+            listOf(ClubEvent.Said(Profile("alice", NickColor.RED), "one"), ClubEvent.Said(Profile("carol", NickColor.RED), "two")),
             room.history,
         )
     }
@@ -102,8 +102,8 @@ class RoomTest {
         room.say(alice, "two")
         val bob = user("bob")
         room.join(bob)
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(alice.profile, "one"), ChatEvent.Said(alice.profile, "two")), bob.takeEvents())
-        assertEquals(listOf<ChatEvent>(ChatEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Said(alice.profile, "one"), ClubEvent.Said(alice.profile, "two")), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Joined(bob.profile, bob.fingerprint)), alice.takeEvents())
     }
 
     @Test
@@ -119,7 +119,7 @@ class RoomTest {
         repeat(HISTORY_MESSAGES + 3) { room.say(alice, "m$it") }
         val bob = user("bob")
         room.join(bob)
-        assertEquals((3..<HISTORY_MESSAGES + 3).map { "m$it" }, bob.takeEvents().filterIsInstance<ChatEvent.Said>().map { it.text })
+        assertEquals((3..<HISTORY_MESSAGES + 3).map { "m$it" }, bob.takeEvents().filterIsInstance<ClubEvent.Said>().map { it.text })
     }
 
     @Test
@@ -129,6 +129,6 @@ class RoomTest {
         alice.profile = alice.profile.copy(nick = "carol")
         val bob = user("bob")
         room.join(bob)
-        assertEquals(listOf<ChatEvent>(ChatEvent.Said(Profile("alice", NickColor.RED), "before")), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Said(Profile("alice", NickColor.RED), "before")), bob.takeEvents())
     }
 }
