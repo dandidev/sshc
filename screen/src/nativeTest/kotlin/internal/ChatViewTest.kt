@@ -9,7 +9,7 @@ import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.Notice
-import io.github.dandidev.sshc.terminal.Span
+import io.github.dandidev.sshc.terminal.TextSpan
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
 import kotlin.test.Test
@@ -18,16 +18,16 @@ import kotlin.test.assertEquals
 /** The words and colors a person sees for each chat event, notice and prompt. */
 class ChatViewTest {
     private val alice = Profile("alice", NickColor.RED)
-    private val name = Span("alice", TextColor.RED)
+    private val name = TextSpan("alice", TextColor.RED)
     private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg", short = "atfHV/ye")
 
     @Test
     fun `shows every event`() {
-        assertEquals(StyledText(Span("Welcome, "), name, Span("! Type /help for commands.")), ChatView.show(ChatEvent.Welcome(alice)))
-        assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) joined")), ChatView.show(ChatEvent.Joined(alice, fingerprint)))
-        assertEquals(StyledText(Span("* "), name, Span(" (atfHV/ye) left")), ChatView.show(ChatEvent.Left(alice, fingerprint)))
-        assertEquals(StyledText(name, Span(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
-        assertEquals(StyledText(Span("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.NickChanged("old", fingerprint, alice)))
+        assertEquals(StyledText(TextSpan("Welcome, "), name, TextSpan("! Type /help for commands.")), ChatView.show(ChatEvent.Welcome(alice)))
+        assertEquals(StyledText(TextSpan("* "), name, TextSpan(" (atfHV/ye) joined")), ChatView.show(ChatEvent.Joined(alice, fingerprint)))
+        assertEquals(StyledText(TextSpan("* "), name, TextSpan(" (atfHV/ye) left")), ChatView.show(ChatEvent.Left(alice, fingerprint)))
+        assertEquals(StyledText(name, TextSpan(": hi")), ChatView.show(ChatEvent.Said(alice, "hi")))
+        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ChatView.show(ChatEvent.NickChanged("old", fingerprint, alice)))
     }
 
     @Test
@@ -69,7 +69,7 @@ class ChatViewTest {
 
     @Test
     fun `the prompt is the colored nick and a colon`() {
-        assertEquals(StyledText(name, Span(": ")), ChatView.prompt(alice))
+        assertEquals(StyledText(name, TextSpan(": ")), ChatView.prompt(alice))
     }
 
     @Test

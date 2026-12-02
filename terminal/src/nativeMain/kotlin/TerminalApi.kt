@@ -10,6 +10,9 @@ import io.github.dandidev.sshc.terminal.internal.containsLineEnd
 import io.github.dandidev.sshc.terminal.internal.insertAboveTypedLine
 import io.github.dandidev.sshc.terminal.internal.wrapToWidth
 
+// The API of the module `terminal`: the only file that declares anything public. Lines go in as [StyledText] to a
+// [Terminal], which alone turns colors into terminal codes; only the module `screen` uses it.
+
 private const val DEFAULT_WIDTH = 80
 
 // A narrow width only costs the user who asks for it more rows; the upper limit only guards the parsing.
@@ -149,4 +152,26 @@ private fun ansiOf(color: TextColor): String = when (color) {
     TextColor.CYAN -> "\u001b[36m"
     TextColor.ORANGE -> "\u001b[38;5;208m" // 256-color palette
     TextColor.PINK -> "\u001b[38;5;213m"
+}
+
+/** The colors a terminal shows text in. */
+public enum class TextColor {
+    RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, ORANGE, PINK,
+}
+
+/** A piece of text in [color], or in the terminal's own color when that's null. */
+public data class TextSpan(val text: String, val color: TextColor? = null)
+
+/** A line of text with colors but no terminal codes, as only the [Terminal] turns colors into codes. */
+public class StyledText(public val spans: List<TextSpan>) {
+    public constructor(vararg spans: TextSpan) : this(spans.toList())
+
+    /** The text without its colors. */
+    public val plain: String get() = spans.joinToString("") { it.text }
+
+    override fun equals(other: Any?): Boolean = other is StyledText && other.spans == spans
+
+    override fun hashCode(): Int = spans.hashCode()
+
+    override fun toString(): String = spans.toString()
 }
