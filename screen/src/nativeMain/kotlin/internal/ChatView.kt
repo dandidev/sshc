@@ -38,15 +38,12 @@ internal object ChatView {
         is ChatEvent.ColorChanged -> plain("${MARK}color set to ${event.profile.color.label}")
         is ChatEvent.JoinRefused -> plain(
             when (val refusal = event.refusal) {
-                is JoinRefusal.NickNotAllowed -> "$MARK${notAllowed(refusal.rules)}, please connect with another one"
                 JoinRefusal.AlreadyIn -> ALREADY_LOGGED_IN_NOTICE
                 is JoinRefusal.NickTaken -> "${MARK}name '${refusal.nick}' is taken, please connect with another one"
             },
         )
-        // the wanted name isn't shown back when it is no nick: what makes it none may be what can't be seen
         is ChatEvent.NickRefused -> plain(
-            when (val refusal = event.refusal) {
-                is NickRefusal.NotAllowed -> "$MARK${notAllowed(refusal.rules)}"
+            when (event.refusal) {
                 NickRefusal.Taken -> "${MARK}name '${event.wantedNick}' is taken"
                 NickRefusal.Unchanged -> "${MARK}you are already ${event.oldNick}"
             },
@@ -62,6 +59,9 @@ internal object ChatView {
         Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
         Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
         Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
+        is Notice.NickNotAllowed -> listOf(plain("$MARK${notAllowed(notice.rules)}, please connect with another one"))
+        // the name isn't shown back: what makes it no nick may be what can't be seen
+        is Notice.NickChangeNotAllowed -> listOf(plain("$MARK${notAllowed(notice.rules)}"))
         Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
     }
 

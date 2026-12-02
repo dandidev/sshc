@@ -5,7 +5,6 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.native.ShutdownSignal
-import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
@@ -70,7 +69,7 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        Chat(reservedFirst = Screen.NOTICE_MARK),
+        Chat(),
         clock,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )

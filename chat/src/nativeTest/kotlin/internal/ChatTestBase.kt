@@ -5,7 +5,7 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
-import io.github.dandidev.sshc.chat.NickRules
+import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.text.Text
@@ -13,15 +13,15 @@ import io.github.dandidev.sshc.text.Text
 /** Returns the fingerprint of the key of the user called [name]. */
 internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
 
+/** Returns [name] as a nick, which it must be. */
+internal fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), reservedFirst = '*')) { name }
+
 /** Returns the presence of the user called [name]. */
 internal fun presence(name: String) = Presence(name.hashCode().toLong())
 
 /** What the tests of the chat share: a chat, the users as a test follows them, and the commands every test applies. */
 abstract class ChatTestBase {
-    internal val chat = Chat(reservedFirst = '*')
-
-    /** What the chat tells someone it refuses a name. */
-    protected val rules = NickRules(MAX_NICK_LENGTH, reservedFirst = '*')
+    internal val chat = Chat()
     private val pending = mutableMapOf<Presence, MutableList<ChatEvent>>()
     private val profiles = mutableMapOf<Presence, Profile>()
     private val fingerprints = mutableMapOf<Presence, Fingerprint>()
@@ -64,7 +64,7 @@ abstract class ChatTestBase {
         fingerprint: Fingerprint = fingerprint(wantedNick),
     ): Person {
         fingerprints[presence] = fingerprint
-        chat.apply(ChatCommand.Join(presence, fingerprint, Text.of(wantedNick), NickColor.RED))
+        chat.apply(ChatCommand.Join(presence, fingerprint, nick(wantedNick), NickColor.RED))
         return Person(presence, fingerprint)
     }
 
@@ -81,7 +81,7 @@ abstract class ChatTestBase {
     protected fun leave(user: Person) = chat.apply(ChatCommand.LeaveChat(user.presence))
 
     protected fun changeNick(user: Person, wantedNick: String) =
-        chat.apply(ChatCommand.ChangeNick(user.presence, Text.of(wantedNick)))
+        chat.apply(ChatCommand.ChangeNick(user.presence, nick(wantedNick)))
 
     protected fun changeColor(user: Person, color: NickColor) =
         chat.apply(ChatCommand.ChangeColor(user.presence, color))

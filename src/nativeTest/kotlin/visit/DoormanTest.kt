@@ -53,9 +53,10 @@ class DoormanTest {
     }
 
     @Test
-    fun `a refused name is told why and closed with exit status 1 and logged`() {
+    fun `a name that is no nick is refused without asking the chat and told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         assertNull(admit(hostile))
+        assertTrue(chat.applied.isEmpty(), "the chat was asked")
         // The notice is wider than the terminal, so it is wrapped where it had a space.
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
         assertEquals(1, hostile.closeStatus)

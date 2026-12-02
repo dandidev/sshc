@@ -1,7 +1,7 @@
 package io.github.dandidev.sshc.visit
 
-import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.NickColor
@@ -17,7 +17,7 @@ class ChatEventsTest {
     private val chat = RecordingChat()
     private val events = ChatEvents(chat)
 
-    private fun join(name: String) = chat.apply(ChatCommand.Join(presence(name), fingerprint(name), Text.of(name), NickColor.RED))
+    private fun join(name: String) = chat.apply(ChatCommand.Join(presence(name), fingerprint(name), nick(name), NickColor.RED))
 
     @Test
     fun `one person's events are taken and the others' are kept`() {

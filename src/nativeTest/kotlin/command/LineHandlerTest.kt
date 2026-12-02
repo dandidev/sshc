@@ -1,10 +1,13 @@
 package io.github.dandidev.sshc.command
 
-import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.RecordingChat
+import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
+import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.visitlog.VisitLog
 import io.github.dandidev.sshc.screen.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +27,10 @@ class LineHandlerTest {
         it.trySetWidth(WIDTH)
         written.clear()
     }
-    private val handler = LineHandler(PRESENCE, chat, screen, pickColor = { NickColor.GREEN })
+    private val handler = LineHandler(
+        PRESENCE, chat, screen, VisitLog("203.0.113.7:50001", fingerprint("linehandler")), nick = { "alice" },
+        pickColor = { NickColor.GREEN },
+    )
 
     private fun type(line: String) {
         assertTrue(handler.handle(line), "'$line' ended the visit")
@@ -48,10 +54,21 @@ class LineHandlerTest {
         type("/nick ali")
         type("/color random")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeNick(PRESENCE, Text.of("ali")),
+            ChatCommand.ChangeNick(PRESENCE, nick("ali")),
             ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN),
         )
         assertEquals(expected, chat.applied)
+    }
+
+    @Test
+    fun `a name that is no nick is told with the rule and logged and gives the chat nothing`() {
+        takeLogged()
+        type("/nick *x")
+        val notAllowed = "* this name is not allowed (only visible characters, at most 24, no space at either end " +
+            "and no * at the start)"
+        assertEquals(shown(notAllowed), takeScreen())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:linehandler 'alice' nick not changed to '*x': nick not allowed"), takeLogged())
+        assertTrue(chat.applied.isEmpty())
     }
 
     @Test

@@ -4,13 +4,15 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.visit.ChatEvents
 import io.github.dandidev.sshc.visit.Visit
 
 /** A real chat that notes what it is given; its [events] give one user's at a time, as a test shows one visit at a time. */
-internal class RecordingChat(private val chat: Chat = Chat(Screen.NOTICE_MARK)) : Chat by chat {
+internal class RecordingChat(private val chat: Chat = Chat()) : Chat by chat {
     /** The commands given to the chat, oldest first. */
     val applied = mutableListOf<ChatCommand>()
 
@@ -31,6 +33,9 @@ internal fun Visit.showEvents(chat: RecordingChat) {
     val events = chat.takeEvents(presence)
     if (events.isNotEmpty()) show(events)
 }
+
+/** Returns [name] as a nick, which it must be. */
+internal fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), Screen.NOTICE_MARK)) { name }
 
 /** Returns the fingerprint of the key that [name] logs in with, as [FakeClient] has it. */
 internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
