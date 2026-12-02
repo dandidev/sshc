@@ -7,8 +7,8 @@ import io.github.dandidev.sshc.chat.internal.LocalChat
 // terminals or SSH.
 
 /**
- * A chat: changes go in as [ChatCommand]s, what happened to the users comes out through [takeEvents], and a user is
- * named by the fingerprint of their key. A deterministic state machine that never calls its user back; an interface,
+ * A chat: changes go in as [ChatCommand]s, what happened to the users comes out through [takeEvents], and whoever is
+ * in it is named by a [Presence]. A deterministic state machine that never calls its user back; an interface,
  * so that something else can stand before it. Reactor thread only.
  */
 public interface Chat {
@@ -20,13 +20,13 @@ public interface Chat {
     public fun apply(command: ChatCommand): CommandOutcome
 
     /**
-     * Returns the events not taken yet, by the fingerprint of the user they are to be shown to, each user's oldest
-     * first, and empties them. Nothing is kept for someone who has left.
+     * Returns the events not taken yet, by the presence they are to be shown to, each one's oldest first, and empties
+     * them. Nothing is kept for someone who has left.
      */
-    public fun takeEvents(): Map<Fingerprint, List<ChatEvent>>
+    public fun takeEvents(): Map<Presence, List<ChatEvent>>
 
-    /** Returns how the user with the key [fingerprint] appears now, or null if they aren't in the chat. */
-    public fun profileOrNull(fingerprint: Fingerprint): Profile?
+    /** Returns how the person in the chat as [presence] appears now, or null if they aren't in it. */
+    public fun profileOrNull(presence: Presence): Profile?
 }
 
 /**
@@ -34,6 +34,12 @@ public interface Chat {
  * user keeps for lines of its own.
  */
 public fun Chat(reservedFirst: Char): Chat = LocalChat(reservedFirst)
+
+/**
+ * A person's stay in the chat, named by whoever sends the commands about it, so that what the chat has to say to them
+ * reaches them and no one else with the same key. A type of its own, so that it can't be mistaken for anything else.
+ */
+public value class Presence(public val number: Long)
 
 /**
  * The fingerprint of a user's key, [text], which names the user in the chat: one key is one person, and [short] is the
@@ -47,27 +53,28 @@ public data class Fingerprint(val text: String, val short: String)
  * get the same state. Whatever is random or depends on time comes in the command; [Chat.apply] adds none.
  */
 public sealed interface ChatCommand {
-    /** The fingerprint of the key of the user the command is about. */
-    public val fingerprint: Fingerprint
+    /** The presence of the person the command is about. */
+    public val presence: Presence
 
-    /** A person asks to come in as [wantedNick] with the color [color]; see [Admission]. */
+    /** A person with the key [fingerprint] asks to come in as [wantedNick] with the color [color]; see [Admission]. */
     public data class Join(
-        override val fingerprint: Fingerprint,
+        override val presence: Presence,
+        val fingerprint: Fingerprint,
         val wantedNick: String,
         val color: NickColor,
     ) : ChatCommand
 
     /** A message for the room. */
-    public data class Say(override val fingerprint: Fingerprint, val text: String) : ChatCommand
+    public data class Say(override val presence: Presence, val text: String) : ChatCommand
 
     /** A wish to be called [wantedNick]. */
-    public data class ChangeNick(override val fingerprint: Fingerprint, val wantedNick: String) : ChatCommand
+    public data class ChangeNick(override val presence: Presence, val wantedNick: String) : ChatCommand
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
-    public data class ChangeColor(override val fingerprint: Fingerprint, val color: NickColor) : ChatCommand
+    public data class ChangeColor(override val presence: Presence, val color: NickColor) : ChatCommand
 
     /** The person is gone from the chat: they quit, were thrown out or lost their connection. */
-    public data class LeaveChat(override val fingerprint: Fingerprint) : ChatCommand
+    public data class LeaveChat(override val presence: Presence) : ChatCommand
 }
 
 /**

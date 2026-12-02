@@ -30,7 +30,7 @@ internal class Doorman(
     fun admitOrNull(client: Client): Visit? {
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
         val log = VisitLog(client.address, fingerprint)
-        val admission = chat.apply(ChatCommand.Join(fingerprint, client.username.toString(), pickColor()))
+        val admission = chat.apply(ChatCommand.Join(client.id.presence(), fingerprint, client.username.toString(), pickColor()))
         check(admission is Admission) { "a join is answered with an admission" }
         log.joined(admission, client.username)
         val refusal = when (admission) {

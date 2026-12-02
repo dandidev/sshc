@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
+import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 
 /**
@@ -9,6 +10,8 @@ import io.github.dandidev.sshc.chat.Profile
  * runs when the first event waits, so whoever shows them is told once however many follow.
  */
 internal class User(
+    /** The name of the person's stay, which the events of the user are addressed to. */
+    val presence: Presence,
     /** The fingerprint of the key that identifies the person. */
     val fingerprint: Fingerprint,
     profile: Profile,

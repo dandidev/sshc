@@ -50,7 +50,7 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
-            .also { chat.apply(ChatCommand.Join(it, nick, NickColor.RED)) }
+            .also { chat.apply(ChatCommand.Join(client.id.presence(), it, nick, NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
             client.id, fingerprint, VisitLog(client.clientAddress, fingerprint), ssh, chat, guard,
@@ -325,7 +325,7 @@ class VisitTest {
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' nick not changed to 'ali\\xe2\\x80\\x8bce': nick not allowed"),
             takeLogged(),
         )
-        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
+        assertEquals("alice", chat.profileOrNull(alice.client.id.presence())?.nick)
     }
 
     @Test
@@ -459,7 +459,7 @@ class VisitTest {
         val alice = Client("alice")
         Client("bob").read()
         alice.send((1..MESSAGE_BURST + MAX_REFUSED_IN_A_ROW).joinToString("") { "m$it\n" } + "/nick evil\n")
-        assertEquals("alice", chat.profileOrNull(alice.fingerprint)?.nick)
+        assertEquals("alice", chat.profileOrNull(alice.client.id.presence())?.nick)
     }
 
     @Test

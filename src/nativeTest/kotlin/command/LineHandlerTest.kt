@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.chat.Admission
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.fingerprint
+import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.visitlog.VisitLog
@@ -15,6 +16,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
+private val PRESENCE = presence("linehandler")
 private val FINGERPRINT = fingerprint("linehandler")
 
 // So wide that no reply is wrapped.
@@ -26,14 +28,14 @@ class LineHandlerTest {
     private val written = StringBuilder()
     private val screen = Screen(output = { written.append(it) }).also { it.trySetWidth(WIDTH) }
     private val handler = LineHandler(
-        FINGERPRINT, chat, screen, VisitLog("203.0.113.7:50001", FINGERPRINT),
+        PRESENCE, chat, screen, VisitLog("203.0.113.7:50001", FINGERPRINT),
         pickColor = { NickColor.GREEN },
     )
-    private val profile get() = checkNotNull(chat.profileOrNull(FINGERPRINT))
+    private val profile get() = checkNotNull(chat.profileOrNull(PRESENCE))
 
     @BeforeTest
     fun join() {
-        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(FINGERPRINT, "alice", NickColor.RED)))
+        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(PRESENCE, FINGERPRINT, "alice", NickColor.RED)))
         chat.applied.clear()
         takeLogged()
         written.clear()
@@ -52,7 +54,7 @@ class LineHandlerTest {
     @Test
     fun `a message is given to the chat and not answered`() {
         type("hello")
-        assertEquals(listOf<ChatCommand>(ChatCommand.Say(FINGERPRINT, "hello")), chat.applied)
+        assertEquals(listOf<ChatCommand>(ChatCommand.Say(PRESENCE, "hello")), chat.applied)
         assertEquals("", takeScreen())
     }
 
@@ -61,8 +63,8 @@ class LineHandlerTest {
         type("/nick ali")
         type("/color random")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeNick(FINGERPRINT, "ali"),
-            ChatCommand.ChangeColor(FINGERPRINT, NickColor.GREEN),
+            ChatCommand.ChangeNick(PRESENCE, "ali"),
+            ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN),
         )
         assertEquals(expected, chat.applied)
         assertEquals("ali", profile.nick)
@@ -83,7 +85,7 @@ class LineHandlerTest {
 
     @Test
     fun `each nick that stays is answered with why`() {
-        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(fingerprint("bob"), "bob", NickColor.BLUE)))
+        assertIs<Admission.Admitted>(chat.apply(ChatCommand.Join(presence("bob"), fingerprint("bob"), "bob", NickColor.BLUE)))
         type("/nick BOB")
         type("/nick * alice")
         type("/nick alice")
@@ -94,7 +96,7 @@ class LineHandlerTest {
 
     @Test
     fun `a nick wish of someone no longer in the chat is neither answered nor logged`() {
-        chat.apply(ChatCommand.LeaveChat(FINGERPRINT))
+        chat.apply(ChatCommand.LeaveChat(PRESENCE))
         type("/nick ali")
         assertEquals("", takeScreen())
         assertEquals(emptyList(), takeLogged())
@@ -111,8 +113,8 @@ class LineHandlerTest {
         type("/color Blue")
         type("/color PINK")
         val expected = listOf<ChatCommand>(
-            ChatCommand.ChangeColor(FINGERPRINT, NickColor.BLUE),
-            ChatCommand.ChangeColor(FINGERPRINT, NickColor.PINK),
+            ChatCommand.ChangeColor(PRESENCE, NickColor.BLUE),
+            ChatCommand.ChangeColor(PRESENCE, NickColor.PINK),
         )
         assertEquals(expected, chat.applied)
     }
@@ -120,7 +122,7 @@ class LineHandlerTest {
     @Test
     fun `random is the color that was picked`() {
         type("/color RANDOM")
-        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor(FINGERPRINT, NickColor.GREEN)), chat.applied)
+        assertEquals(listOf<ChatCommand>(ChatCommand.ChangeColor(PRESENCE, NickColor.GREEN)), chat.applied)
     }
 
     @Test

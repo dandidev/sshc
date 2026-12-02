@@ -8,7 +8,6 @@ import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
-import io.github.dandidev.sshc.fingerprint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +40,7 @@ class VisitRegistryTest {
 
     private fun leavesApplied() = chat.applied.filterIsInstance<ChatCommand.LeaveChat>()
 
-    private fun isInChat(name: String) = chat.profileOrNull(fingerprint(name)) != null
+    private fun isInChat(client: FakeClient) = chat.profileOrNull(client.id.presence()) != null
 
     private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
 
@@ -81,15 +80,15 @@ class VisitRegistryTest {
         val alice = loggedIn("alice")
         visits.handle(alice.ends())
         assertTrue(alice.isClosed)
-        assertTrue(!isInChat("alice"), "the person is still in the chat")
-        assertEquals(listOf(ChatCommand.LeaveChat(fingerprint("alice"))), leavesApplied())
+        assertTrue(!isInChat(alice), "the person is still in the chat")
+        assertEquals(listOf(ChatCommand.LeaveChat(alice.id.presence())), leavesApplied())
     }
 
     @Test
     fun `a quit leaves the chat and closes the client at once`() {
         val alice = loggedIn("alice")
         visits.handle(alice.sends("/quit\r"))
-        assertTrue(!isInChat("alice"), "the person is still in the chat")
+        assertTrue(!isInChat(alice), "the person is still in the chat")
         assertTrue(alice.isClosed)
         assertEquals(0, alice.closeStatus)
         assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
@@ -100,7 +99,7 @@ class VisitRegistryTest {
         val alice = loggedIn("alice")
         visits.handle(alice.overflows(Buffer.OUTPUT))
         assertTrue(alice.isClosed)
-        assertTrue(!isInChat("alice"), "the person is still in the chat")
+        assertTrue(!isInChat(alice), "the person is still in the chat")
         assertEquals(1, leavesApplied().size, "the chat was given a leave more than once")
         assertEquals("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave dropped, not reading", leaves().single())
     }
@@ -181,7 +180,7 @@ class VisitRegistryTest {
         visits.handle(first.ends())
         val second = loggedIn("alice")
         assertEquals(false, second.isClosed)
-        assertNotNull(chat.profileOrNull(fingerprint("alice")))
+        assertNotNull(chat.profileOrNull(second.id.presence()))
         visits.handle(second.sends("again\r"))
         assertEquals(listOf("again"), said())
     }
@@ -196,6 +195,6 @@ class VisitRegistryTest {
         visits.handle(first.sends("still\r"))
         assertEquals(listOf("still"), said())
         visits.handle(first.ends())
-        assertNull(chat.profileOrNull(fingerprint("alice")))
+        assertNull(chat.profileOrNull(first.id.presence()))
     }
 }

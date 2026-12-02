@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.command.LineHandler
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -20,6 +21,9 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val EXIT_STATUS_OK = 0
 
+/** Returns the presence in the chat that the connection of [this] stays as. */
+internal fun ClientId.presence(): Presence = Presence(number)
+
 /** Returns what a screen of [client] writes to: the text goes out over this server. */
 internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(client, it.encodeToByteArray()) }
 
@@ -31,19 +35,22 @@ internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(cli
  */
 internal class Visit(
     val client: ClientId,
-    val fingerprint: Fingerprint,
+    private val fingerprint: Fingerprint,
     private val log: VisitLog,
     private val server: SshServer,
     private val chat: Chat,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
+    /** The name the chat knows the person's stay by. */
+    val presence = client.presence()
+
     private val screen = Screen(output = server.outputTo(client), profile = { profile })
-    private val lineHandler = LineHandler(fingerprint, chat, screen, log, pickColor)
+    private val lineHandler = LineHandler(presence, chat, screen, log, pickColor)
 
     // Only for as long as the person is in the chat: reading it later is a fault.
     private val profile: Profile
-        get() = checkNotNull(chat.profileOrNull(fingerprint)) { "only someone in the chat has a profile" }
+        get() = checkNotNull(chat.profileOrNull(presence)) { "only someone in the chat has a profile" }
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -66,7 +73,7 @@ internal class Visit(
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(Notice.ShuttingDown)
         log.left(leaveReason, profile.nick) // while the chat still knows the nick
-        chat.apply(ChatCommand.LeaveChat(fingerprint))
+        chat.apply(ChatCommand.LeaveChat(presence))
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 

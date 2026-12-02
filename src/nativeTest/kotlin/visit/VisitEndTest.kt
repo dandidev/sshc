@@ -1,10 +1,10 @@
 package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.showEvents
@@ -29,25 +29,24 @@ class VisitEndTest {
     private val client = ssh.client("alice")
 
     // Another person in the chat, to see what reaches it.
-    private val bob = join("bob").also { chat.takeEvents(it) }
+    private val bob = join("bob").also { chat.takeEvents(it.id.presence()) }
 
-    // Returns the fingerprint of the person who came in.
-    private fun join(username: String): Fingerprint {
-        val fingerprint = fingerprint(username)
-        chat.apply(ChatCommand.Join(fingerprint, username, NickColor.RED))
-        return fingerprint
+    // Returns the client of the person who came in.
+    private fun join(username: String, client: FakeClient = ssh.client(username)): FakeClient {
+        chat.apply(ChatCommand.Join(client.id.presence(), fingerprint(username), username, NickColor.RED))
+        return client
     }
 
     private fun connect(): Visit {
-        val alice = join("alice")
+        join("alice", client)
         return Visit(
-            client.id, alice, VisitLog(client.clientAddress, alice), ssh, chat, FloodGuard(clock = { Duration.ZERO }),
-            pickColor = { NickColor.RED },
+            client.id, fingerprint("alice"), VisitLog(client.clientAddress, fingerprint("alice")), ssh, chat,
+            FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
         )
     }
 
     // The messages bob was shown since the last call.
-    private fun bobHeard(): List<String> = chat.takeEvents(bob).filterIsInstance<ChatEvent.Said>().map { it.text }
+    private fun bobHeard(): List<String> = chat.takeEvents(bob.id.presence()).filterIsInstance<ChatEvent.Said>().map { it.text }
 
     @Test
     fun `what the client sent reaches the chat and does not end the visit`() {
@@ -108,7 +107,7 @@ class VisitEndTest {
         val visit = connect()
         takeLogged()
         visit.end(LeaveReason.Quit)
-        assertNull(chat.profileOrNull(visit.fingerprint))
+        assertNull(chat.profileOrNull(visit.presence))
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
     }
 

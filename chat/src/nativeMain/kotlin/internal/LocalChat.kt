@@ -5,8 +5,8 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.ChatEvent
 import io.github.dandidev.sshc.chat.CommandOutcome
-import io.github.dandidev.sshc.chat.Fingerprint
 import io.github.dandidev.sshc.chat.NickColor
+import io.github.dandidev.sshc.chat.Presence
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.chat.Renaming
 
@@ -20,13 +20,13 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
 internal class LocalChat(reservedFirst: Char) : Chat {
     private val nickPolicy = NickPolicy(reservedFirst)
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
-    private val users = mutableMapOf<Fingerprint, User>() // by fingerprint: one user per key
+    private val users = mutableMapOf<Presence, User>() // one user for each presence, and one for each key
     private val usersWithEvents = ArrayDeque<User>() // in the order their first waiting event came
 
-    override fun profileOrNull(fingerprint: Fingerprint): Profile? = users[fingerprint]?.profile
+    override fun profileOrNull(presence: Presence): Profile? = users[presence]?.profile
 
-    override fun takeEvents(): Map<Fingerprint, List<ChatEvent>> {
-        val events = usersWithEvents.associate { it.fingerprint to it.takeEvents() }
+    override fun takeEvents(): Map<Presence, List<ChatEvent>> {
+        val events = usersWithEvents.associate { it.presence to it.takeEvents() }
         usersWithEvents.clear()
         return events
     }
@@ -40,7 +40,7 @@ internal class LocalChat(reservedFirst: Char) : Chat {
     }
 
     private inline fun forUserOf(command: ChatCommand, act: (User) -> CommandOutcome): CommandOutcome =
-        users[command.fingerprint]?.let(act) ?: CommandOutcome.NotInChat
+        users[command.presence]?.let(act) ?: CommandOutcome.NotInChat
 
     private inline fun applied(change: () -> Unit): CommandOutcome {
         change()
@@ -53,10 +53,10 @@ internal class LocalChat(reservedFirst: Char) : Chat {
         val nick = command.wantedNick
         val problem = nickProblemOrNull(nick)
         if (problem == NickProblem.NOT_ALLOWED) return Admission.NickNotAllowed(nickPolicy.rules)
-        if (command.fingerprint in users) return Admission.AlreadyIn
+        if (command.presence in users || users.values.any { it.fingerprint == command.fingerprint }) return Admission.AlreadyIn
         if (problem == NickProblem.TAKEN) return Admission.NickTaken(nick)
-        val user = User(command.fingerprint, Profile(nick, command.color), onEvents = usersWithEvents::add)
-        users[command.fingerprint] = user
+        val user = User(command.presence, command.fingerprint, Profile(nick, command.color), onEvents = usersWithEvents::add)
+        users[command.presence] = user
         user.post(ChatEvent.Welcome(user.profile))
         mainRoom.join(user)
         return Admission.Admitted(nick)
@@ -84,7 +84,7 @@ internal class LocalChat(reservedFirst: Char) : Chat {
     }
 
     private fun leave(user: User) {
-        users.remove(user.fingerprint)
+        users.remove(user.presence)
         mainRoom.leave(user)
         usersWithEvents.remove(user) // someone gone is shown nothing more
     }
