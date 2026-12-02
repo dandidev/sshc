@@ -7,7 +7,7 @@ import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.Nick
 import io.github.dandidev.sshc.chat.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
-import io.github.dandidev.sshc.screen.Notice
+import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.terminal.TextSpan
 import io.github.dandidev.sshc.terminal.StyledText
@@ -55,30 +55,24 @@ internal object ChatView {
     }
 
     /** Returns the lines a person sees for [notice]: one, or the whole list for `/help`. */
-    fun show(notice: Notice): List<StyledText> = when (notice) {
-        is Notice.Help -> helpLines(notice.entries)
-        is Notice.Usage -> listOf(plain("${MARK}usage: ${notice.text}"))
-        is Notice.UnknownCommand -> listOf(plain("${MARK}unknown command ${notice.command}, try /help"))
-        is Notice.UnknownColor -> listOf(plain("${MARK}unknown color — try: ${notice.known.joinToString(", ")}"))
-        Notice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
-        Notice.Flooding -> listOf(plain(FLOODING_NOTICE))
-        Notice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
-        Notice.NickNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED, please connect with another one"))
+    fun show(notice: LocalNotice): List<StyledText> = when (notice) {
+        is LocalNotice.Help -> helpLines(notice.entries)
+        is LocalNotice.Usage -> listOf(plain("${MARK}usage: ${notice.text}"))
+        is LocalNotice.UnknownCommand -> listOf(plain("${MARK}unknown command ${notice.command}, try /help"))
+        is LocalNotice.UnknownColor -> listOf(plain("${MARK}unknown color — try: ${notice.known.joinToString(", ")}"))
+        LocalNotice.TooManyMessages -> listOf(plain(TOO_MANY_MESSAGES_NOTICE))
+        LocalNotice.Flooding -> listOf(plain(FLOODING_NOTICE))
+        LocalNotice.InputOverflow -> listOf(plain(INPUT_OVERFLOW_NOTICE))
+        LocalNotice.NickNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED, please connect with another one"))
         // the name isn't shown back: what makes it no nick may be what can't be seen
-        Notice.NickChangeNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED"))
-        Notice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
+        LocalNotice.NickChangeNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED"))
+        LocalNotice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
+        LocalNotice.PressEnterForWidth -> listOf(plain("${MARK}press Enter to send your terminal size"))
+        is LocalNotice.WidthSet -> listOf(plain("${MARK}width set to ${notice.columns}"))
+        LocalNotice.WidthNotSent -> listOf(plain("${MARK}your terminal didn't send its size, try /width <columns>"))
+        LocalNotice.RlwrapOn -> listOf(plain("${MARK}rlwrap on"))
+        LocalNotice.RlwrapOff -> listOf(plain("${MARK}rlwrap off"))
     }
-
-    val pressEnterForSize: List<StyledText> get() = listOf(plain("${MARK}press Enter to send your terminal size"))
-
-    val rlwrapOn: List<StyledText> get() = listOf(plain("${MARK}rlwrap on"))
-
-    val rlwrapOff: List<StyledText> get() = listOf(plain("${MARK}rlwrap off"))
-
-    /** Returns the lines that tell the width of the terminal: [columns], or null if it was asked and sent none. */
-    fun widthReport(columns: Int?): List<StyledText> = listOf(
-        plain(if (columns == null) "${MARK}your terminal didn't send its size, try /width <columns>" else "${MARK}width set to $columns"),
-    )
 
     // In two aligned columns.
     private fun helpLines(entries: List<HelpEntry>): List<StyledText> {

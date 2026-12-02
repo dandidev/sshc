@@ -7,7 +7,7 @@ import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.Terminal
 
 // The API of the module `screen`: the only file that declares anything public. What the client sends goes into a
-// [Screen], and what the person is to be told goes in as data: [ChatEvent]s and [Notice]s.
+// [Screen], and what the person is to be told goes in as data: [ChatEvent]s and [LocalNotice]s.
 
 /**
  * Everything one person sees and types over one connection, and the one way into the module: it knows how their
@@ -21,7 +21,7 @@ public class Screen(
     private val terminal = Terminal(
         output = output,
         prompt = { profile()?.let(ChatView::prompt) ?: StyledText() },
-        widthReport = ChatView::widthReport,
+        widthReport = { columns -> ChatView.show(columns?.let(LocalNotice::WidthSet) ?: LocalNotice.WidthNotSent) },
     )
 
     /**
@@ -37,34 +37,34 @@ public class Screen(
     public fun reply(events: List<ChatEvent>): Unit = terminal.show(events.map(ChatView::show))
 
     /** Tells the person [notice] as the reply to what they have just entered. */
-    public fun tell(notice: Notice): Unit = terminal.show(ChatView.show(notice))
+    public fun tell(notice: LocalNotice): Unit = terminal.show(ChatView.show(notice))
 
     /** Ends the cursor's line and tells the person [notice], if any, as the last thing of the connection. */
-    public fun end(notice: Notice? = null): Unit = terminal.showLast(notice?.let(ChatView::show).orEmpty())
+    public fun end(notice: LocalNotice? = null): Unit = terminal.showLast(notice?.let(ChatView::show).orEmpty())
 
     /** Asks the terminal for its width and tells the person to press Enter, whose answer is told them then. */
     public fun askWidth() {
         terminal.askWidth()
-        terminal.show(ChatView.pressEnterForSize)
+        tell(LocalNotice.PressEnterForWidth)
     }
 
     /** Sets the width to [columns] and confirms it; returns false, telling nothing, if it's out of range. */
     public fun trySetWidth(columns: Int): Boolean {
         if (!terminal.trySetWidth(columns)) return false
-        terminal.show(ChatView.widthReport(columns))
+        tell(LocalNotice.WidthSet(columns))
         return true
     }
 
     /** Switches to the way of writing for `rlwrap`, which holds the typed line, and confirms it. */
     public fun turnRlwrapOn() {
         terminal.turnRlwrapOn()
-        terminal.show(ChatView.rlwrapOn)
+        tell(LocalNotice.RlwrapOn)
     }
 
     /** Switches back to writing above the typed line, and confirms it. */
     public fun turnRlwrapOff() {
         terminal.turnRlwrapOff()
-        terminal.show(ChatView.rlwrapOff)
+        tell(LocalNotice.RlwrapOff)
     }
 
     public companion object {
@@ -76,35 +76,53 @@ public class Screen(
 /** One thing a person can type, its [syntax], with the [help] that says what it does. */
 public data class HelpEntry(val syntax: String, val help: String)
 
-/** A message to one person, as data; the [Screen] has its words. */
-public sealed interface Notice {
+/**
+ * A message to one person from the program on their node, not from the chat, as data; the [Screen] has its words.
+ * What the chat says is a [ChatEvent]: the two are all a person is told.
+ */
+public sealed interface LocalNotice {
     /** The list of what can be typed, one of the [entries] a line. */
-    public data class Help(val entries: List<HelpEntry>) : Notice
+    public data class Help(val entries: List<HelpEntry>) : LocalNotice
 
     /** A command used wrongly, with [text] telling how to use it. */
-    public data class Usage(val text: String) : Notice
+    public data class Usage(val text: String) : LocalNotice
 
     /** A line that starts like a [command] no one knows. */
-    public data class UnknownCommand(val command: String) : Notice
+    public data class UnknownCommand(val command: String) : LocalNotice
 
     /** A `/color` with a word that is no color; [known] are the colors there are. */
-    public data class UnknownColor(val known: List<String>) : Notice
+    public data class UnknownColor(val known: List<String>) : LocalNotice
 
     /** A message refused by the message limit. */
-    public data object TooManyMessages : Notice
+    public data object TooManyMessages : LocalNotice
 
     /** The person is dropped for flooding. */
-    public data object Flooding : Notice
+    public data object Flooding : LocalNotice
 
     /** The person is dropped for sending too much input. */
-    public data object InputOverflow : Notice
+    public data object InputOverflow : LocalNotice
 
     /** The person's name is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]; written before they are closed. */
-    public data object NickNotAllowed : Notice
+    public data object NickNotAllowed : LocalNotice
 
     /** A wish for a name that is no nick as it is, by the rule of [io.github.dandidev.sshc.chat.Nick]. */
-    public data object NickChangeNotAllowed : Notice
+    public data object NickChangeNotAllowed : LocalNotice
+
+    /** The person is to press Enter, so that the answer to the question for the width arrives. */
+    public data object PressEnterForWidth : LocalNotice
+
+    /** The width is [columns] now. */
+    public data class WidthSet(val columns: Int) : LocalNotice
+
+    /** The terminal was asked for its width and sent none. */
+    public data object WidthNotSent : LocalNotice
+
+    /** Writing is for `rlwrap` now. */
+    public data object RlwrapOn : LocalNotice
+
+    /** Writing is above the typed line again. */
+    public data object RlwrapOff : LocalNotice
 
     /** The server is stopping. */
-    public data object ShuttingDown : Notice
+    public data object ShuttingDown : LocalNotice
 }

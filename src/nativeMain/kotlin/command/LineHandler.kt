@@ -4,7 +4,7 @@ import io.github.dandidev.sshc.chat.Chat
 import io.github.dandidev.sshc.chat.ChatCommand
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.Presence
-import io.github.dandidev.sshc.screen.Notice
+import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.visitlog.VisitLog
 
@@ -23,23 +23,35 @@ internal class LineHandler(
     private val pickColor: () -> NickColor,
 ) {
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
-    fun handle(line: String): Boolean {
-        when (val parsed = parseLine(line)) {
-            is ParsedLine.Message -> chat.apply(ChatCommand.Say(presence, parsed.text))
-            is ParsedLine.ChangeNick -> chat.apply(ChatCommand.ChangeNick(presence, parsed.nick))
-            is ParsedLine.NickNotAllowed -> {
+    fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
+        is ParsedLine.ForChat -> {
+            chat.apply(commandOf(parsed))
+            true
+        }
+        is ParsedLine.Local -> carryOut(parsed)
+    }
+
+    private fun commandOf(parsed: ParsedLine.ForChat): ChatCommand = when (parsed) {
+        is ParsedLine.ForChat.Message -> ChatCommand.Say(presence, parsed.text)
+        is ParsedLine.ForChat.ChangeNick -> ChatCommand.ChangeNick(presence, parsed.nick)
+        is ParsedLine.ForChat.ChangeColor -> ChatCommand.ChangeColor(presence, parsed.color)
+        ParsedLine.ForChat.RandomColor -> ChatCommand.ChangeColor(presence, pickColor())
+    }
+
+    // Returns false if the person asked to go.
+    private fun carryOut(parsed: ParsedLine.Local): Boolean {
+        when (parsed) {
+            is ParsedLine.Local.NickNotAllowed -> {
                 log.renameNotAllowed(nick(), parsed.wantedNick)
-                screen.tell(Notice.NickChangeNotAllowed)
+                screen.tell(LocalNotice.NickChangeNotAllowed)
             }
-            is ParsedLine.ChangeColor -> chat.apply(ChatCommand.ChangeColor(presence, parsed.color))
-            ParsedLine.RandomColor -> chat.apply(ChatCommand.ChangeColor(presence, pickColor()))
-            ParsedLine.AskWidth -> screen.askWidth()
-            is ParsedLine.SetWidth -> if (!screen.trySetWidth(parsed.columns)) screen.tell(UserCommand.WIDTH.usage())
-            ParsedLine.RlwrapOn -> screen.turnRlwrapOn()
-            ParsedLine.RlwrapOff -> screen.turnRlwrapOff()
-            ParsedLine.Help -> screen.tell(Notice.Help(HELP_ENTRIES))
-            ParsedLine.Quit -> return false
-            is ParsedLine.Refused -> screen.tell(parsed.notice)
+            ParsedLine.Local.AskWidth -> screen.askWidth()
+            is ParsedLine.Local.SetWidth -> if (!screen.trySetWidth(parsed.columns)) screen.tell(UserCommand.WIDTH.usage())
+            ParsedLine.Local.RlwrapOn -> screen.turnRlwrapOn()
+            ParsedLine.Local.RlwrapOff -> screen.turnRlwrapOff()
+            ParsedLine.Local.Help -> screen.tell(LocalNotice.Help(HELP_ENTRIES))
+            ParsedLine.Local.Quit -> return false
+            is ParsedLine.Local.Refused -> screen.tell(parsed.notice)
         }
         return true
     }

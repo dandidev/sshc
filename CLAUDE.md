@@ -79,6 +79,7 @@ One word per concept, in code, comments and documents; generated libssh names st
 | `inputEnd` | the client's EOF; `ssh` names it `isEndOfInput` and `onEof` | `endOfInput` elsewhere |
 | `send` / `queue` / `flush` / `post` | the `SshServer` call / only queue / send what was queued / give an event to a user | `write`; `enqueue` |
 | `take*` | take everything from a store and empty it (`takeEvents`, `takeReceived`) | `takePending` |
+| `ForChat` / `Local` | what a typed line asks of the chat (later agreed on by all nodes) / what this node answers alone; on the way out `ChatEvent` / `LocalNotice` | `remote`, `screen command` |
 | `message` / `sshMessage` | a chat message / a libssh message | `msg` |
 | `line` / `bytes` | a typed line / raw data | `input`, `data` |
 | `fingerprint` / `nick` / `username` | identifies a key / the shown name / the SSH user name (`keyFingerprint`, `username` on a `Client`) | `id`, `name` |
