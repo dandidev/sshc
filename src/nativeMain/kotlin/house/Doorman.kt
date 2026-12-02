@@ -4,7 +4,7 @@ import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.houselog.VisitLog
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * The one who stands outside the house and looks at each client that has logged in before it comes in. Only what

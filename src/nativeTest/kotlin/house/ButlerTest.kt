@@ -1,13 +1,14 @@
-package io.github.dandidev.sshc.command
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.command.HELP_ENTRIES
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.takeLogged
-import io.github.dandidev.sshc.houselog.VisitLog
+import io.github.dandidev.sshc.visitlog.VisitLog
 import io.github.dandidev.sshc.screen.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -15,7 +15,7 @@ private const val RLWRAP_OFF = "off"
 
 /**
  * The commands a user can type, one entry each with all that is known of how it is typed and of what its argument
- * may be; what it does is [Butler]'s. [entries] is the complete list that `/help` and [parseLine] use.
+ * may be; what it does is the butler's, in the package house. [entries] is the complete list that `/help` and [parseLine] use.
  */
 internal enum class UserCommand(
     val word: String,

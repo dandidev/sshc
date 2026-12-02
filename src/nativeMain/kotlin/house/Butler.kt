@@ -1,12 +1,15 @@
-package io.github.dandidev.sshc.command
+package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.command.HELP_ENTRIES
+import io.github.dandidev.sshc.command.ParsedLine
+import io.github.dandidev.sshc.command.UserCommand
+import io.github.dandidev.sshc.command.parseLine
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
-import io.github.dandidev.sshc.house.Badge
-import io.github.dandidev.sshc.houselog.VisitLog
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and

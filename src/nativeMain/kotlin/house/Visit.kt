@@ -4,38 +4,19 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.NickColor
-import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
-import io.github.dandidev.sshc.command.Butler
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
-import io.github.dandidev.sshc.ssh.Client
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
-import io.github.dandidev.sshc.houselog.DropReason
-import io.github.dandidev.sshc.houselog.LeaveReason
-import io.github.dandidev.sshc.houselog.VisitLog
+import io.github.dandidev.sshc.visitlog.DropReason
+import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val EXIT_STATUS_OK = 0
-private const val EXIT_STATUS_REFUSED = 1
-
-/** Returns the presence in the club that the connection of [this] stays as. */
-internal fun ClientId.presence(): Presence = Presence(number)
-
-/** Returns what a screen of [client] writes to: the text goes out over this server. */
-internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(client, it.encodeToByteArray()) }
-
-/** Returns the fingerprint of the key [this] logged in with, with its short form. */
-internal fun Client.fingerprint(): Fingerprint = Fingerprint(keyFingerprint, shortKeyFingerprint)
-
-/** Tells [client], on a screen of its own that [tell] writes to, why it is not let in, and closes it with exit status 1. */
-internal fun SshServer.turnAway(client: ClientId, tell: (Screen) -> Unit) {
-    tell(Screen(outputTo(client)))
-    closeNow(client, exitStatus = EXIT_STATUS_REFUSED)
-}
 
 /**
  * One person's time in the club over one connection, the [client]'s, from the welcome to its one end: what the

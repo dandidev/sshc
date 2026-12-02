@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.houselog
+package io.github.dandidev.sshc.visitlog
 
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
