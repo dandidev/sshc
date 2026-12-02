@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.visit
 
+import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingChat
 import io.github.dandidev.sshc.chat.ChatCommand
@@ -51,7 +52,7 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
-            .also { chat.apply(ChatCommand.Join(client.id.presence(), it, nick, NickColor.RED)) }
+            .also { chat.apply(ChatCommand.Join(client.id.presence(), it, Text.of(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
             client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh, chat,

@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.chat.JoinRefusal
 import io.github.dandidev.sshc.chat.NickColor
 import io.github.dandidev.sshc.chat.NickRefusal
 import io.github.dandidev.sshc.chat.Profile
+import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -116,6 +117,16 @@ class ChatTest : ChatTestBase() {
             val refused = tryJoin(name, presence("x"), fingerprint("x")).takeEvents()
             assertEquals(listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))), refused, name)
         }
+    }
+
+    @Test
+    fun `a name with a byte that is no UTF-8 is refused as it came`() {
+        val evil = presence("evil")
+        chat.apply(ChatCommand.Join(evil, fingerprint("evil"), Text.ofBytes(byteArrayOf(0x61, 0xFF.toByte())), NickColor.RED))
+        assertEquals(
+            listOf<ChatEvent>(ChatEvent.JoinRefused(JoinRefusal.NickNotAllowed(rules))),
+            chat.takeEvents().getValue(evil),
+        )
     }
 
     @Test
@@ -230,7 +241,7 @@ class ChatTest : ChatTestBase() {
 
     @Test
     fun `a newcomer gets the color the join brings`() {
-        chat.apply(ChatCommand.Join(presence("alice"), fingerprint("alice"), "alice", NickColor.CYAN))
+        chat.apply(ChatCommand.Join(presence("alice"), fingerprint("alice"), Text.of("alice"), NickColor.CYAN))
         assertEquals(listOf<ChatEvent>(ChatEvent.Welcome(Profile("alice", NickColor.CYAN))), chat.takeEvents().getValue(presence("alice")))
     }
 
@@ -239,7 +250,7 @@ class ChatTest : ChatTestBase() {
         val bob = joined("bob")
         for (command in listOf(
             ChatCommand.Say(presence("ghost"), "hi"),
-            ChatCommand.ChangeNick(presence("ghost"), "bob"),
+            ChatCommand.ChangeNick(presence("ghost"), Text.of("bob")),
             ChatCommand.ChangeColor(presence("ghost"), NickColor.RED),
             ChatCommand.LeaveChat(presence("ghost")),
         )) chat.apply(command)
@@ -251,10 +262,10 @@ class ChatTest : ChatTestBase() {
     fun `the same commands give the same state on two chats`() {
         val chats = List(2) { Chat(reservedFirst = '*') }
         val commands = listOf(
-            ChatCommand.Join(presence("alice"), fingerprint("alice"), "alice", NickColor.RED),
-            ChatCommand.Join(presence("bob"), fingerprint("bob"), "bob", NickColor.BLUE),
+            ChatCommand.Join(presence("alice"), fingerprint("alice"), Text.of("alice"), NickColor.RED),
+            ChatCommand.Join(presence("bob"), fingerprint("bob"), Text.of("bob"), NickColor.BLUE),
             ChatCommand.Say(presence("alice"), "hi"),
-            ChatCommand.ChangeNick(presence("bob"), "carol"),
+            ChatCommand.ChangeNick(presence("bob"), Text.of("carol")),
             ChatCommand.ChangeColor(presence("alice"), NickColor.GREEN),
             ChatCommand.LeaveChat(presence("bob")),
         )

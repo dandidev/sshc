@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat
 
 import io.github.dandidev.sshc.chat.internal.LocalChat
+import io.github.dandidev.sshc.text.Text
 
 // The API of the module `chat`: the only file that declares anything public. Changes go in as [ChatCommand]s to a
 // [Chat], and everything that comes of them, answers included, comes out as [ChatEvent]s, each for a [Presence].
@@ -56,7 +57,7 @@ public sealed interface ChatCommand {
     public data class Join(
         override val presence: Presence,
         val fingerprint: Fingerprint,
-        val wantedNick: String,
+        val wantedNick: Text,
         val color: NickColor,
     ) : ChatCommand
 
@@ -64,7 +65,7 @@ public sealed interface ChatCommand {
     public data class Say(override val presence: Presence, val text: String) : ChatCommand
 
     /** A wish to be called [wantedNick]. */
-    public data class ChangeNick(override val presence: Presence, val wantedNick: String) : ChatCommand
+    public data class ChangeNick(override val presence: Presence, val wantedNick: Text) : ChatCommand
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
     public data class ChangeColor(override val presence: Presence, val color: NickColor) : ChatCommand

@@ -45,6 +45,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | Each part of the program has one area: `VisitRegistry` who is in, `Doorman` who comes in, `Visit` one person's time, `LineHandler` what a line does | a change has one obvious place |
 | A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
+| The nick a person wants comes into the chat as `Text` (`Join`, `ChangeNick`), not as a string | the chat sees the bytes as they came, so a name with a byte that isn't UTF-8 needs no sentinel character to be recognised |
 | The chat's commands and events name a person by a `Presence` that the program gives, and the key only keeps one person from being in twice | a second login with the same key must not be told what is meant for the first |
 | The nick rule is the chat's alone; a refusal carries its limits as data, and the mark of the server's own lines is the screen's, which the program gives to `Chat` | the rule and its words can't drift apart unseen |
 | The log is one object, `Log`, for writing, quoting and starting the thread; how bytes are written out safely is the `text`'s | each module has one way in |

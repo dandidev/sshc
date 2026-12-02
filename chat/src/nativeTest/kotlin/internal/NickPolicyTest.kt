@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.chat.internal
 
 import io.github.dandidev.sshc.chat.NickRules
+import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,7 +17,7 @@ private val DANGEROUS = listOf('\u0000', '\u0007', '\t', '\n', '\r', '\u001b', '
 class NickPolicyTest {
     private val policy = NickPolicy(reservedFirst = '*')
 
-    private fun isAllowed(nick: String) = policy.isAllowed(nick)
+    private fun isAllowed(nick: String) = policy.isAllowed(Text.of(nick))
 
     @Test
     fun `a name of visible characters is a nick as it is`() {
@@ -54,7 +55,10 @@ class NickPolicyTest {
     }
 
     @Test
-    fun `a name that held a byte that is no UTF-8 is refused`() = assertFalse(isAllowed("ali�ce"))
+    fun `a name that held a byte that is no UTF-8 is refused`() {
+        assertFalse(policy.isAllowed(Text.ofBytes(byteArrayOf(0x61, 0xFF.toByte(), 0x62))))
+        assertFalse(policy.isAllowed(Text.of("ali�ce")), "as it can't be told from the replacement character")
+    }
 
     @Test
     fun `a name of the most characters is a nick and one more is refused`() {
@@ -85,8 +89,8 @@ class NickPolicyTest {
     @Test
     fun `the character reserved is the one given`() {
         val other = NickPolicy(reservedFirst = '#')
-        assertFalse(other.isAllowed("#alice"))
-        assertTrue(other.isAllowed("*alice"))
+        assertFalse(other.isAllowed(Text.of("#alice")))
+        assertTrue(other.isAllowed(Text.of("*alice")))
     }
 
     @Test

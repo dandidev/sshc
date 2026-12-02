@@ -16,12 +16,12 @@ internal class NickPolicy(private val reservedFirst: Char) {
 
     /**
      * Whether [nick] may be a nick as it is: it shows whole, by the rule of `Text.isShown`, so that two nicks can't
-     * look the same and none can act on a terminal; it holds no byte that wasn't UTF-8; it has 1 to [MAX_NICK_LENGTH]
-     * characters; it neither starts nor ends with a space; and it doesn't start with [reservedFirst].
+     * look the same and none can act on a terminal, and it holds no byte that wasn't UTF-8; it has 1 to
+     * [MAX_NICK_LENGTH] characters; it neither starts nor ends with a space; and it doesn't start with [reservedFirst].
      */
-    fun isAllowed(nick: String): Boolean {
-        val text = Text.of(nick)
-        return nick.isNotEmpty() && text.isShown && text.length <= MAX_NICK_LENGTH &&
-            !nick.first().isWhitespace() && !nick.last().isWhitespace() && nick.first() != reservedFirst
+    fun isAllowed(nick: Text): Boolean {
+        val string = nick.toString()
+        return string.isNotEmpty() && nick.isShown && nick.length <= MAX_NICK_LENGTH &&
+            !string.first().isWhitespace() && !string.last().isWhitespace() && string.first() != reservedFirst
     }
 }
