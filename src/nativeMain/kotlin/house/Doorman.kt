@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.ssh.Client
@@ -14,13 +15,14 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 internal class Doorman(private val server: SshServer) {
     /** Returns [client] as a guest if their name is a nick, or null: then they are told why not and closed. */
     fun admitOrNull(client: Client): Guest? {
-        val log = VisitLog(client.address, client.fingerprint())
+        val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
+        val log = VisitLog(client.address, fingerprint)
         val nick = nickOrNull(client.username)
         if (nick == null) {
             log.refusedName(client.username)
             server.turnAway(client.id) { it.tell(LocalNotice.NickNotAllowed) }
             return null
         }
-        return Guest(client, nick, log)
+        return Guest(client.id, client.id.presence(), fingerprint, client.username, nick, log)
     }
 }

@@ -32,21 +32,19 @@ internal class Reception(
      * lets them in, or is told why not and closed. The guest's log is told either way.
      */
     fun checkIn(guest: Guest) {
-        val (client, nick, log) = guest
-        val presence = client.id.presence()
-        val fingerprint = client.fingerprint()
+        val (id, presence, fingerprint, username, nick, log) = guest
         club.apply(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
         val answer = takeFor(presence)
         when (val first = answer.first()) { // the club answers a join with the welcome or the refusal first
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
-                val visit = Visit(client.id, log, server, badgeFor(presence, fingerprint, first.profile), floodGuard, pickColor)
+                val visit = Visit(id, log, server, badgeFor(presence, fingerprint, first.profile), floodGuard, pickColor)
                 visits[presence] = visit
                 visit.show(answer)
             }
             is ClubEvent.JoinRefused -> {
-                log.refused(first.refusal, client.username)
-                server.turnAway(client.id) { it.reply(answer) }
+                log.refused(first.refusal, username)
+                server.turnAway(id) { it.reply(answer) }
             }
             else -> error("a join is answered with a welcome or a refusal first")
         }

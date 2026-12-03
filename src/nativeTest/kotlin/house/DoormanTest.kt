@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.NICK_NOT_ALLOWED_NOTICE
+import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.takeLogged
 import kotlin.test.BeforeTest
@@ -22,10 +23,13 @@ class DoormanTest {
     }
 
     @Test
-    fun `a client whose name is a nick is let past as a guest with that nick and nothing is said yet`() {
+    fun `a client whose name is a nick is let past as a guest with all the reception needs and nothing is said yet`() {
         val client = ssh.client("alice")
         val guest = assertNotNull(doorman.admitOrNull(client.connectedClient))
-        assertEquals(client.id, guest.client.id)
+        assertEquals(client.id, guest.id)
+        assertEquals(client.id.presence(), guest.presence)
+        assertEquals(fingerprint("alice"), guest.fingerprint)
+        assertEquals("alice", guest.username.toString())
         assertEquals(nick("alice"), guest.nick)
         assertEquals("", client.takeSentText())
         assertEquals(false, client.isClosed)
