@@ -98,6 +98,13 @@ class LibSshServerRoundTest {
         logInWithEvents(session).filterIsInstance<ConnectionEvent.Connected>().single().clientId
 
     @Test
+    fun `a login that is done in the round it is accepted in is reported as connected`() {
+        waiting += loggingIn("alice", ALICE_ADDRESS).apply { keyExchange = KeyExchangeStatus.Done }
+        val events = round()
+        assertEquals(listOf("alice"), events.filterIsInstance<ConnectionEvent.Connected>().map { it.client.username.toString() })
+    }
+
+    @Test
     fun `a client whose connection ended is reported once and the others are not`() {
         val aliceSession = loggingIn("alice", ALICE_ADDRESS)
         val alice = logIn(aliceSession)
@@ -268,7 +275,7 @@ class LibSshServerRoundTest {
     @Test
     fun `a login with more to do ends the wait at once`() {
         val client = FakeSshSession(ALICE_ADDRESS)
-        repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
+        repeat(MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
         waiting += client
         round()
         assertEquals(0, waitMs())
@@ -414,7 +421,7 @@ class LibSshServerRoundTest {
     @Test
     fun `after a burst the wait ends at once until the login has caught up`() {
         val client = FakeSshSession(ALICE_ADDRESS)
-        repeat(2 * MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
+        repeat(MAX_REQUESTS_PER_STEP + 1) { client.requests += SshRequest.Other }
         waiting += client
         round()
         assertEquals(0, waitMs(), "more to do")
