@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.command.HELP_ENTRIES
 import io.github.dandidev.sshc.command.ParsedLine
 import io.github.dandidev.sshc.command.UserCommand
@@ -13,21 +14,21 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and
- * this carries it out, sending what changes the club with their [badge] and adjusting the person's [screen], or telling them why nothing is done. A
- * wish for a name that is no nick is answered here and told to the [log] with the person's [nick]; what the club
- * answers is not its to tell. Whatever is random it decides with [pickColor]. Reactor thread only.
+ * this carries it out. What changes the club goes with their [badge], and the butler brings back the club's answer, to
+ * the person's [screen] before the prompt and to the [log] for a wish for another nick; anything else is done here, or
+ * the person is told why not. Whatever is random it decides with [pickColor]. Reactor thread only.
  */
 internal class Butler(
     private val badge: Badge,
     private val screen: Screen,
     private val log: VisitLog,
-    private val nick: () -> String,
     private val pickColor: () -> NickColor,
 ) {
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
     fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
         is ParsedLine.ForClub -> {
             badge.send(commandOf(parsed))
+            bringAnswers()
             true
         }
         is ParsedLine.Local -> carryOut(parsed)
@@ -41,11 +42,25 @@ internal class Butler(
         ParsedLine.ForClub.RandomColor -> pickColor().let { color -> { presence -> ClubCommand.ChangeColor(presence, color) } }
     }
 
+    // The club answers at once, so its answer is shown under the line, before its prompt, and the log is told what
+    // became of a wish for another nick.
+    private fun bringAnswers() {
+        val answers = badge.takeAnswers()
+        for (answer in answers) {
+            when (answer) {
+                is ClubEvent.NickChanged -> if (answer.fingerprint == badge.fingerprint) log.renamed(answer)
+                is ClubEvent.NickRefused -> log.renameRefused(answer)
+                else -> {}
+            }
+        }
+        screen.reply(answers)
+    }
+
     // Returns false if the person asked to go.
     private fun carryOut(parsed: ParsedLine.Local): Boolean {
         when (parsed) {
             is ParsedLine.Local.NickNotAllowed -> {
-                log.renameNotAllowed(nick(), parsed.wantedNick)
+                log.renameNotAllowed(badge.profile.nick, parsed.wantedNick)
                 screen.tell(LocalNotice.NickChangeNotAllowed)
             }
             ParsedLine.Local.AskWidth -> screen.askWidth()

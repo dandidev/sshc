@@ -55,8 +55,8 @@ class VisitTest {
             .also { club.apply(ClubCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val visit = Visit(
-            client.id, fingerprint, Profile(nick, NickColor.RED), VisitLog(client.clientAddress, fingerprint), ssh,
-            club.badgeFor(client.id.presence()), guard, pickColor = { NickColor.RED },
+            client.id, VisitLog(client.clientAddress, fingerprint), ssh,
+            club.badgeFor(client.id.presence(), fingerprint, Profile(nick, NickColor.RED)), guard, pickColor = { NickColor.RED },
         ).also { it.showEvents(club) }
 
         fun send(text: String) {

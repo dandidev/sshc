@@ -2,9 +2,7 @@ package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
-import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.NickColor
-import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -20,14 +18,12 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's time in the club over one connection, the [client]'s, from the welcome to its one end: what the
- * connection does it shows on the person's screen or gives to a [Butler], and [end] is all that follows when
- * it is over. The person is named by [fingerprint], and looks like [profile] at first. Messages pass the [floodGuard]
- * under that key, so a new login doesn't start with a fresh allowance. The person speaks to the club with their [badge], and the answers to a line are shown before its prompt. Reactor thread only.
+ * connection does it shows on the person's screen or, line by line as the [floodGuard] allows, gives to their
+ * [Butler], and [end] is all that follows when it is over. The person carries their [badge], which says how they look;
+ * lines pass the guard under their key, so a new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     val client: ClientId,
-    private val fingerprint: Fingerprint,
-    profile: Profile,
     private val log: VisitLog,
     private val server: SshServer,
     private val badge: Badge,
@@ -37,11 +33,8 @@ internal class Visit(
     /** The name the club knows the person's stay by. */
     val presence = badge.presence
 
-    // How the person looks now, as the club has told them: the prompt shows it.
-    private var profile = profile
-
-    private val screen = Screen(output = server.outputTo(client), profile = { this.profile })
-    private val butler = Butler(badge, screen, log, nick = { profile.nick }, pickColor)
+    private val screen = Screen(output = server.outputTo(client), profile = { badge.profile })
+    private val butler = Butler(badge, screen, log, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -56,7 +49,7 @@ internal class Visit(
 
     /** Shows the person the [events] of what happened in the club, while they may be typing. */
     fun show(events: List<ClubEvent>) {
-        events.forEach(::follow)
+        badge.note(events)
         screen.show(events)
     }
 
@@ -66,7 +59,7 @@ internal class Visit(
      */
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
-        log.left(leaveReason, profile.nick) // while the club still knows the nick
+        log.left(leaveReason, badge.profile.nick) // while the club still knows the nick
         badge.send(ClubCommand::LeaveClub)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
@@ -90,8 +83,8 @@ internal class Visit(
     }
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
-    private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(fingerprint)) {
-        FloodGuard.Verdict.Allowed -> if (butler.handle(line)) answered() else LeaveReason.Quit
+    private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(badge.fingerprint)) {
+        FloodGuard.Verdict.Allowed -> if (butler.handle(line)) null else LeaveReason.Quit
         FloodGuard.Verdict.Refused -> {
             screen.tell(LocalNotice.TooManyMessages)
             null
@@ -99,28 +92,6 @@ internal class Visit(
         FloodGuard.Verdict.Flooding -> {
             screen.tell(LocalNotice.Flooding)
             LeaveReason.Dropped(DropReason.FLOODING)
-        }
-    }
-
-    // The club answers at once, so the answer to the line is shown before its prompt.
-    private fun answered(): LeaveReason? {
-        val answers = badge.takeAnswers()
-        answers.forEach(::follow)
-        screen.reply(answers)
-        return null
-    }
-
-    // What the person is told of themselves changes how they look, and what the log is told.
-    private fun follow(event: ClubEvent) {
-        when (event) {
-            is ClubEvent.Welcome -> profile = event.profile
-            is ClubEvent.NickChanged -> if (event.fingerprint == fingerprint) {
-                profile = event.profile
-                log.renamed(event)
-            }
-            is ClubEvent.NickRefused -> log.renameRefused(event)
-            is ClubEvent.ColorChanged -> profile = event.profile
-            else -> {}
         }
     }
 

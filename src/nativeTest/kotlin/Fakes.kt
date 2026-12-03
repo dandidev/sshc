@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.house.Badge
@@ -28,8 +29,9 @@ internal class RecordingClub(private val club: Club = Club()) : Club by club {
         return unshown.remove(presence).orEmpty()
     }
 
-    /** Returns the badge of [presence], as the reception gives one, so that what is sent with it is noted. */
-    fun badgeFor(presence: Presence) = Badge(presence, ::apply) { takeEvents(presence) }
+    /** Returns the badge of [presence] for the key [fingerprint] and [profile], as the reception gives one, so that what is sent with it is noted. */
+    fun badgeFor(presence: Presence, fingerprint: Fingerprint, profile: Profile) =
+        Badge(presence, fingerprint, profile, ::apply) { takeEvents(presence) }
 }
 
 /** Shows the visit what [club] has for its person, as the event loop does, which shows only when there is something. */

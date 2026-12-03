@@ -42,8 +42,8 @@ class VisitEndTest {
     private fun connect(): Visit {
         join("alice", client)
         return Visit(
-            client.id, fingerprint("alice"), Profile("alice", NickColor.RED), VisitLog(client.clientAddress, fingerprint("alice")),
-            ssh, club.badgeFor(client.id.presence()), FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
+            client.id, VisitLog(client.clientAddress, fingerprint("alice")),
+            ssh, club.badgeFor(client.id.presence(), fingerprint("alice"), Profile("alice", NickColor.RED)), FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
         )
     }
 
