@@ -156,8 +156,8 @@ class LibSshConnectionTest {
         channel.waiting += "hello\r".encodeToByteArray()
         val client = handedOver()
         val events = client.takeEvents()
-        assertEquals(ConnectionEvent.LoggedIn(ALICE), events.first())
-        assertEquals(listOf(ConnectionEvent.LoggedIn::class, ConnectionEvent.Received::class), events.map { it::class })
+        assertEquals(ConnectionEvent.Connected(ALICE), events.first())
+        assertEquals(listOf(ConnectionEvent.Connected::class, ConnectionEvent.Received::class), events.map { it::class })
         assertEquals(emptyList(), client.takeEvents())
     }
 

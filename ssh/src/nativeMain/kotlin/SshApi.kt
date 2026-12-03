@@ -75,33 +75,39 @@ public data class Client(
 
 /**
  * Something that happened to a client's connection, as [SshServer.awaitEvents] reports it. For one client they come in this order:
- * [LoggedIn] first, then [Overflowed] and [Received] as they happen, each [Overflowed] once, and [Ended] last.
+ * [Connected] first, then [Overflowed] and [Received] as they happen, each [Overflowed] once, and [Ended] last.
  */
 public sealed interface ConnectionEvent {
     /** The id of the client the event is about. */
     public val clientId: ClientId
 
-    /** The [client] has logged in and is the program's from now on, until it closes it or it [Ended]. */
-    public data class LoggedIn(public val client: Client) : ConnectionEvent {
+    /**
+     * The [client] got through the SSH login and is the program's from now on, until it closes it or it [Ended]; the
+     * one event of a client that is new to the program.
+     */
+    public data class Connected(public val client: Client) : ConnectionEvent {
         override val clientId: ClientId get() = client.id
     }
+
+    /** Something that happened to the connection of a client the program already has, after its [Connected]. */
+    public sealed interface FromClient : ConnectionEvent
 
     /** The client sent [chunks], oldest first; [isEndOfInput] means it won't send anything after them. */
     public class Received(
         override val clientId: ClientId,
         public val chunks: List<ByteArray>,
         public val isEndOfInput: Boolean,
-    ) : ConnectionEvent
+    ) : FromClient
 
     /** The client's [buffer] ran full; the program should end it. A full input lost what didn't fit. */
-    public data class Overflowed(override val clientId: ClientId, val buffer: Buffer) : ConnectionEvent
+    public data class Overflowed(override val clientId: ClientId, val buffer: Buffer) : FromClient
 
     /**
      * The connection is over without the program having closed it: a lost socket, a channel the client ended or a
      * failed send. It is freed already, so nothing is left to do with it. [error] is libssh's explanation, such as
      * `Socket error: disconnected`, or null; it can repeat what the client sent.
      */
-    public data class Ended(override val clientId: ClientId, val error: String?) : ConnectionEvent
+    public data class Ended(override val clientId: ClientId, val error: String?) : FromClient
 }
 
 /** A client's buffer, in or out. */

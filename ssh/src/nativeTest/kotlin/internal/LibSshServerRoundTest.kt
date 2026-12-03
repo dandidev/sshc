@@ -95,7 +95,7 @@ class LibSshServerRoundTest {
     }
 
     private fun logIn(session: FakeSshSession): ClientId =
-        logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().clientId
+        logInWithEvents(session).filterIsInstance<ConnectionEvent.Connected>().single().clientId
 
     @Test
     fun `a client whose connection ended is reported once and the others are not`() {
@@ -119,7 +119,7 @@ class LibSshServerRoundTest {
         aliceSession.channel!!.events.onEof()
         val events = round()
         assertEquals(alice, events.first().clientId)
-        assertTrue(events.last() is ConnectionEvent.LoggedIn, "$events")
+        assertTrue(events.last() is ConnectionEvent.Connected, "$events")
     }
 
     @Test
@@ -388,12 +388,12 @@ class LibSshServerRoundTest {
     @Test
     fun `a finished login is handed over with what it established`() {
         val session = loggingIn("alice", ALICE_ADDRESS)
-        val client = logInWithEvents(session).filterIsInstance<ConnectionEvent.LoggedIn>().single().client
+        val client = logInWithEvents(session).filterIsInstance<ConnectionEvent.Connected>().single().client
         assertEquals("alice", client.username.toString())
         assertEquals("SHA256:alice", client.keyFingerprint)
         assertEquals("alice", client.shortKeyFingerprint)
         assertEquals(ALICE_ADDRESS, client.address)
-        assertTrue(round().none { it is ConnectionEvent.LoggedIn }, "handed over once")
+        assertTrue(round().none { it is ConnectionEvent.Connected }, "handed over once")
     }
 
     @Test
@@ -406,7 +406,7 @@ class LibSshServerRoundTest {
         val events = logInWithEvents(session)
         assertTrue(wasReadBeforeJoining)
         assertTrue(session.hasJoinedWatcher)
-        assertTrue(events.first() is ConnectionEvent.LoggedIn, "$events")
+        assertTrue(events.first() is ConnectionEvent.Connected, "$events")
         val received = events.filterIsInstance<ConnectionEvent.Received>().single()
         assertEquals("hello\r", received.chunks.single().decodeToString())
     }

@@ -57,7 +57,7 @@ internal class LibSshConnection(
      */
     fun takeEvents(): List<ConnectionEvent> {
         val events = mutableListOf<ConnectionEvent>()
-        unreportedLogin?.let { events += ConnectionEvent.LoggedIn(it) }
+        unreportedLogin?.let { events += ConnectionEvent.Connected(it) }
         unreportedLogin = null
         unreportedOverflows.mapTo(events) { ConnectionEvent.Overflowed(id, it) }
         unreportedOverflows.clear()
