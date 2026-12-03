@@ -3,8 +3,10 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.house.Clubhouse
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.native.ShutdownSignal
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.SshServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.*
@@ -69,8 +71,7 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        Club(),
-        clock,
+        Clubhouse(server, Club(), FloodGuard(clock)),
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 

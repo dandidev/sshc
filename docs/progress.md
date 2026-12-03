@@ -14,7 +14,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
   - Nicks as `Nick` in the club's API (`Profile.nick`, `oldNick`, `wantedNick`, `NickTaken.nick`), with the comparison of two nicks in `Nick`.
   - `Butler.handle` returns why the visit ends instead of a Boolean that `Visit` turns back.
   - `LoginHandler.endUnfinished` takes only an ended login (`LoginProgress.Ended`), so a login completed in its first step can't be closed unreported.
-  - `Main` puts the house together, so that `EventLoop` doesn't take the club and the clock only to hand them on.
   - Clearer names for `ClientHandler` and `LoginHandler`.
   - The `Butler` doesn't need to know `UserCommand.WIDTH` for a width the terminal refuses.
   - Narrower visibility: `Visit.client`, `Room.history` (tests only), the `FloodGuard` constants.
