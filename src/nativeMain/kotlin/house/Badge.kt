@@ -14,7 +14,7 @@ import io.github.dandidev.sshc.club.Profile
 internal class Badge(
     /** The name of the person's stay in the club. */
     val presence: Presence,
-    /** The fingerprint of the person's key, by which the club tells of them to everyone. */
+    /** The fingerprint of the person's key, which their lines are counted by. */
     val fingerprint: Fingerprint,
     profile: Profile,
     private val apply: (ClubCommand) -> Unit,
@@ -32,14 +32,14 @@ internal class Badge(
     /** Returns what the club has had for this person since it was last taken, oldest first, noted on the badge. */
     fun takeAnswers(): List<ClubEvent> = takeTheirs().also(::note)
 
-    /** Writes on the badge what [events] say of the person themselves: a welcome, a new nick or a new color. */
+    /** Writes on the badge what the answers among [events] say of the person: a welcome, a new nick or a new color. */
     fun note(events: List<ClubEvent>) {
-        for (event in events) {
-            when (event) {
-                is ClubEvent.Welcome -> profile = event.profile
-                is ClubEvent.NickChanged -> if (event.fingerprint == fingerprint) profile = event.profile
-                is ClubEvent.ColorChanged -> profile = event.profile
-                else -> {}
+        for (answer in events.filterIsInstance<ClubEvent.Answer>()) {
+            when (answer) {
+                is ClubEvent.Welcome -> profile = answer.profile
+                is ClubEvent.Renamed -> profile = answer.profile
+                is ClubEvent.ColorChanged -> profile = answer.profile
+                is ClubEvent.JoinRefused, is ClubEvent.NickRefused -> {} // the person looks as before
             }
         }
     }

@@ -111,14 +111,14 @@ class ClubTest : ClubTestBase() {
     }
 
     @Test
-    fun `a rename reaches everyone including the person`() {
+    fun `a rename is the answer to the person and news to the others`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "carol")
-        val expected = listOf<ClubEvent>(ClubEvent.NickChanged("alice", alice.fingerprint, Profile("carol", alice.profile.color)))
-        assertEquals(expected, alice.takeEvents())
-        assertEquals(expected, bob.takeEvents())
+        val carol = Profile("carol", alice.profile.color)
+        assertEquals(listOf<ClubEvent>(ClubEvent.Renamed("alice", alice.fingerprint, carol)), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.NickChanged("alice", alice.fingerprint, carol)), bob.takeEvents())
     }
 
     @Test

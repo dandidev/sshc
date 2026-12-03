@@ -4,8 +4,8 @@ import io.github.dandidev.sshc.club.ClubEvent
 
 /**
  * The room: who is in it, who gets what, and its last [historyMessages] messages, which it shows to whoever joins.
- * What happens in the room goes to its users: a message to everyone but its sender, a join to everyone else, a
- * departure or a rename to everyone.
+ * What happens in the room goes to its users: a message to everyone but its sender, a join or a rename to everyone
+ * else, a departure to everyone.
  */
 internal class Room(private val historyMessages: Int) {
     private val users = mutableSetOf<User>()
@@ -34,12 +34,12 @@ internal class Room(private val historyMessages: Int) {
         broadcast(said, except = user)
     }
 
-    /** Posts [event] to everyone in the room. */
-    fun announce(event: ClubEvent) {
-        broadcast(event)
+    /** Posts [event] to everyone in the room but [except], whom the club answers itself. */
+    fun announce(event: ClubEvent.News, except: User) {
+        broadcast(event, except)
     }
 
-    private fun broadcast(event: ClubEvent, except: User? = null) {
+    private fun broadcast(event: ClubEvent.News, except: User? = null) {
         for (user in users) if (user !== except) user.post(event)
     }
 }

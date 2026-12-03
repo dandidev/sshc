@@ -12,6 +12,9 @@ import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.LeaveReason
 
+// The club answers a join at once, with the welcome or the refusal first.
+private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a refusal first"
+
 /**
  * The front desk inside the house, and the house's one way to the [club]: it checks in the guests the [Doorman] lets past, asking the club with
  * a color picked by [pickColor], gives each person it lets in a [Visit] with a [Badge], passes each visit what is for
@@ -35,7 +38,8 @@ internal class Reception(
         val (id, presence, fingerprint, username, nick, log) = guest
         club.apply(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
         val answer = takeFor(presence)
-        when (val first = answer.first()) { // the club answers a join with the welcome or the refusal first
+        val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)
+        when (first) {
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
                 val visit = Visit(id, log, server, badgeFor(presence, fingerprint, first.profile), floodGuard, pickColor)
@@ -46,7 +50,7 @@ internal class Reception(
                 log.refused(first.refusal, username)
                 server.turnAway(id) { it.reply(answer) }
             }
-            else -> error("a join is answered with a welcome or a refusal first")
+            is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged -> error(JOIN_ANSWERED_FIRST)
         }
     }
 

@@ -46,11 +46,11 @@ internal class Butler(
     // became of a wish for another nick.
     private fun bringAnswers() {
         val answers = badge.takeAnswers()
-        for (answer in answers) {
+        for (answer in answers.filterIsInstance<ClubEvent.Answer>()) {
             when (answer) {
-                is ClubEvent.NickChanged -> if (answer.fingerprint == badge.fingerprint) log.renamed(answer)
+                is ClubEvent.Renamed -> log.renamed(answer)
                 is ClubEvent.NickRefused -> log.renameRefused(answer)
-                else -> {}
+                is ClubEvent.Welcome, is ClubEvent.JoinRefused, is ClubEvent.ColorChanged -> {} // no wish for a nick
             }
         }
         screen.reply(answers)

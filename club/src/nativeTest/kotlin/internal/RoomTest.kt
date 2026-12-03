@@ -48,13 +48,13 @@ class RoomTest {
     }
 
     @Test
-    fun `an announcement goes to everyone`() {
+    fun `an announcement goes to everyone but the one it is about`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         val event = ClubEvent.NickChanged("alice", alice.fingerprint, alice.profile)
-        room.announce(event)
-        assertEquals(listOf<ClubEvent>(event), alice.takeEvents())
+        room.announce(event, except = alice)
+        assertTrue(alice.takeEvents().isEmpty())
         assertEquals(listOf<ClubEvent>(event), bob.takeEvents())
     }
 

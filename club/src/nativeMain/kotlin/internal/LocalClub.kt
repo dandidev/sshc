@@ -67,7 +67,8 @@ internal class LocalClub : Club {
             return
         }
         user.profile = user.profile.copy(nick = wantedNick.toString())
-        mainRoom.announce(ClubEvent.NickChanged(old, user.fingerprint, user.profile))
+        user.post(ClubEvent.Renamed(old, user.fingerprint, user.profile))
+        mainRoom.announce(ClubEvent.NickChanged(old, user.fingerprint, user.profile), except = user)
     }
 
     private fun changeColor(user: User, color: NickColor) {
