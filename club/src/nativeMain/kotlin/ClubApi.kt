@@ -83,7 +83,7 @@ public enum class NickColor(public val label: String) {
 }
 
 /** How a user appears to others, immutable so that an event keeps the nick and color its sender had then. */
-public data class Profile(val nick: String, val color: NickColor)
+public data class Profile(val nick: Nick, val color: NickColor)
 
 /**
  * Something that happened in the club, from one presence's point of view, with profiles as they were then: an
@@ -103,10 +103,10 @@ public sealed interface ClubEvent {
     public data class JoinRefused(val refusal: JoinRefusal) : Answer
 
     /** The person, with the key [fingerprint], was called [oldNick], and is [profile] now: the answer to their wish. */
-    public data class Renamed(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : Answer
+    public data class Renamed(val oldNick: Nick, val fingerprint: Fingerprint, val profile: Profile) : Answer
 
     /** The person keeps [oldNick] and is not given [wantedNick], for the [refusal]: the answer to their wish. */
-    public data class NickRefused(val oldNick: String, val wantedNick: String, val refusal: NickRefusal) : Answer
+    public data class NickRefused(val oldNick: Nick, val wantedNick: Nick, val refusal: NickRefusal) : Answer
 
     /** The person looks like [profile] now, with the color they asked for: the answer to their wish. */
     public data class ColorChanged(val profile: Profile) : Answer
@@ -121,7 +121,7 @@ public sealed interface ClubEvent {
     public data class Said(val profile: Profile, val text: String) : News
 
     /** Someone else, with the key [fingerprint], was called [oldNick], and is [profile] now. */
-    public data class NickChanged(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : News
+    public data class NickChanged(val oldNick: Nick, val fingerprint: Fingerprint, val profile: Profile) : News
 }
 
 /** Why a person is not let in. */
@@ -130,7 +130,7 @@ public sealed interface JoinRefusal {
     public data object AlreadyIn : JoinRefusal
 
     /** Someone in the club has the nick [nick] that the name makes. */
-    public data class NickTaken(val nick: String) : JoinRefusal
+    public data class NickTaken(val nick: Nick) : JoinRefusal
 }
 
 /** Why a person is not given the nick they wished for. */
@@ -147,11 +147,15 @@ public sealed interface NickRefusal {
  * and none can act on a terminal, and it holds no byte that wasn't UTF-8; it has 1 to [MAX_LENGTH] characters; it
  * neither starts nor ends with a space; and it doesn't start with the character its maker reserves. Nothing is tidied:
  * a name is a nick or it is none. Made only by [ofOrNull], so one that exists is allowed; whoever takes a name in
- * checks it, and the club is given only nicks. A value: two are equal when their text is.
+ * checks it, and the club is given only nicks. A value: two are equal when their text is, letter case included; two
+ * that differ only in letter case are the same name ([isSameNameAs]), which only one person may have.
  */
 public class Nick private constructor(private val text: Text) {
     /** Returns the nick as a string. */
     override fun toString(): String = text.toString()
+
+    /** Whether [other] is the same name, whatever the letter case of either. */
+    public fun isSameNameAs(other: Nick): Boolean = toString().equals(other.toString(), ignoreCase = true)
 
     override fun equals(other: Any?): Boolean = other is Nick && other.text == text
 

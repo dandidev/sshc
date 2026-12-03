@@ -18,7 +18,7 @@ class RoomTest {
     private val outbox = Outbox()
     private val shown = mutableMapOf<Presence, MutableList<ClubEvent>>()
 
-    private fun user(nick: String) = User(presence(nick), fingerprint(nick), Profile(nick, NickColor.RED), outbox)
+    private fun user(name: String) = User(presence(name), fingerprint(name), Profile(nick(name), NickColor.RED), outbox)
 
     // What the room has posted for [user] since the last call.
     private fun User.takeEvents(): List<ClubEvent> {
@@ -52,7 +52,7 @@ class RoomTest {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
-        val event = ClubEvent.NickChanged("alice", alice.fingerprint, alice.profile)
+        val event = ClubEvent.NickChanged(nick("alice"), alice.fingerprint, alice.profile)
         room.announce(event, except = alice)
         assertTrue(alice.takeEvents().isEmpty())
         assertEquals(listOf<ClubEvent>(event), bob.takeEvents())
@@ -71,10 +71,10 @@ class RoomTest {
     fun `a message is remembered with the profile its sender had then`() {
         val alice = joined("alice")
         room.say(alice, "one")
-        alice.profile = alice.profile.copy(nick = "carol")
+        alice.profile = alice.profile.copy(nick = nick("carol"))
         room.say(alice, "two")
         assertEquals(
-            listOf(ClubEvent.Said(Profile("alice", NickColor.RED), "one"), ClubEvent.Said(Profile("carol", NickColor.RED), "two")),
+            listOf(ClubEvent.Said(Profile(nick("alice"), NickColor.RED), "one"), ClubEvent.Said(Profile(nick("carol"), NickColor.RED), "two")),
             room.history,
         )
     }
@@ -126,9 +126,9 @@ class RoomTest {
     fun `a message is shown with the nick its sender had when it was said`() {
         val alice = joined("alice")
         room.say(alice, "before")
-        alice.profile = alice.profile.copy(nick = "carol")
+        alice.profile = alice.profile.copy(nick = nick("carol"))
         val bob = user("bob")
         room.join(bob)
-        assertEquals(listOf<ClubEvent>(ClubEvent.Said(Profile("alice", NickColor.RED), "before")), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Said(Profile(nick("alice"), NickColor.RED), "before")), bob.takeEvents())
     }
 }

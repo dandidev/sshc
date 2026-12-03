@@ -44,7 +44,7 @@ class VisitEndTest {
         join("alice", client)
         return club.visitOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint("alice")),
-            Badge(client.id.presence(), fingerprint("alice"), Profile("alice", NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
+            Badge(client.id.presence(), fingerprint("alice"), Profile(nick("alice"), NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
         )
     }
 

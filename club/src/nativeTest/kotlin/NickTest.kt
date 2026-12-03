@@ -96,4 +96,13 @@ class NickTest {
         assertFalse(isAllowed(Text.of("#alice"), reservedFirst = '#'))
         assertTrue(isAllowed(Text.of("*alice"), reservedFirst = '#'))
     }
+
+    @Test
+    fun `two nicks that differ only in letter case are the same name but not equal`() {
+        fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), '*'))
+        assertTrue(nick("Alice").isSameNameAs(nick("alice")))
+        assertTrue(nick("ŐRY").isSameNameAs(nick("őry")))
+        assertFalse(nick("alice").isSameNameAs(nick("alicia")))
+        assertFalse(nick("Alice") == nick("alice"))
+    }
 }

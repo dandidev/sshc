@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.visitlog
 
+import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.JoinRefusal
 import io.github.dandidev.sshc.club.NickColor
@@ -26,7 +27,7 @@ class VisitLogTest {
 
     @Test
     fun `a person who came in is logged with their nick and key and address`() {
-        log.welcomed(ClubEvent.Welcome(Profile("alice", NickColor.RED)))
+        log.welcomed(ClubEvent.Welcome(Profile(nick("alice"), NickColor.RED)))
         assertEquals(listOf("$WHO 'alice' join accepted"), takeLogged())
     }
 
@@ -34,7 +35,7 @@ class VisitLogTest {
     fun `each refusal is logged with the user name and why`() {
         log.refusedName(username("ali\u0007ce"))
         log.refused(JoinRefusal.AlreadyIn, username("alice"))
-        log.refused(JoinRefusal.NickTaken("ALICE"), username("ALICE"))
+        log.refused(JoinRefusal.NickTaken(nick("ALICE")), username("ALICE"))
         val expected = listOf(
             "$WHO - join refused, username 'ali\\x07ce': nick not allowed",
             "$WHO - join refused, username 'alice': already in",
@@ -45,10 +46,10 @@ class VisitLogTest {
 
     @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
-        log.renamed(ClubEvent.Renamed("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
-        log.renameRefused(ClubEvent.NickRefused("alice", "bob", NickRefusal.Taken))
-        log.renameNotAllowed("alice", Text.of("*x"))
-        log.renameRefused(ClubEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))
+        log.renamed(ClubEvent.Renamed(nick("alice"), fingerprint("alice"), Profile(nick("carol"), NickColor.RED)))
+        log.renameRefused(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken))
+        log.renameNotAllowed(nick("alice"), Text.of("*x"))
+        log.renameRefused(ClubEvent.NickRefused(nick("alice"), nick("alice"), NickRefusal.Unchanged))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",
             "$WHO 'alice' nick not changed to 'bob': nick taken",
@@ -60,9 +61,9 @@ class VisitLogTest {
 
     @Test
     fun `a quit and a drop and a shutdown are logged as what they are`() {
-        log.left(LeaveReason.Quit, "alice")
-        log.left(LeaveReason.Dropped(DropReason.NOT_READING), "alice")
-        log.left(LeaveReason.Shutdown, "alice")
+        log.left(LeaveReason.Quit, nick("alice"))
+        log.left(LeaveReason.Dropped(DropReason.NOT_READING), nick("alice"))
+        log.left(LeaveReason.Shutdown, nick("alice"))
         val expected = listOf(
             "$WHO 'alice' leave quit",
             "$WHO 'alice' leave dropped, not reading",
@@ -73,8 +74,8 @@ class VisitLogTest {
 
     @Test
     fun `a lost connection is logged with libssh's explanation or as without one`() {
-        log.left(LeaveReason.Lost("Socket error: disconnected"), "alice")
-        log.left(LeaveReason.Lost(null), "alice")
+        log.left(LeaveReason.Lost("Socket error: disconnected"), nick("alice"))
+        log.left(LeaveReason.Lost(null), nick("alice"))
         val expected = listOf(
             "$WHO 'alice' leave connection lost ('Socket error: disconnected')",
             "$WHO 'alice' leave connection lost (no error)",
@@ -84,13 +85,13 @@ class VisitLogTest {
 
     @Test
     fun `an explanation with a quote or a line end or a control character stays in its quotes`() {
-        log.left(LeaveReason.Lost("bad'\u001b[2J\nmore"), "alice")
+        log.left(LeaveReason.Lost("bad'\u001b[2J\nmore"), nick("alice"))
         assertEquals(listOf("$WHO 'alice' leave connection lost ('bad\\x27\\x1b[2J\\x0amore')"), takeLogged())
     }
 
     @Test
     fun `a nick cannot end its quotes in the leave line`() {
-        log.left(LeaveReason.Shutdown, "x': quit")
+        log.left(LeaveReason.Shutdown, nick("x': quit"))
         assertEquals(listOf("$WHO 'x\\x27: quit' leave server shutdown"), takeLogged())
     }
 }
