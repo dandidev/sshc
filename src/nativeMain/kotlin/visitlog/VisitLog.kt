@@ -39,7 +39,7 @@ internal class VisitLog(
     }
 
     /** Writes that the person's wish for another nick was granted, as [change] tells. */
-    fun renamed(change: ClubEvent.NickChanged) {
+    fun renamed(change: ClubEvent.Renamed) {
         write(VisitLogEvent.NICK, "changed to ${Log.quoted(change.profile.nick)}", nick = change.oldNick)
     }
 

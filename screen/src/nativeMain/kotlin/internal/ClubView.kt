@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.screen.internal
 
 import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.JoinRefusal
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.NickRefusal
@@ -37,8 +38,9 @@ internal object ClubView {
         is ClubEvent.Joined -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) joined"))
         is ClubEvent.Left -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) left"))
         is ClubEvent.Said -> StyledText(colored(event.profile), TextSpan(": ${event.text}"))
-        // the fingerprint shows it's the same person
-        is ClubEvent.NickChanged -> StyledText(TextSpan("$MARK${event.oldNick} (${event.fingerprint.short}) is now "), colored(event.profile))
+        is ClubEvent.NickChanged -> renamed(event.oldNick, event.fingerprint, event.profile)
+        // The person sees their own rename as the others do.
+        is ClubEvent.Renamed -> renamed(event.oldNick, event.fingerprint, event.profile)
         is ClubEvent.ColorChanged -> plain("${MARK}color set to ${event.profile.color.label}")
         is ClubEvent.JoinRefused -> plain(
             when (val refusal = event.refusal) {
@@ -79,6 +81,10 @@ internal object ClubView {
         val column = entries.maxOf { it.syntax.length } + 1
         return entries.map { plain("$MARK${it.syntax.padEnd(column)}${it.help}") }
     }
+
+    // The fingerprint shows it's the same person.
+    private fun renamed(oldNick: String, fingerprint: Fingerprint, profile: Profile): StyledText =
+        StyledText(TextSpan("$MARK$oldNick (${fingerprint.short}) is now "), colored(profile))
 
     private fun plain(text: String): StyledText = StyledText(TextSpan(text))
 

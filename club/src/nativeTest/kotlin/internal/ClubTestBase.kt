@@ -24,7 +24,6 @@ abstract class ClubTestBase {
     internal val club = Club()
     private val pending = mutableMapOf<Presence, MutableList<ClubEvent>>()
     private val profiles = mutableMapOf<Presence, Profile>()
-    private val fingerprints = mutableMapOf<Presence, Fingerprint>()
 
     // Takes everything the club has, keeps it by presence and follows how each person looks from what they were told.
     private fun drain() {
@@ -33,7 +32,7 @@ abstract class ClubTestBase {
             for (event in events) {
                 when (event) {
                     is ClubEvent.Welcome -> profiles[presence] = event.profile
-                    is ClubEvent.NickChanged -> if (event.fingerprint == fingerprints[presence]) profiles[presence] = event.profile
+                    is ClubEvent.Renamed -> profiles[presence] = event.profile
                     is ClubEvent.ColorChanged -> profiles[presence] = event.profile
                     else -> {}
                 }
@@ -63,7 +62,6 @@ abstract class ClubTestBase {
         presence: Presence = presence(wantedNick),
         fingerprint: Fingerprint = fingerprint(wantedNick),
     ): Person {
-        fingerprints[presence] = fingerprint
         club.apply(ClubCommand.Join(presence, fingerprint, nick(wantedNick), NickColor.RED))
         return Person(presence, fingerprint)
     }

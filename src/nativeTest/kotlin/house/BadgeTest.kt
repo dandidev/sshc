@@ -24,7 +24,7 @@ class BadgeTest {
 
     @Test
     fun `the badge shows the nick and color the club gave the person last`() {
-        badge.note(listOf(ClubEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED))))
+        badge.note(listOf(ClubEvent.Renamed("alice", fingerprint("alice"), Profile("carol", NickColor.RED))))
         badge.note(listOf(ClubEvent.ColorChanged(Profile("carol", NickColor.BLUE))))
         assertEquals(Profile("carol", NickColor.BLUE), badge.profile)
     }

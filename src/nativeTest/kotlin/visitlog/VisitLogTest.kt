@@ -45,7 +45,7 @@ class VisitLogTest {
 
     @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
-        log.renamed(ClubEvent.NickChanged("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
+        log.renamed(ClubEvent.Renamed("alice", fingerprint("alice"), Profile("carol", NickColor.RED)))
         log.renameRefused(ClubEvent.NickRefused("alice", "bob", NickRefusal.Taken))
         log.renameNotAllowed("alice", Text.of("*x"))
         log.renameRefused(ClubEvent.NickRefused("alice", "alice", NickRefusal.Unchanged))

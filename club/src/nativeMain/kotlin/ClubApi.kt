@@ -86,33 +86,42 @@ public enum class NickColor(public val label: String) {
 public data class Profile(val nick: String, val color: NickColor)
 
 /**
- * Something that happened in the club, from one presence's point of view, with profiles as they were then. Some are
- * what happens in the room, and some are the answer to a command of the person themselves.
+ * Something that happened in the club, from one presence's point of view, with profiles as they were then: an
+ * [Answer] to a command of the person themselves, or [News] of the room.
  */
 public sealed interface ClubEvent {
+    /** The answer to a command of the person it is for, and only to them. */
+    public sealed interface Answer : ClubEvent
+
+    /** What happened in the room, told to those in it. */
+    public sealed interface News : ClubEvent
+
     /** The person is in the club as [profile]: the answer to their join. */
-    public data class Welcome(val profile: Profile) : ClubEvent
+    public data class Welcome(val profile: Profile) : Answer
 
     /** The person is not let in, for the [refusal]: the answer to their join. */
-    public data class JoinRefused(val refusal: JoinRefusal) : ClubEvent
+    public data class JoinRefused(val refusal: JoinRefusal) : Answer
 
-    /** Someone with the key [fingerprint] came in as [profile]. */
-    public data class Joined(val profile: Profile, val fingerprint: Fingerprint) : ClubEvent
-
-    /** Someone with the key [fingerprint], who looked like [profile], left. */
-    public data class Left(val profile: Profile, val fingerprint: Fingerprint) : ClubEvent
-
-    /** The message [text] in the room, from the sender who looked like [profile] then. */
-    public data class Said(val profile: Profile, val text: String) : ClubEvent
-
-    /** Whoever had the key [fingerprint] was called [oldNick], and is [profile] now. */
-    public data class NickChanged(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : ClubEvent
+    /** The person, with the key [fingerprint], was called [oldNick], and is [profile] now: the answer to their wish. */
+    public data class Renamed(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : Answer
 
     /** The person keeps [oldNick] and is not given [wantedNick], for the [refusal]: the answer to their wish. */
-    public data class NickRefused(val oldNick: String, val wantedNick: String, val refusal: NickRefusal) : ClubEvent
+    public data class NickRefused(val oldNick: String, val wantedNick: String, val refusal: NickRefusal) : Answer
 
     /** The person looks like [profile] now, with the color they asked for: the answer to their wish. */
-    public data class ColorChanged(val profile: Profile) : ClubEvent
+    public data class ColorChanged(val profile: Profile) : Answer
+
+    /** Someone with the key [fingerprint] came in as [profile]. */
+    public data class Joined(val profile: Profile, val fingerprint: Fingerprint) : News
+
+    /** Someone with the key [fingerprint], who looked like [profile], left. */
+    public data class Left(val profile: Profile, val fingerprint: Fingerprint) : News
+
+    /** The message [text] in the room, from the sender who looked like [profile] then. */
+    public data class Said(val profile: Profile, val text: String) : News
+
+    /** Someone else, with the key [fingerprint], was called [oldNick], and is [profile] now. */
+    public data class NickChanged(val oldNick: String, val fingerprint: Fingerprint, val profile: Profile) : News
 }
 
 /** Why a person is not let in. */

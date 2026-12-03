@@ -28,6 +28,7 @@ class ClubViewTest {
         assertEquals(StyledText(TextSpan("* "), name, TextSpan(" (atfHV/ye) left")), ClubView.show(ClubEvent.Left(alice, fingerprint)))
         assertEquals(StyledText(name, TextSpan(": hi")), ClubView.show(ClubEvent.Said(alice, "hi")))
         assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.NickChanged("old", fingerprint, alice)))
+        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.Renamed("old", fingerprint, alice)))
     }
 
     @Test
