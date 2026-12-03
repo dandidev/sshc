@@ -32,6 +32,15 @@ internal class Clubhouse(
         }
     }
 
+    /**
+     * Passes [event], one of the last ones before the house closes, on as [handle] does, but for a line: the house
+     * serves no lines any more. A client new to the house is still let in, to hear of the shutdown, and a connection
+     * that ended ends as it did.
+     */
+    fun handleAtShutdown(event: ConnectionEvent) {
+        if (event !is ConnectionEvent.Received) handle(event)
+    }
+
     /** Hands everyone inside what the club has said for them since. */
     fun deliver() = reception.deliver()
 
