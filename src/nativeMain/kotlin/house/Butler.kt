@@ -7,19 +7,20 @@ import io.github.dandidev.sshc.command.ParsedLine
 import io.github.dandidev.sshc.command.UserCommand
 import io.github.dandidev.sshc.command.parseLine
 import io.github.dandidev.sshc.club.NickColor
-import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and
- * this carries it out. What changes the club goes with their [badge], and the butler brings back the club's answer, to
- * the person's [screen] before the prompt and to the [log] for a wish for another nick; anything else is done here, or
- * the person is told why not. Whatever is random it decides with [pickColor]. Reactor thread only.
+ * this carries it out. What changes the club it takes to the [mailroom] under the presence on their [badge], and it
+ * brings back the club's answer from their pigeonhole: onto the badge, to the person's [screen] before the prompt and
+ * to the [log] for a wish for another nick. Anything else is done here, or the person is told why not. Whatever is
+ * random it decides with [pickColor]. Reactor thread only.
  */
 internal class Butler(
     private val badge: Badge,
+    private val mailroom: Mailroom,
     private val screen: Screen,
     private val log: VisitLog,
     private val pickColor: () -> NickColor,
@@ -27,25 +28,26 @@ internal class Butler(
     /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
     fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
         is ParsedLine.ForClub -> {
-            badge.send(commandOf(parsed))
+            mailroom.send(commandOf(parsed))
             bringAnswers()
             true
         }
         is ParsedLine.Local -> carryOut(parsed)
     }
 
-    // The command, for the presence the badge gives it.
-    private fun commandOf(parsed: ParsedLine.ForClub): (Presence) -> ClubCommand = when (parsed) {
-        is ParsedLine.ForClub.Message -> { presence -> ClubCommand.Say(presence, parsed.text) }
-        is ParsedLine.ForClub.ChangeNick -> { presence -> ClubCommand.ChangeNick(presence, parsed.nick) }
-        is ParsedLine.ForClub.ChangeColor -> { presence -> ClubCommand.ChangeColor(presence, parsed.color) }
-        ParsedLine.ForClub.RandomColor -> pickColor().let { color -> { presence -> ClubCommand.ChangeColor(presence, color) } }
+    // The command, under the presence on the badge.
+    private fun commandOf(parsed: ParsedLine.ForClub): ClubCommand = when (parsed) {
+        is ParsedLine.ForClub.Message -> ClubCommand.Say(badge.presence, parsed.text)
+        is ParsedLine.ForClub.ChangeNick -> ClubCommand.ChangeNick(badge.presence, parsed.nick)
+        is ParsedLine.ForClub.ChangeColor -> ClubCommand.ChangeColor(badge.presence, parsed.color)
+        ParsedLine.ForClub.RandomColor -> ClubCommand.ChangeColor(badge.presence, pickColor())
     }
 
     // The club answers at once, so its answer is shown under the line, before its prompt, and the log is told what
     // became of a wish for another nick.
     private fun bringAnswers() {
-        val answers = badge.takeAnswers()
+        val answers = mailroom.takeFor(badge.presence)
+        badge.note(answers)
         for (answer in answers.filterIsInstance<ClubEvent.Answer>()) {
             when (answer) {
                 is ClubEvent.Renamed -> log.renamed(answer)
