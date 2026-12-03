@@ -3,7 +3,6 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.house.Clubhouse
 import kotlin.time.Duration
@@ -27,9 +26,7 @@ internal class EventLoop(
             // A round serves all it causes, so there is nothing to do until the next SSH event.
             val events = server.awaitEvents(Duration.INFINITE)
             if (tryConsumeShutdownRequest()) {
-                // A client that has just got through the SSH login is the program's, so it hears of the shutdown like
-                // everyone; a connection that ended or overflowed ends as it did, and only lines are no longer served.
-                events.filterNot { it is ConnectionEvent.Received }.forEach(house::handle)
+                events.forEach(house::handleAtShutdown)
                 break
             }
             events.forEach(house::handle)   // before the club's events, so the others see a departure at once

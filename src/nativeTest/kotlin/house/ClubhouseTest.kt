@@ -53,6 +53,18 @@ class ClubhouseTest {
     }
 
     @Test
+    fun `at the shutdown a line is not served but a newcomer and an end are`() {
+        val alice = connect("alice")
+        val bob = ssh.client("bob")
+        visits.handleAtShutdown(alice.sends("hello\r"))
+        visits.handleAtShutdown(bob.connected)
+        visits.handleAtShutdown(alice.ends("gone"))
+        assertEquals(emptyList(), said())
+        assertTrue(ClubCommand.Join::class in club.applied.map { it::class }.drop(1), "bob not let in")
+        assertEquals(listOf(alice.id.presence()), leavesApplied().map { it.presence })
+    }
+
+    @Test
     fun `each person is shown their own events`() {
         val alice = connect("alice")
         val bob = connect("bob")
