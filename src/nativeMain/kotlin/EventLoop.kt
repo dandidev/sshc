@@ -1,25 +1,20 @@
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.club.Club
-import io.github.dandidev.sshc.log.Log
-import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.house.Clubhouse
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
 /**
  * The event loop of the one thread that owns all libssh and club state, so that nothing needs locks. It only decides
- * when: it sleeps until the SSH side has events for it, gives them to the [Clubhouse], which knows where each goes, and
+ * when: it sleeps until the SSH side has events for it, gives them to the [house], which knows where each goes, and
  * has the house hand out what the club said after them, so what a person caused reaches the others in the same round.
  */
 internal class EventLoop(
     private val server: SshServer,
-    private val club: Club,
-    private val clock: () -> Duration,
+    private val house: Clubhouse,
     private val tryConsumeShutdownRequest: () -> Boolean,
 ) {
-    private val house = Clubhouse(server, club, FloodGuard(clock))
-
     /** Runs the loop until shutdown is requested. */
     fun run() {
         while (true) {

@@ -1,6 +1,8 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.house.Clubhouse
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ConnectionEvent
@@ -24,8 +26,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Club(),
-            clock = { now },
+            Clubhouse(server, Club(), FloodGuard(clock = { now })),
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
