@@ -27,8 +27,9 @@ internal class EventLoop(
             // A round serves all it causes, so there is nothing to do until the next SSH event.
             val events = server.awaitEvents(Duration.INFINITE)
             if (tryConsumeShutdownRequest()) {
-                // A client that has just got through the SSH login is the program's, so it hears of the shutdown like everyone.
-                events.filterIsInstance<ConnectionEvent.Connected>().forEach(house::handle)
+                // A client that has just got through the SSH login is the program's, so it hears of the shutdown like
+                // everyone; a connection that ended or overflowed ends as it did, and only lines are no longer served.
+                events.filterNot { it is ConnectionEvent.Received }.forEach(house::handle)
                 break
             }
             events.forEach(house::handle)   // before the club's events, so the others see a departure at once

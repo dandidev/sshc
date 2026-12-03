@@ -105,6 +105,16 @@ class EventLoopTest {
     }
 
     @Test
+    fun `a connection lost as the shutdown came is logged as lost`() {
+        val alice = server.client("alice")
+        server.events += alice.connected
+        server.events += alice.ends("gone")
+        run()
+        val leave = logged().single { "'alice' leave" in it }
+        assertTrue("lost" in leave && "gone" in leave, leave)
+    }
+
+    @Test
     fun `a shutdown logs that the reactor stopped after the leaves`() {
         server.rounds += { server.events += server.client("alice").connected }
         run()
