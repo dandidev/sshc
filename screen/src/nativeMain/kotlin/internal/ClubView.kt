@@ -83,12 +83,12 @@ internal object ClubView {
     }
 
     // The fingerprint shows it's the same person.
-    private fun renamed(oldNick: String, fingerprint: Fingerprint, profile: Profile): StyledText =
+    private fun renamed(oldNick: Nick, fingerprint: Fingerprint, profile: Profile): StyledText =
         StyledText(TextSpan("$MARK$oldNick (${fingerprint.short}) is now "), colored(profile))
 
     private fun plain(text: String): StyledText = StyledText(TextSpan(text))
 
-    private fun colored(profile: Profile): TextSpan = TextSpan(profile.nick, textColorOf(profile.color))
+    private fun colored(profile: Profile): TextSpan = TextSpan(profile.nick.toString(), textColorOf(profile.color))
 
     private fun textColorOf(color: NickColor): TextColor = when (color) {
         NickColor.RED -> TextColor.RED

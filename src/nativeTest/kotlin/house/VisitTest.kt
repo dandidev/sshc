@@ -57,7 +57,7 @@ class VisitTest {
         private var leaveReason: LeaveReason? = null
         val visit = club.visitOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint),
-            Badge(client.id.presence(), fingerprint, Profile(nick, NickColor.RED)), guard,
+            Badge(client.id.presence(), fingerprint, Profile(nick(nick), NickColor.RED)), guard,
         ).also { it.showEvents(club) }
 
         fun send(text: String) {

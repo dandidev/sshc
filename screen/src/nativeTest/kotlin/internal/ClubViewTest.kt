@@ -9,6 +9,7 @@ import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.screen.HelpEntry
 import io.github.dandidev.sshc.screen.LocalNotice
+import io.github.dandidev.sshc.screen.nick
 import io.github.dandidev.sshc.terminal.TextSpan
 import io.github.dandidev.sshc.terminal.StyledText
 import io.github.dandidev.sshc.terminal.TextColor
@@ -17,7 +18,7 @@ import kotlin.test.assertEquals
 
 /** The words and colors a person sees for each club event, notice and prompt. */
 class ClubViewTest {
-    private val alice = Profile("alice", NickColor.RED)
+    private val alice = Profile(nick("alice"), NickColor.RED)
     private val name = TextSpan("alice", TextColor.RED)
     private val fingerprint = Fingerprint("SHA256:atfHV/yeRd+dZg", short = "atfHV/ye")
 
@@ -27,8 +28,8 @@ class ClubViewTest {
         assertEquals(StyledText(TextSpan("* "), name, TextSpan(" (atfHV/ye) joined")), ClubView.show(ClubEvent.Joined(alice, fingerprint)))
         assertEquals(StyledText(TextSpan("* "), name, TextSpan(" (atfHV/ye) left")), ClubView.show(ClubEvent.Left(alice, fingerprint)))
         assertEquals(StyledText(name, TextSpan(": hi")), ClubView.show(ClubEvent.Said(alice, "hi")))
-        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.NickChanged("old", fingerprint, alice)))
-        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.Renamed("old", fingerprint, alice)))
+        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.NickChanged(nick("old"), fingerprint, alice)))
+        assertEquals(StyledText(TextSpan("* old (atfHV/ye) is now "), name), ClubView.show(ClubEvent.Renamed(nick("old"), fingerprint, alice)))
     }
 
     @Test
@@ -56,11 +57,11 @@ class ClubViewTest {
     @Test
     fun `shows the answers to a join and to a wish`() {
         fun text(event: ClubEvent) = ClubView.show(event).plain
-        assertEquals("* name 'alice' is taken, please connect with another one", text(ClubEvent.JoinRefused(JoinRefusal.NickTaken("alice"))))
+        assertEquals("* name 'alice' is taken, please connect with another one", text(ClubEvent.JoinRefused(JoinRefusal.NickTaken(nick("alice")))))
         assertEquals(ALREADY_LOGGED_IN_NOTICE, text(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn)))
-        assertEquals("* name 'bob' is taken", text(ClubEvent.NickRefused("alice", "bob", NickRefusal.Taken)))
-        assertEquals("* you are already alice", text(ClubEvent.NickRefused("alice", "alice", NickRefusal.Unchanged)))
-        assertEquals("* color set to red", text(ClubEvent.ColorChanged(Profile("alice", NickColor.RED))))
+        assertEquals("* name 'bob' is taken", text(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken)))
+        assertEquals("* you are already alice", text(ClubEvent.NickRefused(nick("alice"), nick("alice"), NickRefusal.Unchanged)))
+        assertEquals("* color set to red", text(ClubEvent.ColorChanged(Profile(nick("alice"), NickColor.RED))))
     }
 
     @Test
@@ -80,7 +81,7 @@ class ClubViewTest {
 
     @Test
     fun `every nick color has a color of its own on the terminal`() {
-        val colors = NickColor.entries.map { ClubView.prompt(Profile("x", it)).spans.first().color }
+        val colors = NickColor.entries.map { ClubView.prompt(Profile(nick("x"), it)).spans.first().color }
         assertEquals(colors.size, colors.toSet().size)
     }
 }

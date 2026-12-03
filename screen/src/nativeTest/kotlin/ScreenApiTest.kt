@@ -16,7 +16,7 @@ private const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
 /** The module's one way in, as whoever uses it sees it: what is typed goes in, and what a person reads comes out. */
 class ScreenApiTest {
     private val written = StringBuilder()
-    private var profile = Profile("alice", NickColor.RED)
+    private var profile = Profile(nick("alice"), NickColor.RED)
     private val screen = Screen(output = { written.append(it) }, profile = { profile })
 
     private fun take(): String = written.toString().also { written.clear() }
@@ -37,7 +37,7 @@ class ScreenApiTest {
     @Test
     fun `the prompt is how the person looks after the lines`() {
         screen.read("rename\r".encodeToByteArray()) {
-            profile = Profile("carol", NickColor.RED)
+            profile = Profile(nick("carol"), NickColor.RED)
             true
         }
         assertEquals("$CLEAR\u001b[31mcarol\u001b[0m: ", take())

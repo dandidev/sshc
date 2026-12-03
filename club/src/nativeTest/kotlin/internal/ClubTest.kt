@@ -25,7 +25,7 @@ class ClubTest : ClubTestBase() {
     @Test
     fun `a person who is let in is told so with their name as the nick`() {
         val person = tryJoin("Őry Béla")
-        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile("Őry Béla", NickColor.RED))), person.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile(nick("Őry Béla"), NickColor.RED))), person.takeEvents())
     }
 
     @Test
@@ -65,7 +65,7 @@ class ClubTest : ClubTestBase() {
         alice.takeEvents()
         val again = tryJoin("someone-else", presence("again"), alice.fingerprint)
         assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn)), again.takeEvents(), "told to who asked")
-        assertEquals("alice", alice.profile.nick)
+        assertEquals("alice", alice.profile.nick.toString())
         assertTrue(alice.takeEvents().isEmpty(), "told what is meant for the one who asked")
         assertTrue(bob.takeEvents().isEmpty())
     }
@@ -75,14 +75,14 @@ class ClubTest : ClubTestBase() {
         val alice = joined("alice")
         tryJoin("other", alice.presence, fingerprint("other"))
         assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn)), alice.takeEvents())
-        assertEquals("alice", alice.profile.nick)
+        assertEquals("alice", alice.profile.nick.toString())
     }
 
     @Test
     fun `a nick that is taken is refused with that nick and nobody hears of it`() {
         val bob = joined("bob")
         val other = tryJoin("BOB", presence("other"), fingerprint("other"))
-        assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.NickTaken("BOB"))), other.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.NickTaken(nick("BOB")))), other.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -90,7 +90,7 @@ class ClubTest : ClubTestBase() {
     fun `a taken nick is told as the name asked for it`() {
         joined("bob")
         val other = tryJoin("BOB", presence("other"), fingerprint("other"))
-        assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.NickTaken("BOB"))), other.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.JoinRefused(JoinRefusal.NickTaken(nick("BOB")))), other.takeEvents())
     }
 
     @Test
@@ -116,9 +116,9 @@ class ClubTest : ClubTestBase() {
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "carol")
-        val carol = Profile("carol", alice.profile.color)
-        assertEquals(listOf<ClubEvent>(ClubEvent.Renamed("alice", alice.fingerprint, carol)), alice.takeEvents())
-        assertEquals(listOf<ClubEvent>(ClubEvent.NickChanged("alice", alice.fingerprint, carol)), bob.takeEvents())
+        val carol = Profile(nick("carol"), alice.profile.color)
+        assertEquals(listOf<ClubEvent>(ClubEvent.Renamed(nick("alice"), alice.fingerprint, carol)), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.NickChanged(nick("alice"), alice.fingerprint, carol)), bob.takeEvents())
     }
 
     @Test
@@ -127,8 +127,8 @@ class ClubTest : ClubTestBase() {
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "BOB")
-        assertEquals("alice", alice.profile.nick)
-        assertEquals(listOf<ClubEvent>(ClubEvent.NickRefused("alice", "BOB", NickRefusal.Taken)), alice.takeEvents())
+        assertEquals("alice", alice.profile.nick.toString())
+        assertEquals(listOf<ClubEvent>(ClubEvent.NickRefused(nick("alice"), nick("BOB"), NickRefusal.Taken)), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -136,7 +136,7 @@ class ClubTest : ClubTestBase() {
     fun `a person can change the case of their own nick`() {
         val alice = joined("alice")
         changeNick(alice, "Alice")
-        assertEquals("Alice", alice.profile.nick)
+        assertEquals("Alice", alice.profile.nick.toString())
     }
 
     @Test
@@ -145,8 +145,8 @@ class ClubTest : ClubTestBase() {
         val bob = joined("bob")
         alice.takeEvents()
         changeNick(alice, "alice")
-        assertEquals("alice", alice.profile.nick)
-        assertEquals(listOf<ClubEvent>(ClubEvent.NickRefused("alice", "alice", NickRefusal.Unchanged)), alice.takeEvents())
+        assertEquals("alice", alice.profile.nick.toString())
+        assertEquals(listOf<ClubEvent>(ClubEvent.NickRefused(nick("alice"), nick("alice"), NickRefusal.Unchanged)), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -157,7 +157,7 @@ class ClubTest : ClubTestBase() {
         alice.takeEvents() // bob's join
         changeColor(alice, NickColor.GREEN)
         assertEquals(NickColor.GREEN, alice.profile.color)
-        assertEquals(listOf<ClubEvent>(ClubEvent.ColorChanged(Profile("alice", NickColor.GREEN))), alice.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.ColorChanged(Profile(nick("alice"), NickColor.GREEN))), alice.takeEvents())
         assertTrue(bob.takeEvents().isEmpty())
     }
 
@@ -167,7 +167,7 @@ class ClubTest : ClubTestBase() {
         val bob = joined("bob")
         changeColor(alice, NickColor.PINK)
         say(alice, "hi")
-        assertEquals(listOf<ClubEvent>(ClubEvent.Said(Profile("alice", NickColor.PINK), "hi")), bob.takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Said(Profile(nick("alice"), NickColor.PINK), "hi")), bob.takeEvents())
     }
 
     @Test
@@ -177,20 +177,20 @@ class ClubTest : ClubTestBase() {
         leave(alice)
         leave(alice)
         assertEquals(1, bob.takeEvents().count { it is ClubEvent.Left })
-        assertEquals("alice", join("alice", presence("new"), fingerprint("new")).profile.nick)
+        assertEquals("alice", join("alice", presence("new"), fingerprint("new")).profile.nick.toString())
     }
 
     @Test
     fun `a person who left can come in again`() {
         val old = joined("alice")
         leave(old)
-        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile("alice", NickColor.RED))), tryJoin("alice").takeEvents())
+        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile(nick("alice"), NickColor.RED))), tryJoin("alice").takeEvents())
     }
 
     @Test
     fun `a newcomer gets the color the join brings`() {
         club.apply(ClubCommand.Join(presence("alice"), fingerprint("alice"), nick("alice"), NickColor.CYAN))
-        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile("alice", NickColor.CYAN))), club.takeEvents().getValue(presence("alice")))
+        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile(nick("alice"), NickColor.CYAN))), club.takeEvents().getValue(presence("alice")))
     }
 
     @Test

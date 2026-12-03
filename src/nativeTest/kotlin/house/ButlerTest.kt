@@ -29,7 +29,7 @@ class ButlerTest {
         it.trySetWidth(WIDTH)
         written.clear()
     }
-    private val badge = Badge(PRESENCE, fingerprint("butler"), Profile("alice", NickColor.RED))
+    private val badge = Badge(PRESENCE, fingerprint("butler"), Profile(nick("alice"), NickColor.RED))
     private val butler = Butler(
         badge, club.mailroom, screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), pickColor = { NickColor.GREEN },
     )
@@ -90,7 +90,7 @@ class ButlerTest {
         club.apply(ClubCommand.Join(PRESENCE, fingerprint("butler"), nick("alice"), NickColor.RED))
         club.takeEvents(PRESENCE)
         type("/nick carol")
-        assertEquals("carol", badge.profile.nick)
+        assertEquals("carol", badge.profile.nick.toString())
     }
 
     @Test

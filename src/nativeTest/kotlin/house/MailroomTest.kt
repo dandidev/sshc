@@ -23,7 +23,7 @@ class MailroomTest {
     @Test
     fun `what is sent reaches the club and its answer waits for the sender`() {
         join("alice")
-        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile("alice", NickColor.RED))), mailroom.takeFor(presence("alice")))
+        assertEquals(listOf<ClubEvent>(ClubEvent.Welcome(Profile(nick("alice"), NickColor.RED))), mailroom.takeFor(presence("alice")))
     }
 
     @Test

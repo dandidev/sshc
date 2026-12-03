@@ -41,14 +41,14 @@ internal class LocalClub : Club {
         val nick = command.wantedNick
         val refusal = when {
             command.presence in users || users.values.any { it.fingerprint == command.fingerprint } -> JoinRefusal.AlreadyIn
-            isTaken(nick) -> JoinRefusal.NickTaken(nick.toString())
+            isTaken(nick) -> JoinRefusal.NickTaken(nick)
             else -> null
         }
         if (refusal != null) {
             outbox.post(command.presence, ClubEvent.JoinRefused(refusal))
             return
         }
-        val user = User(command.presence, command.fingerprint, Profile(nick.toString(), command.color), outbox)
+        val user = User(command.presence, command.fingerprint, Profile(nick, command.color), outbox)
         users[command.presence] = user
         user.post(ClubEvent.Welcome(user.profile))
         mainRoom.join(user)
@@ -59,14 +59,14 @@ internal class LocalClub : Club {
         val old = user.profile.nick
         val refusal = when {
             isTaken(wantedNick, asker = user) -> NickRefusal.Taken
-            wantedNick.toString() == old -> NickRefusal.Unchanged
+            wantedNick == old -> NickRefusal.Unchanged
             else -> null
         }
         if (refusal != null) {
-            user.post(ClubEvent.NickRefused(old, wantedNick.toString(), refusal))
+            user.post(ClubEvent.NickRefused(old, wantedNick, refusal))
             return
         }
-        user.profile = user.profile.copy(nick = wantedNick.toString())
+        user.profile = user.profile.copy(nick = wantedNick)
         user.post(ClubEvent.Renamed(old, user.fingerprint, user.profile))
         mainRoom.announce(ClubEvent.NickChanged(old, user.fingerprint, user.profile), except = user)
     }
@@ -82,7 +82,7 @@ internal class LocalClub : Club {
         outbox.discard(user.presence) // someone gone is shown nothing more
     }
 
-    // Whether someone in the club other than [asker] has [nick], whatever the letter case.
+    // Whether someone in the club other than [asker] has [nick] as their name.
     private fun isTaken(nick: Nick, asker: User? = null): Boolean =
-        users.values.any { it !== asker && it.profile.nick.equals(nick.toString(), ignoreCase = true) }
+        users.values.any { it !== asker && it.profile.nick.isSameNameAs(nick) }
 }
