@@ -2,10 +2,8 @@ package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
-import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
-import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
@@ -39,7 +37,7 @@ internal class Reception(
         when (first) {
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
-                val visit = Visit(id, log, server, badgeFor(presence, fingerprint, first.profile), floodGuard, pickColor)
+                val visit = Visit(id, log, server, Badge(presence, fingerprint, first.profile), mailroom, floodGuard, pickColor)
                 visits[presence] = visit
                 visit.show(answer)
             }
@@ -67,9 +65,6 @@ internal class Reception(
         // Over a copy, as each visit that ends is taken out.
         for (visit in visits.values.toList()) checkOut(visit, LeaveReason.Shutdown)
     }
-
-    private fun badgeFor(presence: Presence, fingerprint: Fingerprint, profile: Profile) =
-        Badge(presence, fingerprint, profile, mailroom::send) { mailroom.takeFor(presence) }
 
     private fun checkOut(visit: Visit, leaveReason: LeaveReason) {
         visit.end(leaveReason)

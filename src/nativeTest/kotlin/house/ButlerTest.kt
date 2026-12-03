@@ -29,9 +29,9 @@ class ButlerTest {
         it.trySetWidth(WIDTH)
         written.clear()
     }
+    private val badge = Badge(PRESENCE, fingerprint("butler"), Profile("alice", NickColor.RED))
     private val butler = Butler(
-        club.badgeFor(PRESENCE, fingerprint("butler"), Profile("alice", NickColor.RED)), screen,
-        VisitLog("203.0.113.7:50001", fingerprint("butler")), pickColor = { NickColor.GREEN },
+        badge, club.mailroom, screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), pickColor = { NickColor.GREEN },
     )
 
     private fun type(line: String) {
@@ -83,6 +83,14 @@ class ButlerTest {
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:butler 'alice' nick changed to 'carol'"), takeLogged())
         type("/color blue")
         assertEquals(shown("* color set to blue"), takeScreen())
+    }
+
+    @Test
+    fun `the club's answer is written on the badge`() {
+        club.apply(ClubCommand.Join(PRESENCE, fingerprint("butler"), nick("alice"), NickColor.RED))
+        club.takeEvents(PRESENCE)
+        type("/nick carol")
+        assertEquals("carol", badge.profile.nick)
     }
 
     @Test

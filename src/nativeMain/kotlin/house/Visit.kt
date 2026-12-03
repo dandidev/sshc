@@ -19,14 +19,16 @@ private const val EXIT_STATUS_OK = 0
 /**
  * One person's time in the club over one connection, the [client]'s, from the welcome to its one end: what the
  * connection does it shows on the person's screen or, line by line as the [floodGuard] allows, gives to their
- * [Butler], and [end] is all that follows when it is over. The person carries their [badge], which says how they look;
- * lines pass the guard under their key, so a new login doesn't start with a fresh allowance. Reactor thread only.
+ * [Butler], who takes what is for the club to the [mailroom], and [end] is all that follows when it is over. The
+ * person wears their [badge], which says who they are and how they look; lines pass the guard under their key, so a
+ * new login doesn't start with a fresh allowance. Reactor thread only.
  */
 internal class Visit(
     val client: ClientId,
     private val log: VisitLog,
     private val server: SshServer,
     private val badge: Badge,
+    private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     pickColor: () -> NickColor,
 ) {
@@ -34,7 +36,7 @@ internal class Visit(
     val presence = badge.presence
 
     private val screen = Screen(output = server.outputTo(client), profile = { badge.profile })
-    private val butler = Butler(badge, screen, log, pickColor)
+    private val butler = Butler(badge, mailroom, screen, log, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -59,7 +61,7 @@ internal class Visit(
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
         log.left(leaveReason, badge.profile.nick) // while the club still knows the nick
-        badge.send(ClubCommand::LeaveClub)
+        mailroom.send(ClubCommand.LeaveClub(presence))
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 
