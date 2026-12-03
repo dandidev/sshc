@@ -1,8 +1,6 @@
 package io.github.dandidev.sshc.house
 
-import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
-import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -18,25 +16,22 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's time in the club over one connection, the [client]'s, from the welcome to its one end: what the
- * connection does it shows on the person's screen or, line by line as the [floodGuard] allows, gives to their
- * [Butler], who takes what is for the club to the [mailroom], and [end] is all that follows when it is over. The
- * person wears their [badge], which says who they are and how they look; lines pass the guard under their key, so a
- * new login doesn't start with a fresh allowance. Reactor thread only.
+ * connection does it shows on the person's [screen] or, line by line as the [floodGuard] allows, gives to their
+ * [butler], and [end] is all that follows on the connection when it is over. The person wears their [badge], which
+ * says who they are and how they look; lines pass the guard under their key, so a new login doesn't start with a fresh
+ * allowance. The [Reception] puts it together, and tells the club when it is over. Reactor thread only.
  */
 internal class Visit(
     val client: ClientId,
     private val log: VisitLog,
     private val server: SshServer,
     private val badge: Badge,
-    private val mailroom: Mailroom,
+    private val screen: Screen,
+    private val butler: Butler,
     private val floodGuard: FloodGuard,
-    pickColor: () -> NickColor,
 ) {
     /** The name the club knows the person's stay by. */
     val presence = badge.presence
-
-    private val screen = Screen(output = server.outputTo(client), profile = { badge.profile })
-    private val butler = Butler(badge, mailroom, screen, log, pickColor)
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
@@ -56,12 +51,11 @@ internal class Visit(
 
     /**
      * Ends the visit for [leaveReason], which is the last call: at a shutdown the person is told, the log gets its
-     * line, the person leaves the club, and the connection is closed at once, with exit status 0 after a quit.
+     * line, and the connection is closed at once, with exit status 0 after a quit.
      */
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
-        log.left(leaveReason, badge.profile.nick) // while the club still knows the nick
-        mailroom.send(ClubCommand.LeaveClub(presence))
+        log.left(leaveReason, badge.profile.nick)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 

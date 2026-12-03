@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.visitOf
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
@@ -54,9 +55,9 @@ class VisitTest {
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
             .also { club.apply(ClubCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
-        val visit = Visit(
-            client.id, VisitLog(client.clientAddress, fingerprint), ssh,
-            Badge(client.id.presence(), fingerprint, Profile(nick, NickColor.RED)), club.mailroom, guard, pickColor = { NickColor.RED },
+        val visit = club.visitOf(
+            ssh, client.id, VisitLog(client.clientAddress, fingerprint),
+            Badge(client.id.presence(), fingerprint, Profile(nick, NickColor.RED)), guard,
         ).also { it.showEvents(club) }
 
         fun send(text: String) {

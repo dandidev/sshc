@@ -12,7 +12,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **LICENSE**
 - **The rest of the design review** (2026-12-03), each to be agreed on as a task of its own:
   - Nicks as `Nick` in the club's API (`Profile.nick`, `oldNick`, `wantedNick`, `NickTaken.nick`), with the comparison of two nicks in `Nick`.
-  - `pickColor` given in one place, not defaulted in `Clubhouse` and `Reception` and handed on by `Visit`.
   - `Butler.handle` returns why the visit ends instead of a Boolean that `Visit` turns back.
   - `LoginHandler.endUnfinished` takes only an ended login (`LoginProgress.Ended`), so a login completed in its first step can't be closed unreported.
   - `Main` puts the house together, so that `EventLoop` doesn't take the club and the clock only to hand them on.
@@ -53,7 +52,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | The program's packages depend one way: `house` → `command`, with `visitlog` below both | the file list tells where a typed line goes |
 | `screen` is a module of its own: all a person sees and types goes through `Screen`, and only it uses `terminal` | the screen had two ways in, the words and the terminal |
 | Each part of the program has one area: `Reception` who is in, `Doorman` who comes in, `Visit` one person's time, `Butler` what a line does | a change has one obvious place |
-| A visit ends only by `Visit.end`, at a shutdown too, where the person leaves the chat like at any other end | one path for every end |
+| A visit ends only by the `Reception`'s check-out, at a shutdown too: `Visit.end` ends what is on the connection, then the reception tells the club of the leave, as it told it of the join | one path for every end, and joining and leaving the club have one owner |
 | The words about a visit are `screen`'s on the screen and `VisitLog`'s in the log | each has one home |
 | The nick a person wants comes into the chat as `Text` (`Join`, `ChangeNick`), not as a string | the chat sees the bytes as they came, so a name with a byte that isn't UTF-8 needs no sentinel character to be recognised |
 | The chat's commands and events name a person by a `Presence` that the program gives, and the key only keeps one person from being in twice | a second login with the same key must not be told what is meant for the first |
