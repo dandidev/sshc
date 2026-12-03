@@ -42,7 +42,7 @@ class EventLoopTest {
     @Test
     fun `a client whose login is done joins the club in that round`() {
         val alice = server.client("alice")
-        server.rounds += { server.events += alice.loggedIn }
+        server.rounds += { server.events += alice.connected }
         server.rounds += { assertTrue("Welcome" in alice.takeSentText(), "welcomed in the first round") }
         run()
     }
@@ -52,7 +52,7 @@ class EventLoopTest {
         val hostile = server.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { listOf(alice, hostile, bob).forEach { server.events += it.loggedIn } }
+        server.rounds += { listOf(alice, hostile, bob).forEach { server.events += it.connected } }
         server.rounds += { bob.takeSentText(); server.events += hostile.sends("hello\r") }
         server.rounds += { assertFalse("hello" in bob.takeSentText(), "never a visit") }
         run()
@@ -68,7 +68,7 @@ class EventLoopTest {
     fun `what a client sends is served in the round it arrives`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { server.events += alice.connected; server.events += bob.connected }
         server.rounds += { bob.takeSentText(); server.events += alice.sends("hello\r") }
         server.rounds += { assertTrue("hello" in bob.takeSentText(), "bob sees it in the same round") }
         run()
@@ -78,7 +78,7 @@ class EventLoopTest {
     fun `a client whose output overflowed is closed in that round`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { server.events += alice.connected; server.events += bob.connected }
         server.rounds += { server.events += ConnectionEvent.Overflowed(bob.id, Buffer.OUTPUT); server.events += alice.sends("hello\r") }
         server.rounds += { assertTrue(bob.isClosed, "bob stays open until something else happens to him") }
         run()
@@ -88,7 +88,7 @@ class EventLoopTest {
     @Test
     fun `a shutdown tells the chatting users and closes every connection`() {
         val alice = server.client("alice")
-        server.rounds += { server.events += alice.loggedIn }
+        server.rounds += { server.events += alice.connected }
         server.rounds += { alice.takeSentText() }
         run()
         assertTrue(alice.takeSentText().contains("server shutting down"))
@@ -98,15 +98,25 @@ class EventLoopTest {
     @Test
     fun `a client that logged in as the shutdown came is told of it and closed`() {
         val alice = server.client("alice")
-        server.events += alice.loggedIn
+        server.events += alice.connected
         run()
         assertTrue(alice.takeSentText().contains("server shutting down"))
         assertTrue(alice.isClosed)
     }
 
     @Test
+    fun `a connection lost as the shutdown came is logged as lost`() {
+        val alice = server.client("alice")
+        server.events += alice.connected
+        server.events += alice.ends("gone")
+        run()
+        val leave = logged().single { "'alice' leave" in it }
+        assertTrue("lost" in leave && "gone" in leave, leave)
+    }
+
+    @Test
     fun `a shutdown logs that the reactor stopped after the leaves`() {
-        server.rounds += { server.events += server.client("alice").loggedIn }
+        server.rounds += { server.events += server.client("alice").connected }
         run()
         assertEquals("INFO - - - stop reactor stopped", logged().last())
     }
@@ -122,7 +132,7 @@ class EventLoopTest {
     fun `the reactor ends no visit without an event`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { server.events += alice.connected; server.events += bob.connected }
         server.rounds += { bob.takeSentText(); now += TIME_FOR_A_CHECK }
         server.rounds += {}
         server.rounds += { assertFalse("left" in bob.takeSentText(), "found alice with no check or signal") }
@@ -133,7 +143,7 @@ class EventLoopTest {
     fun `a person who quit is closed in that round and what comes after is ignored`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { server.events += alice.connected; server.events += bob.connected }
         server.rounds += { bob.takeSentText(); server.events += alice.sends("/quit\r"); server.events += alice.sends("late\r") }
         server.rounds += { assertTrue(alice.isClosed, "alice is still open"); assertEquals(0, alice.closeStatus) }
         run()
@@ -146,7 +156,7 @@ class EventLoopTest {
     fun `a person whose connection was lost leaves at once`() {
         val alice = server.client("alice")
         val bob = server.client("bob", clientAddress = "203.0.113.8:50001")
-        server.rounds += { server.events += alice.loggedIn; server.events += bob.loggedIn }
+        server.rounds += { server.events += alice.connected; server.events += bob.connected }
         server.rounds += { bob.takeSentText(); server.events += alice.ends() }
         server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the connection was lost") }
         run()

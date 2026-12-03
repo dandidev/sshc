@@ -24,10 +24,10 @@ internal class FakeClient(
     val sshUsername = username(name)
 
     /** This client as the program is told of it. */
-    val loggedInClient = Client(id, clientAddress, sshUsername, keyFingerprint, shortKeyFingerprint)
+    val connectedClient = Client(id, clientAddress, sshUsername, keyFingerprint, shortKeyFingerprint)
 
-    /** The event of this client having logged in. */
-    val loggedIn = ConnectionEvent.LoggedIn(loggedInClient)
+    /** The event of this client having connected. */
+    val connected = ConnectionEvent.Connected(connectedClient)
 
     /** Whether the client was closed, and with which exit status. */
     var isClosed = false

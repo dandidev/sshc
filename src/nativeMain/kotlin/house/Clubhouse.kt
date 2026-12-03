@@ -7,10 +7,10 @@ import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 
 /**
- * One house of the [club] on this node, and the one that knows how its parts follow each other: a login meets the
- * [Doorman] outside, whoever he lets past goes on to the [Reception], and everything else that happens to a
- * connection goes to the reception, which holds the visits. Under Raft every node has a house of the same club.
- * Reactor thread only.
+ * One house of the [club] on this node, and the one that knows how its parts follow each other: a client that has
+ * just connected meets the [Doorman] outside, whoever he lets past goes on to the [Reception], and everything else
+ * that happens to a connection goes to the reception, which holds the visits. Under Raft every node has a house of
+ * the same club. Reactor thread only.
  */
 internal class Clubhouse(
     server: SshServer,
@@ -21,10 +21,15 @@ internal class Clubhouse(
     private val doorman = Doorman(server)
     private val reception = Reception(server, club, floodGuard, pickColor)
 
-    /** Passes [event] to the part of the house it is for: a login to the door, anything else to the reception. */
+    /**
+     * Passes [event] to the part of the house it is for. Everything comes over the one SSH server, so here it parts:
+     * a client new to the house goes to the door, one the house already has to the reception.
+     */
     fun handle(event: ConnectionEvent) {
-        if (event is ConnectionEvent.LoggedIn) doorman.admitOrNull(event.client)?.let(reception::checkIn)
-        else reception.handle(event)
+        when (event) {
+            is ConnectionEvent.Connected -> doorman.admitOrNull(event.client)?.let(reception::checkIn)
+            is ConnectionEvent.FromClient -> reception.handle(event)
+        }
     }
 
     /** Hands everyone inside what the club has said for them since. */

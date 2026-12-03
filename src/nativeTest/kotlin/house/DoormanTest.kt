@@ -24,7 +24,7 @@ class DoormanTest {
     @Test
     fun `a client whose name is a nick is let past as a guest with that nick and nothing is said yet`() {
         val client = ssh.client("alice")
-        val guest = assertNotNull(doorman.admitOrNull(client.loggedInClient))
+        val guest = assertNotNull(doorman.admitOrNull(client.connectedClient))
         assertEquals(client.id, guest.client.id)
         assertEquals(nick("alice"), guest.nick)
         assertEquals("", client.takeSentText())
@@ -35,7 +35,7 @@ class DoormanTest {
     @Test
     fun `a name that is no nick is turned away and told why and closed with exit status 1 and logged`() {
         val hostile = ssh.client("ali\u0007ce", clientAddress = "203.0.113.9:50001")
-        assertNull(doorman.admitOrNull(hostile.loggedInClient))
+        assertNull(doorman.admitOrNull(hostile.connectedClient))
         // The notice is wider than the terminal, so it is wrapped where it had a space.
         assertTrue(NICK_NOT_ALLOWED_NOTICE in hostile.takeSentText().replace("\r\n", " "))
         assertEquals(1, hostile.closeStatus)

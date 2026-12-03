@@ -53,7 +53,7 @@ internal class Reception(
     }
 
     /** Passes [event] to the visit of its connection, if it has one still, and checks it out if that ends it. */
-    fun handle(event: ConnectionEvent) {
+    fun handle(event: ConnectionEvent.FromClient) {
         val visit = visits[event.clientId.presence()] ?: return
         visit.handle(event)?.let { checkOut(visit, it) }
     }

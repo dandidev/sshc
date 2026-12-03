@@ -40,11 +40,10 @@ internal class Visit(
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
      * leaving the rest alone, or null if it goes on.
      */
-    fun handle(event: ConnectionEvent): LeaveReason? = when (event) {
+    fun handle(event: ConnectionEvent.FromClient): LeaveReason? = when (event) {
         is ConnectionEvent.Received -> receive(event.chunks, event.isEndOfInput)
         is ConnectionEvent.Overflowed -> handleOverflow(event.buffer)
         is ConnectionEvent.Ended -> LeaveReason.Lost(event.error)
-        is ConnectionEvent.LoggedIn -> null // the login came before the visit
     }
 
     /** Shows the person the [events] of what happened in the club, while they may be typing. */

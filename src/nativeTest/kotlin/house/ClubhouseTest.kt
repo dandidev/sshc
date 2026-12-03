@@ -40,11 +40,11 @@ class ClubhouseTest {
 
     private fun leavesApplied() = club.applied.filterIsInstance<ClubCommand.LeaveClub>()
 
-    private fun loggedIn(name: String): FakeClient = ssh.client(name).also { visits.handle(it.loggedIn) }
+    private fun connect(name: String): FakeClient = ssh.client(name).also { visits.handle(it.connected) }
 
     @Test
     fun `what a client that logged in sends reaches the club under its own presence`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.sends("hello\r"))
         assertEquals(listOf("hello"), said())
         assertEquals(listOf(alice.id.presence()), club.applied.filterIsInstance<ClubCommand.Say>().map { it.presence })
@@ -54,8 +54,8 @@ class ClubhouseTest {
 
     @Test
     fun `each person is shown their own events`() {
-        val alice = loggedIn("alice")
-        val bob = loggedIn("bob")
+        val alice = connect("alice")
+        val bob = connect("bob")
         visits.deliver()
         assertTrue("Welcome, " in alice.takeSentText())
         bob.takeSentText()
@@ -68,15 +68,15 @@ class ClubhouseTest {
 
     @Test
     fun `a refused client's input never reaches the club`() {
-        loggedIn("bob")
-        val hostile = loggedIn("ali\u0007ce")
+        connect("bob")
+        val hostile = connect("ali\u0007ce")
         visits.handle(hostile.sends("hello\r"))
         assertEquals(emptyList(), said())
     }
 
     @Test
     fun `a lost connection closes the visit and the person leaves the club at once`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.ends())
         assertTrue(alice.isClosed)
         assertEquals(listOf(ClubCommand.LeaveClub(alice.id.presence())), leavesApplied())
@@ -84,7 +84,7 @@ class ClubhouseTest {
 
     @Test
     fun `a quit leaves the club and closes the client at once`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.sends("/quit\r"))
         assertTrue(alice.isClosed)
         assertEquals(0, alice.closeStatus)
@@ -93,7 +93,7 @@ class ClubhouseTest {
 
     @Test
     fun `a drop leaves the club at once and is logged`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.overflows(Buffer.OUTPUT))
         assertTrue(alice.isClosed)
         assertEquals(1, leavesApplied().size, "the club was given a leave more than once")
@@ -102,7 +102,7 @@ class ClubhouseTest {
 
     @Test
     fun `what comes from a client whose visit is over is ignored`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.ends())
         visits.handle(alice.sends("late\r"))
         visits.handle(alice.ends())
@@ -112,8 +112,8 @@ class ClubhouseTest {
 
     @Test
     fun `a shutdown tells everyone and closes every visit`() {
-        val alice = loggedIn("alice")
-        val bob = loggedIn("bob")
+        val alice = connect("alice")
+        val bob = connect("bob")
         visits.close()
         for (client in listOf(alice, bob)) {
             assertTrue("server shutting down" in client.takeSentText())
@@ -123,8 +123,8 @@ class ClubhouseTest {
 
     @Test
     fun `a shutdown logs a leave for every visit and has each person leave the club`() {
-        loggedIn("alice")
-        loggedIn("bob")
+        connect("alice")
+        connect("bob")
         visits.close()
         assertEquals(
             listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave server shutdown", "INFO 203.0.113.7:50001 SHA256:bob 'bob' leave server shutdown"),
@@ -135,7 +135,7 @@ class ClubhouseTest {
 
     @Test
     fun `a shutdown leaves no visit behind`() {
-        loggedIn("alice")
+        connect("alice")
         visits.close()
         visits.close()
         assertEquals(1, leaves().size, "$logLines")
@@ -143,7 +143,7 @@ class ClubhouseTest {
 
     @Test
     fun `a nick change in the round the connection ends is logged before the leave`() {
-        val alice = loggedIn("alice")
+        val alice = connect("alice")
         visits.handle(alice.sends("/nick carol\r"))
         visits.handle(alice.ends())
         assertTrue(alice.isClosed, "the visit was not over")
@@ -161,20 +161,20 @@ class ClubhouseTest {
     fun `the allowance is counted per key so a new login does not start afresh`() {
         val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1))
         val first = ssh.client("alice")
-        visits.handle(first.loggedIn)
+        visits.handle(first.connected)
         visits.handle(first.sends("one\r"))
         visits.handle(first.ends())
         val second = ssh.client("alice")
-        visits.handle(second.loggedIn)
+        visits.handle(second.connected)
         visits.handle(second.sends("two\r"))
         assertTrue(TOO_MANY_MESSAGES_NOTICE in second.takeSentText())
     }
 
     @Test
     fun `a person whose first visit is over can come in again with the same key`() {
-        val first = loggedIn("alice")
+        val first = connect("alice")
         visits.handle(first.ends())
-        val second = loggedIn("alice")
+        val second = connect("alice")
         assertEquals(false, second.isClosed)
         visits.handle(second.sends("again\r"))
         assertEquals(listOf("again"), said())
@@ -182,8 +182,8 @@ class ClubhouseTest {
 
     @Test
     fun `a second login of a key leaves the first visit as it was`() {
-        val first = loggedIn("alice")
-        val again = loggedIn("alice")
+        val first = connect("alice")
+        val again = connect("alice")
         assertTrue(again.isClosed)
         visits.deliver()
         assertTrue("Welcome, " in first.takeSentText())
@@ -195,7 +195,7 @@ class ClubhouseTest {
     @Test
     fun `a guest is checked in under their presence and welcomed and logged`() {
         val alice = ssh.client("alice", clientAddress = "203.0.113.7:50001")
-        visits.handle(alice.loggedIn)
+        visits.handle(alice.connected)
         assertEquals(listOf(alice.id.presence()), club.applied.filterIsInstance<ClubCommand.Join>().map { it.presence })
         assertTrue("Welcome, " in alice.takeSentText())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' join accepted"), logged())
@@ -203,22 +203,22 @@ class ClubhouseTest {
 
     @Test
     fun `a join is given to the club with the picked color`() {
-        loggedIn("alice")
+        connect("alice")
         assertEquals(listOf(NickColor.CYAN), club.applied.filterIsInstance<ClubCommand.Join>().map { it.color })
     }
 
     @Test
     fun `a nick that is taken is told with that nick and closed with exit status 1`() {
-        loggedIn("alice")
-        val second = loggedIn("ALICE")
+        connect("alice")
+        val second = connect("ALICE")
         assertTrue("* name 'ALICE' is taken, please connect with another one" in second.takeSentText())
         assertEquals(1, second.closeStatus)
     }
 
     @Test
     fun `a key that is in the club already is told and closed and the old client is left alone`() {
-        val old = loggedIn("alice")
-        val again = loggedIn("alice")
+        val old = connect("alice")
+        val again = connect("alice")
         assertTrue(ALREADY_LOGGED_IN_NOTICE in again.takeSentText())
         assertEquals(1, again.closeStatus)
         assertEquals(false, old.isClosed)
@@ -226,7 +226,7 @@ class ClubhouseTest {
 
     @Test
     fun `a name that is no nick never reaches the club`() {
-        loggedIn("ali\u0007ce")
+        connect("ali\u0007ce")
         assertTrue(club.applied.isEmpty())
     }
 }

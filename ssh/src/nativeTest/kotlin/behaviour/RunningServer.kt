@@ -49,11 +49,11 @@ internal class RunningServer(
     }
 
     /** Takes turns with [client] and the server until the login is done, and returns what the server reported of it. */
-    fun logIn(client: RawClient): ConnectionEvent.LoggedIn {
+    fun logIn(client: RawClient): ConnectionEvent.Connected {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             client.step()
-            server.awaitEvents(Duration.ZERO).filterIsInstance<ConnectionEvent.LoggedIn>().firstOrNull()?.let { return it }
+            server.awaitEvents(Duration.ZERO).filterIsInstance<ConnectionEvent.Connected>().firstOrNull()?.let { return it }
             check(start.elapsedNow() < LOGIN_STEP_TIMEOUT) { "the login did not finish within $LOGIN_STEP_TIMEOUT" }
             usleep(TURN_PAUSE_MICROSECONDS)
         }
