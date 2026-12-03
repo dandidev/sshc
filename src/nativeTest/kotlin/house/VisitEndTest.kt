@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.visitOf
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
@@ -41,9 +42,9 @@ class VisitEndTest {
 
     private fun connect(): Visit {
         join("alice", client)
-        return Visit(
-            client.id, VisitLog(client.clientAddress, fingerprint("alice")),
-            ssh, Badge(client.id.presence(), fingerprint("alice"), Profile("alice", NickColor.RED)), club.mailroom, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.RED },
+        return club.visitOf(
+            ssh, client.id, VisitLog(client.clientAddress, fingerprint("alice")),
+            Badge(client.id.presence(), fingerprint("alice"), Profile("alice", NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
         )
     }
 
@@ -105,11 +106,10 @@ class VisitEndTest {
     }
 
     @Test
-    fun `an end has the person leave the club and logs why`() {
+    fun `an end logs why`() {
         val visit = connect()
         takeLogged()
         visit.end(LeaveReason.Quit)
-        assertEquals(listOf(ClubCommand.LeaveClub(visit.presence)), club.applied.filterIsInstance<ClubCommand.LeaveClub>())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
     }
 

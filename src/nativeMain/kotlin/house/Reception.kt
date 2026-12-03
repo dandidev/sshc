@@ -5,23 +5,27 @@ import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.LeaveReason
+import io.github.dandidev.sshc.visitlog.VisitLog
 
 // The club answers a join at once, with the welcome or the refusal first.
 private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a refusal first"
 
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
- * [mailroom] with a color picked by [pickColor], gives each person it lets in a [Visit] with a [Badge], hands each
- * visit what waits for it, and checks out the one that ends. Reactor thread only.
+ * [mailroom] with a color picked by [pickColor], and puts a [Visit] together for each person it lets in, with their
+ * [Badge], their screen and their [Butler]; it hands each visit what waits for it, and checks out the one that ends,
+ * telling the club. Reactor thread only.
  */
 internal class Reception(
     private val server: SshServer,
     private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
-    private val pickColor: () -> NickColor = { NickColor.entries.random() },
+    private val pickColor: () -> NickColor,
 ) {
     private val visits = linkedMapOf<Presence, Visit>()
 
@@ -37,7 +41,7 @@ internal class Reception(
         when (first) {
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
-                val visit = Visit(id, log, server, Badge(presence, fingerprint, first.profile), mailroom, floodGuard, pickColor)
+                val visit = visitOf(id, log, Badge(presence, fingerprint, first.profile))
                 visits[presence] = visit
                 visit.show(answer)
             }
@@ -66,8 +70,16 @@ internal class Reception(
         for (visit in visits.values.toList()) checkOut(visit, LeaveReason.Shutdown)
     }
 
+    // The visit with the person's screen and their butler, who takes what is for the club to the mailroom.
+    private fun visitOf(id: ClientId, log: VisitLog, badge: Badge): Visit {
+        val screen = Screen(output = server.outputTo(id), profile = { badge.profile })
+        val butler = Butler(badge, mailroom, screen, log, pickColor)
+        return Visit(id, log, server, badge, screen, butler, floodGuard)
+    }
+
     private fun checkOut(visit: Visit, leaveReason: LeaveReason) {
         visit.end(leaveReason)
+        mailroom.send(ClubCommand.LeaveClub(visit.presence))
         visits.remove(visit.presence)
     }
 }
