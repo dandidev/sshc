@@ -3,8 +3,10 @@ package io.github.dandidev.sshc.house
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
@@ -38,7 +40,7 @@ internal class Reception(
         when (val first = answer.first()) { // the club answers a join with the welcome or the refusal first
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
-                val visit = Visit(client.id, fingerprint, first.profile, log, server, badgeFor(presence), floodGuard, pickColor)
+                val visit = Visit(client.id, log, server, badgeFor(presence, fingerprint, first.profile), floodGuard, pickColor)
                 visits[presence] = visit
                 visit.show(answer)
             }
@@ -69,7 +71,8 @@ internal class Reception(
         for (visit in visits.values.toList()) checkOut(visit, LeaveReason.Shutdown)
     }
 
-    private fun badgeFor(presence: Presence) = Badge(presence, club::apply) { takeFor(presence) }
+    private fun badgeFor(presence: Presence, fingerprint: Fingerprint, profile: Profile) =
+        Badge(presence, fingerprint, profile, club::apply) { takeFor(presence) }
 
     private fun checkOut(visit: Visit, leaveReason: LeaveReason) {
         visit.end(leaveReason)

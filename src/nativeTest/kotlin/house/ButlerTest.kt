@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.command.HELP_ENTRIES
 import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.takeLogged
@@ -29,8 +30,8 @@ class ButlerTest {
         written.clear()
     }
     private val butler = Butler(
-        club.badgeFor(PRESENCE), screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), nick = { "alice" },
-        pickColor = { NickColor.GREEN },
+        club.badgeFor(PRESENCE, fingerprint("butler"), Profile("alice", NickColor.RED)), screen,
+        VisitLog("203.0.113.7:50001", fingerprint("butler")), pickColor = { NickColor.GREEN },
     )
 
     private fun type(line: String) {
@@ -70,6 +71,18 @@ class ButlerTest {
         assertEquals(shown(notAllowed), takeScreen())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:butler 'alice' nick not changed to '*x': nick not allowed"), takeLogged())
         assertTrue(club.applied.isEmpty())
+    }
+
+    @Test
+    fun `the club's answer is brought back under the line and a nick change is logged`() {
+        club.apply(ClubCommand.Join(PRESENCE, fingerprint("butler"), nick("alice"), NickColor.RED))
+        club.takeEvents(PRESENCE)
+        takeLogged()
+        type("/nick carol")
+        assertTrue("is now" in takeScreen())
+        assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:butler 'alice' nick changed to 'carol'"), takeLogged())
+        type("/color blue")
+        assertEquals(shown("* color set to blue"), takeScreen())
     }
 
     @Test
