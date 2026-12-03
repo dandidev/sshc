@@ -9,6 +9,7 @@ import io.github.dandidev.sshc.command.parseLine
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
@@ -25,12 +26,12 @@ internal class Butler(
     private val log: VisitLog,
     private val pickColor: () -> NickColor,
 ) {
-    /** Carries out what [line] asks for; returns false if the person asked to go with it, true if they stay. */
-    fun handle(line: String): Boolean = when (val parsed = parseLine(line)) {
+    /** Carries out what [line] asks for, and returns why the visit ends if the person asked to go with it, or null. */
+    fun handle(line: String): LeaveReason? = when (val parsed = parseLine(line)) {
         is ParsedLine.ForClub -> {
             mailroom.send(commandOf(parsed))
             bringAnswers()
-            true
+            null
         }
         is ParsedLine.Local -> carryOut(parsed)
     }
@@ -58,8 +59,8 @@ internal class Butler(
         screen.reply(answers)
     }
 
-    // Returns false if the person asked to go.
-    private fun carryOut(parsed: ParsedLine.Local): Boolean {
+    // Returns why the visit ends if the person asked to go.
+    private fun carryOut(parsed: ParsedLine.Local): LeaveReason? {
         when (parsed) {
             is ParsedLine.Local.NickNotAllowed -> {
                 log.renameNotAllowed(badge.profile.nick, parsed.wantedNick)
@@ -70,9 +71,9 @@ internal class Butler(
             ParsedLine.Local.RlwrapOn -> screen.turnRlwrapOn()
             ParsedLine.Local.RlwrapOff -> screen.turnRlwrapOff()
             ParsedLine.Local.Help -> screen.tell(LocalNotice.Help(HELP_ENTRIES))
-            ParsedLine.Local.Quit -> return false
+            ParsedLine.Local.Quit -> return LeaveReason.Quit
             is ParsedLine.Local.Refused -> screen.tell(parsed.notice)
         }
-        return true
+        return null
     }
 }
