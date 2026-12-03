@@ -9,11 +9,12 @@ import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
 import io.github.dandidev.sshc.takeLogged
+import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 import io.github.dandidev.sshc.screen.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val PRESENCE = presence("butler")
@@ -35,7 +36,7 @@ class ButlerTest {
     )
 
     private fun type(line: String) {
-        assertTrue(butler.handle(line), "'$line' ended the visit")
+        assertNull(butler.handle(line), "'$line' ended the visit")
     }
 
     // What the person is shown as replies since the last call.
@@ -119,7 +120,7 @@ class ButlerTest {
 
     @Test
     fun `quit is the person's last line and gives the club nothing`() {
-        assertFalse(butler.handle("/quit"))
+        assertEquals(LeaveReason.Quit, butler.handle("/quit"))
         assertTrue(club.applied.isEmpty())
     }
 

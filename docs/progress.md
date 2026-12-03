@@ -11,7 +11,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **Ban command:** to be decided.
 - **LICENSE**
 - **The rest of the design review** (2026-12-03), each to be agreed on as a task of its own:
-  - `Butler.handle` returns why the visit ends instead of a Boolean that `Visit` turns back.
   - `LoginHandler.endUnfinished` takes only an ended login (`LoginProgress.Ended`), so a login completed in its first step can't be closed unreported.
   - Clearer names for `ClientHandler` and `LoginHandler`.
   - The `Butler` doesn't need to know `UserCommand.WIDTH` for a width the terminal refuses.

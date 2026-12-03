@@ -79,7 +79,7 @@ internal class Visit(
 
     // Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
     private fun handleLine(line: String): LeaveReason? = when (floodGuard.check(badge.fingerprint)) {
-        FloodGuard.Verdict.Allowed -> if (butler.handle(line)) null else LeaveReason.Quit
+        FloodGuard.Verdict.Allowed -> butler.handle(line)
         FloodGuard.Verdict.Refused -> {
             screen.tell(LocalNotice.TooManyMessages)
             null
