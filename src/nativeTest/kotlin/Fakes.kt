@@ -9,6 +9,7 @@ import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.command.nickOrNull
 import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.house.Badge
+import io.github.dandidev.sshc.house.Mailroom
 import io.github.dandidev.sshc.house.Visit
 
 /** A real club that notes what it is given, and gives its events one person at a time, as a test follows one visit at a time. */
@@ -16,7 +17,7 @@ internal class RecordingClub(private val club: Club = Club()) : Club by club {
     /** The commands given to the club, oldest first. */
     val applied = mutableListOf<ClubCommand>()
 
-    private val unshown = mutableMapOf<Presence, MutableList<ClubEvent>>()
+    private val mailroom = Mailroom(club)
 
     override fun apply(command: ClubCommand) {
         applied += command
@@ -24,10 +25,7 @@ internal class RecordingClub(private val club: Club = Club()) : Club by club {
     }
 
     /** Returns what the club has for [presence] since the last call. */
-    fun takeEvents(presence: Presence): List<ClubEvent> {
-        for ((someone, events) in takeEvents()) unshown.getOrPut(someone) { mutableListOf() } += events
-        return unshown.remove(presence).orEmpty()
-    }
+    fun takeEvents(presence: Presence): List<ClubEvent> = mailroom.takeFor(presence)
 
     /** Returns the badge of [presence] for the key [fingerprint] and [profile], as the reception gives one, so that what is sent with it is noted. */
     fun badgeFor(presence: Presence, fingerprint: Fingerprint, profile: Profile) =

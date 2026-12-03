@@ -19,7 +19,7 @@ internal class Clubhouse(
     pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val doorman = Doorman(server)
-    private val reception = Reception(server, club, floodGuard, pickColor)
+    private val reception = Reception(server, Mailroom(club), floodGuard, pickColor)
 
     /**
      * Passes [event] to the part of the house it is for. Everything comes over the one SSH server, so here it parts:

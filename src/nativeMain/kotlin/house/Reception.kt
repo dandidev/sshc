@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.house
 
-import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
@@ -16,19 +15,17 @@ import io.github.dandidev.sshc.visitlog.LeaveReason
 private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a refusal first"
 
 /**
- * The front desk inside the house, and the house's one way to the [club]: it checks in the guests the [Doorman] lets past, asking the club with
- * a color picked by [pickColor], gives each person it lets in a [Visit] with a [Badge], passes each visit what is for
- * it, and checks out the one that ends. What the club says for no one yet it keeps until it is handed out. Reactor
- * thread only.
+ * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
+ * [mailroom] with a color picked by [pickColor], gives each person it lets in a [Visit] with a [Badge], hands each
+ * visit what waits for it, and checks out the one that ends. Reactor thread only.
  */
 internal class Reception(
     private val server: SshServer,
-    private val club: Club,
+    private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val visits = linkedMapOf<Presence, Visit>()
-    private val kept = LinkedHashMap<Presence, MutableList<ClubEvent>>()
 
     /**
      * Checks in [guest], whom the doorman let past: the club is asked, and the person gets a visit and a badge if it
@@ -36,8 +33,8 @@ internal class Reception(
      */
     fun checkIn(guest: Guest) {
         val (id, presence, fingerprint, username, nick, log) = guest
-        club.apply(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
-        val answer = takeFor(presence)
+        mailroom.send(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
+        val answer = mailroom.takeFor(presence)
         val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)
         when (first) {
             is ClubEvent.Welcome -> {
@@ -62,9 +59,7 @@ internal class Reception(
 
     /** Hands each person who has a visit what the club has said for them since; what is for no one is dropped. */
     fun deliver() {
-        keep()
-        for ((presence, theirs) in kept) visits[presence]?.show(theirs)
-        kept.clear()
+        for ((presence, theirs) in mailroom.takeAll()) visits[presence]?.show(theirs)
     }
 
     /** Checks out every visit, as the server stops. */
@@ -74,20 +69,10 @@ internal class Reception(
     }
 
     private fun badgeFor(presence: Presence, fingerprint: Fingerprint, profile: Profile) =
-        Badge(presence, fingerprint, profile, club::apply) { takeFor(presence) }
+        Badge(presence, fingerprint, profile, mailroom::send) { mailroom.takeFor(presence) }
 
     private fun checkOut(visit: Visit, leaveReason: LeaveReason) {
         visit.end(leaveReason)
         visits.remove(visit.presence)
-    }
-
-    // What the club has for [presence] since it was last taken, oldest first; others' events stay.
-    private fun takeFor(presence: Presence): List<ClubEvent> {
-        keep()
-        return kept.remove(presence).orEmpty()
-    }
-
-    private fun keep() {
-        for ((presence, events) in club.takeEvents()) kept.getOrPut(presence) { mutableListOf() } += events
     }
 }
