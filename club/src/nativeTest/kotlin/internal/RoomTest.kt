@@ -67,6 +67,9 @@ class RoomTest {
         assertEquals(1, bob.takeEvents().count { it is ClubEvent.Left })
     }
 
+    // What a newcomer called [name] is shown of the room as they join.
+    private fun shownToNewcomer(name: String): List<ClubEvent> = user(name).also(room::join).takeEvents()
+
     @Test
     fun `a message is remembered with the profile its sender had then`() {
         val alice = joined("alice")
@@ -75,7 +78,7 @@ class RoomTest {
         room.say(alice, "two")
         assertEquals(
             listOf(ClubEvent.Said(Profile(nick("alice"), NickColor.RED), "one"), ClubEvent.Said(Profile(nick("carol"), NickColor.RED), "two")),
-            room.history,
+            shownToNewcomer("bob"),
         )
     }
 
@@ -83,16 +86,15 @@ class RoomTest {
     fun `the room keeps only its last messages`() {
         val alice = joined("alice")
         repeat(HISTORY_MESSAGES + 5) { room.say(alice, "m$it") }
-        assertEquals(HISTORY_MESSAGES, room.history.size)
-        assertEquals("m5", room.history.first().text)
-        assertEquals("m${HISTORY_MESSAGES + 4}", room.history.last().text)
+        val texts = shownToNewcomer("bob").filterIsInstance<ClubEvent.Said>().map { it.text }
+        assertEquals((5..<HISTORY_MESSAGES + 5).map { "m$it" }, texts)
     }
 
     @Test
     fun `a message that skips the room's users still counts in its history`() {
         val alice = user("alice")
         room.say(alice, "alone")
-        assertEquals(listOf("alone"), room.history.map { it.text })
+        assertEquals(listOf("alone"), shownToNewcomer("bob").filterIsInstance<ClubEvent.Said>().map { it.text })
     }
 
     @Test
