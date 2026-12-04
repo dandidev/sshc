@@ -95,6 +95,14 @@ class ButlerTest {
     }
 
     @Test
+    fun `news is brought from the pigeonhole onto the badge and the screen`() {
+        club.apply(ClubCommand.Join(PRESENCE, fingerprint("butler"), nick("alice"), NickColor.BLUE))
+        butler.bringNews()
+        assertEquals(NickColor.BLUE, badge.profile.color)
+        assertTrue("Welcome, " in takeScreen())
+    }
+
+    @Test
     fun `a color is found by its name in any letter case`() {
         type("/color Blue")
         type("/color PINK")

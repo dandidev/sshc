@@ -10,7 +10,7 @@ import io.github.dandidev.sshc.club.Presence
  * pigeonhole for each presence, where it waits until it is taken. Reactor thread only.
  */
 internal class Mailroom(private val club: Club) {
-    private var pigeonholes = LinkedHashMap<Presence, MutableList<ClubEvent>>()
+    private val pigeonholes = LinkedHashMap<Presence, MutableList<ClubEvent>>()
 
     /** Sends [command] to the club, whose answer waits in the pigeonhole of the presence that sent it. */
     fun send(command: ClubCommand) {
@@ -23,10 +23,10 @@ internal class Mailroom(private val club: Club) {
         return pigeonholes.remove(presence).orEmpty()
     }
 
-    /** Returns everything the club has said since it was last taken, by presence, and empties every pigeonhole. */
-    fun takeAll(): Map<Presence, List<ClubEvent>> {
+    /** Returns the presences the club has said something for that hasn't been taken, in the order their first came. */
+    fun presencesWithMail(): List<Presence> {
         fetch()
-        return pigeonholes.also { pigeonholes = LinkedHashMap() }
+        return pigeonholes.keys.toList()
     }
 
     private fun fetch() {

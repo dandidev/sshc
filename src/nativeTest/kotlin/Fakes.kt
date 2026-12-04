@@ -51,12 +51,6 @@ internal fun RecordingClub.visitOf(
     return Visit(client, log, server, badge, screen, Butler(badge, mailroom, screen, log, pickColor = { NickColor.RED }), floodGuard)
 }
 
-/** Shows the visit what [club] has for its person, as the event loop does, which shows only when there is something. */
-internal fun Visit.showEvents(club: RecordingClub) {
-    val events = club.takeEvents(presence)
-    if (events.isNotEmpty()) show(events)
-}
-
 /** Returns [name] as a nick, which it must be. */
 internal fun nick(name: String) = checkNotNull(nickOrNull(Text.of(name))) { name }
 
