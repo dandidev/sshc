@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.house
 
-import io.github.dandidev.sshc.visitOf
+import io.github.dandidev.sshc.butlerOf
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
@@ -54,22 +54,22 @@ class VisitTest {
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
             .also { club.apply(ClubCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
-        val visit = club.visitOf(
+        val butler = club.butlerOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint),
             Badge(client.id.presence(), fingerprint, Profile(nick(nick), NickColor.RED)), guard,
-        ).also { it.butler.bringNews() }
+        ).also { it.bringNews() }
 
         fun send(text: String) {
-            leaveReason = visit.handle(client.sends(text))
+            leaveReason = butler.handle(client.sends(text))
         }
 
         fun endInput() {
-            leaveReason = visit.handle(client.endsInput())
+            leaveReason = butler.handle(client.endsInput())
         }
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            visit.butler.bringNews()
+            butler.bringNews()
             return client.takeSentText()
         }
 

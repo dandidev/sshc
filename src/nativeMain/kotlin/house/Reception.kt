@@ -17,8 +17,8 @@ private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a 
 
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
- * [mailroom] with a color picked by [pickColor], and puts a [Visit] together for each person it lets in, with their
- * [Badge], their screen and their [Butler]; it tells a butler when there is mail for them, and checks out the one that ends,
+ * [mailroom] with a color picked by [pickColor], and gives each person it lets in their own [Butler], with their
+ * [Badge] and their screen; it tells a butler when there is mail for them, and checks out the one that ends,
  * telling the club. Reactor thread only.
  */
 internal class Reception(
@@ -27,10 +27,10 @@ internal class Reception(
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
 ) {
-    private val visits = linkedMapOf<Presence, Visit>()
+    private val butlers = linkedMapOf<Presence, Butler>()
 
     /**
-     * Checks in [guest], whom the doorman let past: the club is asked, and the person gets a visit and a badge if it
+     * Checks in [guest], whom the doorman let past: the club is asked, and the person gets a butler and a badge if it
      * lets them in, or is told why not and closed. The guest's log is told either way.
      */
     fun checkIn(guest: Guest) {
@@ -42,9 +42,9 @@ internal class Reception(
         when (first) {
             is ClubEvent.Welcome -> {
                 log.welcomed(first)
-                val visit = visitOf(id, log, Badge(presence, fingerprint, first.profile))
-                visits[presence] = visit
-                visit.butler.show(answer)
+                val butler = butlerOf(id, log, Badge(presence, fingerprint, first.profile))
+                butlers[presence] = butler
+                butler.show(answer)
             }
             is ClubEvent.JoinRefused -> {
                 log.refused(first.refusal, username)
@@ -54,36 +54,35 @@ internal class Reception(
         }
     }
 
-    /** Passes [event] to the visit of its connection, if it has one still, and checks it out if that ends it. */
+    /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
     fun handle(event: ConnectionEvent.FromClient) {
-        val visit = visits[event.clientId.presence()] ?: return
-        visit.handle(event)?.let { checkOut(visit, it) }
+        val butler = butlers[event.clientId.presence()] ?: return
+        butler.handle(event)?.let { checkOut(butler, it) }
     }
 
     /** Tells the butler of each person the club has said something for since; what is for no one is dropped. */
     fun deliver() {
         for (presence in mailroom.presencesWithMail()) {
-            val visit = visits[presence]
-            if (visit != null) visit.butler.bringNews() else mailroom.takeFor(presence)
+            val butler = butlers[presence]
+            if (butler != null) butler.bringNews() else mailroom.takeFor(presence)
         }
     }
 
-    /** Checks out every visit, as the server stops. */
+    /** Checks out everyone, as the server stops. */
     fun shutDown() {
         // Over a copy, as each visit that ends is taken out.
-        for (visit in visits.values.toList()) checkOut(visit, LeaveReason.Shutdown)
+        for (butler in butlers.values.toList()) checkOut(butler, LeaveReason.Shutdown)
     }
 
-    // The visit with the person's screen and their butler, who takes what is for the club to the mailroom.
-    private fun visitOf(id: ClientId, log: VisitLog, badge: Badge): Visit {
+    // The person's butler, with their screen.
+    private fun butlerOf(id: ClientId, log: VisitLog, badge: Badge): Butler {
         val screen = Screen(output = server.outputTo(id), profile = { badge.profile })
-        val butler = Butler(badge, mailroom, screen, log, pickColor)
-        return Visit(id, log, server, badge, screen, butler, floodGuard)
+        return Butler(id, log, server, badge, screen, mailroom, floodGuard, pickColor)
     }
 
-    private fun checkOut(visit: Visit, leaveReason: LeaveReason) {
-        visit.end(leaveReason)
-        mailroom.send(ClubCommand.LeaveClub(visit.presence))
-        visits.remove(visit.presence)
+    private fun checkOut(butler: Butler, leaveReason: LeaveReason) {
+        butler.end(leaveReason)
+        mailroom.send(ClubCommand.LeaveClub(butler.presence))
+        butlers.remove(butler.presence)
     }
 }

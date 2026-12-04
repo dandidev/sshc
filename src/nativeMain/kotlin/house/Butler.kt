@@ -2,47 +2,97 @@ package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.command.HELP_ENTRIES
 import io.github.dandidev.sshc.command.ParsedLine
 import io.github.dandidev.sshc.command.parseLine
-import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.ssh.Buffer
+import io.github.dandidev.sshc.ssh.ClientId
+import io.github.dandidev.sshc.ssh.ConnectionEvent
+import io.github.dandidev.sshc.ssh.SshServer
+import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 
+private const val EXIT_STATUS_OK = 0
+
 /**
- * The personal servant of one person, one for each visit, who brings them all the club says: what waits in their
- * pigeonhole in the [mailroom] goes onto their [badge] and to their [screen]. [parseLine] has said what a line they
- * typed asks for, and this carries it out: what changes the club it takes to the mailroom under the presence on the
- * badge, and it brings back the answer, to the screen before the prompt and to the [log] for a wish for another nick.
- * Anything else is done here, or the person is told why not. Whatever is random it decides with [pickColor]. Reactor
- * thread only.
+ * The personal servant of one person for their whole visit over one connection, the [client]'s. What the person sends
+ * the butler takes, and carries out a line only as the house rules allow: the message limit of the [floodGuard], counted
+ * under their key, so that a new login doesn't start with a fresh allowance, and what [parseLine] makes of it. What
+ * changes the club goes to the [mailroom] under the presence on their [badge]; all the club says is brought onto the
+ * badge and to the [screen]. [end] is all that follows on the connection when the visit is over. Whatever is random is
+ * decided with [pickColor]. The [Reception] puts it together, and tells the club when it is over. Reactor thread only.
  */
 internal class Butler(
-    private val badge: Badge,
-    private val mailroom: Mailroom,
-    private val screen: Screen,
+    private val client: ClientId,
     private val log: VisitLog,
+    private val server: SshServer,
+    private val badge: Badge,
+    private val screen: Screen,
+    private val mailroom: Mailroom,
+    private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
 ) {
-    /** Carries out what [line] asks for, and returns why the visit ends if the person asked to go with it, or null. */
-    fun handle(line: String): LeaveReason? = when (val parsed = parseLine(line)) {
+    /** The name the club knows the person's stay by. */
+    val presence: Presence get() = badge.presence
+
+    /**
+     * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
+     * leaving the rest alone, or null if it goes on.
+     */
+    fun handle(event: ConnectionEvent.FromClient): LeaveReason? = when (event) {
+        is ConnectionEvent.Received -> receive(event.chunks, event.isEndOfInput)
+        is ConnectionEvent.Overflowed -> handleOverflow(event.buffer)
+        is ConnectionEvent.Ended -> LeaveReason.Lost(event.error)
+    }
+
+    // The end of the input takes effect after what came before it.
+    private fun receive(chunks: List<ByteArray>, isEndOfInput: Boolean): LeaveReason? {
+        for (bytes in chunks) {
+            read(bytes)?.let { return it }
+        }
+        return if (isEndOfInput) handleInputEnd() else null
+    }
+
+    // A line that ends the visit stops the rest, and gets no prompt.
+    private fun read(bytes: ByteArray): LeaveReason? {
+        var leaveReason: LeaveReason? = null
+        screen.read(bytes) { line ->
+            leaveReason = handleLine(line)
+            leaveReason == null
+        }
+        return leaveReason
+    }
+
+    /**
+     * Carries out what [line] asks for, if the message limit allows one more, and returns why the visit ends, or null.
+     * Every typed line counts, so that a reply, which can be much longer than the line, is no way to flood.
+     */
+    fun handleLine(line: String): LeaveReason? = when (floodGuard.check(badge.fingerprint)) {
+        FloodGuard.Verdict.Allowed -> carryOut(line)
+        FloodGuard.Verdict.Refused -> {
+            screen.tell(LocalNotice.TooManyMessages)
+            null
+        }
+        FloodGuard.Verdict.Flooding -> {
+            screen.tell(LocalNotice.Flooding)
+            LeaveReason.Dropped(DropReason.FLOODING)
+        }
+    }
+
+    // A line the house rules let through; returns why the visit ends if the person asked to go with it.
+    private fun carryOut(line: String): LeaveReason? = when (val parsed = parseLine(line)) {
         is ParsedLine.ForClub -> {
             mailroom.send(commandOf(parsed))
             bringAnswers()
             null
         }
-        is ParsedLine.Local -> carryOut(parsed)
-    }
-
-    /** Brings the person what waits in their pigeonhole, while they may be typing. */
-    fun bringNews() = show(mailroom.takeFor(badge.presence))
-
-    /** Writes [events] on the person's badge and shows them while the person may be typing. */
-    fun show(events: List<ClubEvent>) {
-        badge.note(events)
-        screen.show(events)
+        is ParsedLine.Local -> carryOutHere(parsed)
     }
 
     // The command, under the presence on the badge.
@@ -70,7 +120,7 @@ internal class Butler(
     }
 
     // Returns why the visit ends if the person asked to go.
-    private fun carryOut(parsed: ParsedLine.Local): LeaveReason? {
+    private fun carryOutHere(parsed: ParsedLine.Local): LeaveReason? {
         when (parsed) {
             is ParsedLine.Local.NickNotAllowed -> {
                 log.renameNotAllowed(badge.profile.nick, parsed.wantedNick)
@@ -85,5 +135,40 @@ internal class Butler(
             is ParsedLine.Local.Refused -> screen.tell(parsed.notice)
         }
         return null
+    }
+
+    /** Brings the person what waits in their pigeonhole, while they may be typing. */
+    fun bringNews() = show(mailroom.takeFor(badge.presence))
+
+    /** Writes [events] on the person's badge and shows them while the person may be typing. */
+    fun show(events: List<ClubEvent>) {
+        badge.note(events)
+        screen.show(events)
+    }
+
+    /**
+     * Ends the visit for [leaveReason], which is the last call: at a shutdown the person is told, the log gets its
+     * line, and the connection is closed at once, with exit status 0 after a quit.
+     */
+    fun end(leaveReason: LeaveReason) {
+        if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
+        log.left(leaveReason, badge.profile.nick)
+        server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+    }
+
+    // The person won't send anything more: for them, that's the same as a quit.
+    private fun handleInputEnd(): LeaveReason {
+        // So that what the client prints next doesn't follow the prompt.
+        screen.end()
+        return LeaveReason.Quit
+    }
+
+    // A full input is told why, once, as the server reports it once; a full output isn't read.
+    private fun handleOverflow(buffer: Buffer): LeaveReason = when (buffer) {
+        Buffer.INPUT -> {
+            screen.tell(LocalNotice.InputOverflow)
+            LeaveReason.Dropped(DropReason.INPUT_OVERFLOW)
+        }
+        Buffer.OUTPUT -> LeaveReason.Dropped(DropReason.NOT_READING)
     }
 }

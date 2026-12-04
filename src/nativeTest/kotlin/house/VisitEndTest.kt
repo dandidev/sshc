@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.house
 
-import io.github.dandidev.sshc.visitOf
+import io.github.dandidev.sshc.butlerOf
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
@@ -39,9 +39,9 @@ class VisitEndTest {
         return client
     }
 
-    private fun connect(): Visit {
+    private fun connect(): Butler {
         join("alice", client)
-        return club.visitOf(
+        return club.butlerOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint("alice")),
             Badge(client.id.presence(), fingerprint("alice"), Profile(nick("alice"), NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
         )
@@ -52,95 +52,95 @@ class VisitEndTest {
 
     @Test
     fun `what the client sent reaches the club and does not end the visit`() {
-        val visit = connect()
-        assertNull(visit.handle(client.sends("hello\r")))
+        val butler = connect()
+        assertNull(butler.handle(client.sends("hello\r")))
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `what the client sent before its end of input still counts and the end is a quit`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.handle(client.sends("hello\r", isEndOfInput = true)))
+        val butler = connect()
+        assertEquals(LeaveReason.Quit, butler.handle(client.sends("hello\r", isEndOfInput = true)))
         assertEquals(listOf("hello"), bobHeard())
     }
 
     @Test
     fun `the club's output is sent`() {
-        val visit = connect()
-        visit.butler.bringNews()
+        val butler = connect()
+        butler.bringNews()
         assertTrue("Welcome" in client.takeSentText())
     }
 
     @Test
     fun `a quit ends the visit and what comes after it in the same input is ignored`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.handle(client.sends("/quit\rlate\r")))
+        val butler = connect()
+        assertEquals(LeaveReason.Quit, butler.handle(client.sends("/quit\rlate\r")))
         assertEquals(emptyList(), bobHeard())
     }
 
     @Test
     fun `the end of input is a quit`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Quit, visit.handle(client.endsInput()))
+        val butler = connect()
+        assertEquals(LeaveReason.Quit, butler.handle(client.endsInput()))
     }
 
     @Test
     fun `a client that leaves too much output unread is dropped for not reading`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), visit.handle(client.overflows(Buffer.OUTPUT)))
+        val butler = connect()
+        assertEquals(LeaveReason.Dropped(DropReason.NOT_READING), butler.handle(client.overflows(Buffer.OUTPUT)))
     }
 
     @Test
     fun `input over the limit drops the client and tells it why`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), visit.handle(client.overflows(Buffer.INPUT)))
+        val butler = connect()
+        assertEquals(LeaveReason.Dropped(DropReason.INPUT_OVERFLOW), butler.handle(client.overflows(Buffer.INPUT)))
         val sent = client.takeSentText()
         assertEquals(1, sent.split(INPUT_OVERFLOW_NOTICE).size - 1, sent)
     }
 
     @Test
     fun `a lost connection ends the visit with libssh's explanation`() {
-        val visit = connect()
-        assertEquals(LeaveReason.Lost("gone"), visit.handle(client.ends("gone")))
+        val butler = connect()
+        assertEquals(LeaveReason.Lost("gone"), butler.handle(client.ends("gone")))
     }
 
     @Test
     fun `an end logs why`() {
-        val visit = connect()
+        val butler = connect()
         takeLogged()
-        visit.end(LeaveReason.Quit)
+        butler.end(LeaveReason.Quit)
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' leave quit"), takeLogged())
     }
 
     @Test
     fun `ending after a quit tells the client exit status 0`() {
-        val visit = connect()
-        visit.end(LeaveReason.Quit)
+        val butler = connect()
+        butler.end(LeaveReason.Quit)
         assertTrue(client.isClosed)
         assertEquals(0, client.closeStatus)
     }
 
     @Test
     fun `ending a drop closes the client without an exit status`() {
-        val visit = connect()
-        visit.end(LeaveReason.Dropped(DropReason.NOT_READING))
+        val butler = connect()
+        butler.end(LeaveReason.Dropped(DropReason.NOT_READING))
         assertTrue(client.isClosed)
         assertNull(client.closeStatus)
     }
 
     @Test
     fun `only a shutdown is told to the person as it ends the visit`() {
-        val visit = connect()
+        val butler = connect()
         client.takeSentText()
-        visit.end(LeaveReason.Quit)
+        butler.end(LeaveReason.Quit)
         assertEquals("", client.takeSentText())
     }
 
     @Test
     fun `a shutdown tells the person on a line of its own and closes the client`() {
-        val visit = connect()
+        val butler = connect()
         client.takeSentText()
-        visit.end(LeaveReason.Shutdown)
+        butler.end(LeaveReason.Shutdown)
         assertEquals("\r\n$SHUTDOWN_NOTICE\r\n", client.takeSentText())
         assertTrue(client.isClosed)
     }
