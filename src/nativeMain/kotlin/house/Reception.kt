@@ -34,7 +34,8 @@ internal class Reception(
      * lets them in, or is told why not and closed. The guest's log is told either way.
      */
     fun checkIn(guest: Guest) {
-        val (id, presence, fingerprint, username, nick, log) = guest
+        val (id, fingerprint, username, nick, log) = guest
+        val presence = guest.presence
         mailroom.send(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
         val answer = mailroom.takeFor(presence)
         val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)

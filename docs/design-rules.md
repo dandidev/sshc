@@ -28,6 +28,7 @@ Each is a yes/no question asked of every class and function.
 | R11 | Vague name | Could the name fit something else too? |
 | R12 | Hard to pick a name / hard to describe | Does its KDoc need "and" for two jobs? |
 | R13 | Nonobvious code | Does a reader need to look elsewhere to see what a line does? |
+| R14 | Stored computation | Is a value stored that can be computed from what is stored already? Not for data that crosses a module boundary and that the receiver can't compute. |
 
 ## K: Kotlin
 
