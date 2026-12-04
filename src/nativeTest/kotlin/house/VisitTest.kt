@@ -11,7 +11,6 @@ import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
-import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
@@ -58,7 +57,7 @@ class VisitTest {
         val visit = club.visitOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint),
             Badge(client.id.presence(), fingerprint, Profile(nick(nick), NickColor.RED)), guard,
-        ).also { it.showEvents(club) }
+        ).also { it.butler.bringNews() }
 
         fun send(text: String) {
             leaveReason = visit.handle(client.sends(text))
@@ -70,7 +69,7 @@ class VisitTest {
 
         // What arrived since the last read, once it's delivered.
         fun read(): String {
-            visit.showEvents(club)
+            visit.butler.bringNews()
             return client.takeSentText()
         }
 

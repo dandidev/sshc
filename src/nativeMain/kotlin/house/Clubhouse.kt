@@ -41,7 +41,7 @@ internal class Clubhouse(
         if (event !is ConnectionEvent.Received) handle(event)
     }
 
-    /** Hands everyone inside what the club has said for them since. */
+    /** Has everyone inside brought what the club has said for them since. */
     fun deliver() = reception.deliver()
 
     /** Closes the house, as the server stops: everyone inside is checked out. */

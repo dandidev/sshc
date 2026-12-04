@@ -18,7 +18,7 @@ private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a 
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
  * [mailroom] with a color picked by [pickColor], and puts a [Visit] together for each person it lets in, with their
- * [Badge], their screen and their [Butler]; it hands each visit what waits for it, and checks out the one that ends,
+ * [Badge], their screen and their [Butler]; it tells a butler when there is mail for them, and checks out the one that ends,
  * telling the club. Reactor thread only.
  */
 internal class Reception(
@@ -44,7 +44,7 @@ internal class Reception(
                 log.welcomed(first)
                 val visit = visitOf(id, log, Badge(presence, fingerprint, first.profile))
                 visits[presence] = visit
-                visit.show(answer)
+                visit.butler.show(answer)
             }
             is ClubEvent.JoinRefused -> {
                 log.refused(first.refusal, username)
@@ -60,9 +60,12 @@ internal class Reception(
         visit.handle(event)?.let { checkOut(visit, it) }
     }
 
-    /** Hands each person who has a visit what the club has said for them since; what is for no one is dropped. */
+    /** Tells the butler of each person the club has said something for since; what is for no one is dropped. */
     fun deliver() {
-        for ((presence, theirs) in mailroom.takeAll()) visits[presence]?.show(theirs)
+        for (presence in mailroom.presencesWithMail()) {
+            val visit = visits[presence]
+            if (visit != null) visit.butler.bringNews() else mailroom.takeFor(presence)
+        }
     }
 
     /** Checks out every visit, as the server stops. */

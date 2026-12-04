@@ -10,7 +10,6 @@ import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.protection.FloodGuard
-import io.github.dandidev.sshc.showEvents
 import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.INPUT_OVERFLOW_NOTICE
@@ -68,7 +67,7 @@ class VisitEndTest {
     @Test
     fun `the club's output is sent`() {
         val visit = connect()
-        visit.showEvents(club)
+        visit.butler.bringNews()
         assertTrue("Welcome" in client.takeSentText())
     }
 

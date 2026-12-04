@@ -31,15 +31,16 @@ class MailroomTest {
         join("alice")
         join("bob")
         mailroom.takeFor(presence("bob"))
-        assertEquals(listOf(presence("alice")), mailroom.takeAll().keys.toList())
+        assertEquals(listOf(presence("alice")), mailroom.presencesWithMail())
     }
 
     @Test
-    fun `everything taken at once leaves nothing behind`() {
+    fun `those with mail are named in the order their first came until they take it`() {
         join("alice")
         join("bob")
-        mailroom.takeAll()
-        assertTrue(mailroom.takeAll().isEmpty())
-        assertTrue(mailroom.takeFor(presence("alice")).isEmpty())
+        assertEquals(listOf(presence("alice"), presence("bob")), mailroom.presencesWithMail())
+        mailroom.takeFor(presence("alice"))
+        mailroom.takeFor(presence("bob"))
+        assertTrue(mailroom.presencesWithMail().isEmpty())
     }
 }

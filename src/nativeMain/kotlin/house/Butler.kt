@@ -12,11 +12,12 @@ import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
- * The personal servant of one person, one for each visit: [parseLine] has said what a line they typed asks for, and
- * this carries it out. What changes the club it takes to the [mailroom] under the presence on their [badge], and it
- * brings back the club's answer from their pigeonhole: onto the badge, to the person's [screen] before the prompt and
- * to the [log] for a wish for another nick. Anything else is done here, or the person is told why not. Whatever is
- * random it decides with [pickColor]. Reactor thread only.
+ * The personal servant of one person, one for each visit, who brings them all the club says: what waits in their
+ * pigeonhole in the [mailroom] goes onto their [badge] and to their [screen]. [parseLine] has said what a line they
+ * typed asks for, and this carries it out: what changes the club it takes to the mailroom under the presence on the
+ * badge, and it brings back the answer, to the screen before the prompt and to the [log] for a wish for another nick.
+ * Anything else is done here, or the person is told why not. Whatever is random it decides with [pickColor]. Reactor
+ * thread only.
  */
 internal class Butler(
     private val badge: Badge,
@@ -33,6 +34,15 @@ internal class Butler(
             null
         }
         is ParsedLine.Local -> carryOut(parsed)
+    }
+
+    /** Brings the person what waits in their pigeonhole, while they may be typing. */
+    fun bringNews() = show(mailroom.takeFor(badge.presence))
+
+    /** Writes [events] on the person's badge and shows them while the person may be typing. */
+    fun show(events: List<ClubEvent>) {
+        badge.note(events)
+        screen.show(events)
     }
 
     // The command, under the presence on the badge.

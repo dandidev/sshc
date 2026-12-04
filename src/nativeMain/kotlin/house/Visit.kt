@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.house
 
-import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
@@ -17,7 +16,7 @@ private const val EXIT_STATUS_OK = 0
 
 /**
  * One person's time in the club over one connection, the [client]'s, from the welcome to its one end: what the
- * connection does it shows on the person's [screen] or, line by line as the [floodGuard] allows, gives to their
+ * connection does it tells the person on their [screen] or, line by line as the [floodGuard] allows, gives to their
  * [butler], and [end] is all that follows on the connection when it is over. The person wears their [badge], which
  * says who they are and how they look; lines pass the guard under their key, so a new login doesn't start with a fresh
  * allowance. The [Reception] puts it together, and tells the club when it is over. Reactor thread only.
@@ -28,7 +27,8 @@ internal class Visit(
     private val server: SshServer,
     private val badge: Badge,
     private val screen: Screen,
-    private val butler: Butler,
+    /** The person's butler, whom the reception tells of mail. */
+    val butler: Butler,
     private val floodGuard: FloodGuard,
 ) {
     /** The name the club knows the person's stay by. */
@@ -42,12 +42,6 @@ internal class Visit(
         is ConnectionEvent.Received -> receive(event.chunks, event.isEndOfInput)
         is ConnectionEvent.Overflowed -> handleOverflow(event.buffer)
         is ConnectionEvent.Ended -> LeaveReason.Lost(event.error)
-    }
-
-    /** Shows the person the [events] of what happened in the club, while they may be typing. */
-    fun show(events: List<ClubEvent>) {
-        badge.note(events)
-        screen.show(events)
     }
 
     /**
