@@ -10,8 +10,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **Missing tests:** functional tests for `NOT_READING` and `LOGIN_TIMEOUT` (they add about 1.5 minutes).
 - **Ban command:** to be decided.
 - **LICENSE**
-- **The rest of the design review** (2026-12-03), each to be agreed on as a task of its own:
-  - Whether the rules allow `!!` in a native callback and an `else` in a `when` that ignores most cases.
 
 ### Later
 - **A better way of testing,** planned from what is expected of the tests today.
