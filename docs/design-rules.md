@@ -7,7 +7,7 @@ The yardstick for a code review. A finding names the rule it breaks (`D1`, `R2`,
 Who may know what is not decided yet; it is written here once it is. Until then only what needs no decision:
 
 D1. No cycle between packages or modules.
-D2. A part that gets an object only to hand it on (it should be given to the one who uses it).
+D2. A part that gets an object only to hand it on (it should be given to the one who uses it), except a part whose job is putting others together: `Main`, `Clubhouse`, `Reception`. A new one is added here by name.
 
 ## R: Red flags (Ousterhout, *A Philosophy of Software Design*)
 
@@ -19,7 +19,7 @@ Each is a yes/no question asked of every class and function.
 | R2 | Information leakage | Do two parts both know the same fact (a format, an order, a limit)? |
 | R3 | Temporal decomposition | Is it split by *when* things happen rather than by what knowledge they need? |
 | R4 | Overexposure | Must a caller know about something it rarely needs, to use the common case? |
-| R5 | Pass-through method | Does a method only call another with the same arguments? |
+| R5 | Pass-through method | Does a method only call another with the same arguments? Not for a way in: a module's API, or the `Clubhouse` as the `EventLoop` sees it. A new one is added here by name. |
 | R6 | Repetition | Is the same piece of logic written twice? |
 | R7 | Special-general mixture | Is a general mechanism full of one caller's special cases? |
 | R8 | Conjoined methods | Can one method only be understood by reading another? |
