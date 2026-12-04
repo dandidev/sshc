@@ -86,12 +86,14 @@ internal class LibSshChannel(private val handle: ssh_channel, private val poller
     }
 }
 
-private fun listenerOf(userdata: COpaquePointer?): ChannelListener = userdata!!.asStableRef<ChannelListener>().get()
+private fun listenerOf(userdata: COpaquePointer?): ChannelListener =
+    checkNotNull(userdata) { "a channel callback without its listener" }.asStableRef<ChannelListener>().get()
 
 private val onData = staticCFunction {
         _: ssh_session?, _: ssh_channel?, data: COpaquePointer?, len: UInt,
         _: Int, userdata: COpaquePointer? ->
-    listenerOf(userdata).onData(data!!.reinterpret<ByteVar>().readBytes(len.toInt()))
+    val bytes = checkNotNull(data) { "libssh gave a channel callback no data" }.reinterpret<ByteVar>().readBytes(len.toInt())
+    listenerOf(userdata).onData(bytes)
     len.toInt()
 }
 
