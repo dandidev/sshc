@@ -8,7 +8,7 @@ import kotlin.time.Duration
  * hands a finished one on, and logs and closes one that ends otherwise. A login's time limit is read from [clock].
  * Reactor thread only.
  */
-internal class LoginHandler(private val clock: () -> Duration) {
+internal class PendingLogins(private val clock: () -> Duration) {
     private val pending = mutableListOf<PendingLogin>()
 
     /** The number of logins in progress. */

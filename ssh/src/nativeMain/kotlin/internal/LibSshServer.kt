@@ -14,7 +14,7 @@ internal val WAKE_SLACK = 250.milliseconds
 private val ALMOST_A_MILLISECOND = 999_999.nanoseconds
 
 /**
- * The libssh server, joining the [SshAcceptor], the shared [Poller], the [LoginHandler] and the [ClientHandler]: it
+ * The libssh server, joining the [SshAcceptor], the shared [Poller], the [PendingLogins] and the [ConnectedClients]: it
  * holds the connection limit, which counts both their clients, and decides how long to wait. It accepts one client a
  * round: more waiting keep the socket readable. It frees in order: the logins, the watched fds, the event, then the
  * bind. Reactor thread only.
@@ -28,8 +28,8 @@ internal open class LibSshServer(
 ) : SshServer {
     private val poller = Poller()
     private val acceptor = SshAcceptor(port, hostkey, poller)
-    private val logins = LoginHandler(clock)
-    private val clients = ClientHandler()
+    private val logins = PendingLogins(clock)
+    private val clients = ConnectedClients()
     private val watchedFds = mutableListOf<Int>()
 
     /** Starts listening, which comes before any other call; returns false if the server can't run, and stops it. */

@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.ssh.ConnectionEvent
  * The logged-in clients, the only place their connections are kept, each under its [ClientId]: it acts on them, sends
  * their output and tells what happened to them. Reactor thread only.
  */
-internal class ClientHandler {
+internal class ConnectedClients {
     private val connections = linkedMapOf<ClientId, LibSshConnection>()
     private var lastClientNumber = 0L
 
