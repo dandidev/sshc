@@ -44,18 +44,19 @@ internal class Butler(
     }
 
     // The club answers at once, so its answer is shown under the line, before its prompt, and the log is told what
-    // became of a wish for another nick.
+    // became of a wish for another nick. What waited in the person's pigeonhole can hold news of the room too, which
+    // came in the same round before the line; it is shown with the answer, in the order it came.
     private fun bringAnswers() {
-        val answers = mailroom.takeFor(badge.presence)
-        badge.note(answers)
-        for (answer in answers.filterIsInstance<ClubEvent.Answer>()) {
+        val waiting = mailroom.takeFor(badge.presence)
+        badge.note(waiting)
+        for (answer in waiting.filterIsInstance<ClubEvent.Answer>()) {
             when (answer) {
                 is ClubEvent.Renamed -> log.renamed(answer)
                 is ClubEvent.NickRefused -> log.renameRefused(answer)
                 is ClubEvent.Welcome, is ClubEvent.JoinRefused, is ClubEvent.ColorChanged -> {} // no wish for a nick
             }
         }
-        screen.reply(answers)
+        screen.reply(waiting)
     }
 
     // Returns why the visit ends if the person asked to go.
