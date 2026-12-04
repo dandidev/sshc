@@ -56,8 +56,8 @@ class UserCommandTest {
     @Test
     fun `width alone asks and a number sets it and anything else gets the usage`() {
         assertEquals(ParsedLine.Local.AskWidth, parseLine("/width"))
-        assertEquals(ParsedLine.Local.SetWidth(60), parseLine("/width 60"))
-        assertEquals(ParsedLine.Local.SetWidth(-5), parseLine("/width -5"), "the range is the terminal's")
+        assertEquals(ParsedLine.Local.SetWidth(60, UserCommand.WIDTH.usage()), parseLine("/width 60"))
+        assertEquals(ParsedLine.Local.SetWidth(-5, UserCommand.WIDTH.usage()), parseLine("/width -5"), "the range is the terminal's")
         for (argument in listOf("abc", "12x", "99999999999999999999")) {
             assertEquals(ParsedLine.Local.Refused(LocalNotice.Usage("/width [columns]")), parseLine("/width $argument"), argument)
         }

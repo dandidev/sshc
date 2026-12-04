@@ -11,8 +11,6 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **Ban command:** to be decided.
 - **LICENSE**
 - **The rest of the design review** (2026-12-03), each to be agreed on as a task of its own:
-  - The `Butler` doesn't need to know `UserCommand.WIDTH` for a width the terminal refuses.
-  - Narrower visibility: `Visit.client`, `Room.history` (tests only), the `FloodGuard` constants.
   - Whether the rules allow `!!` in a native callback and an `else` in a `when` that ignores most cases.
 
 ### Later

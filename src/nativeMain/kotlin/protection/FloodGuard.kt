@@ -5,11 +5,11 @@ import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
 // The messages a person may send to the room: a burst, then a steady rate.
-const val MESSAGE_BURST = 8
-const val MESSAGES_PER_SECOND = 1.0
+internal const val MESSAGE_BURST = 8
+internal const val MESSAGES_PER_SECOND = 1.0
 
 // Someone who keeps going after this many refused messages isn't just pasting a long text.
-const val MAX_REFUSED_IN_A_ROW = 100
+internal const val MAX_REFUSED_IN_A_ROW = 100
 
 // How many keys it keeps at most: a key needs a connection to be counted, so this is ample.
 private const val MAX_TRACKED_KEYS = 4096

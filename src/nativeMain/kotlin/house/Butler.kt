@@ -4,7 +4,6 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.command.HELP_ENTRIES
 import io.github.dandidev.sshc.command.ParsedLine
-import io.github.dandidev.sshc.command.UserCommand
 import io.github.dandidev.sshc.command.parseLine
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.screen.LocalNotice
@@ -67,7 +66,7 @@ internal class Butler(
                 screen.tell(LocalNotice.NickChangeNotAllowed)
             }
             ParsedLine.Local.AskWidth -> screen.askWidth()
-            is ParsedLine.Local.SetWidth -> if (!screen.trySetWidth(parsed.columns)) screen.tell(UserCommand.WIDTH.usage())
+            is ParsedLine.Local.SetWidth -> if (!screen.trySetWidth(parsed.columns)) screen.tell(parsed.usage)
             ParsedLine.Local.RlwrapOn -> screen.turnRlwrapOn()
             ParsedLine.Local.RlwrapOff -> screen.turnRlwrapOff()
             ParsedLine.Local.Help -> screen.tell(LocalNotice.Help(HELP_ENTRIES))

@@ -22,7 +22,7 @@ private const val EXIT_STATUS_OK = 0
  * allowance. The [Reception] puts it together, and tells the club when it is over. Reactor thread only.
  */
 internal class Visit(
-    val client: ClientId,
+    private val client: ClientId,
     private val log: VisitLog,
     private val server: SshServer,
     private val badge: Badge,

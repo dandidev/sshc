@@ -47,7 +47,7 @@ internal enum class UserCommand(
         // Whether the number is a width the terminal can take is the terminal's to say.
         override fun parse(argument: String): ParsedLine {
             if (argument.isEmpty()) return ParsedLine.Local.AskWidth
-            return argument.toIntOrNull()?.let(ParsedLine.Local::SetWidth) ?: ParsedLine.Local.Refused(usage())
+            return argument.toIntOrNull()?.let { ParsedLine.Local.SetWidth(it, usage()) } ?: ParsedLine.Local.Refused(usage())
         }
     },
     RLWRAP("/rlwrap", "$RLWRAP_ON|$RLWRAP_OFF", "on if you joined with rlwrap -A ssh -T -p <port> <name>@<host>", needsArgument = true) {
@@ -108,8 +108,8 @@ internal sealed interface ParsedLine {
         /** A wish to ask the terminal for its width. */
         data object AskWidth : Local
 
-        /** A wish to wrap at [columns]. */
-        data class SetWidth(val columns: Int) : Local
+        /** A wish to wrap at [columns], with the [usage] to tell if the terminal can't take that width. */
+        data class SetWidth(val columns: Int, val usage: LocalNotice) : Local
 
         /** A wish to write as `rlwrap` needs. */
         data object RlwrapOn : Local

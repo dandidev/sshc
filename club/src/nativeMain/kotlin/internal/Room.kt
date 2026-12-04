@@ -11,9 +11,6 @@ internal class Room(private val historyMessages: Int) {
     private val users = mutableSetOf<User>()
     private val lastMessages = ArrayDeque<ClubEvent.Said>()
 
-    /** The room's last messages, oldest first, as their senders appeared then. */
-    val history: List<ClubEvent.Said> get() = lastMessages.toList()
-
     /** Adds [user], tells everyone else, and shows [user] the room's last messages, as they were said. */
     fun join(user: User) {
         users += user
