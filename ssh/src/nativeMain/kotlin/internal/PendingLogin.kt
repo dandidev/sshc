@@ -40,11 +40,14 @@ internal enum class LoginRejection(val words: String) {
     TOO_MANY_AUTH_REQUESTS("too many auth requests"),
 }
 
-/** Where a [PendingLogin] stands after a step; [Failed] and [Rejected] end it without a client. */
+/** Where a [PendingLogin] stands after a step; an [Ended] one is over without a client. */
 internal sealed interface LoginProgress {
+    /** A login that is over without handing over a client. */
+    sealed interface Ended : LoginProgress
+
     data object InProgress : LoginProgress
-    data class Failed(val end: LoginEnd, val error: String?) : LoginProgress
-    data class Rejected(val reason: LoginRejection) : LoginProgress
+    data class Failed(val end: LoginEnd, val error: String?) : Ended
+    data class Rejected(val reason: LoginRejection) : Ended
     data class Completed(
         val channel: SshChannel,
         val username: Text,

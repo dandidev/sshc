@@ -21,15 +21,9 @@ internal class LoginHandler(private val clock: () -> Duration) {
     /** The times the logins in progress run out. */
     val deadlines: List<Duration> get() = pending.map { it.deadline }
 
-    /** Takes the first step of the login of [session] and keeps it, unless it ends there. */
+    /** Keeps the login of [session], whose first step the next [step] takes. */
     fun start(session: SshSession) {
-        val login = PendingLogin(session, clock)
-        val status = login.step()
-        if (status != LoginProgress.InProgress) {
-            endUnfinished(login, status)
-            return
-        }
-        pending += login
+        pending += PendingLogin(session, clock)
     }
 
     /** Logs and closes [session] without a login, as the server has no room for it. */
@@ -45,7 +39,7 @@ internal class LoginHandler(private val clock: () -> Duration) {
             val login = logins.next()
             when (val status = login.step()) {
                 LoginProgress.InProgress -> continue
-                is LoginProgress.Failed, is LoginProgress.Rejected -> endUnfinished(login, status)
+                is LoginProgress.Ended -> endUnfinished(login, status)
                 is LoginProgress.Completed -> onCompleted(login, status)
             }
             logins.remove()
@@ -59,13 +53,11 @@ internal class LoginHandler(private val clock: () -> Duration) {
         pending.clear()
     }
 
-    // A login that ends without handing over a client is logged once, and closed. A first step can't complete a
-    // login, as the client needs answers first; such a login would be closed unreported, as before.
-    private fun endUnfinished(login: PendingLogin, status: LoginProgress) {
+    // A login that ends without handing over a client is logged once, and closed.
+    private fun endUnfinished(login: PendingLogin, status: LoginProgress.Ended) {
         when (status) {
             is LoginProgress.Failed -> logFailed(login, status)
             is LoginProgress.Rejected -> logRejected(login.clientAddress, login.fingerprint, status.reason)
-            LoginProgress.InProgress, is LoginProgress.Completed -> {}
         }
         login.close()
     }
