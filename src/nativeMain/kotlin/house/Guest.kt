@@ -9,15 +9,16 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 
 /**
  * Someone the [Doorman] let past the door, with all the reception needs of them, so that only the doorman reads the
- * client they came as: their connection [id], the [presence] it stays as in the club, the [fingerprint] of their key,
- * the [username] they gave, the [nick] it is, and the [log] of their visit, which began at the door. The [Clubhouse]
- * takes them on to the [Reception].
+ * client they came as: their connection [id], the [fingerprint] of their key, the [username] they gave, the [nick] it
+ * is, and the [log] of their visit, which began at the door. The [Clubhouse] takes them on to the [Reception].
  */
 internal data class Guest(
     val id: ClientId,
-    val presence: Presence,
     val fingerprint: Fingerprint,
     val username: Text,
     val nick: Nick,
     val log: VisitLog,
-)
+) {
+    /** The presence the connection stays as in the club. */
+    val presence: Presence get() = id.presence()
+}

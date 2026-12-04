@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.ClubEvent
+import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
@@ -31,7 +32,7 @@ internal class Visit(
     private val floodGuard: FloodGuard,
 ) {
     /** The name the club knows the person's stay by. */
-    val presence = badge.presence
+    val presence: Presence get() = badge.presence
 
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,

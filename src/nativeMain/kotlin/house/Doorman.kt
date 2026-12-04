@@ -23,6 +23,6 @@ internal class Doorman(private val server: SshServer) {
             server.turnAway(client.id) { it.tell(LocalNotice.NickNotAllowed) }
             return null
         }
-        return Guest(client.id, client.id.presence(), fingerprint, client.username, nick, log)
+        return Guest(client.id, fingerprint, client.username, nick, log)
     }
 }
