@@ -10,7 +10,6 @@ import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.house.Mailroom
 import io.github.dandidev.sshc.house.Badge
 import io.github.dandidev.sshc.house.Butler
-import io.github.dandidev.sshc.house.Visit
 import io.github.dandidev.sshc.house.outputTo
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -37,18 +36,18 @@ internal class RecordingClub(private val club: Club = Club()) : Club by club {
 }
 
 /**
- * Returns the visit of [client] with [badge], put together as the reception does, with a screen on [server] and a
- * butler that sends through this club's mailroom.
+ * Returns the butler of [client] with [badge], put together as the reception does, with a screen on [server], which
+ * sends through this club's mailroom.
  */
-internal fun RecordingClub.visitOf(
+internal fun RecordingClub.butlerOf(
     server: SshServer,
     client: ClientId,
     log: VisitLog,
     badge: Badge,
     floodGuard: FloodGuard,
-): Visit {
+): Butler {
     val screen = Screen(output = server.outputTo(client), profile = { badge.profile })
-    return Visit(client, log, server, badge, screen, Butler(badge, mailroom, screen, log, pickColor = { NickColor.RED }), floodGuard)
+    return Butler(client, log, server, badge, screen, mailroom, floodGuard, pickColor = { NickColor.RED })
 }
 
 /** Returns [name] as a nick, which it must be. */

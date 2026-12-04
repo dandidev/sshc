@@ -30,7 +30,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 - Raft itself: library or own, node links, snapshots.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
-- `Reception.checkIn` takes the club's answer to a join right after applying it, and a `Visit` takes the answers to a line before its prompt (`Badge.takeAnswers`); with a majority to wait for, both must wait for the event.
+- `Reception.checkIn` takes the club's answer to a join right after applying it, and a `Butler` takes the answers to a line before its prompt; with a majority to wait for, both must wait for the event.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes must not pile up.

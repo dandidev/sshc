@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.nick
 import io.github.dandidev.sshc.club.ClubCommand
@@ -8,6 +9,7 @@ import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.fingerprint
 import io.github.dandidev.sshc.presence
+import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
@@ -16,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 private val PRESENCE = presence("butler")
 
@@ -31,12 +34,17 @@ class ButlerTest {
         written.clear()
     }
     private val badge = Badge(PRESENCE, fingerprint("butler"), Profile(nick("alice"), NickColor.RED))
+    private val ssh = FakeSshServer()
+    private val client = ssh.client("butler")
+
+    // So many lines are allowed that no test meets the message limit.
     private val butler = Butler(
-        badge, club.mailroom, screen, VisitLog("203.0.113.7:50001", fingerprint("butler")), pickColor = { NickColor.GREEN },
+        client.id, VisitLog("203.0.113.7:50001", fingerprint("butler")), ssh, badge, screen, club.mailroom,
+        FloodGuard(clock = { Duration.ZERO }, burst = 100), pickColor = { NickColor.GREEN },
     )
 
     private fun type(line: String) {
-        assertNull(butler.handle(line), "'$line' ended the visit")
+        assertNull(butler.handleLine(line), "'$line' ended the visit")
     }
 
     // What the person is shown as replies since the last call.
@@ -128,7 +136,7 @@ class ButlerTest {
 
     @Test
     fun `quit is the person's last line and gives the club nothing`() {
-        assertEquals(LeaveReason.Quit, butler.handle("/quit"))
+        assertEquals(LeaveReason.Quit, butler.handleLine("/quit"))
         assertTrue(club.applied.isEmpty())
     }
 
