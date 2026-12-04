@@ -90,6 +90,17 @@ class VisitTest {
     }
 
     @Test
+    fun `news that came in the same round is shown before the answer to a command`() {
+        val alice = Client("alice")
+        val bob = Client("bob")
+        alice.read(); bob.read()
+        alice.send("hi\n")
+        bob.send("/color blue\n")
+        val bluePrompt = "\u001b[34mbob\u001b[0m: "
+        assertEquals("\u001b[31malice\u001b[0m: hi\r\n* color set to blue\r\n$CLEAR$bluePrompt", bob.client.takeSentText())
+    }
+
+    @Test
     fun `several messages go above the typed line together`() {
         val alice = Client("alice")
         val bob = Client("bob")
