@@ -56,7 +56,7 @@ class ClubViewTest {
 
     @Test
     fun `shows the answers to a join and to a wish`() {
-        fun text(event: ClubEvent) = ClubView.show(event).plain
+        fun text(event: ClubEvent) = ClubView.show(event)?.plain
         assertEquals("* name 'alice' is taken, please connect with another one", text(ClubEvent.JoinRefused(JoinRefusal.NickTaken(nick("alice")))))
         assertEquals(ALREADY_LOGGED_IN_NOTICE, text(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn)))
         assertEquals("* name 'bob' is taken", text(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken)))

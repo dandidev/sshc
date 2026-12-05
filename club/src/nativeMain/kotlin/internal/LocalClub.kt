@@ -28,7 +28,7 @@ internal class LocalClub : Club {
     override fun apply(command: ClubCommand) {
         when (command) {
             is ClubCommand.Join -> admit(command)
-            is ClubCommand.Say -> users[command.presence]?.let { mainRoom.say(it, command.text) }
+            is ClubCommand.Say -> users[command.presence]?.let { say(it, command.text) }
             is ClubCommand.ChangeNick -> users[command.presence]?.let { changeNick(it, command.wantedNick) }
             is ClubCommand.ChangeColor -> users[command.presence]?.let { changeColor(it, command.color) }
             is ClubCommand.LeaveClub -> users[command.presence]?.let(::leave)
@@ -52,6 +52,11 @@ internal class LocalClub : Club {
         users[command.presence] = user
         user.post(ClubEvent.Welcome(user.profile))
         mainRoom.join(user)
+    }
+
+    private fun say(user: User, text: String) {
+        mainRoom.say(user, text)
+        user.post(ClubEvent.MessageSaid)
     }
 
     // The person's own nick is no one else's, so they may change its case; asking for the same one changes nothing.

@@ -28,7 +28,7 @@ internal class Badge(
                 is ClubEvent.Welcome -> profile = answer.profile
                 is ClubEvent.Renamed -> profile = answer.profile
                 is ClubEvent.ColorChanged -> profile = answer.profile
-                is ClubEvent.JoinRefused, is ClubEvent.NickRefused -> {} // the person looks as before
+                is ClubEvent.JoinRefused, is ClubEvent.NickRefused, ClubEvent.MessageSaid -> {} // the person looks as before
             }
         }
     }

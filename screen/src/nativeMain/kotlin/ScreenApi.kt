@@ -31,10 +31,13 @@ public class Screen(
     public fun read(bytes: ByteArray, onLine: (String) -> Boolean): Unit = terminal.read(bytes, onLine)
 
     /** Shows [events] of what happened in the club while the person may be typing. */
-    public fun show(events: List<ClubEvent>): Unit = terminal.showMeanwhile(events.map(ClubView::show))
+    public fun show(events: List<ClubEvent>): Unit = terminal.showMeanwhile(events.mapNotNull(ClubView::show))
+
+    /** Shows [notice] of what became of an earlier line, while the person may be typing. */
+    public fun showMeanwhile(notice: LocalNotice): Unit = terminal.showMeanwhile(ClubView.show(notice))
 
     /** Tells the person [events], the answers to what they have just entered, as the reply, where the cursor is. */
-    public fun reply(events: List<ClubEvent>): Unit = terminal.show(events.map(ClubView::show))
+    public fun reply(events: List<ClubEvent>): Unit = terminal.show(events.mapNotNull(ClubView::show))
 
     /** Tells the person [notice] as the reply to what they have just entered. */
     public fun tell(notice: LocalNotice): Unit = terminal.show(ClubView.show(notice))
@@ -128,6 +131,18 @@ public sealed interface LocalNotice {
 
     /** The join is given up, as the club didn't answer it; written before the person is closed. */
     public data object JoinTimedOut : LocalNotice
+
+    /** The [line] the person entered has no answer from the club yet. */
+    public data class Waiting(val line: String) : LocalNotice
+
+    /** The [line] the person was told was waiting is answered. */
+    public data class Sent(val line: String) : LocalNotice
+
+    /** The [line] is given up without an answer, so it may or may not have gone through. */
+    public data class NotConfirmed(val line: String) : LocalNotice
+
+    /** The node gives up on the club; written before the person is closed. */
+    public data object ClubLost : LocalNotice
 
     /** The server is stopping. */
     public data object ShuttingDown : LocalNotice

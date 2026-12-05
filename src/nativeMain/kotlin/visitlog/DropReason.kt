@@ -8,4 +8,5 @@ internal enum class DropReason(val words: String) {
     FLOODING("flooding"),
     INPUT_OVERFLOW("too much input"),
     NOT_READING("not reading"),
+    NO_ANSWER("no answer from the club"),
 }

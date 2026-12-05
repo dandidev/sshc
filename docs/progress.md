@@ -40,6 +40,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
 | A join the club doesn't answer at once leaves the person a `PendingGuest` at the `Reception`: their lines are dropped, going sends a `LeaveClub`, and the event loop sleeps only until the next one is due | nothing new to store or limit, and the local club never makes anyone wait |
+| The club answers every command, a message with `MessageSaid`; a line it doesn't answer at once waits in the person's `WaitingLines`, and one unanswered for 10 s drops everyone | answers come in the order asked, so no command ids are needed on a node; the message limit bounds the lines |
 | `text` hides UTF-8, characters and the rule for what may be shown behind one class, `Text`, with `Text.Stream` for text in pieces | several modules need it, none of them a screen; callers ask what they mean, not for the pieces |
 | `Text.characterEndAt` lets the terminal wrap a line by index; `characters` stays for where it isn't busy | wrapping runs for every delivery, and a list of one `String` per character doubled the garbage collections (measured 2026-12-05) |
 | The program's packages depend one way: `house` → `command`, with `visitlog` below both | the file list tells where a typed line goes |

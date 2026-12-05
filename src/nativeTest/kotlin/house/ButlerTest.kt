@@ -41,6 +41,7 @@ class ButlerTest {
     private val butler = Butler(
         client.id, VisitLog("203.0.113.7:50001", fingerprint("butler")), ssh, badge, screen, club.mailroom,
         FloodGuard(clock = { Duration.ZERO }, burst = 100), pickColor = { NickColor.GREEN },
+        waitingLines = WaitingLines { Duration.ZERO },
     )
 
     private fun type(line: String) {
@@ -54,7 +55,7 @@ class ButlerTest {
     private fun shown(vararg lines: String): String = lines.joinToString("") { "$it\r\n" }
 
     @Test
-    fun `a message is given to the club and not answered`() {
+    fun `a message is given to the club and shows nothing`() {
         type("hello")
         assertEquals(listOf<ClubCommand>(ClubCommand.Say(PRESENCE, "hello")), club.applied)
         assertEquals("", takeScreen())
