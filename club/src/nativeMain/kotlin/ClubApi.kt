@@ -102,6 +102,9 @@ public sealed interface ClubEvent {
     /** The person is not let in, for the [refusal]: the answer to their join. */
     public data class JoinRefused(val refusal: JoinRefusal) : Answer
 
+    /** The person's message is in the room: the answer to it, which tells them nothing they would see. */
+    public data object MessageSaid : Answer
+
     /** The person, with the key [fingerprint], was called [oldNick], and is [profile] now: the answer to their wish. */
     public data class Renamed(val oldNick: Nick, val fingerprint: Fingerprint, val profile: Profile) : Answer
 

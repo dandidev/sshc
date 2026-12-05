@@ -67,6 +67,24 @@ class ScreenApiTest {
     }
 
     @Test
+    fun `what becomes of a waiting line is told`() {
+        screen.tell(LocalNotice.Waiting("hi"))
+        screen.tell(LocalNotice.Sent("hi"))
+        screen.tell(LocalNotice.NotConfirmed("hi"))
+        screen.tell(LocalNotice.ClubLost)
+        val expected = "* waiting: hi\r\n* sent: hi\r\n* not confirmed: hi\r\n" +
+            "* lost contact with the club, please connect again\r\n"
+        assertEquals(expected, take())
+    }
+
+    @Test
+    fun `a message of the person's own shows nothing`() {
+        screen.reply(listOf(ClubEvent.MessageSaid))
+        screen.show(listOf(ClubEvent.MessageSaid))
+        assertEquals("", take())
+    }
+
+    @Test
     fun `the end starts on a line of its own with its notice if it has one`() {
         screen.end(LocalNotice.ShuttingDown)
         assertEquals("\r\n* server shutting down\r\n", take())

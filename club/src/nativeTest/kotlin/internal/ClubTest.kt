@@ -101,12 +101,12 @@ class ClubTest : ClubTestBase() {
     }
 
     @Test
-    fun `a message skips the sender`() {
+    fun `a message goes to the others and its sender is only told it is said`() {
         val alice = joined("alice")
         val bob = joined("bob")
         alice.takeEvents()
         say(alice, "hi")
-        assertTrue(alice.takeEvents().isEmpty())
+        assertEquals(listOf<ClubEvent>(ClubEvent.MessageSaid), alice.takeEvents())
         assertEquals(listOf<ClubEvent>(ClubEvent.Said(alice.profile, "hi")), bob.takeEvents())
     }
 

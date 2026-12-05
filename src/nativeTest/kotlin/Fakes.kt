@@ -10,6 +10,8 @@ import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.house.Mailroom
 import io.github.dandidev.sshc.house.Badge
 import io.github.dandidev.sshc.house.Butler
+import io.github.dandidev.sshc.house.WaitingLines
+import kotlin.time.Duration
 import io.github.dandidev.sshc.house.outputTo
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
@@ -68,7 +70,7 @@ internal fun RecordingClub.butlerOf(
     floodGuard: FloodGuard,
 ): Butler {
     val screen = Screen(output = server.outputTo(client), profile = { badge.profile })
-    return Butler(client, log, server, badge, screen, mailroom, floodGuard, pickColor = { NickColor.RED })
+    return Butler(client, log, server, badge, screen, mailroom, floodGuard, { NickColor.RED }, WaitingLines { Duration.ZERO })
 }
 
 /** Returns [name] as a nick, which it must be. */

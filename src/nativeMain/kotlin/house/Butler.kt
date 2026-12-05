@@ -17,6 +17,7 @@ import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
+import kotlin.time.Duration
 
 private const val EXIT_STATUS_OK = 0
 
@@ -26,7 +27,8 @@ private const val EXIT_STATUS_OK = 0
  * under their key, so that a new login doesn't start with a fresh allowance, and what [parseLine] makes of it. What
  * changes the club goes to the [mailroom] under the presence on their [badge]; all the club says is brought onto the
  * badge and to the [screen]. [end] is all that follows on the connection when the visit is over. Whatever is random is
- * decided with [pickColor]. The [Reception] puts it together, and tells the club when it is over. Reactor thread only.
+ * decided with [pickColor]. A line the club doesn't answer at once waits in [waitingLines]. The [Reception] puts it
+ * together, and tells the club when it is over. Reactor thread only.
  */
 internal class Butler(
     private val client: ClientId,
@@ -37,6 +39,7 @@ internal class Butler(
     private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
+    private val waitingLines: WaitingLines,
 ) {
     /** The name the club knows the person's stay by. */
     val presence: Presence get() = badge.presence
@@ -89,6 +92,7 @@ internal class Butler(
     private fun carryOut(line: String): LeaveReason? = when (val parsed = parseLine(line)) {
         is ParsedLine.ForClub -> {
             mailroom.send(commandOf(parsed))
+            waitingLines.add(line)
             bringAnswers()
             null
         }
@@ -103,20 +107,31 @@ internal class Butler(
         ParsedLine.ForClub.RandomColor -> ClubCommand.ChangeColor(badge.presence, pickColor())
     }
 
-    // The club answers at once, so its answer is shown under the line, before its prompt, and the log is told what
-    // became of a wish for another nick. What waited in the person's pigeonhole can hold news of the room too, which
-    // came in the same round before the line; it is shown with the answer, in the order it came.
+    // What the club has answered by now is shown under the line, before its prompt. What waited in the person's
+    // pigeonhole can hold news of the room too, which came in the same round before the line; it is shown with the
+    // answer, in the order it came.
     private fun bringAnswers() {
+        val (waiting, sent) = takeMail()
+        sent.forEach { screen.tell(LocalNotice.Sent(it)) }
+        screen.reply(waiting)
+    }
+
+    // What waits in the pigeonhole, noted on the badge and in the log, with the lines it answers that the person was
+    // told were waiting. The log is told here what became of a wish for another nick, however late the answer is.
+    private fun takeMail(): Pair<List<ClubEvent>, List<String>> {
         val waiting = mailroom.takeFor(badge.presence)
         badge.note(waiting)
+        val sent = mutableListOf<String>()
         for (answer in waiting.filterIsInstance<ClubEvent.Answer>()) {
             when (answer) {
                 is ClubEvent.Renamed -> log.renamed(answer)
                 is ClubEvent.NickRefused -> log.renameRefused(answer)
-                is ClubEvent.Welcome, is ClubEvent.JoinRefused, is ClubEvent.ColorChanged -> {} // no wish for a nick
+                is ClubEvent.Welcome, is ClubEvent.JoinRefused -> continue // the answer to the join, to no line
+                is ClubEvent.ColorChanged, ClubEvent.MessageSaid -> {} // nothing for the log
             }
+            waitingLines.answered()?.let(sent::add)
         }
-        screen.reply(waiting)
+        return waiting to sent
     }
 
     // Returns why the visit ends if the person asked to go.
@@ -138,7 +153,20 @@ internal class Butler(
     }
 
     /** Brings the person what waits in their pigeonhole, while they may be typing. */
-    fun bringNews() = show(mailroom.takeFor(badge.presence))
+    fun bringNews() {
+        val (waiting, sent) = takeMail()
+        sent.forEach { screen.showMeanwhile(LocalNotice.Sent(it)) }
+        screen.show(waiting)
+    }
+
+    /** Whether a line has gone unanswered for so long that the club is given up on. */
+    val isLineOverdue: Boolean get() = waitingLines.isOverdue
+
+    /** Tells the person of each line that has waited long enough and hasn't been told. */
+    fun tellWaiting() = waitingLines.takeToTell().forEach { screen.showMeanwhile(LocalNotice.Waiting(it)) }
+
+    /** Returns when there is next something to do about a waiting line, or null if none waits. */
+    fun dueAt(): Duration? = waitingLines.dueAt()
 
     /** Writes [events] on the person's badge and shows them while the person may be typing. */
     fun show(events: List<ClubEvent>) {
@@ -147,11 +175,16 @@ internal class Butler(
     }
 
     /**
-     * Ends the visit for [leaveReason], which is the last call: at a shutdown the person is told, the log gets its
-     * line, and the connection is closed at once, with exit status 0 after a quit.
+     * Ends the visit for [leaveReason], which is the last call: at a shutdown, and when the club is given up on, the
+     * person is told, the latter with the lines that stay unconfirmed first; the log gets its line, and the
+     * connection is closed at once, with exit status 0 after a quit.
      */
     fun end(leaveReason: LeaveReason) {
         if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
+        if (leaveReason == LeaveReason.Dropped(DropReason.NO_ANSWER)) {
+            waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
+            screen.end(LocalNotice.ClubLost)
+        }
         log.left(leaveReason, badge.profile.nick)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }

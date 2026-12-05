@@ -32,8 +32,9 @@ internal object ClubView {
     /** Returns what stands before the text a person types: the nick of their [profile] in its color. */
     fun prompt(profile: Profile): StyledText = StyledText(colored(profile), TextSpan(": "))
 
-    /** Returns the line a person sees for [event]. */
-    fun show(event: ClubEvent): StyledText = when (event) {
+    /** Returns the line a person sees for [event], or null if they see none. */
+    fun show(event: ClubEvent): StyledText? = when (event) {
+        ClubEvent.MessageSaid -> null
         is ClubEvent.Welcome -> StyledText(TextSpan("Welcome, "), colored(event.profile), TextSpan("! Type /help for commands."))
         is ClubEvent.Joined -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) joined"))
         is ClubEvent.Left -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) left"))
@@ -70,6 +71,10 @@ internal object ClubView {
         LocalNotice.NickChangeNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED"))
         LocalNotice.WaitingToJoin -> listOf(plain("${MARK}waiting to join"))
         LocalNotice.JoinTimedOut -> listOf(plain("${MARK}could not join, try again later"))
+        is LocalNotice.Waiting -> listOf(plain("${MARK}waiting: ${notice.line}"))
+        is LocalNotice.Sent -> listOf(plain("${MARK}sent: ${notice.line}"))
+        is LocalNotice.NotConfirmed -> listOf(plain("${MARK}not confirmed: ${notice.line}"))
+        LocalNotice.ClubLost -> listOf(plain("${MARK}lost contact with the club, please connect again"))
         LocalNotice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
         LocalNotice.PressEnterForWidth -> listOf(plain("${MARK}press Enter to send your terminal size"))
         is LocalNotice.WidthSet -> listOf(plain("${MARK}width set to ${notice.columns}"))

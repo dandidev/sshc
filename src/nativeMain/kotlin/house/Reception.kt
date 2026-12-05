@@ -11,6 +11,7 @@ import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
+import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 import kotlin.time.Duration
@@ -24,12 +25,16 @@ private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a 
 internal val WAITING_TOLD_AFTER = 300.milliseconds
 internal val JOIN_GIVEN_UP_AFTER = 10.seconds
 
+// How long a line may go unanswered before the reception gives up on the club; it is told after WAITING_TOLD_AFTER.
+internal val LINE_GIVEN_UP_AFTER = 10.seconds
+
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
  * [mailroom] with a color picked by [pickColor], and gives each person it lets in their own [Butler], with their
  * [Badge] and their screen; it tells a butler when there is mail for them, and checks out the one that ends,
  * telling the club. A guest whose join the club hasn't
- * answered yet waits as a [PendingGuest], timed by [clock]. Reactor thread only.
+ * answered yet waits as a [PendingGuest], timed by [clock]. If a line goes
+ * unanswered too long, it gives up on the club and checks out everyone. Reactor thread only.
  */
 internal class Reception(
     private val server: SshServer,
@@ -74,8 +79,16 @@ internal class Reception(
         }
     }
 
-    /** Tells those who have waited long enough that they are waiting, and gives up the joins that took too long. */
+    /**
+     * Tells those who have waited long enough, for their join or for a line, that they are waiting, gives up the joins
+     * that took too long, and checks out everyone if a line did.
+     */
     fun seeToWaiting() {
+        if (butlers.values.any { it.isLineOverdue }) {
+            checkOutAll(LeaveReason.Dropped(DropReason.NO_ANSWER))
+        } else {
+            butlers.values.forEach { it.tellWaiting() }
+        }
         val now = clock()
         // Over a copy, as each join that is given up is taken out.
         for (waiting in pending.values.toList()) {
@@ -92,9 +105,10 @@ internal class Reception(
         }
     }
 
-    /** Returns how long it is until [seeToWaiting] has something to do, or [Duration.INFINITE] if no one waits. */
+    /** Returns how long it is until [seeToWaiting] has something to do, or [Duration.INFINITE] if nothing waits. */
     fun timeUntilDue(): Duration {
-        val due = pending.values.minOfOrNull { it.since + if (it.isTold) JOIN_GIVEN_UP_AFTER else WAITING_TOLD_AFTER }
+        val joins = pending.values.map { it.since + if (it.isTold) JOIN_GIVEN_UP_AFTER else WAITING_TOLD_AFTER }
+        val due = (joins + butlers.values.mapNotNull { it.dueAt() }).minOrNull()
         return due?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
     }
 
@@ -106,8 +120,12 @@ internal class Reception(
             Screen(server.outputTo(guest.id)).end(LocalNotice.ShuttingDown)
             server.closeNow(guest.id)
         }
+        checkOutAll(LeaveReason.Shutdown)
+    }
+
+    private fun checkOutAll(leaveReason: LeaveReason) {
         // Over a copy, as each visit that ends is taken out.
-        for (butler in butlers.values.toList()) checkOut(butler, LeaveReason.Shutdown)
+        for (butler in butlers.values.toList()) checkOut(butler, leaveReason)
     }
 
     private fun admit(guest: Guest, answer: List<ClubEvent>) {
@@ -123,7 +141,7 @@ internal class Reception(
                 guest.log.refused(first.refusal, guest.username)
                 server.turnAway(guest.id) { it.reply(answer) }
             }
-            is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged -> error(JOIN_ANSWERED_FIRST)
+            is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged, ClubEvent.MessageSaid -> error(JOIN_ANSWERED_FIRST)
         }
     }
 
@@ -152,7 +170,7 @@ internal class Reception(
     // The person's butler, with their screen.
     private fun butlerOf(id: ClientId, log: VisitLog, badge: Badge): Butler {
         val screen = Screen(output = server.outputTo(id), profile = { badge.profile })
-        return Butler(id, log, server, badge, screen, mailroom, floodGuard, pickColor)
+        return Butler(id, log, server, badge, screen, mailroom, floodGuard, pickColor, WaitingLines(clock))
     }
 
     private fun checkOut(butler: Butler, leaveReason: LeaveReason) {
