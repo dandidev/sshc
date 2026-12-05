@@ -123,6 +123,12 @@ public sealed interface LocalNotice {
     /** Writing is above the typed line again. */
     public data object RlwrapOff : LocalNotice
 
+    /** The club hasn't answered the person's join yet. */
+    public data object WaitingToJoin : LocalNotice
+
+    /** The join is given up, as the club didn't answer it; written before the person is closed. */
+    public data object JoinTimedOut : LocalNotice
+
     /** The server is stopping. */
     public data object ShuttingDown : LocalNotice
 }

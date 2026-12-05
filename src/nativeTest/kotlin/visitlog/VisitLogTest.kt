@@ -45,6 +45,17 @@ class VisitLogTest {
     }
 
     @Test
+    fun `a join that was never answered is logged with the user name and why`() {
+        log.joinTimedOut(username("alice"))
+        log.joinAbandoned(username("alice"), "connection lost")
+        val expected = listOf(
+            "$WHO - join refused, username 'alice': no answer from the club",
+            "$WHO - join abandoned, username 'alice': connection lost",
+        )
+        assertEquals(expected, takeLogged())
+    }
+
+    @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
         log.renamed(ClubEvent.Renamed(nick("alice"), fingerprint("alice"), Profile(nick("carol"), NickColor.RED)))
         log.renameRefused(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken))

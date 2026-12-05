@@ -24,7 +24,7 @@ class ClubhouseTest {
     private val club = RecordingClub()
     private val ssh = FakeSshServer()
 
-    private val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }), pickColor = { NickColor.CYAN })
+    private val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {
@@ -171,7 +171,7 @@ class ClubhouseTest {
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
     @Test
     fun `the allowance is counted per key so a new login does not start afresh`() {
-        val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1))
+        val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1), clock = { Duration.ZERO })
         val first = ssh.client("alice")
         visits.handle(first.connected)
         visits.handle(first.sends("one\r"))

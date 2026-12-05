@@ -3,7 +3,6 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.house.Clubhouse
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.ssh.SshServer
-import kotlin.time.Duration
 
 /**
  * The event loop of the one thread that owns all libssh and club state, so that nothing needs locks. It only decides
@@ -18,8 +17,8 @@ internal class EventLoop(
     /** Runs the loop until shutdown is requested. */
     fun run() {
         while (true) {
-            // A round serves all it causes, so there is nothing to do until the next SSH event.
-            val events = server.awaitEvents(Duration.INFINITE)
+            // A round serves all it causes, so there is nothing to do until the next SSH event or the house's next time.
+            val events = server.awaitEvents(house.timeUntilDue())
             if (tryConsumeShutdownRequest()) {
                 events.forEach(house::handleAtShutdown)
                 break
