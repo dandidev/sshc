@@ -15,8 +15,8 @@ private const val INDEX = "\u001bD" // one line down, scrolling at the bottom; k
 private const val SAVE_CURSOR = "\u001b7"
 private const val RESTORE_CURSOR = "\u001b8"
 private const val CSI = "\u001b["
-private const val ESC = "\u001b"
-private const val SPACE = " "
+private const val ESC = '\u001b'
+private const val SPACE = ' '
 
 /**
  * The query for the terminal's width: the cursor goes far right, reports where it is, and goes back. The answer
@@ -29,23 +29,22 @@ internal const val CURSOR_POSITION_QUERY = "\u001b7\u001b[999C\u001b[6n\u001b8"
  * every other character one, which is wrong only for wide ones.
  */
 internal fun wrapToWidth(text: String, columns: Int): List<String> {
-    val characters = Text.of(text).characters
     val lines = mutableListOf<String>()
     val line = StringBuilder()
     var width = 0
     var lastSpace = -1
     var index = 0
-    while (index < characters.size) {
-        val character = characters[index]
-        if (character == ESC) { // copied whole, it takes no column
-            val end = terminalCodeEnd(characters, index)
-            line.append(characters.subList(index, end).joinToString(""))
+    while (index < text.length) {
+        val ch = text[index]
+        if (ch == ESC) { // copied whole, it takes no column
+            val end = terminalCodeEnd(text, index)
+            line.append(text, index, end)
             index = end
             continue
         }
         if (width == columns) {
             when {
-                character == SPACE -> { // the break swallows it
+                ch == SPACE -> { // the break swallows it
                     lines += line.toString()
                     line.clear()
                     width = 0
@@ -67,35 +66,33 @@ internal fun wrapToWidth(text: String, columns: Int): List<String> {
             }
             lastSpace = -1
         }
-        if (character == SPACE) lastSpace = line.length
-        line.append(character)
+        if (ch == SPACE) lastSpace = line.length
+        val end = Text.characterEndAt(text, index)
+        line.append(text, index, end)
         width++
-        index++
+        index = end
     }
     lines += line.toString()
     return lines
 }
 
-// Past the final letter of a terminal code that starts at [start] of [characters].
-private fun terminalCodeEnd(characters: List<String>, start: Int): Int {
+// Past the final letter of a terminal code that starts at [start] of [text].
+private fun terminalCodeEnd(text: String, start: Int): Int {
     var end = start + 1
-    if (end < characters.size && characters[end] == "[") end++
-    while (end < characters.size && !isLetter(characters[end])) end++
-    return minOf(end + 1, characters.size)
+    if (end < text.length && text[end] == '[') end++
+    while (end < text.length && !text[end].isLetter()) end++
+    return minOf(end + 1, text.length)
 }
 
-private fun isLetter(character: String): Boolean = character.length == 1 && character[0].isLetter()
-
 private fun visibleLengthOf(text: String): Int {
-    val characters = Text.of(text).characters
     var length = 0
     var index = 0
-    while (index < characters.size) {
-        if (characters[index] == ESC) {
-            index = terminalCodeEnd(characters, index)
+    while (index < text.length) {
+        if (text[index] == ESC) {
+            index = terminalCodeEnd(text, index)
         } else {
             length++
-            index++
+            index = Text.characterEndAt(text, index)
         }
     }
     return length
