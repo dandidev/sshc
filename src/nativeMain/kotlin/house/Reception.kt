@@ -5,57 +5,58 @@ import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.protection.FloodGuard
+import io.github.dandidev.sshc.screen.LocalNotice
 import io.github.dandidev.sshc.screen.Screen
+import io.github.dandidev.sshc.ssh.Buffer
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
-// The club answers a join at once, with the welcome or the refusal first.
+// The club answers a join with the welcome or the refusal first.
 private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a refusal first"
+
+// How long a join may go unanswered before the person is told, and before the reception gives it up.
+internal val WAITING_TOLD_AFTER = 300.milliseconds
+internal val JOIN_GIVEN_UP_AFTER = 10.seconds
 
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
  * [mailroom] with a color picked by [pickColor], and gives each person it lets in their own [Butler], with their
  * [Badge] and their screen; it tells a butler when there is mail for them, and checks out the one that ends,
- * telling the club. Reactor thread only.
+ * telling the club. A guest whose join the club hasn't
+ * answered yet waits as a [PendingGuest], timed by [clock]. Reactor thread only.
  */
 internal class Reception(
     private val server: SshServer,
     private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
+    private val clock: () -> Duration,
 ) {
     private val butlers = linkedMapOf<Presence, Butler>()
 
+    // No more of them than connections, so they need no limit of their own.
+    private val pending = linkedMapOf<Presence, PendingGuest>()
+
     /**
      * Checks in [guest], whom the doorman let past: the club is asked, and the person gets a butler and a badge if it
-     * lets them in, or is told why not and closed. The guest's log is told either way.
+     * lets them in, or is told why not and closed. If it doesn't answer at once, they wait. The guest's log is told
+     * what became of it.
      */
     fun checkIn(guest: Guest) {
-        val (id, fingerprint, username, nick, log) = guest
-        val presence = guest.presence
-        mailroom.send(ClubCommand.Join(presence, fingerprint, nick, pickColor()))
-        val answer = mailroom.takeFor(presence)
-        val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)
-        when (first) {
-            is ClubEvent.Welcome -> {
-                log.welcomed(first)
-                val butler = butlerOf(id, log, Badge(presence, fingerprint, first.profile))
-                butlers[presence] = butler
-                butler.show(answer)
-            }
-            is ClubEvent.JoinRefused -> {
-                log.refused(first.refusal, username)
-                server.turnAway(id) { it.reply(answer) }
-            }
-            is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged -> error(JOIN_ANSWERED_FIRST)
-        }
+        mailroom.send(ClubCommand.Join(guest.presence, guest.fingerprint, guest.nick, pickColor()))
+        val answer = mailroom.takeFor(guest.presence)
+        if (answer.isEmpty()) pending[guest.presence] = PendingGuest(guest, clock()) else admit(guest, answer)
     }
 
     /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
     fun handle(event: ConnectionEvent.FromClient) {
+        pending[event.clientId.presence()]?.let { return handleWaiting(it.guest, event) }
         val butler = butlers[event.clientId.presence()] ?: return
         butler.handle(event)?.let { checkOut(butler, it) }
     }
@@ -64,14 +65,88 @@ internal class Reception(
     fun deliver() {
         for (presence in mailroom.presencesWithMail()) {
             val butler = butlers[presence]
-            if (butler != null) butler.bringNews() else mailroom.takeFor(presence)
+            val waiting = pending.remove(presence)
+            when {
+                butler != null -> butler.bringNews()
+                waiting != null -> admit(waiting.guest, mailroom.takeFor(presence))
+                else -> mailroom.takeFor(presence)
+            }
         }
     }
 
-    /** Checks out everyone, as the server stops. */
+    /** Tells those who have waited long enough that they are waiting, and gives up the joins that took too long. */
+    fun seeToWaiting() {
+        val now = clock()
+        // Over a copy, as each join that is given up is taken out.
+        for (waiting in pending.values.toList()) {
+            val waited = now - waiting.since
+            val guest = waiting.guest
+            if (waited >= JOIN_GIVEN_UP_AFTER) {
+                guest.log.joinTimedOut(guest.username)
+                withdraw(guest)
+                server.turnAway(guest.id) { it.tell(LocalNotice.JoinTimedOut) }
+            } else if (waited >= WAITING_TOLD_AFTER && !waiting.isTold) {
+                waiting.isTold = true
+                Screen(server.outputTo(guest.id)).tell(LocalNotice.WaitingToJoin)
+            }
+        }
+    }
+
+    /** Returns how long it is until [seeToWaiting] has something to do, or [Duration.INFINITE] if no one waits. */
+    fun timeUntilDue(): Duration {
+        val due = pending.values.minOfOrNull { it.since + if (it.isTold) JOIN_GIVEN_UP_AFTER else WAITING_TOLD_AFTER }
+        return due?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
+    }
+
+    /** Checks out everyone, and tells those who still wait, as the server stops. */
     fun shutDown() {
+        for (guest in pending.values.map { it.guest }) {
+            guest.log.joinAbandoned(guest.username, "server shutdown")
+            withdraw(guest)
+            Screen(server.outputTo(guest.id)).end(LocalNotice.ShuttingDown)
+            server.closeNow(guest.id)
+        }
         // Over a copy, as each visit that ends is taken out.
         for (butler in butlers.values.toList()) checkOut(butler, LeaveReason.Shutdown)
+    }
+
+    private fun admit(guest: Guest, answer: List<ClubEvent>) {
+        val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)
+        when (first) {
+            is ClubEvent.Welcome -> {
+                guest.log.welcomed(first)
+                val butler = butlerOf(guest.id, guest.log, Badge(guest.presence, guest.fingerprint, first.profile))
+                butlers[guest.presence] = butler
+                butler.show(answer)
+            }
+            is ClubEvent.JoinRefused -> {
+                guest.log.refused(first.refusal, guest.username)
+                server.turnAway(guest.id) { it.reply(answer) }
+            }
+            is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged -> error(JOIN_ANSWERED_FIRST)
+        }
+    }
+
+    // Someone who waits can only go: whatever they type is dropped.
+    private fun handleWaiting(guest: Guest, event: ConnectionEvent.FromClient) {
+        val why = when (event) {
+            is ConnectionEvent.Received -> if (event.isEndOfInput) "end of input" else return
+            is ConnectionEvent.Overflowed -> "too much waiting to be handled"
+            is ConnectionEvent.Ended -> "connection lost"
+        }
+        // A full input is told why, as it is to someone who is in; a full output isn't read.
+        if (event is ConnectionEvent.Overflowed && event.buffer == Buffer.INPUT) {
+            Screen(server.outputTo(guest.id)).tell(LocalNotice.InputOverflow)
+        }
+        guest.log.joinAbandoned(guest.username, why)
+        withdraw(guest)
+        server.closeNow(guest.id)
+    }
+
+    // The join is with the club still, so the leave follows it, lest the person stays in once it is answered.
+    private fun withdraw(guest: Guest) {
+        pending.remove(guest.presence)
+        mailroom.send(ClubCommand.LeaveClub(guest.presence))
     }
 
     // The person's butler, with their screen.

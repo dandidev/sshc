@@ -2,6 +2,8 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.house.Clubhouse
+import io.github.dandidev.sshc.house.JOIN_GIVEN_UP_AFTER
+import io.github.dandidev.sshc.house.WAITING_TOLD_AFTER
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.Buffer
@@ -22,11 +24,12 @@ class EventLoopTest {
     private val server = FakeSshServer()
     private val logLines = mutableListOf<String>()
     private var now = Duration.ZERO
+    private var club: Club = Club()
 
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Clubhouse(server, Club(), FloodGuard(clock = { now })),
+            Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }),
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -39,6 +42,18 @@ class EventLoopTest {
 
     // Every line logged since the test began.
     private fun logged(): List<String> = logLines.also { it += takeLogged() }
+
+    @Test
+    fun `the loop waits only until someone who waits to join is due`() {
+        val delayed = DelayedClub()
+        club = delayed
+        val alice = server.client("alice")
+        server.rounds += { server.events += alice.connected }
+        server.rounds += { now = JOIN_GIVEN_UP_AFTER }
+        run()
+        assertEquals(listOf(Duration.INFINITE, WAITING_TOLD_AFTER), server.timeouts.take(2))
+        assertTrue(alice.isClosed, "the join was not given up")
+    }
 
     @Test
     fun `a client whose login is done joins the club in that round`() {

@@ -39,6 +39,16 @@ internal class VisitLog(
         writeRefusal(username, NICK_NOT_ALLOWED)
     }
 
+    /** Writes that the club didn't answer the join in time, of the person who came with [username]. */
+    fun joinTimedOut(username: Text) {
+        writeRefusal(username, "no answer from the club")
+    }
+
+    /** Writes that the join of the person who came with [username] was given up for [why] before the club answered. */
+    fun joinAbandoned(username: Text, why: String) {
+        write(VisitLogEvent.JOIN, "abandoned, username ${Log.quoted(username)}: $why", nick = null)
+    }
+
     /** Writes that the person's wish for another nick was granted, as [change] tells. */
     fun renamed(change: ClubEvent.Renamed) {
         write(VisitLogEvent.NICK, "changed to ${Log.quoted(change.profile.nick.toString())}", nick = change.oldNick)

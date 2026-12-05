@@ -5,6 +5,7 @@ import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
+import kotlin.time.Duration
 
 /**
  * One house of the [club] on this node, and the one that knows how its parts follow each other: a client that has
@@ -16,10 +17,11 @@ internal class Clubhouse(
     server: SshServer,
     club: Club,
     floodGuard: FloodGuard,
+    clock: () -> Duration,
     pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val doorman = Doorman(server)
-    private val reception = Reception(server, Mailroom(club), floodGuard, pickColor)
+    private val reception = Reception(server, Mailroom(club), floodGuard, pickColor, clock)
 
     /**
      * Passes [event] to the part of the house it is for. Everything comes over the one SSH server, so here it parts:
@@ -41,8 +43,14 @@ internal class Clubhouse(
         if (event !is ConnectionEvent.Received) handle(event)
     }
 
-    /** Has everyone inside brought what the club has said for them since. */
-    fun deliver() = reception.deliver()
+    /** Hands out what the club has said since, and sees to those who still wait to be let in. */
+    fun deliver() {
+        reception.deliver()
+        reception.seeToWaiting()
+    }
+
+    /** Returns how long the house can be left alone if nothing happens, [Duration.INFINITE] without a limit. */
+    fun timeUntilDue(): Duration = reception.timeUntilDue()
 
     /** Closes the house, as the server stops: everyone inside is checked out. */
     fun close() = reception.shutDown()

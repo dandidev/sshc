@@ -59,6 +59,14 @@ class ScreenApiTest {
     }
 
     @Test
+    fun `a join that waits and one that is given up are told`() {
+        screen.tell(LocalNotice.WaitingToJoin)
+        assertEquals("* waiting to join\r\n", take())
+        screen.tell(LocalNotice.JoinTimedOut)
+        assertEquals("* could not join, try again later\r\n", take())
+    }
+
+    @Test
     fun `the end starts on a line of its own with its notice if it has one`() {
         screen.end(LocalNotice.ShuttingDown)
         assertEquals("\r\n* server shutting down\r\n", take())

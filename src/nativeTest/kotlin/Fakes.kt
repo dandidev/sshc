@@ -35,6 +35,27 @@ internal class RecordingClub(private val club: Club = Club()) : Club by club {
     fun takeEvents(presence: Presence): List<ClubEvent> = mailroom.takeFor(presence)
 }
 
+/** A real club whose commands wait until [answer], as one that has to ask the others first. */
+internal class DelayedClub(private val club: RecordingClub = RecordingClub()) : Club {
+    private val waiting = mutableListOf<ClubCommand>()
+
+    /** The commands given to it, oldest first, answered or not. */
+    val given = mutableListOf<ClubCommand>()
+
+    override fun apply(command: ClubCommand) {
+        given += command
+        waiting += command
+    }
+
+    /** Applies everything that waits. */
+    fun answer() {
+        waiting.forEach(club::apply)
+        waiting.clear()
+    }
+
+    override fun takeEvents(): Map<Presence, List<ClubEvent>> = (club as Club).takeEvents()
+}
+
 /**
  * Returns the butler of [client] with [badge], put together as the reception does, with a screen on [server], which
  * sends through this club's mailroom.

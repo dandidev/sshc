@@ -24,7 +24,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
 - The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>` or `* not confirmed: <line>`, as a cut-off node can't know whether it went through.
-- A join waits for the majority: until the welcome the person only waits. Over 300 ms they get `* waiting to join`; after about 10 s `* could not join, try again later`, and the connection is closed, so that waiting logins don't pile up.
+- Built for a join, which waits for the answer of a club that doesn't give it at once. A join waits for the majority: until the welcome the person only waits. Over 300 ms they get `* waiting to join`; after about 10 s `* could not join, try again later`, and the connection is closed, so that waiting logins don't pile up.
 - Someone who goes while their join waits is sent a `LeaveClub`, so that they don't stay in the club afterwards.
 - A lost node: the leader appends `LeaveClub` for its users. A cut-off node drops its users, and that closes their connections.
 
@@ -32,7 +32,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 - Raft itself: library or own, node links, snapshots.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
-- `Reception.checkIn` takes the club's answer to a join right after applying it, and a `Butler` takes the answers to a line before its prompt; with a majority to wait for, both must wait for the event.
+- A `Butler` takes the answers to a line before its prompt; with a majority to wait for, it must wait for the event.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes must not pile up.

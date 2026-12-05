@@ -68,6 +68,8 @@ internal object ClubView {
         LocalNotice.NickNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED, please connect with another one"))
         // the name isn't shown back: what makes it no nick may be what can't be seen
         LocalNotice.NickChangeNotAllowed -> listOf(plain("$MARK$NOT_ALLOWED"))
+        LocalNotice.WaitingToJoin -> listOf(plain("${MARK}waiting to join"))
+        LocalNotice.JoinTimedOut -> listOf(plain("${MARK}could not join, try again later"))
         LocalNotice.ShuttingDown -> listOf(plain(SHUTDOWN_NOTICE))
         LocalNotice.PressEnterForWidth -> listOf(plain("${MARK}press Enter to send your terminal size"))
         is LocalNotice.WidthSet -> listOf(plain("${MARK}width set to ${notice.columns}"))

@@ -71,7 +71,7 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        Clubhouse(server, Club(), FloodGuard(clock)),
+        Clubhouse(server, Club(), FloodGuard(clock), clock),
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
