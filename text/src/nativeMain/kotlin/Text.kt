@@ -81,6 +81,12 @@ public class Text private constructor(
         public fun of(string: String): Text =
             Text(string.encodeToByteArray(), string, isLossy = Utf8.isLossy(string))
 
+        /**
+         * Returns the index past the character that starts at [start] of [text], a surrogate pair together, for whoever
+         * walks a text on a path too busy to make the list of its [characters].
+         */
+        public fun characterEndAt(text: CharSequence, start: Int): Int = Characters.endAt(text, start)
+
         /** Whether [ch] may be shown at all: false for control characters, line separators and direction overrides. */
         public fun isDisplayable(ch: Char): Boolean = DisplayText.isDisplayable(ch)
     }

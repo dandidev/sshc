@@ -12,6 +12,12 @@ class TextTest {
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 
     @Test
+    fun `a character ends after one char or after both halves of a pair`() {
+        val text = "a👍b\uD83D" // a letter, a pair, a letter, half a pair at the end
+        assertEquals(listOf(1, 3, 4, 5), listOf(0, 1, 3, 4).map { Text.characterEndAt(text, it) })
+    }
+
+    @Test
     fun `a text of visible characters is shown`() {
         for (text in listOf("alice", "Őry Béla", "张伟", "👍", "a b", "")) assertTrue(Text.of(text).isShown, text)
     }

@@ -40,6 +40,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 | "Not reading" counts the server's queue, not the window | a window limit would drop healthy clients |
 | `ssh` and `chat` each are a public interface with a factory, given to the program's classes through the constructor | one way in, which tests, and later Raft, replace or wrap without a seam of their own |
 | `text` hides UTF-8, characters and the rule for what may be shown behind one class, `Text`, with `Text.Stream` for text in pieces | several modules need it, none of them a screen; callers ask what they mean, not for the pieces |
+| `Text.characterEndAt` lets the terminal wrap a line by index; `characters` stays for where it isn't busy | wrapping runs for every delivery, and a list of one `String` per character doubled the garbage collections (measured 2026-12-05) |
 | The program's packages depend one way: `house` → `command`, with `visitlog` below both | the file list tells where a typed line goes |
 | `screen` is a module of its own: all a person sees and types goes through `Screen`, and only it uses `terminal` | the screen had two ways in, the words and the terminal |
 | Each part of the program has one area: `Reception` who is in, `Doorman` who comes in, `Butler` one person's visit | a change has one obvious place |
