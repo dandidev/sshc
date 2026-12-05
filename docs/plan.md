@@ -24,6 +24,8 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
 - The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>` or `* not confirmed: <line>`, as a cut-off node can't know whether it went through.
+- A join waits for the majority: until the welcome the person only waits. Over 300 ms they get `* waiting to join`; after about 10 s `* could not join, try again later`, and the connection is closed, so that waiting logins don't pile up.
+- Someone who goes while their join waits is sent a `LeaveClub`, so that they don't stay in the club afterwards.
 - A lost node: the leader appends `LeaveClub` for its users. A cut-off node drops its users, and that closes their connections.
 
 ## Open
