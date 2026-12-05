@@ -30,9 +30,20 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - Someone who goes while their join waits is sent a `LeaveClub`, so that they don't stay in the club afterwards.
 - A lost node: the leader appends `LeaveClub` for its users. A cut-off node drops its users, and that closes their connections.
 
+## The Raft library
+
+[cowsql/raft](https://github.com/cowsql/raft) (Arch `raft`, LGPL-3.0 with a linking exception, needs `libuv` and `lz4`): a tried library in C. Not yet a dependency of the project.
+
+- Driven through `raft_step`, with `raft_init` given neither I/O nor state machine: events go in (a message, a timeout, a command, entries persisted) and what to persist and send comes out, so it can run on the `reactor` without an event loop of its own.
+- Ours to write: the network between the nodes, the log and the vote on disk, snapshots. An append to send names only where its entries are in our log.
+- Who frees which memory is not told by the header; the upstream `test/lib/cluster.c` shows it. It needs a thin adapter with tests of its own.
+- Tried with 0.22.1 and Kotlin/Native in a throwaway program, three instances in one process with a simulated network and clock: a leader was elected, a command reached all three, another leader took over from a stopped one, and one node alone committed nothing.
+- Not tried: disk, network, snapshots, changes of membership, a restarted node. The release is of 2024-03 and the last commit of 2025-12.
+- Not chosen: RedisLabs/raft (last commit 2023-06), kraft (no native target), one of our own.
+
 ## Open
 
-- Raft itself: library or own, node links, snapshots.
+- Raft itself: node links, the log on disk, snapshots.
 - How a node notices that it is cut off while no command of its users waits.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
