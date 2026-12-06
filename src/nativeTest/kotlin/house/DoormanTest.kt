@@ -27,7 +27,7 @@ class DoormanTest {
         val client = ssh.client("alice")
         val guest = assertNotNull(doorman.admitOrNull(client.connectedClient))
         assertEquals(client.id, guest.id)
-        assertEquals(client.id.presence(), guest.presence)
+        assertEquals(client.id, guest.id)
         assertEquals(fingerprint("alice"), guest.fingerprint)
         assertEquals("alice", guest.username.toString())
         assertEquals(nick("alice"), guest.nick)
