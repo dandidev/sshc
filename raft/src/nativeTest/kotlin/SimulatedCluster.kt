@@ -48,6 +48,9 @@ internal class SimulatedCluster(private val ids: List<Long>) {
     /** Returns the term that [id] has on its disk. */
     fun termOf(id: Long): Long = member(id).term
 
+    /** Returns when node [id] is next due, as it last said, or null if it said nothing. */
+    fun timeoutAtOf(id: Long): Duration? = member(id).timeoutAt
+
     /** Returns the commands that [id] has applied, in order, since it last started. */
     fun appliedBy(id: Long): List<List<Byte>> = member(id).applied
 
