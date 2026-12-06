@@ -39,7 +39,7 @@ private val DRAIN = 5.seconds
  *
  * @param connect logs in the client of the given name from the given source address and returns its connection. The
  * caller owns what it returns.
- * @param serverSampler measures the server process, if it can be read.
+ * @param serverSampler measures the server, which is one process or the nodes of a cluster, if they can be read.
  * @param generatorSampler measures this process.
  * @param isStopRequested says whether someone asked to stop the run early.
  * @param onRow receives a row for each second of the run.
@@ -48,7 +48,7 @@ private val DRAIN = 5.seconds
 internal class LoadRunner(
     private val config: LoadConfig,
     connect: (name: String, source: String) -> TestClient,
-    private val serverSampler: ProcessSampler?,
+    private val serverSampler: ClusterSampler?,
     private val generatorSampler: ProcessSampler?,
     private val isStopRequested: () -> Boolean,
     private val onRow: (StatusRow) -> Unit,
@@ -218,7 +218,8 @@ internal class LoadRunner(
     private fun emitRow() {
         val lastMinute = LatencyHistogram().apply { minuteLatency.forEach(::addAll) }
         val now = clock()
-        val server = serverSampler?.sampleOrNull(now)
+        val servers = serverSampler?.sampleOrNull(now)
+        val server = servers?.total
         if (now <= config.settleBefore) serverBefore = server ?: serverBefore
         if (isSettlingAfter) serverAfter = server ?: serverAfter
         onRow(
@@ -230,6 +231,7 @@ internal class LoadRunner(
                 messagesPerMinute = minuteSent.sum(),
                 latency = lastMinute.summarize(),
                 server = server,
+                nodes = servers?.nodes.orEmpty(),
                 generator = generatorSampler?.sampleOrNull(now),
             ),
         )

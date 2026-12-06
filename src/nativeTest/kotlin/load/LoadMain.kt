@@ -42,11 +42,11 @@ private const val FIGURES_FILE = "figures.txt"
 private const val MAX_CONNECTIONS_COMMAND = "max-connections"
 private val KNOWN_OPTIONS = setOf(
     "users", "duration", "join-window", "min-gap", "max-gap", "seed", "settle-before", "settle-after", "stay", "away", "abrupt",
-    "scenario", "max-present", "port", "host-key", "report-dir", "server-pid",
+    "scenario", "max-present", "nodes", "host-key", "report-dir", "iostat-file", "device",
 )
 private const val USAGE =
-    "usage: load --port <port> --host-key <public key file> --report-dir <dir> " +
-        "--server-pid <pid> [--scenario chat] [--max-present 150] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
+    "usage: load --nodes <port:pid,port:pid,...> --host-key <public key file> --report-dir <dir> " +
+        "[--iostat-file <file> --device <name>] [--scenario chat] [--max-present 150] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]\n" +
         "       load max-connections [the same options]\n"
 
 /**
@@ -81,8 +81,12 @@ fun main(args: Array<String>) {
     } catch (e: IllegalArgumentException) {
         exitWithUsage(e.message)
     }
-    val port = options.required("port").toIntOrNull() ?: exitWithUsage("--port must be a number")
-    val serverPid = options.required("server-pid").toIntOrNull() ?: exitWithUsage("--server-pid must be a number")
+    val nodes = try {
+        parseLoadNodes(options.required("nodes"))
+    } catch (e: IllegalArgumentException) {
+        exitWithUsage(e.message)
+    }
+    val numberOf = scenario.scripts.withIndex().associate { it.value.name to it.index }
     val directory = options.required("report-dir")
     val hostKey = importKey(options.required("host-key"), ::ssh_pki_import_pubkey_file)
     signal(SIGPIPE, SIG_IGN) // a connection the server closed must end that bot only
@@ -97,8 +101,8 @@ fun main(args: Array<String>) {
         config = config,
         scenario = scenario,
         // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
-        connect = { name, source -> TestClient(port, name, source, generateKey(), hostKey).also { it.login() } },
-        serverSampler = ProcessSampler(serverPid, ticksPerSecond),
+        connect = { name, source -> TestClient(nodes.nodeOf(numberOf.getValue(name)).port, name, source, generateKey(), hostKey).also { it.login() } },
+        serverSampler = ClusterSampler.of(nodes.map { ProcessSampler(it.pid, ticksPerSecond) }),
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,
         onRow = { row ->
@@ -109,15 +113,24 @@ fun main(args: Array<String>) {
         },
     ).run()
 
+    val shownRows = rows.withDisk(diskOf(options))
     print(summary.toSummaryText())
     val data = fopen("$directory/$REPORT_DATA_FILE", "w") ?: error("can't write the report data in $directory")
-    fputs(toReportScript(summary, rows), data)
+    fputs(toReportScript(summary, shownRows), data)
     fclose(data)
     val figures = fopen("$directory/$FIGURES_FILE", "w") ?: error("can't write the figures in $directory")
-    fputs(toFiguresText(summary, rows), figures)
+    fputs(toFiguresText(summary, shownRows), figures)
     fclose(figures)
     // The process's end frees the bots' connections, which have all quit by now.
     exitProcess(if (summary.isClean) 0 else EXIT_PROBLEMS_FOUND)
+}
+
+// What iostat said of the device while the run went on, if --iostat-file and --device say where to look; a file that
+// can't be read, or has nothing of the device, is no disk, and the run goes on without it.
+private fun diskOf(options: Map<String, String>): List<DiskRow> {
+    val file = options["iostat-file"] ?: return emptyList()
+    val device = options["device"] ?: exitWithUsage("--device is missing: the device --iostat-file tells of")
+    return readTextOrNull(file)?.let { readIostat(it, device) }.orEmpty()
 }
 
 // The scenario --scenario names, or the default one; a name that is not in SCENARIOS is a usage error.

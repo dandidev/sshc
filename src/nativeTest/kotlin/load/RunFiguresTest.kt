@@ -60,6 +60,31 @@ class RunFiguresTest {
     }
 
     @Test
+    fun `the disk figures are the means and highest values over the rows after the joins`() {
+        fun disk(writes: Double, millis: Double, flushMillis: Double?, util: Double) = DiskRow(writes, millis, 1.0, flushMillis, util)
+        val rows = listOf(
+            row(5, cpu = 1.0, wakeups = 1.0).copy(disk = disk(900.0, 90.0, 90.0, 99.0)),
+            row(10, cpu = 1.0, wakeups = 1.0).copy(disk = disk(10.0, 2.0, 1.0, 10.0)),
+            row(20, cpu = 1.0, wakeups = 1.0).copy(disk = disk(30.0, 6.0, null, 30.0)),
+        )
+
+        val figures = figures(summary, rows)
+
+        assertEquals(20.0, figures["diskWritesPerSecondMean"], "the row while joining is left out")
+        assertEquals(4.0, figures["diskWriteMsMean"])
+        assertEquals(6.0, figures["diskWriteMsMax"])
+        assertEquals(1.0, figures["diskFlushMsMean"], "a second with no flush time is left out of it")
+        assertEquals(1.0, figures["diskFlushMsMax"])
+        assertEquals(30.0, figures["diskUtilMax"])
+    }
+
+    @Test
+    fun `a run with no disk watched has no disk lines`() {
+        val text = toFiguresText(summary, listOf(row(20, cpu = 1.0, wakeups = 1.0)))
+        assertFalse("disk" in text, text)
+    }
+
+    @Test
     fun `what was never measured has no line`() {
         val text = toFiguresText(summary, listOf(row(5, cpu = 1.0, wakeups = 1.0)))
         assertFalse("serverCpuMean" in text, text)

@@ -137,7 +137,7 @@ private fun residentKibOrNull(status: String): Long? = status.lineSequence()
     .firstOrNull { it.startsWith(RESIDENT_MEMORY_FIELD) }
     ?.removePrefix(RESIDENT_MEMORY_FIELD)?.trim()?.substringBefore(' ')?.toLongOrNull()
 
-private fun readTextOrNull(path: String): String? {
+internal fun readTextOrNull(path: String): String? {
     val file = fopen(path, "r") ?: return null
     try {
         return memScoped {
