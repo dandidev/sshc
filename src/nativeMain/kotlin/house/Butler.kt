@@ -174,13 +174,21 @@ internal class Butler(
      * connection is closed at once, with exit status 0 after a quit.
      */
     fun end(leaveReason: LeaveReason) {
-        if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
-        if (leaveReason == LeaveReason.Dropped(DropReason.NO_ANSWER)) {
-            waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
-            screen.end(LocalNotice.ClubLost)
-        }
+        tellEnd(leaveReason)
         log.left(leaveReason, badge.profile.nick)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+    }
+
+    // What the person is told as the visit ends: only a shutdown and a club that is given up on are told.
+    private fun tellEnd(leaveReason: LeaveReason) {
+        when (leaveReason) {
+            LeaveReason.Shutdown -> screen.end(LocalNotice.ShuttingDown)
+            is LeaveReason.Dropped -> if (leaveReason.reason == DropReason.NO_ANSWER) {
+                waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
+                screen.end(LocalNotice.ClubLost)
+            }
+            LeaveReason.Quit, is LeaveReason.Lost -> {}
+        }
     }
 
     // The person won't send anything more: for them, that's the same as a quit.
