@@ -43,6 +43,16 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - A second throwaway program kept the term, the vote and the log in files and restarted nodes: one node came back from its files and caught up, and a whole cluster that was stopped and started again elected a leader, kept its commands in order and took a new one. Without the log saved, the restarted node couldn't catch up. It rewrote whole files; a real log is appended to and in segments. Still not tried: a write cut short, a damaged file, the network, snapshots, changes of membership.
 - Not chosen: RedisLabs/raft (last commit 2023-06), kraft (no native target), one of our own.
 
+## The way of a command
+
+A new module `raft` (the only one that sees libraft) only decides: what goes in is "time has passed", "a message came from another node", "a new command came" and "these entries are on disk", and what comes out is "write this", "send this to that node", "this is on a majority, apply it" and "call again at this time". The program does the disk, the network and the clock, on the `reactor`.
+
+- A `Club` that stands before today's one takes the command from the `Butler` with `apply`, turns it to bytes and gives it to the `raft` module. Only what is on a majority's disks is applied to the club inside, and only then do its events show in `takeEvents`: what the club gives back is already saved on several machines. The club itself is only in memory and is built again from the log at a start.
+- Only the leader takes a command. On a follower the command goes to the leader over the link between the nodes; the leader appends it, and after the majority every node applies it, the follower too, which gives the person the result from its own club by the node in their `Presence`. Nothing is sent back. The person sees the same as on the leader: `* waiting`, then `* sent`. If the leader changes on the way, the command may be lost, and the 10 s rule above is what they see; with no leader the line waits on the follower.
+- The link between nodes carries two kinds of messages: Raft's own, and commands passed to the leader.
+- What keeps a bad command from harming is the types (`Nick`, `NickColor`) and an `apply` that never throws: a command about someone not in the club changes nothing. The one new place is the function that turns bytes to a command, which turns a damaged entry down. Whether a command is right (a nick that is free) is decided only by its place in the log, on every node alike; a quick answer from the node's own state is a later matter (see the prompt after `/nick` below).
+- Every node holds all the users, up to what it has applied: it may be a little behind.
+
 ## The log on disk
 
 - Written on the `reactor`, in the round's own rhythm: one `fdatasync` for everything a round has to save, before any message of that round goes out. No thread of its own until a measurement asks for one. The club only gets what is committed, so a slow write delays messages and never lets the club run ahead.
