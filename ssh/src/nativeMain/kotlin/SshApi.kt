@@ -40,17 +40,17 @@ public interface SshServer {
     public companion object {
         /**
          * Returns a server listening on [port], or null if it can't run, having logged why; the log must be running
-         * already. [maxConnections] counts logins in progress too, [awaitEvents] also wakes when [wakeFd] is
-         * readable, as for the shutdown pipe, and the time a login runs out is read from [clock], monotonic. It may be
+         * already. [maxConnections] counts logins in progress too, [awaitEvents] also wakes when one of [wakeFds]
+         * is readable, as the shutdown pipe or the descriptor of another module's own sockets, and the time a login runs out is read from [clock], monotonic. It may be
          * called on another thread than the one that then uses the server.
          */
         public fun startOrNull(
             port: String,
             hostkey: String,
             maxConnections: Int,
-            wakeFd: Int,
+            wakeFds: List<Int>,
             clock: () -> Duration,
-        ): SshServer? = LibSshServer(port, hostkey, maxConnections, wakeFd, clock).takeIf { it.tryStart() }
+        ): SshServer? = LibSshServer(port, hostkey, maxConnections, wakeFds, clock).takeIf { it.tryStart() }
     }
 }
 

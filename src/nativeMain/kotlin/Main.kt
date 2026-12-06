@@ -66,7 +66,7 @@ fun main(args: Array<String>) {
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
-        wakeFd = ShutdownSignal.fd,
+        wakeFds = listOf(ShutdownSignal.fd),
         clock = clock,
     ) ?: exitAfterLog(EXIT_STARTUP_FAILED)
 

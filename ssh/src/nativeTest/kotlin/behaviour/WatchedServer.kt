@@ -13,9 +13,9 @@ internal class WatchedServer(
     port: String,
     hostkey: String,
     maxConnections: Int,
-    wakeFd: Int,
+    wakeFds: List<Int>,
     clock: () -> Duration,
-) : LibSshServer(port, hostkey, maxConnections, wakeFd, clock) {
+) : LibSshServer(port, hostkey, maxConnections, wakeFds, clock) {
     /** The channels of the clients, in the order their logins opened them. */
     val channels = mutableListOf<WatchedChannel>()
 

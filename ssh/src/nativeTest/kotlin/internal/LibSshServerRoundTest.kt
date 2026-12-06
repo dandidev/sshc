@@ -41,7 +41,7 @@ class LibSshServerRoundTest {
     private val directory = createTempDirectory()
     private val hostKey = "$directory/hostkey".also { writeHostKey(it) }
     private val wake = SocketPair()
-    private val server = object : LibSshServer(freePort().toString(), hostKey, MAX_CONNECTIONS, wake.watched, { now }) {
+    private val server = object : LibSshServer(freePort().toString(), hostKey, MAX_CONNECTIONS, listOf(wake.watched), { now }) {
         override fun acceptSessionOrNull(): SshSession? = waiting.removeFirstOrNull()
     }
     private var isStopped = false

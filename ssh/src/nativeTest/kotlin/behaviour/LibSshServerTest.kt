@@ -59,7 +59,7 @@ class LibSshServerTest {
     fun `is not opened when the host key file is missing`() {
         val directory = createTempDirectory()
         try {
-            assertNull(SshServer.startOrNull(freePort().toString(), "$directory/missing", 1, NO_FD) { Duration.ZERO })
+            assertNull(SshServer.startOrNull(freePort().toString(), "$directory/missing", 1, listOf(NO_FD)) { Duration.ZERO })
             assertTrue(listenErrorLogged())
         } finally {
             rmdir(directory)
@@ -72,7 +72,7 @@ class LibSshServerTest {
         val hostKey = "$directory/hostkey".also { writeHostKey(it) }
         try {
             takeLogged() // the running server's own lines
-            assertNull(SshServer.startOrNull(running.port.toString(), hostKey, 1, NO_FD) { Duration.ZERO })
+            assertNull(SshServer.startOrNull(running.port.toString(), hostKey, 1, listOf(NO_FD)) { Duration.ZERO })
             assertTrue(listenErrorLogged())
         } finally {
             unlink(hostKey)
@@ -98,6 +98,12 @@ class LibSshServerTest {
     @Test
     fun `wakes the wait when the file descriptor to wake on is readable`() = withRunningServer { running ->
         running.wake.makeReadable()
+        assertTrue(elapsed { running.server.awaitEvents(TIMEOUT * 5) } < SOON, "it waited")
+    }
+
+    @Test
+    fun `wakes the wait when any other file descriptor to wake on is readable`() = withRunningServer { running ->
+        running.otherWake.makeReadable()
         assertTrue(elapsed { running.server.awaitEvents(TIMEOUT * 5) } < SOON, "it waited")
     }
 
@@ -195,8 +201,8 @@ class LibSshServerTest {
     @Test
     fun `sends waiting text with no other event when a window opens during a send to another client`() {
         lateinit var server: WatchedServer
-        val running = RunningServer(create = { port, hostKey, maxConnections, wakeFd, clock ->
-            WatchedServer(port, hostKey, maxConnections, wakeFd, clock).also { server = it }
+        val running = RunningServer(create = { port, hostKey, maxConnections, wakeFds, clock ->
+            WatchedServer(port, hostKey, maxConnections, wakeFds, clock).also { server = it }
         })
         val bob = RawClient(running.port)
         val carol = RawClient(running.port)
