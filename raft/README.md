@@ -14,7 +14,7 @@ The decisions of Raft behind one contract, and the only module that sees libraft
 | `Submit(now, command)` | a command; only the leader takes it, else `wasSubmitRefused` |
 | `Persisted(now, lastIndex)` | the entries up to `lastIndex` are on disk |
 
-`RaftUpdate` says what to do, in this order: write `termAndVote` and `entries`, only then send `messages`, apply `committed` (only what a majority has on disk), and call again with `TimePassed` at `nextTimeoutAt`.
+`RaftUpdate` says what to do, in this order: write `termAndVote` and `entries`, only then send `messages`, apply `committed` (only what a majority has on disk), and call again with `TimePassed` at `nextTimeoutAt`. A leader is due every 50 ms, for its heartbeat: a follower learns that an entry is committed, and applies it, only with the next one, so this is about what a command takes on a follower (libraft's default is 100 ms).
 
 Time is a `Duration` on the caller's monotonic clock; the module never reads a clock. Reactor thread only.
 

@@ -53,6 +53,7 @@ import libraft.raft_current_term
 import libraft.raft_event
 import libraft.raft_free
 import libraft.raft_init
+import libraft.raft_set_heartbeat_timeout
 import libraft.raft_leader
 import libraft.raft_seed
 import libraft.raft_step
@@ -68,6 +69,10 @@ private const val LEADER_STATE = 3 // RAFT_LEADER in raft.h
 
 // What libraft is told is free on the disk; it refuses a command when this is below its own limit, which is 0.
 private const val DISK_CAPACITY = 1000
+
+// How often a leader tells its followers that it is there, and so what is committed: a follower applies a command
+// only then, so this is what a person on a follower waits for most (libraft's own is 100 ms; measured in load-run.md).
+private val HEARTBEAT = 50.milliseconds
 
 /**
  * The adapter over libraft's `raft_step`: it turns [RaftEvent]s into the events of libraft and what libraft says into a
@@ -89,6 +94,7 @@ internal class LibRaftNode(
     init {
         memset(server.ptr, 0, sizeOf<raft>().convert())
         check(raft_init(server.ptr, null, null, id.number.toULong(), id.number.toString()) == 0)
+        raft_set_heartbeat_timeout(server.ptr, HEARTBEAT.inWholeMilliseconds.toUInt())
         raft_seed(server.ptr, seed.toUInt())
     }
 

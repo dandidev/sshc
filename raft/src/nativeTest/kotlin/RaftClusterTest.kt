@@ -8,6 +8,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private fun command(text: String): ByteArray = text.encodeToByteArray()
@@ -38,6 +40,20 @@ class RaftClusterTest {
     fun `a leader is elected and the others are followers who know it`() {
         val leader = electLeader()
         cluster.runUntil("every node knows the leader") { listOf(1L, 2L, 3L).all { cluster.leaderKnownBy(it) == NodeId(leader) } }
+    }
+
+    @Test
+    fun `a leader sends its heartbeat at least every 50 ms so that followers learn soon what is committed`() {
+        val leader = electLeader()
+        val dueIn = mutableListOf<Duration>()
+        // The heartbeats of a second, each time the leader says when it is due next.
+        val end = cluster.now + 1.seconds
+        cluster.runUntil("a second of heartbeats") {
+            cluster.timeoutAtOf(leader)?.let { dueIn += it - cluster.now }
+            cluster.now >= end
+        }
+        assertTrue(dueIn.isNotEmpty())
+        assertTrue(dueIn.max() <= 50.milliseconds, "the leader was due up to ${dueIn.max()} later")
     }
 
     @Test
