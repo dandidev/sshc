@@ -13,7 +13,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 
 ### Later
 - **A better way of testing,** planned from what is expected of the tests today.
-- **Raft:** the `raft` module exists (decisions only, tested in a simulated cluster); the log on disk is built (`RaftStorage`, append-only, one file); the link between nodes is built (`link`, TCP, proved and sealed with a cluster key); the commands have their bytes (`encodeCommand`, versioned); next: the Raft `Club` over `raft`, `raft` storage and `link`, then its wiring (single mode stays when no cluster is set), nodes that are gone, snapshots. **Rooms** after it: [plan.md](plan.md).
+- **Raft:** the `raft` module exists (decisions only, tested in a simulated cluster); the log on disk is built (`RaftStorage`, append-only, one file); the link between nodes is built (`link`, TCP, proved and sealed with a cluster key); the commands have their bytes (`encodeCommand`, versioned); the Raft `Club` is built (`ReplicatedClub`, package `cluster`, not yet started by `Main`); next: its wiring (single mode stays when no cluster is set), nodes that are gone, snapshots. **Rooms** after it: [plan.md](plan.md).
 - **A time limit for the test tasks,** after checking that it ends a hung run.
 
 ## Not decided

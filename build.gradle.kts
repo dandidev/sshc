@@ -47,6 +47,8 @@ kotlin {
             implementation(project(":text"))
             implementation(project(":ssh"))
             implementation(project(":log"))
+            implementation(project(":raft"))
+            implementation(project(":link"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         nativeTest.dependencies {
