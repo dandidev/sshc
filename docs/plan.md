@@ -65,7 +65,7 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 
 ## Open
 
-- The link between nodes is built as the `link` module, unauthenticated: the nodes' authentication comes first, then the program's use of it; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
+- The link between nodes is built as the `link` module, proved and sealed with one cluster key (no forward secrecy, no key for each node yet); then the program's use of it, which reads the key; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
 - Raft itself: snapshots; the log on disk is built (one append-only file, no segments yet).
 - How a node notices that it is cut off while no command of its users waits.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.

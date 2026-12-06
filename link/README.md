@@ -1,6 +1,6 @@
 # link
 
-The way bytes go between the nodes of the club over TCP, and the only module that opens sockets to other nodes. It knows nothing of what the bytes mean: the caller says what to send to which node, and is told what came from which.
+The way bytes go between the nodes of the club over TCP, proved and sealed with the cluster's key, and the only module that opens sockets to other nodes and sees libsodium. It knows nothing of what the bytes mean: the caller says what to send to which node, and is told what came from which.
 
 ## Contract
 
@@ -18,17 +18,18 @@ Nothing blocks. `wakeFd` is one epoll descriptor that stands for all the link's 
 
 ## How it behaves
 
-- **One connection between two nodes:** the node with the lower number dials the higher. The dialer sends its own number as the first packet; the other end refuses a first packet that is not the number of a lower node of the cluster, or does not come within `helloWithin`.
-- **Packets** are a length of four bytes and then the bytes, at most 16 MiB. A longer one closes the connection.
+- **One connection between two nodes:** the node with the lower number dials the higher. The dialer's first packet holds its number and a random number it draws; the other end refuses anything that is not that, or a node that is not a lower one of the cluster.
+- **Proof and sealing:** the other end answers with a random number of its own and a sealed empty packet. Both make a key for each direction from the cluster's key (32 bytes, given to `startOrNull`), both numbers and both node numbers (`crypto_generichash`), and the dialer then sends a sealed empty packet as its proof. Each packet is `crypto_secretbox`-sealed under the count of packets so far that way, so one that is changed, replayed, dropped, moved or taken from another connection is not opened, and the connection is closed. Packets go only when both have proved the key. A greeting that takes over `helloWithin` is given up.
+- **Packets** are a length of four bytes and then the sealed bytes, at most 16 MiB with the 16-byte tag (`MAX_PACKET_BYTES` before sealing). A longer one closes the connection.
 - **Queues** are for each node, limited by `maxQueuedBytes`; over it the oldest packets are dropped (Raft stands the loss), never the newest or one half sent. The queue stays when a connection is lost, and the next one sends it all again. A packet may therefore arrive twice, or not at all: what is above must stand both.
 - **A lost connection** is dialed again after `reconnectAfter`.
 - **Reading** is one chunk of 64 KiB for each ready socket a call, so a flood is spread over rounds.
 - **Addresses** are IPv4 numbers; no name is looked up, as that could block.
 
-## Not secure yet
+## What the key does and doesn't give
 
-Nothing here proves who a node is: its number is only a claim, and nothing is encrypted. Until that is built, the port must be reachable only by the nodes (a firewall, or a private address as `listenOn`).
+One key for the cluster: whoever holds it is a node and can claim any node number, and it is read from where the program keeps it, never logged. Only symmetric primitives are used, with 256-bit keys, so there is no public-key exchange for a quantum computer to break. There is no forward secrecy: whoever gets the key later can read traffic that was recorded. A node's number is only known to be a member's; nothing hides how much is sent. A key must be changed on every node at once, by hand.
 
 ## Not yet
 
-Hearing that a node is cut off when nothing is sent; authentication and encryption; the use of the module by the program.
+Hearing that a node is cut off when nothing is sent; a key for each node and forward secrecy; the use of the module by the program, which reads the key.
