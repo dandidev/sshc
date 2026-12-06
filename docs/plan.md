@@ -67,11 +67,12 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 
 ## Built so far
 
-`ReplicatedClub` (package `cluster`, `src/nativeMain`) is the `Club` of a node in a cluster: `apply` writes the command as bytes (`encodeCommand`); the leader puts it in the log, a follower passes it to the leader over the link (one byte says whether a message on the link is Raft's or a command), and with no leader it waits in a list of at most 1024. Only what is committed is applied to the club inside, a command that can't be read is skipped and told, on every node alike. `advance` is the round: it reads the link, lets Raft decide, writes before it sends, and applies; `timeUntilDue` and `wakeFd` say when to call it. `Main` doesn't start it yet. The program links `libraft` and `libsodium` (and so needs `libuv` and `lz4`) at run time even when it runs alone: the install notes must say so.
+`ReplicatedClub` (package `cluster`, `src/nativeMain`) is the `Club` of a node in a cluster: `apply` writes the command as bytes (`encodeCommand`); the leader puts it in the log, a follower passes it to the leader over the link (one byte says whether a message on the link is Raft's or a command), and with no leader it waits in a list of at most 1024. Only what is committed is applied to the club inside, a command that can't be read is skipped and told, on every node alike. `advance` is the round: it reads the link, lets Raft decide, writes before it sends, and applies; `timeUntilDue` and `wakeFd` say when to call it. `Main` starts it as a `ClusterNode` when given `--cluster <file>` (see `docs/parameters.md`), and runs alone otherwise. The program links `libraft` and `libsodium` (and so needs `libuv` and `lz4`) at run time even when it runs alone: the install notes must say so.
 
 ## Open
 
-- The link between nodes is built as the `link` module, proved and sealed with one cluster key (no forward secrecy, no key for each node yet); then the program's use of it, which reads the key; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
+- The link between nodes is built as the `link` module, proved and sealed with one cluster key (no forward secrecy, no key for each node yet), and the program reads the key and the addresses from the cluster file; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
+- A node that is shut down leaves its users in the others' clubs until it starts again (its restart removes them) or the leader's 30 s rule exists; a node that stops asks the cluster once, without waiting, to remove them.
 - Raft itself: snapshots; the log on disk is built (one append-only file, no segments yet).
 - How a node notices that it is cut off while no command of its users waits.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.

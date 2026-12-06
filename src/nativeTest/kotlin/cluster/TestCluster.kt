@@ -51,7 +51,7 @@ private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu
  * take no time. Test thread only.
  */
 internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
-    private val directory = memScoped { mkdtemp("/tmp/sshc-cluster-XXXXXX".cstr.ptr)?.toKString() ?: error("mkdtemp failed") }
+    private val directory = temporaryDirectory()
     private val ports = (1L..3L).associateWith { freePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
     private val clubs = mutableMapOf<Long, Club>()
@@ -136,6 +136,10 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
     private fun address(id: Long) = NodeAddress("127.0.0.1", checkNotNull(ports[id]))
 }
 
+/** Returns a new directory under /tmp, which the caller removes. */
+internal fun temporaryDirectory(): String =
+    memScoped { mkdtemp("/tmp/sshc-cluster-XXXXXX".cstr.ptr)?.toKString() ?: error("mkdtemp failed") }
+
 // Waits a moment on the descriptors, so that sockets get their turn between steps of the clock.
 private fun waitReadable(fds: List<Int>) = memScoped {
     val set = allocArray<pollfd>(fds.size)
@@ -146,7 +150,8 @@ private fun waitReadable(fds: List<Int>) = memScoped {
     poll(set, fds.size.convert(), 1)
 }
 
-private fun freePort(): Int = memScoped {
+/** Returns a port on loopback that nothing listens on. */
+internal fun freePort(): Int = memScoped {
     val fd = socket(AF_INET, SOCK_STREAM, 0)
     val address = alloc<sockaddr_in> {
         sin_family = AF_INET.convert()

@@ -1,6 +1,10 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.cluster.Alone
+import io.github.dandidev.sshc.cluster.Cluster
 import io.github.dandidev.sshc.house.Clubhouse
 import io.github.dandidev.sshc.house.GIVEN_UP_AFTER
 import io.github.dandidev.sshc.house.WAITING_TOLD_AFTER
@@ -15,6 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 // A time that a periodic check would have taken; the reactor has none, so only an event may end a visit.
 private val TIME_FOR_A_CHECK = 500.milliseconds
@@ -25,11 +30,13 @@ class EventLoopTest {
     private val logLines = mutableListOf<String>()
     private var now = Duration.ZERO
     private var club: Club = Club()
+    private var cluster: Cluster = Alone()
 
     private fun run() {
         val eventLoop = EventLoop(
             server,
             Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }, node = NODE, run = RUN),
+            cluster,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
@@ -176,5 +183,48 @@ class EventLoopTest {
         server.rounds += { bob.takeSentText(); server.events += alice.ends() }
         server.rounds += { assertTrue("left" in bob.takeSentText(), "still there after the connection was lost") }
         run()
+    }
+
+    @Test
+    fun `what the cluster does in a round is handed out in that round`() {
+        val fake = FakeCluster()
+        cluster = fake
+        club = fake.club
+        val alice = server.client("alice")
+        fake.onAdvance = { if (it == 2) fake.club.apply(ClubCommand.Join(presence("bob"), fingerprint("bob"), nick("bob"), NickColor.RED)) }
+        server.rounds += { server.events += alice.connected }
+        server.rounds += { alice.takeSentText() }
+        server.rounds += { assertTrue("bob" in alice.takeSentText(), "alice was told in the round the cluster applied it") }
+        run()
+    }
+
+    @Test
+    fun `the reactor waits no longer than the cluster says`() {
+        val fake = FakeCluster().also { it.dueIn = 70.milliseconds }
+        cluster = fake
+        server.rounds += {}
+        run()
+        assertEquals(70.milliseconds, server.timeouts.first())
+    }
+
+    @Test
+    fun `the reactor waits only until the house is due when that is sooner than the cluster`() {
+        val delayed = DelayedClub()
+        club = delayed
+        cluster = FakeCluster().also { it.dueIn = 10.seconds }
+        val alice = server.client("alice")
+        server.rounds += { server.events += alice.connected }
+        run()
+        assertEquals(WAITING_TOLD_AFTER, server.timeouts[1])
+    }
+
+    @Test
+    fun `a shutdown has the cluster advance once more and then closes it last`() {
+        val fake = FakeCluster()
+        cluster = fake
+        server.rounds += {}
+        run()
+        assertEquals(listOf("advance", "advance", "close"), fake.calls)
+        assertEquals("close", fake.calls.last())
     }
 }

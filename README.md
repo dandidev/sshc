@@ -21,7 +21,7 @@ ssh-keygen -t ed25519 -N '' -f hostkey
 ./build/bin/native/releaseExecutable/sshc.kexe 2222 hostkey
 ```
 
-The arguments are `[port] [hostkey-file] [max-connections]`; the defaults are `2222`, `./hostkey` and `256`.
+The arguments are `[port] [hostkey-file] [max-connections] [--cluster cluster-file]`; the defaults are `2222`, `./hostkey` and `256`. With `--cluster` the program is one node of a cluster; the file is described in `docs/parameters.md`.
 
 Join from another terminal. Your user name becomes your nick, and you need an SSH key: passwords are refused.
 

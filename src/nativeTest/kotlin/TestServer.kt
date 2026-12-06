@@ -31,9 +31,9 @@ val RAMP_UP = 2.seconds
  *
  * It keeps functional tests free of setup details, and cleans up after them through [withServer]. Each
  * user name logs in with a key of its own, as each person has their own: the server takes the same key
- * for the same person, and a new login with it closes the old one.
+ * for the same person, and a new login with it closes the old one. With a [clusterFile] it is one node of a cluster.
  */
-class TestServer(maxConnections: Int? = null) {
+class TestServer(maxConnections: Int? = null, clusterFile: String? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKeys = mutableMapOf<String, ssh_key>()
@@ -50,7 +50,8 @@ class TestServer(maxConnections: Int? = null) {
     init {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
-        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()))
+        val cluster = clusterFile?.let { listOf("--cluster", it) }.orEmpty()
+        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()) + cluster)
         process.awaitOutput("listening on")
     }
 
