@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.NODE
+import io.github.dandidev.sshc.RUN
 import io.github.dandidev.sshc.butlerOf
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
@@ -32,11 +33,11 @@ class VisitEndTest {
     private val client = ssh.client("alice")
 
     // Another person in the club, to see what reaches it.
-    private val bob = join("bob").also { club.takeEvents(it.id.presence(NODE)) }
+    private val bob = join("bob").also { club.takeEvents(it.id.presence(NODE, RUN)) }
 
     // Returns the client of the person who came in.
     private fun join(username: String, client: FakeClient = ssh.client(username)): FakeClient {
-        club.apply(ClubCommand.Join(client.id.presence(NODE), fingerprint(username), nick(username), NickColor.RED))
+        club.apply(ClubCommand.Join(client.id.presence(NODE, RUN), fingerprint(username), nick(username), NickColor.RED))
         return client
     }
 
@@ -44,12 +45,12 @@ class VisitEndTest {
         join("alice", client)
         return club.butlerOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint("alice")),
-            Badge(client.id.presence(NODE), fingerprint("alice"), Profile(nick("alice"), NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
+            Badge(client.id.presence(NODE, RUN), fingerprint("alice"), Profile(nick("alice"), NickColor.RED)), FloodGuard(clock = { Duration.ZERO }),
         )
     }
 
     // The messages bob was shown since the last call.
-    private fun bobHeard(): List<String> = club.takeEvents(bob.id.presence(NODE)).filterIsInstance<ClubEvent.Said>().map { it.text }
+    private fun bobHeard(): List<String> = club.takeEvents(bob.id.presence(NODE, RUN)).filterIsInstance<ClubEvent.Said>().map { it.text }
 
     @Test
     fun `what the client sent reaches the club and does not end the visit`() {

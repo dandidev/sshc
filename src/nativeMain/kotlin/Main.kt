@@ -72,8 +72,8 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        // A new name for every run, so that a restart can't meet what it left in the club.
-        Clubhouse(server, Club(), FloodGuard(clock), clock, node = Random.nextLong()),
+        // A new number for every run, so that a restart can't meet what it left in the club; alone, the machine is 0.
+        Clubhouse(server, Club(), FloodGuard(clock), clock, node = 0L, run = Random.nextLong()),
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 

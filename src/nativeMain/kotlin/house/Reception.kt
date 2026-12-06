@@ -22,8 +22,8 @@ private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a 
  * [mailroom] with a color picked by [pickColor], and gives each person it lets in their own [Butler], with their
  * [Badge] and their screen; it tells a butler when there is mail for them, and checks out the one that ends,
  * telling the club. A guest whose join the club hasn't answered yet waits in the [waitingRoom]. Everyone it checks in
- * is in the club under [node], and the lines that [clock] times for them are timed too: if one goes unanswered too
- * long, it gives up on the club and checks out everyone. Reactor thread only.
+ * is in the club on the machine [node], in its run [run], and the lines that [clock] times for them are timed too: if
+ * one goes unanswered too long, it gives up on the club and checks out everyone. Reactor thread only.
  */
 internal class Reception(
     private val server: SshServer,
@@ -32,6 +32,7 @@ internal class Reception(
     private val pickColor: () -> NickColor,
     private val clock: () -> Duration,
     private val node: Long,
+    private val run: Long,
 ) {
     private val butlers = linkedMapOf<Presence, Butler>()
     private val waitingRoom = WaitingRoom(server, mailroom, clock)
@@ -42,7 +43,7 @@ internal class Reception(
      * what became of it.
      */
     fun checkIn(guest: Guest) {
-        val presence = guest.id.presence(node)
+        val presence = guest.id.presence(node, run)
         mailroom.send(ClubCommand.Join(presence, guest.fingerprint, guest.nick, pickColor()))
         val answer = mailroom.takeFor(presence)
         if (answer.isEmpty()) waitingRoom.wait(presence, guest) else admit(guest, presence, answer)
@@ -50,7 +51,7 @@ internal class Reception(
 
     /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
     fun handle(event: ConnectionEvent.FromClient) {
-        val presence = event.clientId.presence(node)
+        val presence = event.clientId.presence(node, run)
         if (waitingRoom.tryHandle(presence, event)) return
         val butler = butlers[presence] ?: return
         butler.handle(event)?.let { checkOut(butler, it) }

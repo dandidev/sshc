@@ -80,7 +80,10 @@ internal fun nick(name: String) = checkNotNull(nickOrNull(Text.of(name))) { name
 internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = name)
 
 /** Returns the presence of [name] in a club of its own, which the program's tests use where no client is involved. */
-internal fun presence(name: String) = Presence(NODE, name.hashCode().toLong())
+internal fun presence(name: String) = Presence(NODE, RUN, name.hashCode().toLong())
 
 /** The node a test's house is, where one is enough. */
 internal const val NODE = 1L
+
+/** The run of the program that the tests' houses are in. */
+internal const val RUN = 1L

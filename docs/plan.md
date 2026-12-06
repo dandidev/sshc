@@ -21,7 +21,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 - **Replicated:** users, rooms, who is logged in where.
 - **Local:** connection, terminal, visit, message limit.
-- A `Presence` is a random number of the node's run with the connection's number; which run is which machine is still to be kept.
+- A `Presence` is three numbers: the machine (the node's number in the cluster, 0 when the program runs alone), the run (random, drawn at each start) and the connection's number. A node that starts gives the log `NodeRestarted(machine, run)` first thing, once there is a leader: everyone of that machine on an earlier run leaves, on every node, with `Left` shown to the room, and their nick and key are free. That covers a quick restart and a whole cluster that starts again; a machine that stays down is for the leader to see (next, 30 s).
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
 - Built, for a club that doesn't answer at once. The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>`.
@@ -29,7 +29,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - A command unanswered after 10 s gets `* not confirmed: <line>`, as the node can't know whether it went through or will; the node then gives up and drops all its users, those who only read too.
 - Built for a join, which waits for the answer of a club that doesn't give it at once. A join waits for the majority: until the welcome the person only waits. Over 300 ms they get `* waiting to join`; after about 10 s `* could not join, try again later`, and the connection is closed, so that waiting logins don't pile up.
 - Someone who goes while their join waits is sent a `LeaveClub`, so that they don't stay in the club afterwards.
-- A lost node: the leader appends `LeaveClub` for its users. A cut-off node drops its users, and that closes their connections.
+- A lost node: the leader appends, after 30 s without a sign of life, one entry that all users of that machine leave. A cut-off node drops its users, and that closes their connections.
 
 ## The Raft library
 

@@ -32,6 +32,7 @@ internal class LocalClub : Club {
             is ClubCommand.ChangeNick -> users[command.presence]?.let { changeNick(it, command.wantedNick) }
             is ClubCommand.ChangeColor -> users[command.presence]?.let { changeColor(it, command.color) }
             is ClubCommand.LeaveClub -> users[command.presence]?.let(::leave)
+            is ClubCommand.NodeRestarted -> endEarlierRuns(command)
         }
     }
 
@@ -85,6 +86,11 @@ internal class LocalClub : Club {
         users.remove(user.presence)
         mainRoom.leave(user)
         outbox.discard(user.presence) // someone gone is shown nothing more
+    }
+
+    // The connections of the earlier runs of a machine are gone with them: their people leave, as if each had quit.
+    private fun endEarlierRuns(command: ClubCommand.NodeRestarted) {
+        users.values.filter { it.presence.node == command.node && it.presence.run != command.run }.forEach(::leave)
     }
 
     // Whether someone in the club other than [asker] has [nick] as their name.
