@@ -1,7 +1,10 @@
 package io.github.dandidev.sshc.link.internal
 
-/** The most bytes one packet may hold; a length over it means a damaged or hostile connection. */
+/** The most bytes one packet on the wire may hold, sealed; a length over it means a damaged or hostile connection. */
 internal const val MAX_FRAME_BYTES = 16 * 1024 * 1024
+
+/** The most bytes one packet may hold before it is sealed. */
+internal const val MAX_PACKET_BYTES = MAX_FRAME_BYTES - MAC_BYTES
 
 private const val LENGTH_BYTES = 4
 private const val BYTE_MASK = 0xff

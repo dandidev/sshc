@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.link
 
+import io.github.dandidev.sshc.link.internal.FrameReader
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -31,7 +32,6 @@ import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu
 
@@ -78,17 +78,22 @@ internal class RawNode(port: Int) {
         bytes.usePinned { check(send(fd, it.addressOf(0), bytes.size.convert(), 0) == bytes.size.convert<Long>()) { "send failed" } }
     }
 
-    /** Waits up to [timeout] for the other end to close the connection, and returns whether it did. */
-    fun hasBeenClosed(timeout: Duration, whileWaiting: () -> Unit = {}): Boolean {
-        val mark = TimeSource.Monotonic.markNow()
-        val buffer = ByteArray(256)
-        while (mark.elapsedNow() < timeout) {
-            whileWaiting()
-            if (!waitReadable(listOf(fd), Duration.parse("20ms"))) continue
+    /** The packets that have arrived, cut. */
+    val frames = mutableListOf<ByteArray>()
+
+    /** Whether the other end has closed the connection. */
+    var isClosed = false
+        private set
+
+    private val reader = FrameReader()
+
+    /** Reads what has arrived, without waiting. */
+    fun pump() {
+        val buffer = ByteArray(65536)
+        while (!isClosed && waitReadable(listOf(fd), Duration.ZERO)) {
             val count = buffer.usePinned { recv(fd, it.addressOf(0), buffer.size.convert(), 0) }
-            if (count <= 0L) return true
+            if (count <= 0L) isClosed = true else frames += reader.feed(buffer.copyOf(count.toInt()))
         }
-        return false
     }
 
     fun close() {

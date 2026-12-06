@@ -119,6 +119,7 @@ tasks.register<Exec>("checkTest") {
 val forbiddenInProgram = mapOf(
     "libssh, which only the ssh module may use" to Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE),
     "terminal, which only the screen module may use" to Regex("""\bio\.github\.dandidev\.sshc\.terminal\b"""),
+    "libsodium, which only the link module may use" to Regex("""\blibsodium\.(sodium_|crypto_|randombytes_)|^import libsodium\.""", RegexOption.MULTILINE),
     "libraft, which only the raft module may use" to Regex("""\blibraft\.(raft_|RAFT_)|^import libraft\.""", RegexOption.MULTILINE),
 )
 
