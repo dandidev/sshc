@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.club
 
+import io.github.dandidev.sshc.club.internal.CommandCodec
 import io.github.dandidev.sshc.club.internal.LocalClub
 import io.github.dandidev.sshc.text.Text
 
@@ -28,6 +29,19 @@ public interface Club {
 
 /** Returns a new, empty club that applies each command at once. */
 public fun Club(): Club = LocalClub()
+
+/**
+ * Returns [command] as bytes, in a form that [decodeCommandOrNull] reads back: its first byte is the version of the
+ * form, so that a log of commands can tell what it holds.
+ */
+public fun encodeCommand(command: ClubCommand): ByteArray = CommandCodec.encode(command)
+
+/**
+ * Returns the command that [bytes] spell, or null if they are damaged: of an unknown version or kind, cut short, too
+ * long, not UTF-8, a nick that isn't one (none starts with [reservedFirst]) or a color that isn't one. Whether the
+ * command is right is not asked here.
+ */
+public fun decodeCommandOrNull(bytes: ByteArray, reservedFirst: Char): ClubCommand? = CommandCodec.decodeOrNull(bytes, reservedFirst)
 
 /**
  * A person's stay in the club, named by whoever sends the commands about it, so that what the club has to say to them

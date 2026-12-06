@@ -55,6 +55,8 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 
 ## The log on disk
 
+- What a command is in the log: the bytes of `encodeCommand` (`club`), which start with their own version, so that the format can change; the log file has its version too.
+
 - Written on the `reactor`, in the round's own rhythm: one `fdatasync` for everything a round has to save, before any message of that round goes out. No thread of its own until a measurement asks for one. The club only gets what is committed, so a slow write delays messages and never lets the club run ahead.
 - If a write takes over 1 s, the server writes a line about it in its log and goes on. It does not give up or stop.
 - Measured with a small program, not with the server, which writes no such log yet: 35 writes of 120 bytes a second, the rate of a round with 100 users, each with `fdatasync`, on one SSD.
