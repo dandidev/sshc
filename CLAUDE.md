@@ -25,7 +25,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Only `ssh` uses libssh, and only `screen` uses `terminal`;** the compiler lets the program reach both, so `checkModuleBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
-- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
+- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests :raft:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
 - Build: `./gradlew linkDebugExecutableNative`; run: `sshc.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256).

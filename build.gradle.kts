@@ -119,6 +119,7 @@ tasks.register<Exec>("checkTest") {
 val forbiddenInProgram = mapOf(
     "libssh, which only the ssh module may use" to Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE),
     "terminal, which only the screen module may use" to Regex("""\bio\.github\.dandidev\.sshc\.terminal\b"""),
+    "libraft, which only the raft module may use" to Regex("""\blibraft\.(raft_|RAFT_)|^import libraft\.""", RegexOption.MULTILINE),
 )
 
 tasks.register("checkModuleBoundary") {
@@ -138,13 +139,13 @@ tasks.register("checkModuleBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkModuleBoundary")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", "checkTest", "checkModuleBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.
