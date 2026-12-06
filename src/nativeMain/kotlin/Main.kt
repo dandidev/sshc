@@ -2,7 +2,11 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.club.Club
+import io.github.dandidev.sshc.cluster.Alone
+import io.github.dandidev.sshc.cluster.Cluster
+import io.github.dandidev.sshc.cluster.ClusterConfig
+import io.github.dandidev.sshc.cluster.ClusterNode
+import io.github.dandidev.sshc.cluster.readFileOrNull
 import io.github.dandidev.sshc.house.Clubhouse
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.native.ShutdownSignal
@@ -19,11 +23,13 @@ import kotlin.random.Random
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.setUnhandledExceptionHook
 import kotlin.system.exitProcess
+import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 private const val DEFAULT_PORT = "2222"
 private const val DEFAULT_HOSTKEY = "hostkey"
 private const val MAX_ARGUMENTS = 3
+private const val CLUSTER_OPTION = "--cluster"
 // Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 private const val MIN_CONNECTION_LIMIT = 1
@@ -32,7 +38,7 @@ private const val EXIT_BAD_USAGE = 2
 private const val EXIT_CRASHED = 3
 
 private fun exitWithUsage(): Nothing {
-    fputs("usage: sshc [port] [hostkey-file] [max-connections]\n", stderr)
+    fputs("usage: sshc [port] [hostkey-file] [max-connections] [$CLUSTER_OPTION cluster-file]\n", stderr)
     exitProcess(EXIT_BAD_USAGE)
 }
 
@@ -40,6 +46,16 @@ private fun exitWithUsage(): Nothing {
 private fun exitAfterLog(status: Int): Nothing {
     Log.stop()
     exitProcess(status)
+}
+
+// Starts this program as a node of the cluster that the file says, or returns null, with the reason in the log.
+private fun startClusterNodeOrNull(file: String, run: Long, clock: () -> Duration): Cluster? {
+    val note = { message: String -> Log.info(ProgramLogEvent.CLUSTER, message) }
+    val text = readFileOrNull(file)?.decodeToString() ?: return null.also { note("cluster file: $file can't be read") }
+    val config = ClusterConfig.parseOrNull(text, readFile = ::readFileOrNull, note = note) ?: return null
+    val node = ClusterNode.startOrNull(config, run, clock, note) ?: return null
+    note("node ${config.node} of a cluster with ${config.peers.size} others, listening on ${config.listenOn.host}:${config.listenOn.port}")
+    return node
 }
 
 // What nobody catches, on any thread, ends the process, and only this can still put why into the log.
@@ -51,7 +67,13 @@ private fun logUnhandledExceptions() {
     }
 }
 
-fun main(args: Array<String>) {
+// The cluster file named after the last argument `--cluster`, or null if there is none; other arguments are left to the caller.
+private fun clusterFileOrNull(args: Array<String>): String? =
+    if (args.size >= 2 && args[args.size - 2] == CLUSTER_OPTION) args.last() else null
+
+fun main(allArguments: Array<String>) {
+    val clusterFile = clusterFileOrNull(allArguments)
+    val args = if (clusterFile == null) allArguments else allArguments.copyOfRange(0, allArguments.size - 2)
     if (args.size > MAX_ARGUMENTS) exitWithUsage()
     val maxConnections = args.getOrNull(2)?.let { it.toIntOrNull()?.takeIf { limit -> limit >= MIN_CONNECTION_LIMIT } ?: exitWithUsage() }
         ?: DEFAULT_MAX_CONNECTIONS
@@ -62,18 +84,21 @@ fun main(args: Array<String>) {
     val startedAt = TimeSource.Monotonic.markNow()
     val clock = { startedAt.elapsedNow() }
     ShutdownSignal.install() // before announcing it's listening: a signal may come at any moment after
+    // A new number for every run, so that a restart can't meet what it left in the club.
+    val run = Random.nextLong()
+    val cluster = if (clusterFile == null) Alone() else startClusterNodeOrNull(clusterFile, run, clock) ?: exitAfterLog(EXIT_STARTUP_FAILED)
     val server = SshServer.startOrNull(
         port = args.getOrElse(0) { DEFAULT_PORT },
         hostkey = args.getOrElse(1) { DEFAULT_HOSTKEY },
         maxConnections = maxConnections,
-        wakeFds = listOf(ShutdownSignal.fd),
+        wakeFds = listOf(ShutdownSignal.fd) + cluster.wakeFds,
         clock = clock,
     ) ?: exitAfterLog(EXIT_STARTUP_FAILED)
 
     val eventLoop = EventLoop(
         server,
-        // A new number for every run, so that a restart can't meet what it left in the club; alone, the machine is 0.
-        Clubhouse(server, Club(), FloodGuard(clock), clock, node = 0L, run = Random.nextLong()),
+        Clubhouse(server, cluster.club, FloodGuard(clock), clock, node = cluster.node, run = run),
+        cluster,
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 
