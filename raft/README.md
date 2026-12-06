@@ -24,6 +24,12 @@ Time is a `Duration` on the caller's monotonic clock; the module never reads a c
 - `MessageCodec` turns libraft's messages into bytes and back (little-endian, versioned by libraft's own `version` byte); it carries no snapshots yet. A damaged message is turned down by `ByteReader`, which never reads past its bytes.
 - Memory follows what libraft's own tests show: entries given in are one batch made by `raft_malloc`; the array of entries in an update is only lent and only its batch is freed.
 
+## The disk
+
+`RaftStorage` (a contract in `RaftApi.kt`, `DiskStorage` inside) keeps the log in one directory per node: `state` (term and vote, replaced whole through a rename) and `log` (a header with the format version, then a record for each entry: length, CRC-32, body). `load()` is called once at the start; `write()` before anything of an update is sent, and it returns once the data is on the disk (`fdatasync`). A write over `slowAfter` (1 s) is told to a callback, which only logs. Writing from an earlier index cuts the file there first.
+
+At the start a last record that was cut short or fails its CRC is cut off, as only a tear can end a log; one that fails in the middle, a damaged state file, a log without a state file, a log of another version, or a gap in the entries is a `StorageException`, and the program must not go on after it.
+
 ## Not yet
 
-The disk (append-only, segmented), the link between nodes, snapshots, changes of membership; see [../docs/plan.md](../docs/plan.md).
+Segments (old entries are never removed), the link between nodes, snapshots, changes of membership; see [../docs/plan.md](../docs/plan.md).

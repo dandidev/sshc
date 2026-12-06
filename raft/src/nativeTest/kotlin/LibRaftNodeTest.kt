@@ -92,4 +92,33 @@ class LibRaftNodeTest {
         assertEquals(4, reply.bytes[0].toInt()) // a result of a vote
         assertEquals(0, reply.bytes[10].toInt(), "the vote was granted")
     }
+
+    // An append from the leader 2 of term 2, which comes after the entry [prevIndex] and carries [entries] of term 2.
+    private fun append(prevIndex: Long, commit: Long, vararg entries: String): ByteArray = ByteWriter().apply {
+        byte(1) // an append
+        byte(0)
+        long(2) // term
+        long(prevIndex)
+        long(if (prevIndex == 2L) 2 else 1) // term of the entry before
+        long(commit)
+        int(entries.size)
+        for (text in entries) {
+            long(2)
+            byte(EntryKind.COMMAND.ordinal)
+            bytes(text.encodeToByteArray())
+        }
+    }.toByteArray()
+
+    @Test
+    fun `an entry that the new leader replaces is not the one that is applied`() {
+        val first = node(1, 1, 2, 3).step(RaftEvent.Start(Duration.ZERO, saved = null))
+        val old = LogEntry(1, EntryKind.COMMAND, "old".encodeToByteArray())
+        val node = node(1, 1, 2, 3)
+        node.step(RaftEvent.Start(Duration.ZERO, SavedState(1, null, assertNotNull(first.entries).entries + old)))
+        val replaced = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), append(prevIndex = 1, commit = 0, "new")))
+        assertEquals(2L, assertNotNull(replaced.entries).firstIndex)
+        node.step(RaftEvent.Persisted(11.milliseconds, 2))
+        val applied = node.step(RaftEvent.Received(12.milliseconds, NodeId(2), append(prevIndex = 2, commit = 2))).committed
+        assertEquals(listOf("new"), applied.map { it.decodeToString() })
+    }
 }
