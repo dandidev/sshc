@@ -13,7 +13,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 
 ### Later
 - **A better way of testing,** planned from what is expected of the tests today.
-- **Rooms and Raft:** [plan.md](plan.md); the design talk is paused.
+- **Raft:** the `raft` module exists (decisions only, tested in a simulated cluster); next: the log on disk, the link between nodes, the `Club` in front, snapshots. **Rooms** after it: [plan.md](plan.md).
 - **A time limit for the test tasks,** after checking that it ends a hung run.
 
 ## Not decided

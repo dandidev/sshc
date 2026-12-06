@@ -33,7 +33,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 ## The Raft library
 
-[cowsql/raft](https://github.com/cowsql/raft) (Arch `raft`, LGPL-3.0 with a linking exception, needs `libuv` and `lz4`): a tried library in C. Not yet a dependency of the project.
+[cowsql/raft](https://github.com/cowsql/raft) (Arch `raft`, LGPL-3.0 with a linking exception, needs `libuv` and `lz4`): a tried library in C. A dependency of the `raft` module, which is not yet used by the program.
 
 - Driven through `raft_step`, with `raft_init` given neither I/O nor state machine: events go in (a message, a timeout, a command, entries persisted) and what to persist and send comes out, so it can run on the `reactor` without an event loop of its own.
 - Ours to write: the network between the nodes, the log and the vote on disk, snapshots. An append to send names only where its entries are in our log.
