@@ -1,0 +1,111 @@
+package io.github.dandidev.sshc.raft
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+private fun command(text: String): ByteArray = text.encodeToByteArray()
+
+private fun applied(vararg texts: String): List<List<Byte>> = texts.map { it.encodeToByteArray().toList() }
+
+/** Three nodes of one cluster, in a simulated network with a disk each. */
+class RaftClusterTest {
+    private val cluster = SimulatedCluster(listOf(1, 2, 3))
+
+    @AfterTest
+    fun closeCluster() {
+        cluster.close()
+    }
+
+    private fun electLeader(): Long {
+        cluster.startAll()
+        cluster.runUntil("a leader") { cluster.leaderOrNull() != null }
+        return assertNotNull(cluster.leaderOrNull()).number
+    }
+
+    private fun commitEverywhere(leader: Long, vararg texts: String, among: List<Long> = listOf(1, 2, 3)) {
+        texts.forEach { assertTrue(cluster.submit(leader, command(it)), "the leader turned down $it") }
+        cluster.runUntil("${texts.toList()} applied on $among") { among.all { cluster.appliedBy(it) == applied(*texts) } }
+    }
+
+    @Test
+    fun `a leader is elected and the others are followers who know it`() {
+        val leader = electLeader()
+        cluster.runUntil("every node knows the leader") { listOf(1L, 2L, 3L).all { cluster.leaderKnownBy(it) == NodeId(leader) } }
+    }
+
+    @Test
+    fun `commands given to the leader are applied on every node in the order given`() {
+        val leader = electLeader()
+        commitEverywhere(leader, "one", "two", "three")
+    }
+
+    @Test
+    fun `a command given to a follower is turned down`() {
+        val leader = electLeader()
+        val follower = listOf(1L, 2L, 3L).first { it != leader }
+        assertFalse(cluster.submit(follower, command("no")))
+    }
+
+    @Test
+    fun `when the leader stops another is elected and commands go on`() {
+        val first = electLeader()
+        commitEverywhere(first, "one")
+        cluster.stop(first)
+        cluster.runUntil("another leader") { cluster.leaderOrNull()?.number.let { it != null && it != first } }
+        val second = assertNotNull(cluster.leaderOrNull()).number
+        assertNotEquals(first, second)
+        assertTrue(cluster.submit(second, command("two")))
+        val others = listOf(1L, 2L, 3L).filter { it != first }
+        cluster.runUntil("two on the two that run") { others.all { cluster.appliedBy(it) == applied("one", "two") } }
+    }
+
+    @Test
+    fun `a node that is alone commits nothing`() {
+        val first = electLeader()
+        commitEverywhere(first, "one")
+        val others = listOf(1L, 2L, 3L).filter { it != first }
+        others.forEach(cluster::stop)
+        assertTrue(cluster.submit(first, command("lost")))
+        assertFailsWith<IllegalStateException> { cluster.runUntil("two applied on the lone node", limit = 10.seconds) { cluster.appliedBy(first).size == 2 } }
+        assertEquals(applied("one"), cluster.appliedBy(first))
+    }
+
+    @Test
+    fun `a node restarted from its disk catches up and applies all in order`() {
+        val leader = electLeader()
+        val follower = listOf(1L, 2L, 3L).first { it != leader }
+        commitEverywhere(leader, "one", "two")
+        cluster.stop(follower)
+        val others = listOf(1L, 2L, 3L).filter { it != follower }
+        commitEverywhereAmong(leader, others, "one", "two", "three")
+        cluster.restart(follower)
+        cluster.runUntil("the restarted node applied all three") { cluster.appliedBy(follower) == applied("one", "two", "three") }
+    }
+
+    @Test
+    fun `a whole cluster that stops and starts again keeps its commands and its terms and goes on`() {
+        val leader = electLeader()
+        commitEverywhere(leader, "one", "two")
+        val term = cluster.termOf(leader)
+        listOf(1L, 2L, 3L).forEach(cluster::stop)
+        listOf(1L, 2L, 3L).forEach(cluster::restart)
+        cluster.runUntil("a leader again") { cluster.leaderOrNull() != null }
+        val again = assertNotNull(cluster.leaderOrNull()).number
+        assertTrue(cluster.termOf(again) > term, "the term went back")
+        assertTrue(cluster.submit(again, command("three")))
+        cluster.runUntil("all three applied on every node") { listOf(1L, 2L, 3L).all { cluster.appliedBy(it) == applied("one", "two", "three") } }
+    }
+
+    private fun commitEverywhereAmong(leader: Long, among: List<Long>, vararg texts: String) {
+        val newOnes = texts.drop(cluster.appliedBy(among.first()).size)
+        newOnes.forEach { assertTrue(cluster.submit(leader, command(it))) }
+        cluster.runUntil("${texts.toList()} applied on $among") { among.all { cluster.appliedBy(it) == applied(*texts) } }
+    }
+}

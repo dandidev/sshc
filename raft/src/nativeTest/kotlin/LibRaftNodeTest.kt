@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.raft.internal.ByteWriter
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -68,5 +69,27 @@ class LibRaftNodeTest {
         val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), byteArrayOf(99, 1, 2)))
         assertTrue(update.messages.isEmpty())
         assertNull(update.termAndVote)
+    }
+
+    @Test
+    fun `a node restarted with a vote in a term does not vote again in it for another`() {
+        val first = node(1, 1, 2, 3).step(RaftEvent.Start(Duration.ZERO, saved = null))
+        val saved = SavedState(term = 5, votedFor = NodeId(2), entries = assertNotNull(first.entries).entries)
+        val node = node(1, 1, 2, 3)
+        node.step(RaftEvent.Start(Duration.ZERO, saved))
+        val vote = ByteWriter().apply {
+            byte(3) // a request for a vote
+            byte(0)
+            long(5) // term
+            long(3) // candidate
+            long(1) // last log index
+            long(1) // last log term
+            boolean(false)
+            boolean(false)
+        }.toByteArray()
+        val reply = node.step(RaftEvent.Received(10.milliseconds, NodeId(3), vote)).messages.single()
+        assertEquals(NodeId(3), reply.to)
+        assertEquals(4, reply.bytes[0].toInt()) // a result of a vote
+        assertEquals(0, reply.bytes[10].toInt(), "the vote was granted")
     }
 }
