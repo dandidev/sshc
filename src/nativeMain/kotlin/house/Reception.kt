@@ -15,18 +15,9 @@ import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 // The club answers a join with the welcome or the refusal first.
 private const val JOIN_ANSWERED_FIRST = "a join is answered with a welcome or a refusal first"
-
-// How long a join may go unanswered before the person is told, and before the reception gives it up.
-internal val WAITING_TOLD_AFTER = 300.milliseconds
-internal val JOIN_GIVEN_UP_AFTER = 10.seconds
-
-// How long a line may go unanswered before the reception gives up on the club; it is told after WAITING_TOLD_AFTER.
-internal val LINE_GIVEN_UP_AFTER = 10.seconds
 
 /**
  * The front desk inside the house: it checks in the guests the [Doorman] lets past, asking the club through the
@@ -59,7 +50,7 @@ internal class Reception(
         val presence = guest.id.presence(node)
         mailroom.send(ClubCommand.Join(presence, guest.fingerprint, guest.nick, pickColor()))
         val answer = mailroom.takeFor(presence)
-        if (answer.isEmpty()) pending[presence] = PendingGuest(guest, clock()) else admit(guest, answer)
+        if (answer.isEmpty()) pending[presence] = PendingGuest(guest, Waiting(clock())) else admit(guest, answer)
     }
 
     /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
@@ -96,14 +87,13 @@ internal class Reception(
         val now = clock()
         // Over a copy, as each join that is given up is taken out.
         for (waiting in pending.values.toList()) {
-            val waited = now - waiting.since
             val guest = waiting.guest
-            if (waited >= JOIN_GIVEN_UP_AFTER) {
+            if (waiting.waiting.isGivenUp(now)) {
                 guest.log.joinTimedOut(guest.username)
                 withdraw(guest)
                 server.turnAway(guest.id) { it.tell(LocalNotice.JoinTimedOut) }
-            } else if (waited >= WAITING_TOLD_AFTER && !waiting.isTold) {
-                waiting.isTold = true
+            } else if (waiting.waiting.isToBeTold(now)) {
+                waiting.waiting.markTold()
                 Screen(server.outputTo(guest.id)).tell(LocalNotice.WaitingToJoin)
             }
         }
@@ -111,7 +101,7 @@ internal class Reception(
 
     /** Returns how long it is until [seeToWaiting] has something to do, or [Duration.INFINITE] if nothing waits. */
     fun timeUntilDue(): Duration {
-        val joins = pending.values.map { it.since + if (it.isTold) JOIN_GIVEN_UP_AFTER else WAITING_TOLD_AFTER }
+        val joins = pending.values.map { it.waiting.dueAt }
         val due = (joins + butlers.values.mapNotNull { it.dueAt() }).minOrNull()
         return due?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
     }

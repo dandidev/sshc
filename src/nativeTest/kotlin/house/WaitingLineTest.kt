@@ -51,7 +51,7 @@ class WaitingLineTest {
         alice.takeSentText()
         after(WAITING_TOLD_AFTER - 1.milliseconds)
         answer()
-        after(LINE_GIVEN_UP_AFTER)
+        after(GIVEN_UP_AFTER)
         assertEquals("", alice.takeSentText())
         assertFalse(alice.isClosed)
     }
@@ -93,7 +93,7 @@ class WaitingLineTest {
         after(WAITING_TOLD_AFTER)
         alice.takeSentText()
         takeLogged()
-        after(LINE_GIVEN_UP_AFTER)
+        after(GIVEN_UP_AFTER)
         val writer = alice.takeSentText()
         assertTrue(writer.indexOf("* not confirmed: hello") in 0..<writer.indexOf(LOST), writer)
         val reader = bob.takeSentText()
