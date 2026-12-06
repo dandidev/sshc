@@ -49,6 +49,6 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
-- Events of users on other nodes must not pile up.
+- Events of users on other nodes: `Reception.deliver` drops all mail for no one, and so does it for them, each round, so nothing piles up. Under Raft it tells them apart by `Presence.node` and passes them on, to the log for one, instead of dropping them; the club may stop making them for another node's users. Both come with the Raft layer, when that way exists to be tested.
 - With more rooms, what differs is decided in `Club`.
 - An archive of `#main`.
