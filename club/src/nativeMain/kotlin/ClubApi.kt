@@ -45,10 +45,12 @@ public fun decodeCommandOrNull(bytes: ByteArray, reservedFirst: Char): ClubComma
 
 /**
  * A person's stay in the club, named by whoever sends the commands about it, so that what the club has to say to them
- * reaches them and no one else with the same key. It is the sender's [number] for it together with [node], which names
- * the run of the program that sends, so that no two nodes, nor a node that has restarted, name two stays alike.
+ * reaches them and no one else with the same key. It is the sender's [number] for it, with [node], the number of the
+ * machine in the cluster (0 when the program runs alone), and [run], a random number for this run of the program on
+ * it: so that no two nodes, nor a node that has restarted, name two stays alike, and everyone who was on a machine, or
+ * on one of its earlier runs, can be told from the presence.
  */
-public data class Presence(public val node: Long, public val number: Long)
+public data class Presence(public val node: Long, public val run: Long, public val number: Long)
 
 /**
  * The fingerprint of a user's key, [text], which names the user in the club: one key is one person, and [short] is the
@@ -62,8 +64,17 @@ public data class Fingerprint(val text: String, val short: String)
  * get the same state. Whatever is random or depends on time comes in the command; [Club.apply] adds none.
  */
 public sealed interface ClubCommand {
-    /** The presence of the person the command is about. */
-    public val presence: Presence
+    /** A command about one person. */
+    public sealed interface OfPerson : ClubCommand {
+        /** The presence of the person the command is about. */
+        public val presence: Presence
+    }
+
+    /**
+     * The machine [node] has begun its run [run]: everyone who came in on an earlier run of it has lost their
+     * connection with the old run, and leaves. Whoever came in on another machine, or on this run, stays.
+     */
+    public data class NodeRestarted(val node: Long, val run: Long) : ClubCommand
 
     /** A person with the key [fingerprint] asks to come in as [wantedNick] with the color [color]; see [ClubEvent.Welcome] and [ClubEvent.JoinRefused]. */
     public data class Join(
@@ -71,19 +82,19 @@ public sealed interface ClubCommand {
         val fingerprint: Fingerprint,
         val wantedNick: Nick,
         val color: NickColor,
-    ) : ClubCommand
+    ) : OfPerson
 
     /** A message for the room. */
-    public data class Say(override val presence: Presence, val text: String) : ClubCommand
+    public data class Say(override val presence: Presence, val text: String) : OfPerson
 
     /** A wish to be called [wantedNick]. */
-    public data class ChangeNick(override val presence: Presence, val wantedNick: Nick) : ClubCommand
+    public data class ChangeNick(override val presence: Presence, val wantedNick: Nick) : OfPerson
 
     /** A wish for the color [color], which whoever asks has chosen already, as a random one comes in the command. */
-    public data class ChangeColor(override val presence: Presence, val color: NickColor) : ClubCommand
+    public data class ChangeColor(override val presence: Presence, val color: NickColor) : OfPerson
 
     /** The person is gone from the club: they quit, were thrown out or lost their connection. */
-    public data class LeaveClub(override val presence: Presence) : ClubCommand
+    public data class LeaveClub(override val presence: Presence) : OfPerson
 }
 
 /** The colors a user can pick, named by meaning, so that only whoever shows them knows how a screen draws them. */

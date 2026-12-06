@@ -9,7 +9,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 private const val RESERVED = '*'
-private val PRESENCE = Presence(node = 0x0102030405060708, number = -5)
+private val PRESENCE = Presence(node = 0x0102030405060708, run = 0x1112131415161718, number = -5)
 private val FINGERPRINT = Fingerprint("SHA256:abcdef", "abcdef")
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), RESERVED))
@@ -17,10 +17,11 @@ private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), RESER
 private fun decode(bytes: ByteArray) = decodeCommandOrNull(bytes, RESERVED)
 
 // A command written by hand, so that a test can put in what [encodeCommand] never would.
-private fun written(kind: Int, version: Int = 1, fill: ByteWriter.() -> Unit): ByteArray = ByteWriter().apply {
+private fun written(kind: Int, version: Int = 2, fill: ByteWriter.() -> Unit): ByteArray = ByteWriter().apply {
     byte(version)
     byte(kind)
     long(PRESENCE.node)
+    long(PRESENCE.run)
     long(PRESENCE.number)
     fill()
 }.toByteArray()
@@ -44,6 +45,7 @@ class CommandCodecTest {
         ClubCommand.Say(PRESENCE, "árvíztűrő 🙂 tükörfúrógép"),
         ClubCommand.ChangeNick(PRESENCE, nick("bob")),
         ClubCommand.LeaveClub(PRESENCE),
+        ClubCommand.NodeRestarted(node = 3, run = -7),
     ) + NickColor.entries.map { ClubCommand.ChangeColor(PRESENCE, it) }
 
     @Test
@@ -59,18 +61,27 @@ class CommandCodecTest {
     @Test
     fun `a leave is written as the version then the kind then the presence`() {
         assertContentEquals(
-            byteArrayOf(1, 5, 8, 7, 6, 5, 4, 3, 2, 1, -5, -1, -1, -1, -1, -1, -1, -1),
+            byteArrayOf(2, 5, 8, 7, 6, 5, 4, 3, 2, 1, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, -5, -1, -1, -1, -1, -1, -1, -1),
             encodeCommand(ClubCommand.LeaveClub(PRESENCE)),
+        )
+    }
+
+    @Test
+    fun `a restart of a node is written as the version then the kind then the machine and the run`() {
+        assertContentEquals(
+            byteArrayOf(2, 6, 3, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, -1, -1, 0x7f),
+            encodeCommand(ClubCommand.NodeRestarted(node = 3, run = Long.MAX_VALUE)),
         )
     }
 
     @Test
     fun `nothing or an unknown version or an unknown kind is turned down`() {
         assertNull(decode(ByteArray(0)))
-        assertNull(decode(written(5, version = 2) {}))
+        assertNull(decode(written(5, version = 3) {}))
+        assertNull(decode(written(5, version = 1) {}))
         assertNull(decode(written(5, version = 0) {}))
         assertNull(decode(written(0) {}))
-        assertNull(decode(written(6) {}))
+        assertNull(decode(written(7) {}))
     }
 
     @Test
@@ -125,8 +136,9 @@ class CommandCodecTest {
     fun `a field longer than the bytes there are or than any the house makes is turned down`() {
         assertNull(decode(written(2) { bytes("hello".encodeToByteArray()) }.let { it.copyOf(it.size - 2) }))
         val oversized = ByteWriter().apply {
-            byte(1)
             byte(2)
+            byte(2)
+            long(0)
             long(0)
             long(0)
             bytes(ByteArray(64 * 1024 + 1) { 'a'.code.toByte() })

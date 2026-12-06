@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.house
 
 import kotlin.test.assertFalse
 import io.github.dandidev.sshc.NODE
+import io.github.dandidev.sshc.RUN
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
@@ -26,7 +27,7 @@ class ClubhouseTest {
     private val club = RecordingClub()
     private val ssh = FakeSshServer()
 
-    private val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = NODE, pickColor = { NickColor.CYAN })
+    private val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = NODE, run = RUN, pickColor = { NickColor.CYAN })
 
     @BeforeTest
     fun emptyTheLog() {
@@ -49,7 +50,7 @@ class ClubhouseTest {
         val shared = RecordingClub()
         val (here, there) = listOf(1L, 2L).map { node ->
             FakeSshServer().let { server ->
-                val house = Clubhouse(server, shared, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = node)
+                val house = Clubhouse(server, shared, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = node, run = RUN)
                 server.client(if (node == 1L) "alice" else "bob").also { house.handle(it.connected) }
             }
         }
@@ -63,7 +64,7 @@ class ClubhouseTest {
         val alice = connect("alice")
         visits.handle(alice.sends("hello\r"))
         assertEquals(listOf("hello"), said())
-        assertEquals(listOf(alice.id.presence(NODE)), club.applied.filterIsInstance<ClubCommand.Say>().map { it.presence })
+        assertEquals(listOf(alice.id.presence(NODE, RUN)), club.applied.filterIsInstance<ClubCommand.Say>().map { it.presence })
         assertEquals(false, alice.isClosed)
         assertEquals(emptyList(), leaves())
     }
@@ -77,7 +78,7 @@ class ClubhouseTest {
         visits.handleAtShutdown(alice.ends("gone"))
         assertEquals(emptyList(), said())
         assertTrue(ClubCommand.Join::class in club.applied.map { it::class }.drop(1), "bob not let in")
-        assertEquals(listOf(alice.id.presence(NODE)), leavesApplied().map { it.presence })
+        assertEquals(listOf(alice.id.presence(NODE, RUN)), leavesApplied().map { it.presence })
     }
 
     @Test
@@ -107,7 +108,7 @@ class ClubhouseTest {
         val alice = connect("alice")
         visits.handle(alice.ends())
         assertTrue(alice.isClosed)
-        assertEquals(listOf(ClubCommand.LeaveClub(alice.id.presence(NODE))), leavesApplied())
+        assertEquals(listOf(ClubCommand.LeaveClub(alice.id.presence(NODE, RUN))), leavesApplied())
     }
 
     @Test
@@ -187,7 +188,7 @@ class ClubhouseTest {
     // A login, its end and a new login with the same key, under a guard that lets one message through: does the second one get through?
     @Test
     fun `the allowance is counted per key so a new login does not start afresh`() {
-        val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1), clock = { Duration.ZERO }, node = NODE)
+        val visits = Clubhouse(ssh, club, FloodGuard(clock = { Duration.ZERO }, burst = 1), clock = { Duration.ZERO }, node = NODE, run = RUN)
         val first = ssh.client("alice")
         visits.handle(first.connected)
         visits.handle(first.sends("one\r"))
@@ -224,7 +225,7 @@ class ClubhouseTest {
     fun `a guest is checked in under their presence and welcomed and logged`() {
         val alice = ssh.client("alice", clientAddress = "203.0.113.7:50001")
         visits.handle(alice.connected)
-        assertEquals(listOf(alice.id.presence(NODE)), club.applied.filterIsInstance<ClubCommand.Join>().map { it.presence })
+        assertEquals(listOf(alice.id.presence(NODE, RUN)), club.applied.filterIsInstance<ClubCommand.Join>().map { it.presence })
         assertTrue("Welcome, " in alice.takeSentText())
         assertEquals(listOf("INFO 203.0.113.7:50001 SHA256:alice 'alice' join accepted"), logged())
     }

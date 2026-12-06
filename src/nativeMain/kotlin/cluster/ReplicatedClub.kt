@@ -28,6 +28,8 @@ private const val MAX_WAITING_COMMANDS = 1024
  * thread only.
  */
 internal class ReplicatedClub(
+    private val node: Long,
+    private val run: Long,
     private val raft: RaftNode,
     private val storage: RaftStorage,
     private val link: NodeLink,
@@ -40,15 +42,25 @@ internal class ReplicatedClub(
     private val waiting = ArrayDeque<ByteArray>()
     private var timeoutAt: Duration? = null
 
+    // The restart of this machine waits apart, so that waiting commands never push it out. Its place among the others
+    // doesn't matter: it ends only earlier runs, which no command of this run is about.
+    private var restart: ByteArray? = null
+
     /** Whether this node is the leader now. */
     val isLeader: Boolean get() = raft.isLeader
 
     /** The descriptor that wakes the wait of the reactor when the link has something to do. */
     val wakeFd: Int get() = link.wakeFd
 
-    /** Starts the node from what is on its disk, which comes before any other call. */
+    /**
+     * Starts the node from what is on its disk, which comes before any other call, and gives the log, as soon as there
+     * is a leader, that the machine [node] has begun its run [run]: those who were on its earlier runs have lost their
+     * connections, and leave, on every node.
+     */
     fun start() {
         handle(raft.step(RaftEvent.Start(clock(), storage.load())))
+        restart = encodeCommand(ClubCommand.NodeRestarted(node, run))
+        sendRestartIfPossible()
     }
 
     override fun apply(command: ClubCommand) = propose(encodeCommand(command))
@@ -81,12 +93,8 @@ internal class ReplicatedClub(
 
     /** Gives [bytes], the bytes of a command, to the log: the leader puts them in it, a follower passes them on, and with no leader they wait. */
     internal fun propose(bytes: ByteArray) {
-        val leader = raft.leader
-        when {
-            raft.isLeader -> submit(bytes)
-            leader != null -> link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
-            else -> wait(bytes)
-        }
+        sendRestartIfPossible()
+        route(bytes)
     }
 
     /** Takes what the node [Received.from] sent over the link. */
@@ -95,13 +103,36 @@ internal class ReplicatedClub(
         when (kind) {
             NodeMessageKind.RAFT -> handle(raft.step(RaftEvent.Received(clock(), NodeId(received.from), bytes)))
             NodeMessageKind.COMMAND ->
-                if (raft.isLeader) submit(bytes) else note("dropped a command that node ${received.from} passed to this node, which is not the leader")
+                if (raft.isLeader) route(bytes) else note("dropped a command that node ${received.from} passed to this node, which is not the leader")
         }
     }
 
-    private fun submit(bytes: ByteArray) {
+    // Returns false if the node is not the leader after all, which it finds out only by trying.
+    private fun submit(bytes: ByteArray): Boolean {
         val update = raft.step(RaftEvent.Submit(clock(), bytes))
-        if (update.wasSubmitRefused) wait(bytes) else handle(update)
+        if (!update.wasSubmitRefused) handle(update)
+        return !update.wasSubmitRefused
+    }
+
+    private fun route(bytes: ByteArray) {
+        val leader = raft.leader
+        when {
+            raft.isLeader -> if (!submit(bytes)) wait(bytes)
+            leader != null -> link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
+            else -> wait(bytes)
+        }
+    }
+
+    private fun sendRestartIfPossible() {
+        val bytes = restart ?: return
+        val leader = raft.leader
+        when {
+            raft.isLeader -> if (submit(bytes)) restart = null
+            leader != null -> {
+                link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
+                restart = null
+            }
+        }
     }
 
     private fun wait(bytes: ByteArray) {
@@ -113,10 +144,11 @@ internal class ReplicatedClub(
     }
 
     private fun releaseWaiting() {
+        sendRestartIfPossible()
         if (raft.leader == null) return
         val commands = waiting.toList()
         waiting.clear()
-        commands.forEach(::propose)
+        commands.forEach(::route)
     }
 
     // What the module says to do, in the order it asks: write, then send, then apply; written entries are on the disk

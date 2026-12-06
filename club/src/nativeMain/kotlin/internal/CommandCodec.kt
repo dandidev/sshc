@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.text.Text
 
 /** The version of the bytes a command is written as, the first byte of each; a change of the format is a new one. */
-internal const val COMMAND_FORMAT_VERSION = 1
+internal const val COMMAND_FORMAT_VERSION = 2
 
 // No field the house makes is longer than this; a longer one is damage.
 private const val MAX_FIELD_BYTES = 64 * 1024
@@ -18,6 +18,7 @@ private const val SAY = 2
 private const val CHANGE_NICK = 3
 private const val CHANGE_COLOR = 4
 private const val LEAVE_CLUB = 5
+private const val NODE_RESTARTED = 6
 
 /**
  * A [ClubCommand] as bytes and back: the version, the kind, the presence, then the fields of the kind, each text as its
@@ -57,6 +58,11 @@ internal object CommandCodec {
                 out.byte(LEAVE_CLUB)
                 out.presence(command.presence)
             }
+            is ClubCommand.NodeRestarted -> {
+                out.byte(NODE_RESTARTED)
+                out.long(command.node)
+                out.long(command.run)
+            }
         }
         return out.toByteArray()
     }
@@ -71,7 +77,8 @@ internal object CommandCodec {
 
     private fun read(reader: ByteReader, reservedFirst: Char): ClubCommand? {
         val kind = reader.byte()
-        val presence = Presence(reader.long(), reader.long())
+        if (kind == NODE_RESTARTED) return ClubCommand.NodeRestarted(reader.long(), reader.long())
+        val presence = Presence(reader.long(), reader.long(), reader.long())
         return when (kind) {
             JOIN -> {
                 val fingerprint = Fingerprint(reader.string(), reader.string())
@@ -89,6 +96,7 @@ internal object CommandCodec {
 
     private fun ByteWriter.presence(presence: Presence) {
         long(presence.node)
+        long(presence.run)
         long(presence.number)
     }
 

@@ -36,6 +36,7 @@ import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import platform.posix.system
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -54,6 +55,7 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
     private val ports = (1L..3L).associateWith { freePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
     private val clubs = mutableMapOf<Long, Club>()
+    private val runs = mutableMapOf<Long, Long>()
 
     /** The time now on the cluster's clock. */
     var now: Duration = Duration.ZERO
@@ -64,6 +66,9 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
 
     /** Returns the club of node [id] that is running, which holds what the node has applied. */
     fun club(id: Long): ReplicatedClub = checkNotNull(running[id]) { "node $id is not running" }
+
+    /** Returns the run of node [id] that is running, or that last ran. */
+    fun run(id: Long): Long = checkNotNull(runs[id]) { "node $id never started" }
 
     /** Starts node [id], from what its directory holds. */
     fun start(id: Long) {
@@ -78,7 +83,11 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
                 settings = io.github.dandidev.sshc.link.LinkSettings(reconnectAfter = 50.milliseconds, helloWithin = 2.seconds),
             ) { notes.getOrPut(id) { mutableListOf() } += "link: $it" },
         )
+        val run = Random.nextLong()
+        runs[id] = run
         val node = ReplicatedClub(
+            node = id,
+            run = run,
             raft = RaftNode.create(NodeId(id), ports.keys.map(::NodeId), seed = id.toInt() + 100 * (++starts)),
             storage = RaftStorage.open("$directory/$id") { notes.getOrPut(id) { mutableListOf() } += "slow write $it" },
             link = link,

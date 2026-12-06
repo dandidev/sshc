@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.house
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.NODE
+import io.github.dandidev.sshc.RUN
 import io.github.dandidev.sshc.RecordingClub
 import io.github.dandidev.sshc.SHUTDOWN_NOTICE
 import io.github.dandidev.sshc.club.ClubCommand
@@ -26,7 +27,7 @@ class WaitingRoomTest {
     private val club = RecordingClub()
     private val room = WaitingRoom(ssh, club.mailroom) { now }
     private val alice: FakeClient = ssh.client("alice")
-    private val presence = alice.id.presence(NODE)
+    private val presence = alice.id.presence(NODE, RUN)
 
     @BeforeTest
     fun emptyTheLog() {
@@ -60,7 +61,7 @@ class WaitingRoomTest {
 
     @Test
     fun `an event of someone who is not waiting is not handled`() {
-        assertFalse(room.tryHandle(ssh.client("bob").id.presence(NODE), alice.ends()))
+        assertFalse(room.tryHandle(ssh.client("bob").id.presence(NODE, RUN), alice.ends()))
         assertTrue(room.tryHandle(presence, alice.sends("hello\r")))
         assertFalse(alice.isClosed)
         assertEquals(0, leaves())

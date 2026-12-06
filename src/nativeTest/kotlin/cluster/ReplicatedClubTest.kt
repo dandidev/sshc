@@ -16,14 +16,16 @@ import kotlin.test.assertTrue
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), '*'))
 
-private fun presence(node: Long) = Presence(node, 1)
-
-private fun join(node: Long, name: String, key: String = name) = ClubCommand.Join(presence(node), Fingerprint("SHA256:$key", key), nick(name), NickColor.GREEN)
-
 /** Three nodes of a cluster, in one process: what a person does on one is in the club of every node, in the same order. */
 class ReplicatedClubTest {
     private val cluster = TestCluster()
     private val seen = mutableMapOf<Pair<Long, Long>, MutableList<ClubEvent>>()
+
+    // The presence of the person on node [node], in the run it has now.
+    private fun presence(node: Long) = Presence(node, cluster.run(node), 1)
+
+    private fun join(node: Long, name: String, key: String = name) =
+        ClubCommand.Join(presence(node), Fingerprint("SHA256:$key", key), nick(name), NickColor.GREEN)
 
     @AfterTest
     fun close() {
@@ -117,6 +119,53 @@ class ReplicatedClubTest {
     }
 
     @Test
+    fun `when a node starts again those who were on its earlier run leave on every node`() {
+        val leader = startWithLeader()
+        val restarting = (1L..3L).first { it != leader }
+        cluster.club(leader).apply(join(leader, "watcher"))
+        cluster.club(restarting).apply(join(restarting, "alice"))
+        cluster.runUntil("alice is in and seen by the watcher") { eventsAt(leader, leader).any { it is ClubEvent.Joined } }
+        cluster.stop(restarting)
+        cluster.start(restarting)
+        cluster.runUntil("the watcher is told that alice left") { eventsAt(leader, leader).any { it is ClubEvent.Left } }
+        cluster.club(restarting).apply(join(restarting, "alice"))
+        cluster.runUntil("alice is welcomed again, as her nick and key are free") {
+            eventsAt(restarting, restarting).count { it is ClubEvent.Welcome } == 2
+        }
+    }
+
+    @Test
+    fun `those on another node stay when a node starts again`() {
+        val leader = startWithLeader()
+        val restarting = (1L..3L).first { it != leader }
+        val staying = (1L..3L).first { it != leader && it != restarting }
+        cluster.club(staying).apply(join(staying, "carol"))
+        cluster.runUntil("carol is in") { eventsAt(staying, staying).any { it is ClubEvent.Welcome } }
+        cluster.stop(restarting)
+        cluster.start(restarting)
+        cluster.runUntil("the restart is applied on every node") { cluster.notes.isNotEmpty() || cluster.now > kotlin.time.Duration.parse("5s") }
+        cluster.club(leader).apply(join(leader, "dave", key = "carol"))
+        cluster.runUntil("dave is refused, as carol's key is still in") {
+            eventsAt(leader, leader).any { it is ClubEvent.JoinRefused && it.refusal is JoinRefusal.AlreadyIn }
+        }
+    }
+
+    @Test
+    fun `when the whole cluster starts again no one from before is in the club`() {
+        val leader = startWithLeader()
+        val other = (1L..3L).first { it != leader }
+        cluster.club(leader).apply(join(leader, "alice"))
+        cluster.club(other).apply(join(other, "bob"))
+        cluster.runUntil("both are in on every node") { (1L..3L).all { node -> eventsAt(node, leader).any { it is ClubEvent.Welcome } && eventsAt(node, other).any { it is ClubEvent.Welcome } } }
+        (1L..3L).forEach(cluster::stop)
+        seen.clear()
+        cluster.startAll()
+        cluster.runUntil("a leader again") { cluster.leaderOrNull() != null }
+        cluster.club(other).apply(join(other, "alice"))
+        cluster.runUntil("alice is welcomed, as no one from before is in") { eventsAt(other, other).any { it is ClubEvent.Welcome } }
+    }
+
+    @Test
     fun `a command that can't be read is skipped on every node and the next one is applied`() {
         val leader = startWithLeader()
         cluster.club(leader).propose(byteArrayOf(9, 9, 9))
@@ -152,7 +201,7 @@ class ReplicatedClubTest {
     }
 }
 
-/** What waits for a leader is limited, and the oldest goes first. */
+/** What waits for a leader is limited, and the oldest goes first, but the restart of the machine is never dropped. */
 class WaitingCommandsTest {
     private val cluster = TestCluster(maxWaitingCommands = 2)
 
@@ -165,7 +214,24 @@ class WaitingCommandsTest {
     fun `commands over the limit drop the oldest and tell`() {
         cluster.startAll()
         val club = cluster.club(2)
-        repeat(3) { club.apply(ClubCommand.Say(presence(2), "line $it")) }
+        repeat(3) { club.apply(ClubCommand.Say(Presence(2, cluster.run(2), 1), "line $it")) }
         assertEquals(1, cluster.notes[2].orEmpty().count { "waited for a leader too long" in it })
+    }
+
+    @Test
+    fun `the restart of the machine is not dropped however many commands wait`() {
+        cluster.startAll()
+        cluster.runUntil("a leader") { cluster.leaderOrNull() != null }
+        val leader = checkNotNull(cluster.leaderOrNull())
+        val restarting = (1L..3L).first { it != leader }
+        val watcher = Presence(leader, cluster.run(leader), 1)
+        cluster.club(leader).apply(ClubCommand.Join(watcher, Fingerprint("SHA256:w", "w"), nick("watcher"), NickColor.RED))
+        cluster.club(restarting).apply(ClubCommand.Join(Presence(restarting, cluster.run(restarting), 1), Fingerprint("SHA256:a", "a"), nick("alice"), NickColor.RED))
+        val heard = mutableListOf<ClubEvent>()
+        cluster.runUntil("alice is in") { heard += cluster.club(leader).takeEvents()[watcher].orEmpty(); heard.any { it is ClubEvent.Joined } }
+        cluster.stop(restarting)
+        cluster.start(restarting)
+        repeat(5) { cluster.club(restarting).apply(ClubCommand.Say(Presence(restarting, cluster.run(restarting), 2), "waiting $it")) }
+        cluster.runUntil("the watcher is told that alice left") { heard += cluster.club(leader).takeEvents()[watcher].orEmpty(); heard.any { it is ClubEvent.Left } }
     }
 }
