@@ -8,19 +8,14 @@ private val NETWORK_DELAY = 5.milliseconds
 private val DISK_DELAY = 1.milliseconds
 
 /**
- * A cluster of nodes in one process, with a clock and a network of its own and a disk that is a list in memory, which
- * does what the program does for the module: it writes what a node says before it sends, sends, applies, and calls
+ * A cluster of nodes in one process, with a clock and a network of its own and a directory of real files for each
+ * node, which does what the program does for the module: it writes what a node says before it sends, sends, applies, and calls
  * the node again at the time it asked for. Time only moves when [runUntil] says so, and a node that is [stop]ped
  * hears nothing until it is [restart]ed from its disk.
  */
 internal class SimulatedCluster(private val ids: List<Long>) {
-    private class Disk {
+    private class Member(val id: NodeId, var node: RaftNode, var storage: RaftStorage) {
         var term = 0L
-        var votedFor: NodeId? = null
-        val entries = ArrayList<LogEntry>()
-    }
-
-    private class Member(val id: NodeId, var node: RaftNode, val disk: Disk = Disk()) {
         var isStopped = false
         var timeoutAt: Duration? = null
         val applied = ArrayList<List<Byte>>()
@@ -28,7 +23,10 @@ internal class SimulatedCluster(private val ids: List<Long>) {
 
     private class Happening(val at: Duration, val to: NodeId, val event: (Duration) -> RaftEvent)
 
-    private val members = ids.associate { NodeId(it) to Member(NodeId(it), RaftNode.create(NodeId(it), ids.map(::NodeId), seed = it.toInt())) }
+    private val directory = TempDirectory()
+    private val members = ids.associate {
+        NodeId(it) to Member(NodeId(it), RaftNode.create(NodeId(it), ids.map(::NodeId), seed = it.toInt()), openStorage(it))
+    }
     private val happenings = ArrayList<Happening>()
     private var restarts = 0
 
@@ -38,7 +36,7 @@ internal class SimulatedCluster(private val ids: List<Long>) {
 
     /** Starts every node on its empty disk. */
     fun startAll() {
-        members.values.forEach { start(it, saved = null) }
+        members.values.forEach { start(it) }
     }
 
     /** Returns the node that is the leader and running, or null. */
@@ -48,7 +46,7 @@ internal class SimulatedCluster(private val ids: List<Long>) {
     fun leaderKnownBy(id: Long): NodeId? = member(id).node.leader
 
     /** Returns the term that [id] has on its disk. */
-    fun termOf(id: Long): Long = member(id).disk.term
+    fun termOf(id: Long): Long = member(id).term
 
     /** Returns the commands that [id] has applied, in order, since it last started. */
     fun appliedBy(id: Long): List<List<Byte>> = member(id).applied
@@ -70,15 +68,21 @@ internal class SimulatedCluster(private val ids: List<Long>) {
     fun restart(id: Long) {
         val member = member(id)
         member.node.close()
+        member.storage.close()
+        member.storage = openStorage(id)
         member.node = RaftNode.create(member.id, ids.map(::NodeId), seed = id.toInt() + ++restarts)
         member.applied.clear()
         member.isStopped = false
-        start(member, SavedState(member.disk.term, member.disk.votedFor, member.disk.entries.toList()))
+        start(member)
     }
 
     /** Closes every node. */
     fun close() {
-        members.values.forEach { it.node.close() }
+        members.values.forEach {
+            it.node.close()
+            it.storage.close()
+        }
+        directory.delete()
     }
 
     /** Lets time go on, an event at a time, until [done] holds; fails with [what] if that takes over [limit]. */
@@ -106,19 +110,19 @@ internal class SimulatedCluster(private val ids: List<Long>) {
 
     private fun member(id: Long): Member = checkNotNull(members[NodeId(id)])
 
-    private fun start(member: Member, saved: SavedState?) {
+    private fun openStorage(id: Long): RaftStorage = RaftStorage.open("${directory.path}/$id") { error("a write took $it") }
+
+    private fun start(member: Member) {
+        val saved = member.storage.load()
+        saved?.let { member.term = it.term }
         handle(member, member.node.step(RaftEvent.Start(now, saved)))
     }
 
     // What the program does with an update, in the order the module asks for.
     private fun handle(member: Member, update: RaftUpdate) {
-        update.termAndVote?.let {
-            member.disk.term = it.term
-            member.disk.votedFor = it.votedFor
-        }
+        member.storage.write(update.termAndVote, update.entries)
+        update.termAndVote?.let { member.term = it.term }
         update.entries?.let { toWrite ->
-            while (member.disk.entries.size >= toWrite.firstIndex) member.disk.entries.removeLast()
-            member.disk.entries += toWrite.entries
             val last = toWrite.firstIndex + toWrite.entries.size - 1
             happenings += Happening(now + DISK_DELAY, member.id) { RaftEvent.Persisted(it, last) }
         }

@@ -1,7 +1,9 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.raft.internal.DiskStorage
 import io.github.dandidev.sshc.raft.internal.LibRaftNode
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 // The API of the module `raft`: the only file that declares anything public. A [RaftNode] is given [RaftEvent]s and
 // answers each with a [RaftUpdate]: what the caller is to write, send and apply. Nothing here is libraft's, and the
@@ -103,5 +105,35 @@ public interface RaftNode {
          * its election times, which differ among the nodes so that they don't ask for votes at once.
          */
         public fun create(id: NodeId, voters: List<NodeId>, seed: Int): RaftNode = LibRaftNode(id, voters, seed)
+    }
+}
+
+/** Raised where the disk fails or holds what can't be right; the program must not go on after it. */
+public class StorageException(message: String) : Exception(message)
+
+/**
+ * What a node keeps on its disk, in a directory of its own: [load] once at the start, then [write] whatever a
+ * [RaftUpdate] says to write, before anything is sent. Reactor thread only.
+ */
+public interface RaftStorage {
+    /**
+     * Returns what is on the disk, or null on an empty one, where the node begins a new cluster; a log cut short at its
+     * end is cut off, and anything else that is wrong is a [StorageException].
+     */
+    public fun load(): SavedState?
+
+    /** Writes [termAndVote] and [entries], if any, and returns once they are on the disk. */
+    public fun write(termAndVote: TermAndVote?, entries: EntriesToPersist?)
+
+    /** Frees what the storage holds. */
+    public fun close()
+
+    public companion object {
+        /**
+         * Returns the storage in the directory [directory], which is made if it isn't there; a write that takes
+         * [slowAfter] or more is told to [onSlowWrite] with its time, and goes on.
+         */
+        public fun open(directory: String, slowAfter: Duration = 1.seconds, onSlowWrite: (Duration) -> Unit): RaftStorage =
+            DiskStorage(directory, slowAfter, onSlowWrite)
     }
 }
