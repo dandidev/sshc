@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.NODE
 import io.github.dandidev.sshc.butlerOf
 import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.RecordingClub
@@ -52,11 +53,11 @@ class VisitTest {
     private inner class Client(nick: String, guard: FloodGuard = floodGuard) {
         val client = ssh.client(nick)
         val fingerprint = Fingerprint(client.keyFingerprint, client.shortKeyFingerprint)
-            .also { club.apply(ClubCommand.Join(client.id.presence(), it, nick(nick), NickColor.RED)) }
+            .also { club.apply(ClubCommand.Join(client.id.presence(NODE), it, nick(nick), NickColor.RED)) }
         private var leaveReason: LeaveReason? = null
         val butler = club.butlerOf(
             ssh, client.id, VisitLog(client.clientAddress, fingerprint),
-            Badge(client.id.presence(), fingerprint, Profile(nick(nick), NickColor.RED)), guard,
+            Badge(client.id.presence(NODE), fingerprint, Profile(nick(nick), NickColor.RED)), guard,
         ).also { it.bringNews() }
 
         fun send(text: String) {

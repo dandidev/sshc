@@ -15,6 +15,7 @@ import platform.posix.SIG_IGN
 import platform.posix.fputs
 import platform.posix.signal
 import platform.posix.stderr
+import kotlin.random.Random
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.setUnhandledExceptionHook
 import kotlin.system.exitProcess
@@ -71,7 +72,8 @@ fun main(args: Array<String>) {
 
     val eventLoop = EventLoop(
         server,
-        Clubhouse(server, Club(), FloodGuard(clock), clock),
+        // A new name for every run, so that a restart can't meet what it left in the club.
+        Clubhouse(server, Club(), FloodGuard(clock), clock, node = Random.nextLong()),
         tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
     )
 

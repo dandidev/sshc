@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.house
 
+import io.github.dandidev.sshc.NODE
 import io.github.dandidev.sshc.DelayedClub
 import io.github.dandidev.sshc.FakeClient
 import io.github.dandidev.sshc.FakeSshServer
@@ -25,7 +26,7 @@ class PendingJoinTest {
     private var now = Duration.ZERO
     private val ssh = FakeSshServer()
     private val club = DelayedClub()
-    private val house = Clubhouse(ssh, club, FloodGuard(clock = { now }), clock = { now })
+    private val house = Clubhouse(ssh, club, FloodGuard(clock = { now }), clock = { now }, node = NODE)
 
     @BeforeTest
     fun emptyTheLog() {

@@ -17,7 +17,7 @@ internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = nam
 internal fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), reservedFirst = '*')) { name }
 
 /** Returns the presence of the user called [name]. */
-internal fun presence(name: String) = Presence(name.hashCode().toLong())
+internal fun presence(name: String) = Presence(node = 1L, number = name.hashCode().toLong())
 
 /** What the tests of the club share: a club, the users as a test follows them, and the commands every test applies. */
 abstract class ClubTestBase {

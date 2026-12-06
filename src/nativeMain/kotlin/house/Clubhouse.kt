@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.ssh.SshServer
 import kotlin.time.Duration
 
 /**
- * One house of the [club] on this node, and the one that knows how its parts follow each other: a client that has
+ * One house of the [club] on this node, which the club knows as [node], and the one that knows how its parts follow each other: a client that has
  * just connected meets the [Doorman] outside, whoever he lets past goes on to the [Reception], and everything else
  * that happens to a connection goes to the reception, which holds the visits. Under Raft every node has a house of
  * the same club. Reactor thread only.
@@ -18,10 +18,11 @@ internal class Clubhouse(
     club: Club,
     floodGuard: FloodGuard,
     clock: () -> Duration,
+    node: Long,
     pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {
     private val doorman = Doorman(server)
-    private val reception = Reception(server, Mailroom(club), floodGuard, pickColor, clock)
+    private val reception = Reception(server, Mailroom(club), floodGuard, pickColor, clock, node)
 
     /**
      * Passes [event] to the part of the house it is for. Everything comes over the one SSH server, so here it parts:

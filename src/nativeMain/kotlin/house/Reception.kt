@@ -33,7 +33,8 @@ internal val LINE_GIVEN_UP_AFTER = 10.seconds
  * [mailroom] with a color picked by [pickColor], and gives each person it lets in their own [Butler], with their
  * [Badge] and their screen; it tells a butler when there is mail for them, and checks out the one that ends,
  * telling the club. A guest whose join the club hasn't
- * answered yet waits as a [PendingGuest], timed by [clock]. If a line goes
+ * answered yet waits as a [PendingGuest], timed by [clock]. Everyone it checks in is in the club under [node].
+ * If a line goes
  * unanswered too long, it gives up on the club and checks out everyone. Reactor thread only.
  */
 internal class Reception(
@@ -42,6 +43,7 @@ internal class Reception(
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
     private val clock: () -> Duration,
+    private val node: Long,
 ) {
     private val butlers = linkedMapOf<Presence, Butler>()
 
@@ -54,15 +56,17 @@ internal class Reception(
      * what became of it.
      */
     fun checkIn(guest: Guest) {
-        mailroom.send(ClubCommand.Join(guest.presence, guest.fingerprint, guest.nick, pickColor()))
-        val answer = mailroom.takeFor(guest.presence)
-        if (answer.isEmpty()) pending[guest.presence] = PendingGuest(guest, clock()) else admit(guest, answer)
+        val presence = guest.id.presence(node)
+        mailroom.send(ClubCommand.Join(presence, guest.fingerprint, guest.nick, pickColor()))
+        val answer = mailroom.takeFor(presence)
+        if (answer.isEmpty()) pending[presence] = PendingGuest(guest, clock()) else admit(guest, answer)
     }
 
     /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
     fun handle(event: ConnectionEvent.FromClient) {
-        pending[event.clientId.presence()]?.let { return handleWaiting(it.guest, event) }
-        val butler = butlers[event.clientId.presence()] ?: return
+        val presence = event.clientId.presence(node)
+        pending[presence]?.let { return handleWaiting(it.guest, event) }
+        val butler = butlers[presence] ?: return
         butler.handle(event)?.let { checkOut(butler, it) }
     }
 
@@ -133,8 +137,9 @@ internal class Reception(
         when (first) {
             is ClubEvent.Welcome -> {
                 guest.log.welcomed(first)
-                val butler = butlerOf(guest.id, guest.log, Badge(guest.presence, guest.fingerprint, first.profile))
-                butlers[guest.presence] = butler
+                val presence = guest.id.presence(node)
+                val butler = butlerOf(guest.id, guest.log, Badge(presence, guest.fingerprint, first.profile))
+                butlers[presence] = butler
                 butler.show(answer)
             }
             is ClubEvent.JoinRefused -> {
@@ -163,8 +168,9 @@ internal class Reception(
 
     // The join is with the club still, so the leave follows it, lest the person stays in once it is answered.
     private fun withdraw(guest: Guest) {
-        pending.remove(guest.presence)
-        mailroom.send(ClubCommand.LeaveClub(guest.presence))
+        val presence = guest.id.presence(node)
+        pending.remove(presence)
+        mailroom.send(ClubCommand.LeaveClub(presence))
     }
 
     // The person's butler, with their screen.

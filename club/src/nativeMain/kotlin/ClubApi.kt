@@ -31,9 +31,10 @@ public fun Club(): Club = LocalClub()
 
 /**
  * A person's stay in the club, named by whoever sends the commands about it, so that what the club has to say to them
- * reaches them and no one else with the same key. A type of its own, so that it can't be mistaken for anything else.
+ * reaches them and no one else with the same key. It is the sender's [number] for it together with [node], which names
+ * the run of the program that sends, so that no two nodes, nor a node that has restarted, name two stays alike.
  */
-public value class Presence(public val number: Long)
+public data class Presence(public val node: Long, public val number: Long)
 
 /**
  * The fingerprint of a user's key, [text], which names the user in the club: one key is one person, and [short] is the

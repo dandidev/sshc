@@ -21,6 +21,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 - **Replicated:** users, rooms, who is logged in where.
 - **Local:** connection, terminal, visit, message limit.
+- A `Presence` is a random number of the node's run with the connection's number; which run is which machine is still to be kept.
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
 - Built, for a club that doesn't answer at once. The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>`.

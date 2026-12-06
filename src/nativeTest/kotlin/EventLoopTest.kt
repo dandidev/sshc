@@ -29,7 +29,7 @@ class EventLoopTest {
     private fun run() {
         val eventLoop = EventLoop(
             server,
-            Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }),
+            Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }, node = NODE),
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         eventLoop.run()
