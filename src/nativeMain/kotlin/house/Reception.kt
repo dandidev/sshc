@@ -74,7 +74,7 @@ internal class Reception(
      * that took too long, and checks out everyone if a line did.
      */
     fun seeToWaiting() {
-        if (butlers.values.any { it.isLineOverdue }) {
+        if (butlers.values.any { it.waitingLines.isOverdue }) {
             checkOutAll(LeaveReason.Dropped(DropReason.NO_ANSWER))
         } else {
             butlers.values.forEach { it.tellWaiting() }
@@ -84,7 +84,7 @@ internal class Reception(
 
     /** Returns how long it is until [seeToWaiting] has something to do, or [Duration.INFINITE] if nothing waits. */
     fun timeUntilDue(): Duration {
-        val due = (listOfNotNull(waitingRoom.dueAt()) + butlers.values.mapNotNull { it.dueAt() }).minOrNull()
+        val due = (listOfNotNull(waitingRoom.dueAt()) + butlers.values.mapNotNull { it.waitingLines.dueAt() }).minOrNull()
         return due?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
     }
 

@@ -17,7 +17,6 @@ import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
-import kotlin.time.Duration
 
 private const val EXIT_STATUS_OK = 0
 
@@ -39,7 +38,8 @@ internal class Butler(
     private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
-    private val waitingLines: WaitingLines,
+    /** The lines the club hasn't answered yet, which the [Reception] times. */
+    val waitingLines: WaitingLines,
 ) {
     /** The name the club knows the person's stay by. */
     val presence: Presence get() = badge.presence
@@ -159,14 +159,8 @@ internal class Butler(
         screen.show(waiting)
     }
 
-    /** Whether a line has gone unanswered for so long that the club is given up on. */
-    val isLineOverdue: Boolean get() = waitingLines.isOverdue
-
     /** Tells the person of each line that has waited long enough and hasn't been told. */
     fun tellWaiting() = waitingLines.takeToTell().forEach { screen.showMeanwhile(LocalNotice.Waiting(it)) }
-
-    /** Returns when there is next something to do about a waiting line, or null if none waits. */
-    fun dueAt(): Duration? = waitingLines.dueAt()
 
     /** Writes [events] on the person's badge and shows them while the person may be typing. */
     fun show(events: List<ClubEvent>) {
