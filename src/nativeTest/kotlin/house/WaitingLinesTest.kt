@@ -36,16 +36,16 @@ class WaitingLinesTest {
         assertEquals(1.seconds + WAITING_TOLD_AFTER, lines.dueAt())
         now = 2.seconds
         lines.takeToTell()
-        assertEquals(LINE_GIVEN_UP_AFTER, lines.dueAt())
+        assertEquals(GIVEN_UP_AFTER, lines.dueAt())
     }
 
     @Test
     fun `the oldest line makes them overdue and all are taken`() {
         lines.add("one")
-        now = LINE_GIVEN_UP_AFTER - 1.seconds
+        now = GIVEN_UP_AFTER - 1.seconds
         lines.add("two")
         assertFalse(lines.isOverdue)
-        now = LINE_GIVEN_UP_AFTER
+        now = GIVEN_UP_AFTER
         assertTrue(lines.isOverdue)
         assertEquals(listOf("one", "two"), lines.takeAll())
         assertFalse(lines.isOverdue)

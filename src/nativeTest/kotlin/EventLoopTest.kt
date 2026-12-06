@@ -2,7 +2,7 @@ package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.house.Clubhouse
-import io.github.dandidev.sshc.house.JOIN_GIVEN_UP_AFTER
+import io.github.dandidev.sshc.house.GIVEN_UP_AFTER
 import io.github.dandidev.sshc.house.WAITING_TOLD_AFTER
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Screen
@@ -49,7 +49,7 @@ class EventLoopTest {
         club = delayed
         val alice = server.client("alice")
         server.rounds += { server.events += alice.connected }
-        server.rounds += { now = JOIN_GIVEN_UP_AFTER }
+        server.rounds += { now = GIVEN_UP_AFTER }
         run()
         assertEquals(listOf(Duration.INFINITE, WAITING_TOLD_AFTER), server.timeouts.take(2))
         assertTrue(alice.isClosed, "the join was not given up")

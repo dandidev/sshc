@@ -17,9 +17,11 @@ import io.github.dandidev.sshc.ssh.SshServer
 import io.github.dandidev.sshc.visitlog.DropReason
 import io.github.dandidev.sshc.visitlog.LeaveReason
 import io.github.dandidev.sshc.visitlog.VisitLog
-import kotlin.time.Duration
 
 private const val EXIT_STATUS_OK = 0
+
+// What was in a person's pigeonhole, and the lines among those they were told wait that it answers.
+private data class TakenMail(val events: List<ClubEvent>, val sentLines: List<String>)
 
 /**
  * The personal servant of one person for their whole visit over one connection, the [client]'s. What the person sends
@@ -39,7 +41,8 @@ internal class Butler(
     private val mailroom: Mailroom,
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
-    private val waitingLines: WaitingLines,
+    /** The lines the club hasn't answered yet, which the [Reception] times. */
+    val waitingLines: WaitingLines,
 ) {
     /** The name the club knows the person's stay by. */
     val presence: Presence get() = badge.presence
@@ -111,14 +114,14 @@ internal class Butler(
     // pigeonhole can hold news of the room too, which came in the same round before the line; it is shown with the
     // answer, in the order it came.
     private fun bringAnswers() {
-        val (waiting, sent) = takeMail()
-        sent.forEach { screen.tell(LocalNotice.Sent(it)) }
-        screen.reply(waiting)
+        val mail = takeMail()
+        mail.sentLines.forEach { screen.tell(LocalNotice.Sent(it)) }
+        screen.reply(mail.events)
     }
 
     // What waits in the pigeonhole, noted on the badge and in the log, with the lines it answers that the person was
     // told were waiting. The log is told here what became of a wish for another nick, however late the answer is.
-    private fun takeMail(): Pair<List<ClubEvent>, List<String>> {
+    private fun takeMail(): TakenMail {
         val waiting = mailroom.takeFor(badge.presence)
         badge.note(waiting)
         val sent = mutableListOf<String>()
@@ -131,7 +134,7 @@ internal class Butler(
             }
             waitingLines.answered()?.let(sent::add)
         }
-        return waiting to sent
+        return TakenMail(waiting, sent)
     }
 
     // Returns why the visit ends if the person asked to go.
@@ -154,19 +157,13 @@ internal class Butler(
 
     /** Brings the person what waits in their pigeonhole, while they may be typing. */
     fun bringNews() {
-        val (waiting, sent) = takeMail()
-        sent.forEach { screen.showMeanwhile(LocalNotice.Sent(it)) }
-        screen.show(waiting)
+        val mail = takeMail()
+        mail.sentLines.forEach { screen.showMeanwhile(LocalNotice.Sent(it)) }
+        screen.show(mail.events)
     }
-
-    /** Whether a line has gone unanswered for so long that the club is given up on. */
-    val isLineOverdue: Boolean get() = waitingLines.isOverdue
 
     /** Tells the person of each line that has waited long enough and hasn't been told. */
     fun tellWaiting() = waitingLines.takeToTell().forEach { screen.showMeanwhile(LocalNotice.Waiting(it)) }
-
-    /** Returns when there is next something to do about a waiting line, or null if none waits. */
-    fun dueAt(): Duration? = waitingLines.dueAt()
 
     /** Writes [events] on the person's badge and shows them while the person may be typing. */
     fun show(events: List<ClubEvent>) {
@@ -180,13 +177,21 @@ internal class Butler(
      * connection is closed at once, with exit status 0 after a quit.
      */
     fun end(leaveReason: LeaveReason) {
-        if (leaveReason == LeaveReason.Shutdown) screen.end(LocalNotice.ShuttingDown)
-        if (leaveReason == LeaveReason.Dropped(DropReason.NO_ANSWER)) {
-            waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
-            screen.end(LocalNotice.ClubLost)
-        }
+        tellEnd(leaveReason)
         log.left(leaveReason, badge.profile.nick)
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
+    }
+
+    // What the person is told as the visit ends: only a shutdown and a club that is given up on are told.
+    private fun tellEnd(leaveReason: LeaveReason) {
+        when (leaveReason) {
+            LeaveReason.Shutdown -> screen.end(LocalNotice.ShuttingDown)
+            is LeaveReason.Dropped -> if (leaveReason.reason == DropReason.NO_ANSWER) {
+                waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
+                screen.end(LocalNotice.ClubLost)
+            }
+            LeaveReason.Quit, is LeaveReason.Lost -> {}
+        }
     }
 
     // The person won't send anything more: for them, that's the same as a quit.

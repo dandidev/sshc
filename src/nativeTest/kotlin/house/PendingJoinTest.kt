@@ -58,14 +58,14 @@ class PendingJoinTest {
         assertEquals("", alice.takeSentText())
         answer()
         assertTrue("Welcome, " in alice.takeSentText())
-        after(JOIN_GIVEN_UP_AFTER)
+        after(GIVEN_UP_AFTER)
         assertFalse(alice.isClosed, "given up although welcomed")
     }
 
     @Test
     fun `a join without an answer is given up and the club is told of the leave`() {
         val alice = connect()
-        after(JOIN_GIVEN_UP_AFTER)
+        after(GIVEN_UP_AFTER)
         assertEquals(GIVEN_UP, alice.takeSentText())
         assertEquals(1, alice.closeStatus)
         assertEquals(1, leaves())
@@ -137,7 +137,7 @@ class PendingJoinTest {
         connect()
         assertEquals(WAITING_TOLD_AFTER, house.timeUntilDue())
         after(WAITING_TOLD_AFTER)
-        assertEquals(JOIN_GIVEN_UP_AFTER - WAITING_TOLD_AFTER, house.timeUntilDue())
+        assertEquals(GIVEN_UP_AFTER - WAITING_TOLD_AFTER, house.timeUntilDue())
         answer()
         assertEquals(Duration.INFINITE, house.timeUntilDue())
     }
