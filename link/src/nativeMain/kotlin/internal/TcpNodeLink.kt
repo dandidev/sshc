@@ -115,7 +115,9 @@ internal class TcpNodeLink(
         }
         peer.connect(fd, Phase.CONNECTING, now, greetWith = ByteArray(0))
         peerByFd[fd] = peer
+        // Writable is when the connection is made; once it is, write() takes this away again when nothing waits.
         epoll.add(fd, forWriting = true)
+        peer.watchesWriting = true
     }
 
     private fun write(peer: Peer) {

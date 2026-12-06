@@ -33,6 +33,10 @@ private fun packet(text: String) = text.encodeToByteArray()
 private fun Long.toBytes() = ByteArray(8) { i -> (this shr (i * 8)).toByte() }
 
 /** Links on loopback in one process: what is queued for another node arrives, and what a link must stand is refused. */
+// Rounds that finish whatever a connection being made left, and the time a quiet link must not wake in.
+private const val QUIET_ROUNDS = 3
+private val QUIET = 200.milliseconds
+
 class NodeLinkTest {
     private val start = TimeSource.Monotonic.markNow()
     private val clock = { start.elapsedNow() }
@@ -378,6 +382,24 @@ class NodeLinkTest {
         val two = start(2)
         one.flush() // dials node 2
         assertTrue(waitReadable(listOf(two.wakeFd), LIMIT), "node 2 was not woken by a connection")
+    }
+
+    @Test
+    fun `a link that is up and has nothing to send lets the reactor sleep on both sides`() {
+        val one = start(1)
+        val two = start(2)
+        one.queue(2, packet("to two"))
+        two.queue(1, packet("to one"))
+        runUntil("both arrived") { receivedBy(2).size == 1 && receivedBy(1).size == 1 }
+        // A round more for each, as the program makes them, so that whatever was left of the exchange is done.
+        repeat(QUIET_ROUNDS) {
+            links.values.forEach { link ->
+                link.flush()
+                link.takeReceived()
+            }
+        }
+        assertFalse(waitReadable(listOf(one.wakeFd), QUIET), "node 1, which dialed, keeps waking with nothing to do")
+        assertFalse(waitReadable(listOf(two.wakeFd), QUIET), "node 2, which was dialed, keeps waking with nothing to do")
     }
 
     @Test
