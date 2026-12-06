@@ -20,6 +20,9 @@ import io.github.dandidev.sshc.visitlog.VisitLog
 
 private const val EXIT_STATUS_OK = 0
 
+// What was in a person's pigeonhole, and the lines among those they were told wait that it answers.
+private data class TakenMail(val events: List<ClubEvent>, val sentLines: List<String>)
+
 /**
  * The personal servant of one person for their whole visit over one connection, the [client]'s. What the person sends
  * the butler takes, and carries out a line only as the house rules allow: the message limit of the [floodGuard], counted
@@ -111,14 +114,14 @@ internal class Butler(
     // pigeonhole can hold news of the room too, which came in the same round before the line; it is shown with the
     // answer, in the order it came.
     private fun bringAnswers() {
-        val (waiting, sent) = takeMail()
-        sent.forEach { screen.tell(LocalNotice.Sent(it)) }
-        screen.reply(waiting)
+        val mail = takeMail()
+        mail.sentLines.forEach { screen.tell(LocalNotice.Sent(it)) }
+        screen.reply(mail.events)
     }
 
     // What waits in the pigeonhole, noted on the badge and in the log, with the lines it answers that the person was
     // told were waiting. The log is told here what became of a wish for another nick, however late the answer is.
-    private fun takeMail(): Pair<List<ClubEvent>, List<String>> {
+    private fun takeMail(): TakenMail {
         val waiting = mailroom.takeFor(badge.presence)
         badge.note(waiting)
         val sent = mutableListOf<String>()
@@ -131,7 +134,7 @@ internal class Butler(
             }
             waitingLines.answered()?.let(sent::add)
         }
-        return waiting to sent
+        return TakenMail(waiting, sent)
     }
 
     // Returns why the visit ends if the person asked to go.
@@ -154,9 +157,9 @@ internal class Butler(
 
     /** Brings the person what waits in their pigeonhole, while they may be typing. */
     fun bringNews() {
-        val (waiting, sent) = takeMail()
-        sent.forEach { screen.showMeanwhile(LocalNotice.Sent(it)) }
-        screen.show(waiting)
+        val mail = takeMail()
+        mail.sentLines.forEach { screen.showMeanwhile(LocalNotice.Sent(it)) }
+        screen.show(mail.events)
     }
 
     /** Tells the person of each line that has waited long enough and hasn't been told. */
