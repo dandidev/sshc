@@ -21,7 +21,7 @@ First run (2026-12-06, 10 bots, 30 s of chat, `--join-window 10s`, one disk with
 | memory, peak | 13 MiB | 54 MiB |
 | disk: writes a second / time of a write, mean / worst | – | 4.0 / 0.39 ms / 5.2 ms |
 
-Every message arrived in both. What is not yet explained: the reactor threads of nodes 1 and 2 are near a full core each from the first second, with no bot in the room, while node 3 is idle; a message takes about 100 ms, and a join too, as the nodes' own logs show. Three nodes started by hand, without the generator or `iostat`, do the same, so it is the nodes and not the run. The cause is not known yet. The flush columns of `iostat` read 0 on this disk.
+Every message arrived in both. The reactor threads of nodes 1 and 2 were near a full core each from the first second, with no bot in the room, while node 3 was idle; three nodes started by hand, without the generator or `iostat`, did the same. A trace showed why: a socket the link dials was watched for being writable and never let go, so the link's epoll was always ready and the reactor never slept; only nodes that dial (a lower number dials a higher one) had such a socket. Fixed: three idle nodes now use about 0.5 % each. Still to explain: a message takes about 100 ms, and a join too, as the nodes' own logs show; libraft's heartbeat is 100 ms by default, which is a guess until an experiment shows it. The flush columns of `iostat` read 0 on this disk.
 
 ## Memory
 
