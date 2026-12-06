@@ -14,6 +14,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 ### Later
 - **A better way of testing,** planned from what is expected of the tests today.
 - **Raft:** the `raft` module exists (decisions only, tested in a simulated cluster); the log on disk is built (`RaftStorage`, append-only, one file); the link between nodes is built (`link`, TCP, proved and sealed with a cluster key); the commands have their bytes (`encodeCommand`, versioned); the Raft `Club` is built (`ReplicatedClub`, package `cluster`) and started by `Main` with `--cluster <file>` (`ClusterConfig`, `ClusterNode`; three real processes with ten users in a functional test); next: nodes that are gone (the leader removes a machine's users after 30 s), snapshots. **Rooms** after it: [plan.md](plan.md).
+- **Load run on three nodes:** built (`SSHC_LOAD_NODES=3`, `iostat` of the Raft log's disk, `scripts/compare-runs.sh`); the first run is in [load-run.md](load-run.md#three-nodes): the reactors of two of the three nodes use a full core each with no bots and a message takes about 100 ms. To find out why; then the disk under the 100-user load.
 - **A time limit for the test tasks,** after checking that it ends a hung run.
 
 ## Not decided

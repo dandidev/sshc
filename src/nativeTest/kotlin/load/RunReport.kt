@@ -29,7 +29,9 @@ internal fun LatencyHistogram.summarize() =
  * @property messages messages sent in the room so far.
  * @property messagesPerMinute messages sent in the last minute.
  * @property latency the latency of what arrived in the last minute.
- * @property server the server process, or null if it couldn't be read.
+ * @property server the server, as one process or the nodes of a cluster together, or null if it couldn't be read.
+ * @property nodes each node of the server alone, one for a run on a single node, null for one that couldn't be read.
+ * @property disk the disk of the Raft logs this second, or null if it wasn't watched.
  * @property generator the load generator's own process.
  */
 internal data class StatusRow(
@@ -40,7 +42,9 @@ internal data class StatusRow(
     val messagesPerMinute: Int,
     val latency: LatencySummary,
     val server: ProcessSample?,
+    val nodes: List<ProcessSample?> = emptyList(),
     val generator: ProcessSample?,
+    val disk: DiskRow? = null,
 )
 
 /** All that a finished run found. */
@@ -195,16 +199,22 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             json(row.server?.residentKib?.let { it / KIB_PER_MIB }), json(row.generator?.cpuPercent),
             json(row.server?.openFiles), json(row.server?.threads),
             json(row.server?.voluntarySwitchesPerSecond), json(row.server?.involuntarySwitchesPerSecond),
+            json(row.disk?.writesPerSecond), json(row.disk?.writeMillis),
+            json(row.disk?.flushesPerSecond), json(row.disk?.flushMillis), json(row.disk?.utilPercent),
+            row.nodes.joinToString(",", "[", "]") { json(it?.cpuPercent) },
+            row.nodes.joinToString(",", "[", "]") { json(it?.residentKib?.let { kib -> kib / KIB_PER_MIB }) },
         ).joinToString(",", "[", "]")
     })
     append("]};\n")
 }
 
-/** The columns of each row in the report data, in order. */
+/** The columns of each row in the report data, in order; the last two hold a number for each node. */
 internal val REPORT_ROW_COLUMNS = listOf(
     "second", "botsPresent", "messages", "messagesPerMinute", "p50Ms", "p95Ms",
     "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu",
     "serverOpenFiles", "serverThreads", "serverWakeups", "serverPreemptions",
+    "diskWritesPerSecond", "diskWriteMs", "diskFlushesPerSecond", "diskFlushMs", "diskUtil",
+    "nodeCpu", "nodeRssMib",
 )
 
 private fun json(value: Int) = value.toString()

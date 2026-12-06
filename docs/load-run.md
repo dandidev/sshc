@@ -2,6 +2,27 @@
 
 A release server and bots on this machine: `./scripts/load.sh [--users 60]`, then join with `ssh -T -p 22222 <name>@127.0.0.1`. The report is in `build/reports/load/<time>/`; exit 0 means every message arrived and the server gave back its files and threads.
 
+## Three nodes
+
+`SSHC_LOAD_NODES=3 ./scripts/load.sh [options]` starts three nodes of a cluster instead of one server: their SSH ports are `SSHC_LOAD_PORT` and the two after it, the bots go round them, and the log of each node is `node<N>.log` in the run's folder, with its cluster file and its Raft log (`raft<N>`). The generator takes `--nodes port:pid,...` and measures the nodes as one server (CPU, memory, files and threads added up, the busiest thread of all), so that the usual figures can be compared with a run on one node; the report adds a line for each node's CPU and memory.
+
+`iostat -x -d -p <device> 1` watches the disk that holds the run's folder, where the Raft logs are, and is written to `iostat.txt`; the report and `figures.txt` get its writes and flushes per second, the average time of each and how busy the disk was. The last report of `iostat` is taken as the run's last second, so the time axis may be a second or two off. The disk is the run's folder's: on a disk that other programs write to, their writes are in the figures too, which is the case worth seeing; to measure a disk of its own, make `build/reports` a link to it. Without `iostat` the run goes on without the disk.
+
+`scripts/compare-runs.sh <run folder> <run folder>` puts the `figures.txt` of two runs side by side.
+
+First run (2026-12-06, 10 bots, 30 s of chat, `--join-window 10s`, one disk with other programs on it), one node against three:
+
+| | one node | three nodes |
+|---|---|---|
+| latency p50 / p95 | 2.0 / 3.2 ms | 101 / 110 ms |
+| CPU, mean (100 is one core) | 0.14 % | 211 % |
+| busiest thread of a node, mean | 0.1 % | 98 % (nodes 1 and 2; node 3 idle) |
+| wakeups a second | 21 | 1383 |
+| memory, peak | 13 MiB | 54 MiB |
+| disk: writes a second / time of a write, mean / worst | – | 4.0 / 0.39 ms / 5.2 ms |
+
+Every message arrived in both. What is not yet explained: the reactor threads of nodes 1 and 2 are near a full core each from the first second, with no bot in the room, while node 3 is idle; a message takes about 100 ms, and a join too, as the nodes' own logs show. Three nodes started by hand, without the generator or `iostat`, do the same, so it is the nodes and not the run. The cause is not known yet. The flush columns of `iostat` read 0 on this disk.
+
 ## Memory
 
 RSS follows the highest number of connections: retention by the allocator, not a leak (2026-11-22). Measure with `scripts/memory/measure.sh`; runs are in [memory-runs](memory-runs).

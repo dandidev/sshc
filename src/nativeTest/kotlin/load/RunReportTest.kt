@@ -88,11 +88,46 @@ class RunReportTest {
         val script = toReportScript(summary.copy(firstLoginFailure = "bad \"key\"\n\\"), listOf(row))
         assertTrue(script.startsWith("window.SSHC_LOAD = {"))
         assertTrue("\"firstLoginFailure\":\"bad \\\"key\\\"\\u000a\\\\\"" in script, script)
-        val values = script.substringAfter("\"rows\":[[").substringBefore("]")
-        assertEquals(REPORT_ROW_COLUMNS.size, values.split(",").size)
+        val values = valuesOfFirstRow(script)
+        assertEquals(REPORT_ROW_COLUMNS.size, values.size)
         // the generator's CPU, then the server's files, threads, wakeups and preemptions
-        assertTrue(values.endsWith("0.6,25,4,312.4,1.5"), values)
-        assertEquals("serverPreemptions", REPORT_ROW_COLUMNS.last())
+        assertEquals(listOf("0.6", "25", "4", "312.4", "1.5"), values.subList(9, 14))
+        assertEquals("nodeRssMib", REPORT_ROW_COLUMNS.last())
+    }
+
+    // The values of the first row, a bracket of its own counting as one.
+    private fun valuesOfFirstRow(script: String): List<String> {
+        val text = script.substringAfter("\"rows\":[[").substringBefore("]};").removeSuffix("]")
+        val values = mutableListOf<String>()
+        var depth = 0
+        var start = 0
+        text.forEachIndexed { i, c ->
+            when {
+                c == '[' -> depth++
+                c == ']' -> depth--
+                c == ',' && depth == 0 -> { values += text.substring(start, i); start = i + 1 }
+            }
+        }
+        return values + text.substring(start)
+    }
+
+    @Test
+    fun `the report data has the disk of the second and each node's CPU and memory`() {
+        val withDisk = row.copy(
+            disk = DiskRow(120.0, 1.5, 40.0, 0.8, 12.3),
+            nodes = listOf(ProcessSample(10.0, 5.0, 2048), null, ProcessSample(30.5, 9.0, 4096)),
+        )
+        val values = valuesOfFirstRow(toReportScript(summary, listOf(withDisk)))
+        assertEquals(listOf("120.0", "1.5", "40.0", "0.8", "12.3"), values.subList(REPORT_ROW_COLUMNS.indexOf("diskWritesPerSecond"), REPORT_ROW_COLUMNS.indexOf("diskUtil") + 1))
+        assertEquals("[10.0,null,30.5]", values[REPORT_ROW_COLUMNS.indexOf("nodeCpu")])
+        assertEquals("[2.0,null,4.0]", values[REPORT_ROW_COLUMNS.indexOf("nodeRssMib")])
+    }
+
+    @Test
+    fun `a second without the disk has nulls for it and a run without nodes has empty lists`() {
+        val values = valuesOfFirstRow(toReportScript(summary, listOf(row)))
+        assertEquals(List(5) { "null" }, values.subList(REPORT_ROW_COLUMNS.indexOf("diskWritesPerSecond"), REPORT_ROW_COLUMNS.indexOf("diskUtil") + 1))
+        assertEquals(listOf("[]", "[]"), values.takeLast(2))
     }
 
     private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)

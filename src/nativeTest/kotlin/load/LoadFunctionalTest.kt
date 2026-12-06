@@ -40,7 +40,7 @@ class LoadFunctionalTest {
             val summary = LoadRunner(
                 config = config,
                 connect = { name, source -> server.connect(name, source) },
-                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
                 onRow = { rows += it },
@@ -128,7 +128,7 @@ class LoadFunctionalTest {
             val summary = LoadRunner(
                 config = churning,
                 connect = { name, source -> server.connectWithNewKey(name, source) }, // as the load generator does: each visit a person of its own
-                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
                 onRow = {},
@@ -185,7 +185,7 @@ class LoadFunctionalTest {
             val summary = LoadRunner(
                 config = inTwoWaves,
                 connect = { name, source -> server.connectWithNewKey(name, source) }, // each wave a person of its own, as the load generator does
-                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
                 onRow = { rows += it },
@@ -222,7 +222,7 @@ class LoadFunctionalTest {
             val summary = LoadRunner(
                 config = inACrowd,
                 connect = { name, source -> server.connectWithNewKey(name, source) },
-                serverSampler = ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)),
+                serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
                 onRow = { rows += it },
