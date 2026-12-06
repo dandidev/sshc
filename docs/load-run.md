@@ -21,7 +21,20 @@ First run (2026-12-06, 10 bots, 30 s of chat, `--join-window 10s`, one disk with
 | memory, peak | 13 MiB | 54 MiB |
 | disk: writes a second / time of a write, mean / worst | – | 4.0 / 0.39 ms / 5.2 ms |
 
-Every message arrived in both. The reactor threads of nodes 1 and 2 were near a full core each from the first second, with no bot in the room, while node 3 was idle; three nodes started by hand, without the generator or `iostat`, did the same. A trace showed why: a socket the link dials was watched for being writable and never let go, so the link's epoll was always ready and the reactor never slept; only nodes that dial (a lower number dials a higher one) had such a socket. Fixed: three idle nodes now use about 0.5 % each. Still to explain: a message takes about 100 ms, and a join too, as the nodes' own logs show; libraft's heartbeat is 100 ms by default, which is a guess until an experiment shows it. The flush columns of `iostat` read 0 on this disk.
+Every message arrived in both. The reactor threads of nodes 1 and 2 were near a full core each from the first second, with no bot in the room, while node 3 was idle; three nodes started by hand, without the generator or `iostat`, did the same. A trace showed why: a socket the link dials was watched for being writable and never let go, so the link's epoll was always ready and the reactor never slept; only nodes that dial (a lower number dials a higher one) had such a socket. Fixed: three idle nodes now use about 0.5 % each. The 100 ms a message took was libraft's heartbeat, 100 ms by default: a follower applies a command only when the next heartbeat tells it what is committed. With the heartbeat set to 20 ms for a try, the same run took 23 ms; it is 50 ms now.
+
+100 bots for 20 minutes, the defaults otherwise (a message in the room every 1–5 s, about 20 a minute), the same day, one node against three with the 50 ms heartbeat ([1 node](load-results/2026-12-06-100-users-1-node), [3 nodes](load-results/2026-12-06-100-users-3-nodes)):
+
+| | one node | three nodes |
+|---|---|---|
+| clean, missing | yes, 0 of 37 528 | yes, 0 of 37 528 |
+| latency p50 / p95 / p99 | 12 / 25 / 30 ms | 60 / 71 / 78 ms |
+| CPU, mean / highest (all nodes together) | 0.5 / 5.0 % | 4.6 / 10.0 % |
+| wakeups a second | 21 | 152 |
+| memory, peak (all nodes together) | 21 MiB | 58 MiB |
+| disk: writes a second, time of a write mean / worst, busy at most | – | 2.7, 1.0 / 11 ms, 9.5 % |
+
+What three nodes add to a message is about the heartbeat; the disk, which other programs write to as well, is not what holds it up at this rate. The flush columns of `iostat` read 0 on this disk.
 
 ## Memory
 
