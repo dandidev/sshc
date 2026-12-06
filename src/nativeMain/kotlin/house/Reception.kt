@@ -45,7 +45,7 @@ internal class Reception(
         val presence = guest.id.presence(node)
         mailroom.send(ClubCommand.Join(presence, guest.fingerprint, guest.nick, pickColor()))
         val answer = mailroom.takeFor(presence)
-        if (answer.isEmpty()) waitingRoom.wait(presence, guest) else admit(guest, answer)
+        if (answer.isEmpty()) waitingRoom.wait(presence, guest) else admit(guest, presence, answer)
     }
 
     /** Passes [event] to the butler of its connection, if it has one still, and checks it out if that ends it. */
@@ -63,7 +63,7 @@ internal class Reception(
             val waiting = waitingRoom.takeOrNull(presence)
             when {
                 butler != null -> butler.bringNews()
-                waiting != null -> admit(waiting, mailroom.takeFor(presence))
+                waiting != null -> admit(waiting, presence, mailroom.takeFor(presence))
                 else -> mailroom.takeFor(presence)
             }
         }
@@ -99,12 +99,11 @@ internal class Reception(
         for (butler in butlers.values.toList()) checkOut(butler, leaveReason)
     }
 
-    private fun admit(guest: Guest, answer: List<ClubEvent>) {
+    private fun admit(guest: Guest, presence: Presence, answer: List<ClubEvent>) {
         val first = answer.first() as? ClubEvent.Answer ?: error(JOIN_ANSWERED_FIRST)
         when (first) {
             is ClubEvent.Welcome -> {
                 guest.log.welcomed(first)
-                val presence = guest.id.presence(node)
                 val butler = butlerOf(guest.id, guest.log, Badge(presence, guest.fingerprint, first.profile))
                 butlers[presence] = butler
                 butler.show(answer)
