@@ -16,7 +16,7 @@ private val LOGIN_STEP_TIMEOUT = 5.seconds
 private const val TURN_PAUSE_MICROSECONDS = 1000u
 
 /** What makes a server of the program's, as its constructor does. */
-internal typealias ServerFactory = (String, String, Int, Int, () -> Duration) -> LibSshServer
+internal typealias ServerFactory = (String, String, Int, List<Int>, () -> Duration) -> LibSshServer
 
 /**
  * The program's own [LibSshServer] listening on a free loopback port with a host key of its own, for the tests of what
@@ -39,12 +39,15 @@ internal class RunningServer(
     /** The sockets whose watched end the server was given to wake on. */
     val wake = SocketPair()
 
+    /** A second pair of sockets the server was given to wake on. */
+    val otherWake = SocketPair()
+
     /** The server under test, listening. */
     val server: LibSshServer
 
     init {
         writeHostKey(hostKeyPath)
-        server = create(port.toString(), hostKeyPath, maxConnections, wake.watched, { now })
+        server = create(port.toString(), hostKeyPath, maxConnections, listOf(wake.watched, otherWake.watched), { now })
         check(server.tryStart()) { "the server could not listen" }
     }
 
@@ -63,6 +66,7 @@ internal class RunningServer(
     fun close() {
         server.stop()
         wake.close()
+        otherWake.close()
         unlink(hostKeyPath)
         rmdir(directory)
     }

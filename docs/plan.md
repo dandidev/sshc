@@ -65,7 +65,8 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 
 ## Open
 
-- Raft itself: node links, snapshots; the log on disk is built (one append-only file, no segments yet).
+- The link between nodes is built as the `link` module, unauthenticated: the nodes' authentication comes first, then the program's use of it; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
+- Raft itself: snapshots; the log on disk is built (one append-only file, no segments yet).
 - How a node notices that it is cut off while no command of its users waits.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.

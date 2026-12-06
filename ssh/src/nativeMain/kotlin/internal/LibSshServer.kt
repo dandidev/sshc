@@ -23,7 +23,7 @@ internal open class LibSshServer(
     port: String,
     hostkey: String,
     private val maxConnections: Int,
-    private val wakeFd: Int,
+    private val wakeFds: List<Int>,
     private val clock: () -> Duration,
 ) : SshServer {
     private val poller = Poller()
@@ -39,7 +39,7 @@ internal open class LibSshServer(
             return false
         }
         watch(acceptor.fd)
-        watch(wakeFd)
+        wakeFds.forEach(::watch)
         return true
     }
 
