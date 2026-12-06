@@ -39,8 +39,19 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - Ours to write: the network between the nodes, the log and the vote on disk, snapshots. An append to send names only where its entries are in our log.
 - Who frees which memory is not told by the header; the upstream `test/lib/cluster.c` shows it. It needs a thin adapter with tests of its own.
 - Tried with 0.22.1 and Kotlin/Native in a throwaway program, three instances in one process with a simulated network and clock: a leader was elected, a command reached all three, another leader took over from a stopped one, and one node alone committed nothing.
-- Not tried: disk, network, snapshots, changes of membership, a restarted node. The release is of 2024-03 and the last commit of 2025-12.
+- The release is of 2024-03 and the last commit of 2025-12.
+- A second throwaway program kept the term, the vote and the log in files and restarted nodes: one node came back from its files and caught up, and a whole cluster that was stopped and started again elected a leader, kept its commands in order and took a new one. Without the log saved, the restarted node couldn't catch up. It rewrote whole files; a real log is appended to and in segments. Still not tried: a write cut short, a damaged file, the network, snapshots, changes of membership.
 - Not chosen: RedisLabs/raft (last commit 2023-06), kraft (no native target), one of our own.
+
+## The log on disk
+
+- Written on the `reactor`, in the round's own rhythm: one `fdatasync` for everything a round has to save, before any message of that round goes out. No thread of its own until a measurement asks for one. The club only gets what is committed, so a slow write delays messages and never lets the club run ahead.
+- If a write takes over 1 s, the server writes a line about it in its log and goes on. It does not give up or stop.
+- Measured with a small program, not with the server, which writes no such log yet: 35 writes of 120 bytes a second, the rate of a round with 100 users, each with `fdatasync`, on one SSD.
+  - On an idle disk: 2 ms usually, 49 ms at worst in a minute.
+  - With another program writing hard to the same disk: 20 ms usually, 4.3 s at worst, and only 392 of the 2100 writes fit in the minute. The disk does one `fsync` after another, so whatever else writes to it is in the way.
+- So on each node the Raft log gets a disk that nothing else writes to; the install notes must say so. A folder or a partition of a shared disk is not enough.
+- To measure later: the real server writing its log, under the 100-user load.
 
 ## Open
 
