@@ -12,8 +12,8 @@ import kotlin.time.Duration
  * line a client was shown into what the ledger knows of it. A client whose connection closed is not expected to get
  * what was on its way to it. Chat thread only.
  *
- * @param names the clients, in the order of the numbers the ledger knows them by.
- * @param nickOf returns the nick the server gave the client, which differs from its name if that was taken.
+ * [names] are the clients, in the order of the numbers the ledger knows them by.
+ * [nickOf] returns the nick the server gave the client, which differs from its name if that was taken.
  */
 internal class Expectations(
     names: List<String>,

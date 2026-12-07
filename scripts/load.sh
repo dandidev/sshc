@@ -3,7 +3,8 @@
 # second. Join from another terminal with the command it prints. At the end, or on Ctrl-C, the bots leave,
 # the server stops, and build/reports/load/<time>/report.html shows the run in charts.
 #
-# usage: scripts/load.sh [--scenario chat] [--max-present 150] [--users 20] [--duration 20m] [--join-window 2m] [--min-gap 1s] [--max-gap 5s] [--seed 1] [--settle-before 2m] [--settle-after 2m] [--stay infinite] [--away 30s] [--abrupt 0]
+# usage: scripts/load.sh [options]: the generator's own options, which build/bin/native/loadReleaseExecutable/load.kexe
+# --help lists with their defaults; the script fills in --nodes, --host-key and --report-dir itself.
 # The port is SSHC_LOAD_PORT, by default 22222. SSHC_LOAD_NODES=3 runs a cluster of three nodes instead of one server,
 # on that port and the two after it, with the bots going round them; each node's Raft log is in the run's folder, and
 # iostat watches the disk that holds it, so that the report shows the writes of the disk. Exits with the generator's

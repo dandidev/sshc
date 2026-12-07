@@ -1,6 +1,6 @@
 # Load run
 
-A release server and bots on this machine: `./scripts/load.sh [--users 60]`, then join with `ssh -T -p 22222 <name>@127.0.0.1`. The report is in `build/reports/load/<time>/`; exit 0 means every message arrived and the server gave back its files and threads.
+A release server and bots on this machine: `./scripts/load.sh [--users 60]`, then join with `ssh -T -p 22222 <name>@127.0.0.1`. The options are the generator's, each with its default: `build/bin/native/loadReleaseExecutable/load.kexe --help` lists them, from one list in `LoadOptions.kt`; a new chart of the report is a column in `REPORT_COLUMNS` (`RunReport.kt`) and a chart in `scripts/load-report.html` that names it. The report is in `build/reports/load/<time>/`; exit 0 means every message arrived and the server gave back its files and threads.
 
 ## Three nodes
 

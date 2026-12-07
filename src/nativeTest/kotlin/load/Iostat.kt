@@ -9,18 +9,17 @@ private const val UTILIZATION = "%util"
 
 /**
  * One second of the disk that holds the Raft logs, as `iostat -x` reports it.
- *
- * @property writesPerSecond writes the device completed per second.
- * @property writeMillis how long a write took on average, in ms, from the request to its end.
- * @property flushesPerSecond flushes the device completed per second, or null if this `iostat` doesn't tell.
- * @property flushMillis how long a flush took on average, in ms, or null if this `iostat` doesn't tell.
- * @property utilPercent the share of the second that the device was busy.
  */
 internal data class DiskRow(
+    /** Writes the device completed per second. */
     val writesPerSecond: Double,
+    /** The average time of a write, in ms, from the request to its end. */
     val writeMillis: Double,
+    /** Flushes the device completed per second, or null if this `iostat` doesn't tell. */
     val flushesPerSecond: Double?,
+    /** The average time of a flush, in ms, or null if this `iostat` doesn't tell. */
     val flushMillis: Double?,
+    /** The share of the second that the device was busy. */
     val utilPercent: Double?,
 )
 

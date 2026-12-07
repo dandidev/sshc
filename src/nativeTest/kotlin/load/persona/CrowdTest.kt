@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.load.persona
 
 import io.github.dandidev.sshc.load.LoadConfig
 import io.github.dandidev.sshc.load.Role
+import io.github.dandidev.sshc.load.RoleMix
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.random.Random
 import kotlin.test.Test
@@ -44,9 +45,9 @@ class CrowdTest {
 
     @Test
     fun `talkers and occasional bots say lines and the others only read`() {
-        val speakers = (0 until config.users).filter { config.roleOf(it) == Role.TALKER || config.roleOf(it) == Role.OCCASIONAL }
+        val speakers = (0 until config.users).filter { RoleMix(config.users).roleOf(it) == Role.TALKER || RoleMix(config.users).roleOf(it) == Role.OCCASIONAL }
         assertTrue(speakers.any { bot -> scenario.scripts[bot].steps.any { it is Step.Say } })
-        for (bot in (0 until config.users).filter { config.roleOf(it) == Role.READER }) {
+        for (bot in (0 until config.users).filter { RoleMix(config.users).roleOf(it) == Role.READER }) {
             assertTrue(scenario.scripts[bot].steps.none { it is Step.Say }, "reader $bot")
         }
     }

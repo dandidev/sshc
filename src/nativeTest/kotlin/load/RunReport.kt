@@ -24,26 +24,25 @@ internal fun LatencyHistogram.summarize() =
 
 /**
  * One second of a run, as the live line shows it and the report draws it.
- *
- * @property second seconds since the start.
- * @property messages messages sent in the room so far.
- * @property messagesPerMinute messages sent in the last minute.
- * @property latency the latency of what arrived in the last minute.
- * @property server the server, as one process or the nodes of a cluster together, or null if it couldn't be read.
- * @property nodes each node of the server alone, one for a run on a single node, null for one that couldn't be read.
- * @property disk the disk of the Raft logs this second, or null if it wasn't watched.
- * @property generator the load generator's own process.
  */
 internal data class StatusRow(
+    /** Seconds since the start. */
     val second: Int,
     val botsPresent: Int,
     val bots: Int,
+    /** Messages sent in the room so far. */
     val messages: Long,
+    /** Messages sent in the last minute. */
     val messagesPerMinute: Int,
+    /** The latency of what arrived in the last minute. */
     val latency: LatencySummary,
+    /** The server, as one process or the nodes of a cluster together, or null if it couldn't be read. */
     val server: ProcessSample?,
+    /** Each node of the server alone, one for a run on a single node, null for one that couldn't be read. */
     val nodes: List<ProcessSample?> = emptyList(),
+    /** The load generator's own process. */
     val generator: ProcessSample?,
+    /** The disk of the Raft logs this second, or null if it wasn't watched. */
     val disk: DiskRow? = null,
 )
 
@@ -123,7 +122,8 @@ private const val TOP_MISSING = 5
 private fun RunSummary.missingLines(): List<String> {
     if (delivery.missing == 0L) return emptyList()
     val breakdown = missingBreakdown
-    fun botOf(number: Int) = "bot-$number ${config.roleOf(number).name.lowercase()}"
+    val roles = RoleMix(config.users)
+    fun botOf(number: Int) = "bot-$number ${roles.roleOf(number).name.lowercase()}"
     val receivers = breakdown.byReceiver.take(TOP_MISSING).joinToString("; ") { gap ->
         val shape = if (gap.isOneBlock) "one block" else "scattered"
         val present = presentAt[gap.receiver]?.let { ", in from ${clockOf(it.inWholeSeconds.toInt())}" }.orEmpty()
@@ -144,6 +144,7 @@ private fun RunSummary.missingLines(): List<String> {
 /** The data of the report page, as the script `report.html` loads: `window.SSHC_LOAD = {...};`. */
 internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String = buildString {
     append("window.SSHC_LOAD = {\"summary\":{")
+    val roles = RoleMix(summary.config.users)
     with(summary) {
         append(listOf(
             "users" to json(config.users),
@@ -151,9 +152,9 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "joinWindowSeconds" to json(config.joinWindow.inWholeSeconds),
             "minGapSeconds" to json(config.minGap.toDouble(DurationUnit.SECONDS)),
             "maxGapSeconds" to json(config.maxGap.toDouble(DurationUnit.SECONDS)),
-            "talkers" to json(config.talkers),
-            "occasionals" to json(config.occasionals),
-            "readers" to json(config.readers),
+            "talkers" to json(roles.talkers),
+            "occasionals" to json(roles.occasionals),
+            "readers" to json(roles.readers),
             "seed" to json(config.seed),
             "scenario" to json(scenario),
             "joined" to json(joined),
@@ -190,31 +191,40 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
         ).joinToString(",") { (name, value) -> "${json(name)}:$value" })
     }
     append("},\"rows\":[")
-    append(rows.joinToString(",") { row ->
-        listOf(
-            json(row.second), json(row.botsPresent), json(row.messages), json(row.messagesPerMinute),
-            json(row.latency.p50?.toDouble(DurationUnit.MILLISECONDS)),
-            json(row.latency.p95?.toDouble(DurationUnit.MILLISECONDS)),
-            json(row.server?.cpuPercent), json(row.server?.busiestThreadCpuPercent),
-            json(row.server?.residentKib?.let { it / KIB_PER_MIB }), json(row.generator?.cpuPercent),
-            json(row.server?.openFiles), json(row.server?.threads),
-            json(row.server?.voluntarySwitchesPerSecond), json(row.server?.involuntarySwitchesPerSecond),
-            json(row.disk?.writesPerSecond), json(row.disk?.writeMillis),
-            json(row.disk?.flushesPerSecond), json(row.disk?.flushMillis), json(row.disk?.utilPercent),
-            row.nodes.joinToString(",", "[", "]") { json(it?.cpuPercent) },
-            row.nodes.joinToString(",", "[", "]") { json(it?.residentKib?.let { kib -> kib / KIB_PER_MIB }) },
-        ).joinToString(",", "[", "]")
-    })
+    append(rows.joinToString(",") { row -> REPORT_COLUMNS.joinToString(",", "{", "}") { "${json(it.name)}:${it.valueOf(row)}" } })
     append("]};\n")
 }
 
-/** The columns of each row in the report data, in order; the last two hold a number for each node. */
-internal val REPORT_ROW_COLUMNS = listOf(
-    "second", "botsPresent", "messages", "messagesPerMinute", "p50Ms", "p95Ms",
-    "serverCpu", "serverThreadCpu", "serverRssMib", "generatorCpu",
-    "serverOpenFiles", "serverThreads", "serverWakeups", "serverPreemptions",
-    "diskWritesPerSecond", "diskWriteMs", "diskFlushesPerSecond", "diskFlushMs", "diskUtil",
-    "nodeCpu", "nodeRssMib",
+/** A column of the report's rows: its [name], which the page reads it by, and its value in a row, as JSON. */
+internal class ReportColumn(val name: String, val valueOf: (StatusRow) -> String)
+
+private fun column(name: String, valueOf: (StatusRow) -> Double?) = ReportColumn(name) { json(valueOf(it)) }
+
+private fun millis(value: Duration?) = value?.toDouble(DurationUnit.MILLISECONDS)
+
+/** The columns of each row of the report data; a new one is a new entry here and a chart of `report.html` that names it. */
+internal val REPORT_COLUMNS: List<ReportColumn> = listOf(
+    ReportColumn("second") { json(it.second) },
+    ReportColumn("botsPresent") { json(it.botsPresent) },
+    ReportColumn("messages") { json(it.messages) },
+    ReportColumn("messagesPerMinute") { json(it.messagesPerMinute) },
+    column("p50Ms") { millis(it.latency.p50) },
+    column("p95Ms") { millis(it.latency.p95) },
+    column("serverCpu") { it.server?.cpuPercent },
+    column("serverThreadCpu") { it.server?.busiestThreadCpuPercent },
+    column("serverRssMib") { it.server?.residentKib?.let { kib -> kib / KIB_PER_MIB } },
+    column("generatorCpu") { it.generator?.cpuPercent },
+    ReportColumn("serverOpenFiles") { json(it.server?.openFiles) },
+    ReportColumn("serverThreads") { json(it.server?.threads) },
+    column("serverWakeups") { it.server?.voluntarySwitchesPerSecond },
+    column("serverPreemptions") { it.server?.involuntarySwitchesPerSecond },
+    column("diskWritesPerSecond") { it.disk?.writesPerSecond },
+    column("diskWriteMs") { it.disk?.writeMillis },
+    column("diskFlushesPerSecond") { it.disk?.flushesPerSecond },
+    column("diskFlushMs") { it.disk?.flushMillis },
+    column("diskUtil") { it.disk?.utilPercent },
+    ReportColumn("nodeCpu") { row -> row.nodes.joinToString(",", "[", "]") { json(it?.cpuPercent) } },
+    ReportColumn("nodeRssMib") { row -> row.nodes.joinToString(",", "[", "]") { json(it?.residentKib?.let { kib -> kib / KIB_PER_MIB }) } },
 )
 
 private fun json(value: Int) = value.toString()

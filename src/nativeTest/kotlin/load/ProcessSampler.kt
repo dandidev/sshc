@@ -28,25 +28,29 @@ private const val PERCENT = 100.0
 
 /**
  * One moment of a process. The CPU shares are null in the first sample, which has nothing to compare to.
- *
- * @property cpuPercent the CPU the whole process used since the last sample, where 100 is one core.
- * @property busiestThreadCpuPercent the same for its busiest thread: for the server normally the reactor,
- * which can be full while the process looks idle on a machine with many cores.
- * @property residentKib the memory the process holds, in KiB.
- * @property openFiles how many files and sockets the process has open: about one per connection, plus a few.
- * @property threads how many threads the process has.
- * @property voluntarySwitchesPerSecond how often its threads gave up the CPU by themselves, to wait, per second: for
- * the reactor this is how often it went to sleep and was woken, so a loop that wakes without need shows here.
- * @property involuntarySwitchesPerSecond how often the kernel took the CPU from its threads, per second: high when
- * the process wants more CPU than it has.
  */
 internal data class ProcessSample(
+    /** The CPU the whole process used since the last sample, where 100 is one core. */
     val cpuPercent: Double?,
+    /**
+     * The same for its busiest thread: for the server normally the reactor, which can be full while the process looks
+     * idle on a machine with many cores.
+     */
     val busiestThreadCpuPercent: Double?,
+    /** The memory the process holds, in KiB. */
     val residentKib: Long,
+    /** The number of files and sockets the process has open: about one per connection, plus a few. */
     val openFiles: Int = 0,
+    /** The number of threads the process has. */
     val threads: Int = 0,
+    /**
+     * The times a second its threads gave up the CPU by themselves, to wait: for the reactor this is how often it
+     * went to sleep and was woken, so a loop that wakes without need shows here.
+     */
     val voluntarySwitchesPerSecond: Double? = null,
+    /**
+     * The times a second the kernel took the CPU from its threads: high when the process wants more CPU than it has.
+     */
     val involuntarySwitchesPerSecond: Double? = null,
 )
 
@@ -58,7 +62,7 @@ private data class ThreadFigures(val ticks: Long, val voluntarySwitches: Long, v
  * The load run shows these numbers live beside the chat's own, so it reads them itself rather than
  * merging the output of another program. [procRoot] lets tests use files of their own.
  *
- * @param ticksPerSecond the kernel's clock ticks per second, in which CPU time is counted (`_SC_CLK_TCK`).
+ * [ticksPerSecond] is the kernel's clock ticks per second, in which CPU time is counted (`_SC_CLK_TCK`).
  */
 internal class ProcessSampler(private val pid: Int, private val ticksPerSecond: Long, private val procRoot: String = "/proc") {
     private var lastAt: Duration? = null

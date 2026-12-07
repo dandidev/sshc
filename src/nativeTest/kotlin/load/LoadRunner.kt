@@ -4,7 +4,6 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.load.client.ClientEvent
-import io.github.dandidev.sshc.load.client.FailureKind
 import io.github.dandidev.sshc.load.client.QUIT_WAIT
 import io.github.dandidev.sshc.load.client.SimulatedClient
 import io.github.dandidev.sshc.load.client.WritePacer
@@ -26,7 +25,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 private const val POLL_WAIT_MS = 10
-private const val SECONDS_IN_A_MINUTE = 60
 private val ROW_STEP = 1.seconds
 
 // How long after the end of the chat the bots wait for messages still on their way before they quit.
@@ -37,13 +35,13 @@ private val DRAIN = 5.seconds
  * and the loop and nothing else: each client's script is stepped by a [SimulatedClient], the logins are done by the
  * [Connector] on a thread of its own, and what should arrive is worked out by the [Expectations]. Run once.
  *
- * @param connect logs in the client of the given name from the given source address and returns its connection. The
- * caller owns what it returns.
- * @param serverSampler measures the server, which is one process or the nodes of a cluster, if they can be read.
- * @param generatorSampler measures this process.
- * @param isStopRequested says whether someone asked to stop the run early.
- * @param onRow receives a row for each second of the run.
- * @param scenario the clients and what each does; the clients are numbered in its order.
+ * [connect] logs in the client of the given name from the given source address and returns its connection. The caller
+ * owns what it returns.
+ * [serverSampler] measures the server, which is one process or the nodes of a cluster, if they can be read.
+ * [generatorSampler] measures this process.
+ * [isStopRequested] says whether someone asked to stop the run early.
+ * [onRow] receives a row for each second of the run.
+ * [scenario] holds the clients and what each does; the clients are numbered in its order.
  */
 internal class LoadRunner(
     private val config: LoadConfig,
@@ -67,7 +65,7 @@ internal class LoadRunner(
         SimulatedClient(
             script,
             WritePacer(MIN_WRITE_INTERVAL),
-            requestLogin = { connector.request(script.name, config.sourceOf(number)) },
+            requestLogin = { connector.request(script.name, botSourceOf(number)) },
             onEvent = ::onClientEvent,
             mayQuit = ::mayQuit,
         )
@@ -76,18 +74,7 @@ internal class LoadRunner(
     private val loadClients = arrayOfNulls<LoadClient>(names.size) // the connection each client has now
     private val openedClients = mutableListOf<LoadClient>() // every connection that was opened, to close those still open
     private val touched = mutableSetOf<Int>() // the clients that did something since their output was last read
-    private val latency = LatencyHistogram()
-    // The last minute, one slot a second: what the live line shows.
-    private val minuteLatency = List(SECONDS_IN_A_MINUTE) { LatencyHistogram() }
-    private val minuteSent = IntArray(SECONDS_IN_A_MINUTE)
-
-    private val presentAt = mutableMapOf<Int, Duration>()
-    private val joinedClients = mutableSetOf<Int>()
-    private var visits = 0
-    private var failedLogins = 0
-    private var firstLoginFailure: String? = null
-    private var lostConnections = 0
-    private var firstLostConnection: String? = null
+    private val tally = RunTally()
     private var second = 0
     // The server before the bots came, and in the end after they quit, for the check of what it gave back.
     private var serverBefore: ProcessSample? = null
@@ -117,21 +104,21 @@ internal class LoadRunner(
         openedClients.filter { it.isConnected }.forEach { it.close() } // only those still open: another's closed socket may have its number now
         return RunSummary(
             config = config,
-            joined = joinedClients.size,
-            failedLogins = failedLogins,
-            firstLoginFailure = firstLoginFailure,
-            lostConnections = lostConnections,
+            joined = tally.joined,
+            failedLogins = tally.failedLogins,
+            firstLoginFailure = tally.firstLoginFailure,
+            lostConnections = tally.lostConnections,
             delivery = ledger.stats(),
-            latency = latency.summarize(),
+            latency = tally.latency(),
             ranFor = ranFor,
             isFinished = isFinished,
             missingBreakdown = ledger.missingBreakdown(),
-            presentAt = presentAt.toMap(),
+            presentAt = tally.joinTimes,
             duplicateSamples = ledger.duplicateSamples(),
             resources = resourceCheckOrNull(),
             bots = names.size,
-            visits = visits,
-            firstLostConnection = firstLostConnection,
+            visits = tally.visits,
+            firstLostConnection = tally.firstLostConnection,
             scenario = scenarioName,
         )
     }
@@ -145,25 +132,7 @@ internal class LoadRunner(
         expectations.onEvent(event)
         val number = numberOf.getValue(event.client)
         touched += number
-        when (event) {
-            is ClientEvent.Joined -> {
-                presentAt[number] = clock()
-                joinedClients += number
-                visits++
-            }
-            is ClientEvent.Said -> minuteSent[second % SECONDS_IN_A_MINUTE]++
-            is ClientEvent.Failed -> when (event.kind) {
-                FailureKind.LOGIN, FailureKind.WELCOME -> {
-                    failedLogins++
-                    if (firstLoginFailure == null) firstLoginFailure = event.reason
-                }
-                FailureKind.LOST, FailureKind.QUIT -> {
-                    lostConnections++
-                    if (firstLostConnection == null) firstLostConnection = "${event.client} at ${clock().inWholeSeconds} s: ${event.reason}"
-                }
-            }
-            is ClientEvent.Left, is ClientEvent.Closed -> {}
-        }
+        tally.record(number, event, clock())
     }
 
     private fun takeOutcomes() {
@@ -208,15 +177,11 @@ internal class LoadRunner(
 
     private fun receiveFrom(client: LoadClient) {
         client.receiveAvailable { line ->
-            expectations.onLine(names[client.number], line)?.let {
-                latency.record(it)
-                minuteLatency[second % SECONDS_IN_A_MINUTE].record(it)
-            }
+            expectations.onLine(names[client.number], line)?.let(tally::recordLatency)
         }
     }
 
     private fun emitRow() {
-        val lastMinute = LatencyHistogram().apply { minuteLatency.forEach(::addAll) }
         val now = clock()
         val servers = serverSampler?.sampleOrNull(now)
         val server = servers?.total
@@ -228,15 +193,14 @@ internal class LoadRunner(
                 botsPresent = loadClients.count { it?.isPresent == true },
                 bots = names.size,
                 messages = expectations.messageCount.toLong(),
-                messagesPerMinute = minuteSent.sum(),
-                latency = lastMinute.summarize(),
+                messagesPerMinute = tally.sentInLastMinute(),
+                latency = tally.lastMinuteLatency(),
                 server = server,
                 nodes = servers?.nodes.orEmpty(),
                 generator = generatorSampler?.sampleOrNull(now),
             ),
         )
-        minuteSent[second % SECONDS_IN_A_MINUTE] = 0
-        minuteLatency[second % SECONDS_IN_A_MINUTE].reset()
+        tally.endSecond()
     }
 
     // After a stop every client that is still connected leaves as a user would, and the server closes each connection.
