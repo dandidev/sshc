@@ -26,7 +26,7 @@ Time is a `Duration` on the caller's monotonic clock; the module never reads a c
 
 ## The disk
 
-`RaftStorage` (a contract in `RaftApi.kt`, `DiskStorage` inside) keeps the log in one directory per node: `state` (term and vote, replaced whole through a rename) and `log` (a header with the format version, then a record for each entry: length, CRC-32, body). `load()` is called once at the start; `write()` before anything of an update is sent, and it returns once the data is on the disk (`fdatasync`). A write over `slowAfter` (1 s) is told to a callback, which only logs. Writing from an earlier index cuts the file there first.
+`RaftStorage` (a contract in `RaftApi.kt`, `DiskStorage` inside) keeps the log in one directory per node: `state` (term and vote, replaced whole through a rename) and `log` (a header with the format version, then a record for each entry: length, CRC-32, body). An entry's body is its term, the code of its kind (0 a command, 1 the configuration, 2 a barrier; the codes never change) and its bytes, the same as in a message between the nodes. `load()` is called once at the start; `write()` before anything of an update is sent, and it returns once the data is on the disk (`fdatasync`). A write over `slowAfter` (1 s) is told to a callback, which only logs. Writing from an earlier index cuts the file there first.
 
 At the start a last record that was cut short or fails its CRC is cut off, as only a tear can end a log; one that fails in the middle, a damaged state file, a log without a state file, a log of another version, or a gap in the entries is a `StorageException`, and the program must not go on after it.
 

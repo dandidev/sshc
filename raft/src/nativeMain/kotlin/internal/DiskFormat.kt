@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.raft.internal
 
-import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
 import io.github.dandidev.sshc.raft.NodeId
 
@@ -55,11 +54,7 @@ internal val LOG_HEADER_BYTES = logHeader().size
 
 /** Returns [entry] as a record: the length of its body, the body's checksum, then the body. */
 internal fun encodeRecord(entry: LogEntry): ByteArray {
-    val body = ByteWriter().apply {
-        long(entry.term)
-        byte(entry.kind.ordinal)
-        bytes(entry.bytes)
-    }.toByteArray()
+    val body = ByteWriter().apply { entry(entry) }.toByteArray()
     return ByteWriter().apply {
         int(body.size)
         int(Crc32.of(body))
@@ -69,10 +64,8 @@ internal fun encodeRecord(entry: LogEntry): ByteArray {
 /** Returns the entry that the record [body] holds, or null if it is damaged. */
 internal fun decodeEntryOrNull(body: ByteArray): LogEntry? = try {
     val reader = ByteReader(body)
-    val term = reader.long()
-    val kind = EntryKind.entries.getOrNull(reader.byte())
-    val bytes = reader.bytes()
-    if (kind == null || term < 0 || reader.left != 0) null else LogEntry(term, kind, bytes)
+    val entry = reader.entry()
+    if (reader.left != 0) null else entry
 } catch (_: DamagedBytes) {
     null
 }

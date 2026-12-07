@@ -8,10 +8,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private const val MIN_PORT = 1
-private const val MAX_PORT = 65535
-private const val IPV4_PARTS = 4
-private const val MAX_IPV4_PART = 255
 private const val PEER_PREFIX = "peer."
 private const val COMMENT_MARK = '#'
 
@@ -47,7 +43,7 @@ internal class ClusterConfig private constructor(
         fun parseOrNull(text: String, readFile: (String) -> ByteArray?, note: (String) -> Unit): ClusterConfig? {
             val values = readValuesOrNull(text, note) ?: return null
             val node = values.remove("node")?.let(::numberOrNull)?.takeIf { it > 0 } ?: return fail(note, "node must be a number above 0")
-            val listenOn = values.remove("listen")?.let(::addressOrNull) ?: return fail(note, "listen must be an IPv4 address and a port, as 127.0.0.1:7001")
+            val listenOn = values.remove("listen")?.let(NodeAddress::ofOrNull) ?: return fail(note, "listen must be an IPv4 address and a port, as 127.0.0.1:7001")
             val keyFile = values.remove("key-file") ?: return fail(note, "key-file is missing")
             val logDirectory = values.remove("log-dir") ?: return fail(note, "log-dir is missing")
             val heartbeat = values.remove("heartbeat")
@@ -60,7 +56,7 @@ internal class ClusterConfig private constructor(
             for ((name, value) in values.toMap()) {
                 val number = name.removePrefix(PEER_PREFIX).takeIf { name.startsWith(PEER_PREFIX) }?.let(::numberOrNull)?.takeIf { it > 0 }
                     ?: return fail(note, "unknown name $name")
-                peers[number] = addressOrNull(value) ?: return fail(note, "$name must be an IPv4 address and a port")
+                peers[number] = NodeAddress.ofOrNull(value) ?: return fail(note, "$name must be an IPv4 address and a port")
             }
             if (peers.isEmpty()) return fail(note, "there is no peer.<number>")
             if (node in peers) return fail(note, "peer.$node is this node")
@@ -89,13 +85,5 @@ internal class ClusterConfig private constructor(
 
         private fun durationOrNull(text: String, range: ClosedRange<Duration>): Duration? =
             Duration.parseOrNull(text)?.takeIf { it in range }
-
-        private fun addressOrNull(text: String): NodeAddress? {
-            val host = text.substringBeforeLast(':', "")
-            val port = text.substringAfterLast(':', "").toIntOrNull()?.takeIf { it in MIN_PORT..MAX_PORT } ?: return null
-            val parts = host.split('.')
-            val isIpv4 = parts.size == IPV4_PARTS && parts.all { part -> part.all(Char::isDigit) && part.toIntOrNull()?.let { it <= MAX_IPV4_PART } == true }
-            return if (isIpv4) NodeAddress(host, port) else null
-        }
     }
 }

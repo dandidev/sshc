@@ -41,7 +41,7 @@ internal class TcpNodeLink(
     fun tryStart(listenOn: NodeAddress): Boolean {
         val fd = listenOrNull(listenOn)
         if (fd == null) {
-            note("cannot listen for the other nodes on ${listenOn.host}:${listenOn.port}")
+            note("cannot listen for the other nodes on $listenOn")
             Cipher.wipe(clusterKey)
             epoll.close()
             return false
@@ -57,8 +57,7 @@ internal class TcpNodeLink(
             note("a packet for node $node is too long to send, and is dropped")
             return
         }
-        if (peer.enqueue(bytes, settings.maxQueuedBytes) && !peer.isDropping) {
-            peer.isDropping = true
+        if (peer.enqueue(bytes, settings.maxQueuedBytes)) {
             note("node $node is not taking what is sent to it: the oldest packets are dropped")
         }
     }
@@ -99,7 +98,7 @@ internal class TcpNodeLink(
     override fun close() {
         peers.values.forEach { peer ->
             peer.fd?.let(::closeSocket)
-            peer.disconnect()
+            peer.disconnect(retryAt = Duration.INFINITE)
         }
         strangers.keys.forEach(::closeSocket)
         if (listening >= 0) closeSocket(listening)
@@ -110,14 +109,12 @@ internal class TcpNodeLink(
     private fun startDialing(peer: Peer, now: Duration) {
         val fd = startConnectingOrNull(peer.address)
         if (fd == null) {
-            peer.retryAt = now + settings.reconnectAfter
+            peer.dialAgainAt(now + settings.reconnectAfter)
             return
         }
-        peer.connect(fd, Phase.CONNECTING, now, greetWith = ByteArray(0))
+        peer.dial(fd, now)
         peerByFd[fd] = peer
-        // Writable is when the connection is made; once it is, write() takes this away again when nothing waits.
-        epoll.add(fd, forWriting = true)
-        peer.watchesWriting = true
+        epoll.add(fd, forWriting = peer.watchesWriting)
     }
 
     private fun write(peer: Peer) {
@@ -128,7 +125,7 @@ internal class TcpNodeLink(
         val wants = peer.hasToWrite
         if (wants != peer.watchesWriting) {
             epoll.change(checkNotNull(peer.fd), wants)
-            peer.watchesWriting = wants
+            peer.watchWriting(wants)
         }
     }
 
@@ -167,9 +164,7 @@ internal class TcpNodeLink(
         val dialerNumber = greeting.copyOfRange(NODE_NUMBER_BYTES, GREETING_BYTES)
         val ownNumber = Cipher.randomBytes(NONCE_BYTES)
         val session = Session.of(clusterKey, node, self, dialerNumber, ownNumber, isDialer = false)
-        peer.connect(stranger.fd, Phase.AWAITING_PROOF, now, greetWith = encodeFrame(ownNumber) + encodeFrame(session.seal(ByteArray(0))))
-        peer.session = session
-        peer.reader = stranger.reader
+        peer.accept(stranger.fd, now, stranger.reader, session, greeting = encodeFrame(ownNumber) + encodeFrame(session.seal(ByteArray(0))))
         peerByFd[stranger.fd] = peer
         takeFrames(peer, frames.drop(1), received)
     }
@@ -182,10 +177,8 @@ internal class TcpNodeLink(
                 lose(peer, null)
                 return
             }
-            peer.ownNumber = Cipher.randomBytes(NONCE_BYTES)
-            peer.greetAlso(encodeFrame(self.toNodeBytes() + peer.ownNumber))
-            peer.phase = Phase.AWAITING_NUMBER
-            peer.since = now
+            val ownNumber = Cipher.randomBytes(NONCE_BYTES)
+            peer.sendNumber(ownNumber, encodeFrame(self.toNodeBytes() + ownNumber), now)
             return
         }
         if (!ready.isReadable && !ready.hasFailed) return
@@ -222,9 +215,7 @@ internal class TcpNodeLink(
             return
         }
         val session = Session.of(clusterKey, self, peer.node, peer.ownNumber, number, isDialer = true)
-        peer.session = session
-        peer.greetAlso(encodeFrame(session.seal(ByteArray(0))))
-        peer.phase = Phase.AWAITING_PROOF
+        peer.takeKeys(session, encodeFrame(session.seal(ByteArray(0))))
     }
 
     private fun takeProof(peer: Peer, proof: ByteArray) {
@@ -233,7 +224,7 @@ internal class TcpNodeLink(
             lose(peer, "did not prove the cluster's key: closed the link to")
             return
         }
-        peer.phase = Phase.UP
+        peer.prove()
         note("the link to node ${peer.node} is up")
     }
 
@@ -246,8 +237,7 @@ internal class TcpNodeLink(
         peerByFd.remove(fd)
         if (reason != null) note("$reason node ${peer.node}")
         if (wasUp) note("the link to node ${peer.node} is down")
-        peer.disconnect()
-        if (peer.dials) peer.retryAt = clock() + settings.reconnectAfter
+        peer.disconnect(retryAt = clock() + settings.reconnectAfter)
     }
 
     private fun dropStranger(stranger: Stranger, reason: String?) {

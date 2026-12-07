@@ -23,8 +23,8 @@ internal enum class Phase {
 
 /**
  * Another node of the cluster as the link knows it: its [address], whether this node [dials] it, the packets that
- * wait to go to it, and its connection if there is one. The packets stay when a connection is lost, as the next one
- * sends them. Reactor thread only.
+ * wait to go to it, and its connection if there is one, which goes from phase to phase only by its own methods. The
+ * packets stay when a connection is lost, as the next one sends them. Reactor thread only.
  */
 internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean) {
     /** The socket of the connection, or null if there is none. */
@@ -33,27 +33,34 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
 
     /** How far the connection is. */
     var phase = Phase.NONE
+        private set
 
     /** When the connection began, or its phase last changed before it was up, for the time a greeting may take. */
     var since: Duration = Duration.ZERO
+        private set
 
     /** The number this node drew for the connection it dialed, until the session is made. */
     var ownNumber = ByteArray(0)
+        private set
 
     /** The keys of the connection, once the numbers are exchanged. */
     var session: Session? = null
+        private set
 
-    /** Whether epoll is told to wake for the socket's being writable. */
+    /** Whether epoll is to wake for the socket's being writable, as the link last told it. */
     var watchesWriting = false
-
-    /** Whether packets are being dropped for the queue's limit, so that this is noted once. */
-    var isDropping = false
+        private set
 
     /** The packets of what arrives on the connection, cut. */
     var reader = FrameReader()
+        private set
 
-    /** When a lost connection that is dialed is dialed again. */
+    /** When a connection that this node dials is dialed next. */
     var retryAt: Duration = Duration.ZERO
+        private set
+
+    // Whether packets are being dropped for the queue's limit, so that this is told once.
+    private var isDropping = false
 
     // What goes before the queue on a connection: the numbers and proofs, already framed.
     private var greeting = ByteArray(0)
@@ -68,29 +75,70 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
     /** Whether anything waits to be written: the greeting, or once the connection is up, the queue. */
     val hasToWrite: Boolean get() = greetingSent < greeting.size || (phase == Phase.UP && queue.isNotEmpty())
 
-    /** Starts a connection on [socket] in [startPhase] at [now], with [greetWith] to go first. */
-    fun connect(socket: Int, startPhase: Phase, now: Duration, greetWith: ByteArray) {
-        forget()
-        fd = socket
-        phase = startPhase
+    /**
+     * Starts the connection this node dialed on [socket] at [now]; it is to be watched for writing, which tells when
+     * it is made.
+     */
+    fun dial(socket: Int, now: Duration) {
+        start(socket, Phase.CONNECTING, now)
+        watchesWriting = true
+    }
+
+    /**
+     * Takes the made connection further at [now]: this node's number [own], which it drew, goes out in [greeting],
+     * and the other end's is awaited.
+     */
+    fun sendNumber(own: ByteArray, greeting: ByteArray, now: Duration) {
+        ownNumber = own
+        this.greeting += greeting
+        phase = Phase.AWAITING_NUMBER
         since = now
-        greeting = greetWith
     }
 
-    /** Adds [more], already framed, to what goes before the queue. */
-    fun greetAlso(more: ByteArray) {
-        greeting += more
+    /** Takes the other end's number: the keys are [made], and [proof] goes out; the other end's proof is awaited. */
+    fun takeKeys(made: Session, proof: ByteArray) {
+        session = made
+        greeting += proof
+        phase = Phase.AWAITING_PROOF
     }
 
-    /** Forgets the connection, wiping its keys and keeping the queue. */
-    fun disconnect() {
+    /**
+     * Starts the connection that the node dialed to this one on [socket] at [now], whose first bytes [read] has cut
+     * already: the keys are [made], and [greeting], this node's number and proof, goes out; the other end's proof is
+     * awaited.
+     */
+    fun accept(socket: Int, now: Duration, read: FrameReader, made: Session, greeting: ByteArray) {
+        start(socket, Phase.AWAITING_PROOF, now)
+        reader = read
+        session = made
+        this.greeting = greeting
+    }
+
+    /** Marks the connection up: the other end has proved the key, and packets go. */
+    fun prove() {
+        phase = Phase.UP
+    }
+
+    /** Notes whether epoll is told to wake for the socket's being writable. */
+    fun watchWriting(wants: Boolean) {
+        watchesWriting = wants
+    }
+
+    /** Forgets the connection, wiping its keys and keeping the queue; one this node dials is dialed again at [retryAt]. */
+    fun disconnect(retryAt: Duration) {
         forget()
         fd = null
+        if (dials) this.retryAt = retryAt
+    }
+
+    /** Puts off the next dial to [retryAt], as this one couldn't start. */
+    fun dialAgainAt(retryAt: Duration) {
+        this.retryAt = retryAt
     }
 
     /**
      * Queues [packet], and drops the oldest packets, but never the newest nor one that has begun to go out, while the
-     * queue holds more than [maxBytes]; returns whether it dropped any.
+     * queue holds more than [maxBytes]; returns whether it began to drop, which is once until the queue is empty again.
      */
     fun enqueue(packet: ByteArray, maxBytes: Int): Boolean {
         queue.addLast(packet)
@@ -102,7 +150,9 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
             queuedBytes -= queue.removeAt(index).size
             dropped = true
         }
-        return dropped
+        if (!dropped || isDropping) return false
+        isDropping = true
+        return true
     }
 
     /** Writes as much of the greeting and, once up, the queue as the socket takes; returns false if the socket failed. */
@@ -126,6 +176,13 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
         }
         if (queue.isEmpty()) isDropping = false
         return true
+    }
+
+    private fun start(socket: Int, startPhase: Phase, now: Duration) {
+        forget()
+        fd = socket
+        phase = startPhase
+        since = now
     }
 
     private fun forget() {

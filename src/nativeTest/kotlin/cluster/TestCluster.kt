@@ -89,7 +89,6 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
         val node = ReplicatedClub(
             node = id,
             run = run,
-            peers = ports.keys.filter { it != id },
             raft = RaftNode.create(NodeId(id), ports.keys.map(::NodeId), seed = id.toInt() + 100 * (++starts)),
             storage = RaftStorage.open("$directory/$id") { notes.getOrPut(id) { mutableListOf() } += "slow write $it" },
             link = link,
@@ -97,8 +96,8 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
             reservedFirst = '*',
             clock = { now },
             note = { notes.getOrPut(id) { mutableListOf() } += it },
+            silenceWatch = SilenceWatch(ports.keys.filter { it != id }, silence, clock = { now }),
             maxWaitingCommands = maxWaitingCommands,
-            silence = silence,
         )
         running[id] = node
         clubs[id] = inner
@@ -147,7 +146,7 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
 
     private var starts = 0
 
-    private fun address(id: Long) = NodeAddress("127.0.0.1", checkNotNull(ports[id]))
+    private fun address(id: Long) = checkNotNull(NodeAddress.ofOrNull("127.0.0.1:${checkNotNull(ports[id])}"))
 }
 
 /** Returns a new directory under /tmp, which the caller removes. */

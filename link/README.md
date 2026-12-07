@@ -14,6 +14,8 @@ The way bytes go between the nodes of the club over TCP, proved and sealed with 
 | `timeUntilDue()` | how long until a connection is to be dialed or a silent one closed |
 | `wakeFd` | readable whenever one of the above has something to do |
 
+An address is a `NodeAddress`, made only by `NodeAddress.ofOrNull("127.0.0.1:7001")`: an IPv4 number and a port, never a name, as a lookup could block; the program's cluster file is read with it.
+
 Nothing blocks. `wakeFd` is one epoll descriptor that stands for all the link's sockets; the program gives it to `SshServer.startOrNull` among its `wakeFds`, so the one wait of the reactor, `ssh_event_dopoll`, wakes for the node link too. Reactor thread only.
 
 ## How it behaves

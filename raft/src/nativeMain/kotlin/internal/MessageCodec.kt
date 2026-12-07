@@ -2,7 +2,6 @@
 
 package io.github.dandidev.sshc.raft.internal
 
-import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
 import io.github.dandidev.sshc.raft.NodeId
 import kotlinx.cinterop.CPointer
@@ -55,12 +54,7 @@ internal object MessageCodec {
                 out.long(m.prev_log_term.toLong())
                 out.long(m.leader_commit.toLong())
                 out.int(m.n_entries.toInt())
-                for (i in 1..m.n_entries.toLong()) {
-                    val entry = entryAt(m.prev_log_index.toLong() + i)
-                    out.long(entry.term)
-                    out.byte(entry.kind.ordinal)
-                    out.bytes(entry.bytes)
-                }
+                for (i in 1..m.n_entries.toLong()) out.entry(entryAt(m.prev_log_index.toLong() + i))
             }
             RAFT_APPEND_ENTRIES_RESULT -> {
                 val m = message.append_entries_result
@@ -137,11 +131,7 @@ internal object MessageCodec {
                 m.leader_commit = reader.long().toULong()
                 val count = reader.int()
                 if (count < 0 || count > reader.left / MIN_ENTRY_BYTES) throw DamagedBytes()
-                val entries = List(count) {
-                    val term = reader.long()
-                    val kind = EntryKind.entries.getOrNull(reader.byte()) ?: throw DamagedBytes()
-                    LogEntry(term, kind, reader.bytes())
-                }
+                val entries = List(count) { reader.entry() }
                 if (entries.sumOf { it.bytes.size.toLong() } > MAX_ENTRY_BYTES_PER_MESSAGE) throw DamagedBytes()
                 m.entries = nativeEntriesOf(entries)
                 m.n_entries = count.toUInt()

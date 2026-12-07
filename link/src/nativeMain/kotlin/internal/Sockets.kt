@@ -74,8 +74,8 @@ internal fun listenOrNull(address: NodeAddress): Int? = memScoped {
     if (fd < 0) return@memScoped null
     val reuse = alloc<IntVar> { value = 1 }
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reuse.ptr, sizeOf<IntVar>().convert())
-    val socketAddress = socketAddressOrNull(address)
-    if (socketAddress == null || bind(fd, socketAddress.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0 || listen(fd, SOMAXCONN) != 0) {
+    val socketAddress = socketAddressOf(address)
+    if (bind(fd, socketAddress.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0 || listen(fd, SOMAXCONN) != 0) {
         close(fd)
         return@memScoped null
     }
@@ -86,9 +86,8 @@ internal fun listenOrNull(address: NodeAddress): Int? = memScoped {
 internal fun startConnectingOrNull(address: NodeAddress): Int? = memScoped {
     val fd = socket(AF_INET, SOCK_STREAM or SOCK_NONBLOCK or SOCK_CLOEXEC, 0)
     if (fd < 0) return@memScoped null
-    val socketAddress = socketAddressOrNull(address)
-    val result = socketAddress?.let { connect(fd, it.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) }
-    if (result == null || (result != 0 && errno != EINPROGRESS)) {
+    val result = connect(fd, socketAddressOf(address).ptr.reinterpret(), sizeOf<sockaddr_in>().convert())
+    if (result != 0 && errno != EINPROGRESS) {
         close(fd)
         return@memScoped null
     }
@@ -151,19 +150,13 @@ private fun disableDelay(fd: Int) = memScoped {
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, on.ptr, sizeOf<IntVar>().convert())
 }
 
-private fun kotlinx.cinterop.MemScope.socketAddressOrNull(address: NodeAddress): sockaddr_in? {
-    if (address.port !in 1..MAX_PORT) return null
+private fun kotlinx.cinterop.MemScope.socketAddressOf(address: NodeAddress): sockaddr_in {
     val result = alloc<sockaddr_in>()
     result.sin_family = AF_INET.convert()
     result.sin_port = posix_htons(address.port.convert()).convert()
-    val parts = address.host.split('.').map { it.toIntOrNull() }
-    if (parts.size != IPV4_PARTS || parts.any { it == null || it !in 0..BYTE_MAX }) return null
     // The address is kept in network order, which on this machine, little-endian, has the first part lowest.
-    result.sin_addr.s_addr = parts.foldIndexed(0u) { i, acc, part -> acc or (checkNotNull(part).toUInt() shl (i * BITS_PER_PART)) }
+    result.sin_addr.s_addr = address.parts.foldIndexed(0u) { i, acc, part -> acc or (part.toUInt() shl (i * BITS_PER_PART)) }
     return result
 }
 
-private const val MAX_PORT = 65535
-private const val IPV4_PARTS = 4
-private const val BYTE_MAX = 255
 private const val BITS_PER_PART = 8

@@ -56,6 +56,7 @@ import libraft.raft_init
 import libraft.raft_set_heartbeat_timeout
 import libraft.raft_leader
 import libraft.raft_seed
+import libraft.raft_state
 import libraft.raft_step
 import libraft.raft_timeout
 import libraft.raft_update
@@ -65,7 +66,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val FIRST_TERM = 1L
-private const val LEADER_STATE = 3 // RAFT_LEADER in raft.h
 
 // What libraft is told is free on the disk; it refuses a command when this is below its own limit, which is 0.
 private const val DISK_CAPACITY = 1000
@@ -96,7 +96,7 @@ internal class LibRaftNode(
         raft_seed(server.ptr, seed.toUInt())
     }
 
-    override val isLeader: Boolean get() = server.state.toInt() == LEADER_STATE
+    override val isLeader: Boolean get() = server.state.toUInt() == raft_state.RAFT_LEADER.value
 
     override val leader: NodeId?
         get() = memScoped {

@@ -46,7 +46,6 @@ internal class ClusterNode private constructor(
             val replicated = ReplicatedClub(
                 node = config.node,
                 run = run,
-                peers = config.peers.keys.sorted(),
                 raft = RaftNode.create(NodeId(config.node), (config.peers.keys + config.node).sorted().map(::NodeId), seed = run.toInt(), heartbeat = config.heartbeat),
                 storage = storage,
                 link = link,
@@ -54,7 +53,7 @@ internal class ClusterNode private constructor(
                 reservedFirst = Screen.NOTICE_MARK,
                 clock = clock,
                 note = note,
-                silence = config.silence,
+                silenceWatch = SilenceWatch(config.peers.keys.sorted(), config.silence, clock),
             )
             try {
                 replicated.start()
