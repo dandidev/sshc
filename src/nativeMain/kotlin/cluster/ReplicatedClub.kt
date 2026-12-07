@@ -171,33 +171,23 @@ internal class ReplicatedClub(
         commands.forEach(::route)
     }
 
-    // What the module says to do, in the order it asks: write, then send, then apply; written entries are on the disk
-    // at once, so the module is told, and what that says is handled the same way.
-    // A snapshot is written first. What the club inside is given back after each step is handled the same way: that
-    // the written entries are on the disk, that the snapshot sent is, or the snapshot asked for.
-    private fun handle(first: RaftUpdate) {
-        var update: RaftUpdate? = first
-        while (update != null) {
-            update.snapshotToPersist?.let(storage::writeSnapshot)
-            update.snapshotToInstall?.let(storage::writeSnapshot)
-            storage.write(update.termAndVote, update.entries)
-            val written = update.entries?.let { it.firstIndex + it.entries.size - 1 }
-            for (message in update.messages) link.queue(message.to.number, nodeMessage(NodeMessageKind.RAFT, message.bytes))
-            update.committed.forEach(::applyCommitted)
-            update.nextTimeoutAt?.let { timeoutAt = it }
-            val installed = update.snapshotToInstall
-            val isSnapshotDue = update.isSnapshotDue
-            update = when {
-                written != null -> raft.step(RaftEvent.Persisted(clock(), written))
-                installed != null -> {
-                    note("took the snapshot of the leader, at entry ${installed.snapshot.index}, in place of the club")
-                    inner = clubOf(installed.snapshot.state)
-                    raft.step(RaftEvent.SnapshotPersisted(clock()))
-                }
-                isSnapshotDue -> raft.step(RaftEvent.SnapshotTaken(clock(), inner.snapshot()))
-                else -> null
-            }
+    // What the module says to do, in the order it asks: write (a snapshot first), then send, then apply. Then each thing
+    // the module is to be told comes in turn, and what it says to that is handled the same way: that the written entries
+    // are on the disk, that the leader's snapshot is and has taken the club's place, and the club's state if it is due.
+    private fun handle(update: RaftUpdate) {
+        update.snapshotToPersist?.let(storage::writeSnapshot)
+        update.snapshotToInstall?.let(storage::writeSnapshot)
+        storage.write(update.termAndVote, update.entries)
+        for (message in update.messages) link.queue(message.to.number, nodeMessage(NodeMessageKind.RAFT, message.bytes))
+        update.committed.forEach(::applyCommitted)
+        update.nextTimeoutAt?.let { timeoutAt = it }
+        update.entries?.let { handle(raft.step(RaftEvent.Persisted(clock(), it.firstIndex + it.entries.size - 1))) }
+        update.snapshotToInstall?.let { installed ->
+            note("took the snapshot of the leader, at entry ${installed.snapshot.index}, in place of the club")
+            inner = clubOf(installed.snapshot.state)
+            handle(raft.step(RaftEvent.SnapshotPersisted(clock())))
         }
+        if (update.isSnapshotDue) handle(raft.step(RaftEvent.SnapshotTaken(clock(), inner.snapshot())))
     }
 
     // A snapshot that can't be read is a fault of this program, as only it writes them: it can't go on without the club.

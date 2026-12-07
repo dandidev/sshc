@@ -57,20 +57,22 @@ internal class DiskStorage(
     }
 
     // The snapshot first, so that wherever this is cut short, the snapshot and the log hold every entry between them.
+    // The new log is a header and the records kept, moved up to just after it; with none kept it starts at logFrom.
     override fun writeSnapshot(toWrite: SnapshotToWrite) = timed {
         replaceFile(directory, SNAPSHOT_FILE, encodeSnapshot(toWrite.snapshot))
         val file = checkNotNull(log) { "the storage is not loaded" }
         val dropped = (toWrite.logFrom - firstIndex).coerceIn(0L, offsets.size.toLong()).toInt()
+        val keptOffsets = offsets.drop(dropped)
+        val start = if (keptOffsets.isEmpty()) toWrite.logFrom else firstIndex + dropped
+        val header = logHeader(start)
         val bytes = file.readAll()
-        val kept = if (dropped < offsets.size) bytes.copyOfRange(offsets[dropped].toInt(), bytes.size) else ByteArray(0)
-        val start = if (dropped < offsets.size) firstIndex + dropped else toWrite.logFrom
+        val kept = keptOffsets.firstOrNull()?.let { bytes.copyOfRange(it.toInt(), bytes.size) } ?: ByteArray(0)
         file.close()
-        replaceFile(directory, LOG_FILE, logHeader(start) + kept)
+        replaceFile(directory, LOG_FILE, header + kept)
         log = PosixFile("$directory/$LOG_FILE")
-        val shift = offsets.getOrNull(dropped)?.let { it - logHeader(start).size } ?: 0L
-        val moved = offsets.drop(dropped).map { it - shift }
+        val shift = (keptOffsets.firstOrNull() ?: 0L) - header.size
         offsets.clear()
-        offsets += moved
+        offsets += keptOffsets.map { it - shift }
         firstIndex = start
     }
 
