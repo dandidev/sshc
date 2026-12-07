@@ -47,6 +47,7 @@ internal object LoadOptions {
     val users = LoadOption("users", "${DEFAULTS.users}", A_NUMBER, parse = String::toIntOrNull)
     val duration = durationOption("duration", DEFAULTS.duration)
     val joinWindow = durationOption("join-window", DEFAULTS.joinWindow)
+    val leaveWindow = durationOption("leave-window", DEFAULTS.leaveWindow)
     val minGap = durationOption("min-gap", DEFAULTS.minGap)
     val maxGap = durationOption("max-gap", DEFAULTS.maxGap)
     val seed = LoadOption("seed", "${DEFAULTS.seed}", A_NUMBER, parse = String::toIntOrNull)
@@ -58,7 +59,7 @@ internal object LoadOptions {
 
     /** Every option, in the order the usage shows them; a new option is a new entry. */
     val all: List<LoadOption<*>> = listOf(
-        nodes, hostKey, reportDir, iostatFile, device, scenario, maxPresent, users, duration, joinWindow, minGap, maxGap,
+        nodes, hostKey, reportDir, iostatFile, device, scenario, maxPresent, users, duration, joinWindow, leaveWindow, minGap, maxGap,
         seed, settleBefore, settleAfter, stay, away, abrupt,
     )
 }
@@ -91,19 +92,24 @@ internal fun parseLoadOptions(args: List<String>): Map<String, String> {
 
 /**
  * Returns the config that the options [given] say, with the defaults for those not given; throws
- * [IllegalArgumentException] if one is wrong or the server would refuse its rate of messages.
+ * [IllegalArgumentException] if one is wrong or the server would refuse its rate of messages. The leave window is the
+ * join window unless it is given.
  */
-internal fun loadConfigOf(given: Map<String, String>): LoadConfig = LoadConfig(
-    users = LoadOptions.users.valueOrNull(given) ?: DEFAULTS.users,
-    duration = LoadOptions.duration.valueOrNull(given) ?: DEFAULTS.duration,
-    joinWindow = LoadOptions.joinWindow.valueOrNull(given) ?: DEFAULTS.joinWindow,
-    minGap = LoadOptions.minGap.valueOrNull(given) ?: DEFAULTS.minGap,
-    maxGap = LoadOptions.maxGap.valueOrNull(given) ?: DEFAULTS.maxGap,
-    seed = LoadOptions.seed.valueOrNull(given) ?: DEFAULTS.seed,
-    settleBefore = LoadOptions.settleBefore.valueOrNull(given) ?: DEFAULTS.settleBefore,
-    settleAfter = LoadOptions.settleAfter.valueOrNull(given) ?: DEFAULTS.settleAfter,
-    stay = LoadOptions.stay.valueOrNull(given) ?: DEFAULTS.stay,
-    away = LoadOptions.away.valueOrNull(given) ?: DEFAULTS.away,
-    maxPresent = LoadOptions.maxPresent.valueOrNull(given) ?: DEFAULTS.maxPresent,
-    abrupt = LoadOptions.abrupt.valueOrNull(given) ?: DEFAULTS.abrupt,
-).also(ServerFit::checkMessageRate)
+internal fun loadConfigOf(given: Map<String, String>): LoadConfig {
+    val joinWindow = LoadOptions.joinWindow.valueOrNull(given) ?: DEFAULTS.joinWindow
+    return LoadConfig(
+        users = LoadOptions.users.valueOrNull(given) ?: DEFAULTS.users,
+        duration = LoadOptions.duration.valueOrNull(given) ?: DEFAULTS.duration,
+        joinWindow = joinWindow,
+        leaveWindow = LoadOptions.leaveWindow.valueOrNull(given) ?: joinWindow,
+        minGap = LoadOptions.minGap.valueOrNull(given) ?: DEFAULTS.minGap,
+        maxGap = LoadOptions.maxGap.valueOrNull(given) ?: DEFAULTS.maxGap,
+        seed = LoadOptions.seed.valueOrNull(given) ?: DEFAULTS.seed,
+        settleBefore = LoadOptions.settleBefore.valueOrNull(given) ?: DEFAULTS.settleBefore,
+        settleAfter = LoadOptions.settleAfter.valueOrNull(given) ?: DEFAULTS.settleAfter,
+        stay = LoadOptions.stay.valueOrNull(given) ?: DEFAULTS.stay,
+        away = LoadOptions.away.valueOrNull(given) ?: DEFAULTS.away,
+        maxPresent = LoadOptions.maxPresent.valueOrNull(given) ?: DEFAULTS.maxPresent,
+        abrupt = LoadOptions.abrupt.valueOrNull(given) ?: DEFAULTS.abrupt,
+    ).also(ServerFit::checkMessageRate)
+}

@@ -14,18 +14,21 @@ private val SHORTEST_WAVE_TAIL = 10.seconds
 /**
  * Returns the scenario of waves of the same bots, to see whether the server is back to where it was in each valley
  * between them and after the last wave: each bot joins at a random moment within the join window, talks as its role
- * does, and all of them quit together after the stay; after the time away they join again in the same way. A wave
- * with its valley takes the join window, the stay and the time away, and as many of them start as leave the last
- * one at least [SHORTEST_WAVE_TAIL] after its join window; the last wave goes on to the end of the run. The bots that
+ * does, and quits at a random moment of the leave window after the stay; after the time away they join again in the
+ * same way. A wave with its valley takes the join window, the stay, the leave window and the time away, and as many of
+ * them start as leave the last one at least [SHORTEST_WAVE_TAIL] after its join window; the last wave goes on to the
+ * leave window at the end of the run. The bots that
  * only read just read, and nobody crashes. Every random choice comes from [random]. Needs a finite stay and a
  * duration for at least two waves in the [config].
  */
 internal fun waves(config: LoadConfig, random: Random): Scenario {
     require(config.stay.isFinite()) { "waves needs --stay, the length of a wave" }
-    val period = config.joinWindow + config.stay + config.away
-    val chatEnd = config.settleBefore + config.duration
-    val lastWave = ((config.duration - config.joinWindow - SHORTEST_WAVE_TAIL) / period).toInt()
-    require(lastWave >= 1) { "waves needs a duration of at least ${period + config.joinWindow + SHORTEST_WAVE_TAIL} for this join window, stay and time away" }
+    val period = config.joinWindow + config.stay + config.leaveWindow + config.away
+    val lastLeaveStart = config.settleBefore + config.duration - config.leaveWindow
+    val lastWave = ((config.duration - config.joinWindow - config.leaveWindow - SHORTEST_WAVE_TAIL) / period).toInt()
+    require(lastWave >= 1) {
+        "waves needs a duration of at least ${period + config.joinWindow + config.leaveWindow + SHORTEST_WAVE_TAIL} for these windows, stay and time away"
+    }
     val gaps = MeanGaps(config)
     val roles = RoleMix(config.users)
     return scenario("waves") {
@@ -35,7 +38,8 @@ internal fun waves(config: LoadConfig, random: Random): Scenario {
                 for (wave in 0..lastWave) {
                     val windowStart = config.settleBefore + period * wave
                     val joinAt = windowStart + config.joinWindow * random.nextDouble()
-                    val quitAt = if (wave == lastWave) chatEnd else windowStart + config.joinWindow + config.stay
+                    val leaveStart = if (wave == lastWave) lastLeaveStart else windowStart + config.joinWindow + config.stay
+                    val quitAt = leaveStart + config.leaveWindow * random.nextDouble()
                     waitUntil(joinAt)
                     connect()
                     when (roles.roleOf(bot)) {

@@ -15,12 +15,13 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class WavesTest {
-    // A wave with its valley takes 10 + 60 + 40 = 110 s, so a chat of 300 s has three waves: the last starts at 220 s.
+    // A wave with its valley takes 10 + 60 + 10 + 40 = 120 s, the leave window as long as the join window, so a chat of
+    // 300 s has three waves: the last starts at 240 s.
     private val config = LoadConfig(
         users = 50, duration = 300.seconds, joinWindow = 10.seconds, settleBefore = 30.seconds, settleAfter = 30.seconds,
         minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 60.seconds, away = 40.seconds,
     )
-    private val period = 110.seconds
+    private val period = 120.seconds
     private val waveCount = 3
     private val scenario = waves(config, Random(1))
 
@@ -42,13 +43,14 @@ class WavesTest {
     }
 
     @Test
-    fun `all the bots quit together at the end of each wave but the last and the valley is empty`() {
+    fun `the bots quit within the leave window after the stay of each wave but the last and the valley is empty`() {
         for (script in scenario.scripts) {
             val quits = script.indexesOf(Step.Quit)
             val connects = script.indexesOf(Step.Connect)
             for (wave in 0..<waveCount - 1) {
                 val waveStart = config.settleBefore + period * wave
-                assertEquals(waveStart + config.joinWindow + config.stay, script.waitedUntil(quits[wave] - 1), "${script.name}, wave $wave")
+                val leaveStart = waveStart + config.joinWindow + config.stay
+                assertTrue(script.waitedUntil(quits[wave] - 1) in leaveStart..leaveStart + config.leaveWindow, "${script.name}, wave $wave")
                 assertTrue(
                     script.steps.subList(quits[wave] + 1, connects[wave + 1]).all { it is Step.WaitUntil || it is Step.Wait },
                     "${script.name}, valley after wave $wave",
@@ -68,9 +70,17 @@ class WavesTest {
     }
 
     @Test
-    fun `the last wave lasts to the end of the chat`() {
+    fun `the last wave lasts to the leave window at the end of the chat`() {
         val chatEnd = config.settleBefore + config.duration
-        for (script in scenario.scripts) assertEquals(chatEnd, script.waitedUntil(script.steps.lastIndex - 1), script.name)
+        for (script in scenario.scripts) {
+            assertTrue(script.waitedUntil(script.steps.lastIndex - 1) in chatEnd - config.leaveWindow..chatEnd, script.name)
+        }
+    }
+
+    @Test
+    fun `the bots of a wave quit one by one and not together`() {
+        val firstQuits = scenario.scripts.map { it.waitedUntil(it.indexesOf(Step.Quit).first() - 1) }
+        assertEquals(config.users, firstQuits.toSet().size)
     }
 
     @Test
@@ -89,8 +99,8 @@ class WavesTest {
     @Test
     fun `the number of waves follows from the duration`() {
         fun waveCountOf(duration: Duration) = waves(config.copy(duration = duration), Random(1)).scripts.first().steps.count { it == Step.Connect }
-        assertEquals(2, waveCountOf(239.seconds), "one second short of the third wave: its join window and 10 s")
-        assertEquals(3, waveCountOf(240.seconds))
+        assertEquals(2, waveCountOf(269.seconds), "one second short of the third wave: its join window, 10 s and its leave window")
+        assertEquals(3, waveCountOf(270.seconds))
         assertEquals(5, waveCountOf(520.seconds))
     }
 
@@ -108,7 +118,7 @@ class WavesTest {
 
     @Test
     fun `it needs a duration in which two waves fit`() {
-        assertFailsWith<IllegalArgumentException> { waves(config.copy(duration = 120.seconds), Random(1)) }
-        waves(config.copy(duration = 130.seconds), Random(1))
+        assertFailsWith<IllegalArgumentException> { waves(config.copy(duration = 149.seconds), Random(1)) }
+        waves(config.copy(duration = 150.seconds), Random(1))
     }
 }

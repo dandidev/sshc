@@ -17,18 +17,18 @@ internal fun botName(bot: Int): String = "bot-$bot"
 /**
  * Returns the scenario of a run as [config] describes it: a bot for each user, with the script of its role: talkers
  * and occasional users say lines in the room, readers only read. With a stay in the config each bot leaves and comes back, in the way [visitsOf] says,
- * and does what its role does in each visit. Every random choice comes from [random], so a seed makes the same scenario.
+ * and does what its role does in each visit; each leaves for the last time at a random moment of the leave window. Every random choice comes from [random], so a seed makes the same scenario.
  */
 internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
     val firstJoins = List(config.users) { config.settleBefore + config.joinWindow * random.nextDouble() }
-    val chatEnd = config.settleBefore + config.duration
+    val lastLeaves = List(config.users) { config.settleBefore + config.duration - config.leaveWindow * random.nextDouble() }
     val gaps = MeanGaps(config)
     val roles = RoleMix(config.users)
     return scenario("chat") {
         for (bot in 0 until config.users) {
             client(botName(bot)) {
                 val speech = Speech(random)
-                visitsOf(config, random, firstJoins[bot], chatEnd).forEach { visit ->
+                visitsOf(config, random, firstJoins[bot], lastLeaves[bot]).forEach { visit ->
                     waitUntil(visit.start)
                     connect()
                     when (roles.roleOf(bot)) {
