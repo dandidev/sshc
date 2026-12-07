@@ -131,6 +131,24 @@ class ReplicatedClubTest {
     }
 
     @Test
+    fun `a shorter silence takes a stopped node for gone sooner`() {
+        val quick = TestCluster(silence = 3.seconds)
+        try {
+            quick.startAll()
+            quick.runUntil("a leader") { quick.leaderOrNull() != null }
+            val leader = assertNotNull(quick.leaderOrNull())
+            val stopped = (1L..3L).first { it != leader }
+            quick.stop(stopped)
+            val stoppedAt = quick.now
+            quick.runUntil("the leader gives node $stopped up") { quick.notes.getValue(leader).any { "node $stopped has been silent" in it } }
+            val after = quick.now - stoppedAt
+            assertTrue(after >= 3.seconds && after < 4.seconds, "given up $after after it stopped")
+        } finally {
+            quick.close()
+        }
+    }
+
+    @Test
     fun `a node that was cut off and comes back lets its people go`() {
         val leader = startWithLeader()
         val cutOff = aliceOnAFollower(leader)

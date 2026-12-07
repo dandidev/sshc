@@ -42,18 +42,35 @@ class RaftClusterTest {
         cluster.runUntil("every node knows the leader") { listOf(1L, 2L, 3L).all { cluster.leaderKnownBy(it) == NodeId(leader) } }
     }
 
-    @Test
-    fun `a leader sends its heartbeat at least every 50 ms so that followers learn soon what is committed`() {
-        val leader = electLeader()
+    // The longest a leader of [cluster] said it would wait until it is due again, over a second of its heartbeats.
+    private fun longestDueIn(cluster: SimulatedCluster): Duration {
+        cluster.startAll()
+        cluster.runUntil("a leader") { cluster.leaderOrNull() != null }
+        val leader = assertNotNull(cluster.leaderOrNull()).number
         val dueIn = mutableListOf<Duration>()
-        // The heartbeats of a second, each time the leader says when it is due next.
         val end = cluster.now + 1.seconds
         cluster.runUntil("a second of heartbeats") {
             cluster.timeoutAtOf(leader)?.let { dueIn += it - cluster.now }
             cluster.now >= end
         }
-        assertTrue(dueIn.isNotEmpty())
-        assertTrue(dueIn.max() <= 50.milliseconds, "the leader was due up to ${dueIn.max()} later")
+        return dueIn.max()
+    }
+
+    @Test
+    fun `a leader sends its heartbeat at least every 50 ms so that followers learn soon what is committed`() {
+        val longest = longestDueIn(cluster)
+        assertTrue(longest <= 50.milliseconds, "the leader was due up to $longest later")
+    }
+
+    @Test
+    fun `a leader sends its heartbeat as often as it is told`() {
+        val quick = SimulatedCluster(listOf(1, 2, 3), heartbeat = 20.milliseconds)
+        try {
+            val longest = longestDueIn(quick)
+            assertTrue(longest <= 20.milliseconds, "the leader was due up to $longest later")
+        } finally {
+            quick.close()
+        }
     }
 
     @Test

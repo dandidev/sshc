@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.raft
 import io.github.dandidev.sshc.raft.internal.DiskStorage
 import io.github.dandidev.sshc.raft.internal.LibRaftNode
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 // The API of the module `raft`: the only file that declares anything public. A [RaftNode] is given [RaftEvent]s and
@@ -101,10 +102,19 @@ public interface RaftNode {
 
     public companion object {
         /**
-         * Returns the node [id] of a cluster of the voters [voters], which holds [id] too. [seed] makes the choice of
-         * its election times, which differ among the nodes so that they don't ask for votes at once.
+         * How often a leader tells its followers that it is there, and so what is committed, unless told otherwise: a
+         * follower applies a command only then, so this is what a person on a follower waits for most (libraft's own
+         * is 100 ms; measured in `docs/load-run.md`).
          */
-        public fun create(id: NodeId, voters: List<NodeId>, seed: Int): RaftNode = LibRaftNode(id, voters, seed)
+        public val DEFAULT_HEARTBEAT: Duration = 50.milliseconds
+
+        /**
+         * Returns the node [id] of a cluster of the voters [voters], which holds [id] too, which as the leader is due
+         * every [heartbeat]. [seed] makes the choice of its election times, which differ among the nodes so that they
+         * don't ask for votes at once.
+         */
+        public fun create(id: NodeId, voters: List<NodeId>, seed: Int, heartbeat: Duration = DEFAULT_HEARTBEAT): RaftNode =
+            LibRaftNode(id, voters, seed, heartbeat)
     }
 }
 

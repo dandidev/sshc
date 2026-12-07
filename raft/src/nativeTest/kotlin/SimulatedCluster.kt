@@ -13,7 +13,7 @@ private val DISK_DELAY = 1.milliseconds
  * the node again at the time it asked for. Time only moves when [runUntil] says so, and a node that is [stop]ped
  * hears nothing until it is [restart]ed from its disk.
  */
-internal class SimulatedCluster(private val ids: List<Long>) {
+internal class SimulatedCluster(private val ids: List<Long>, private val heartbeat: Duration = RaftNode.DEFAULT_HEARTBEAT) {
     private class Member(val id: NodeId, var node: RaftNode, var storage: RaftStorage) {
         var term = 0L
         var isStopped = false
@@ -25,7 +25,7 @@ internal class SimulatedCluster(private val ids: List<Long>) {
 
     private val directory = TempDirectory()
     private val members = ids.associate {
-        NodeId(it) to Member(NodeId(it), RaftNode.create(NodeId(it), ids.map(::NodeId), seed = it.toInt()), openStorage(it))
+        NodeId(it) to Member(NodeId(it), RaftNode.create(NodeId(it), ids.map(::NodeId), seed = it.toInt(), heartbeat = heartbeat), openStorage(it))
     }
     private val happenings = ArrayList<Happening>()
     private var restarts = 0
@@ -73,7 +73,7 @@ internal class SimulatedCluster(private val ids: List<Long>) {
         member.node.close()
         member.storage.close()
         member.storage = openStorage(id)
-        member.node = RaftNode.create(member.id, ids.map(::NodeId), seed = id.toInt() + ++restarts)
+        member.node = RaftNode.create(member.id, ids.map(::NodeId), seed = id.toInt() + ++restarts, heartbeat = heartbeat)
         member.applied.clear()
         member.isStopped = false
         start(member)
