@@ -10,7 +10,7 @@ private const val STATE_FORMAT_VERSION = 1
 private const val STATE_MAGIC = 0x53525354 // "SRST"
 private const val LOG_MAGIC = 0x53524C47 // "SRLG"
 private const val SNAPSHOT_FORMAT_VERSION = 1
-private const val SNAPSHOT_MAGIC = 0x53524E53 // "SRSN"
+private const val SNAPSHOT_MAGIC = 0x53524E53 // "SRNS"
 
 // Version 1 of the log starts at index 1; version 2 says where it starts, as a snapshot drops what is before.
 private const val LOG_FROM_ONE_VERSION = 1

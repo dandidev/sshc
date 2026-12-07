@@ -15,8 +15,10 @@ import platform.posix.lseek
 import platform.posix.open
 import platform.posix.read
 import platform.posix.write
+import io.github.dandidev.sshc.raft.internal.readFileOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -258,6 +260,43 @@ class RaftStorageTest {
         assertSnapshot(snapshotAt(40), saved.snapshot)
         assertEquals(41L, saved.firstIndex)
         assertEquals(listOf(entry(3, "e41")), saved.entries)
+    }
+
+    @Test
+    fun `a stop after the snapshot is written and before the log is cut loses nothing and goes on`() {
+        val storage = storageWithTenEntries()
+        copyFile(logFile(), "${directory.path}/whole-log")
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        storage.close()
+        copyFile("${directory.path}/whole-log", logFile())
+        val reopened = open()
+        val saved = assertNotNull(reopened.load())
+        assertSnapshot(snapshotAt(8), saved.snapshot)
+        assertEquals(1L, saved.firstIndex)
+        assertEquals((1..10).map { entry(1, "e$it") }, saved.entries)
+        reopened.write(null, EntriesToPersist(11, listOf(entry(2, "e11"))))
+        reopened.writeSnapshot(SnapshotToWrite(snapshotAt(10), logFrom = 9))
+        val again = assertNotNull(reopen(reopened))
+        assertEquals(9L, again.firstIndex)
+        assertEquals(listOf(entry(1, "e9"), entry(1, "e10"), entry(2, "e11")), again.entries)
+    }
+
+    @Test
+    fun `a snapshot file is written as the magic then the version then the snapshot then the checksum`() {
+        storageWithTenEntries().writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        val int = { value: Int -> ByteArray(4) { (value shr (it * 8)).toByte() } }
+        val long = { value: Long -> ByteArray(8) { (value shr (it * 8)).toByte() } }
+        // The checksum is the CRC-32 of all before it, as Python's zlib.crc32 gives it.
+        val expected = int(0x53524E53) + int(1) + long(8) + long(1) + long(1) +
+            int(3) + byteArrayOf(1, 2, 3) + int(7) + "state 8".encodeToByteArray() + int(0x83bcb7f0.toInt())
+        assertContentEquals(expected, readFileOrNull("${directory.path}/node/snapshot"))
+    }
+
+    @Test
+    fun `a log file starts with the magic then the version then the index of its first entry`() {
+        storageWithTenEntries().writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        val expected = byteArrayOf(0x47, 0x4C, 0x52, 0x53) + byteArrayOf(2, 0, 0, 0) + byteArrayOf(6, 0, 0, 0, 0, 0, 0, 0)
+        assertContentEquals(expected, assertNotNull(readFileOrNull(logFile())).copyOf(expected.size))
     }
 
     @Test
