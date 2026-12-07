@@ -59,7 +59,8 @@ class LoadFunctionalTest {
             assertTrue(summary.isFinished)
             // Enough was said for a clean result to mean something: every bot that talks had a chance.
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            // The bots leave one by one while the others talk: what was on its way to one leaving is no loss, only what is missing.
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
             assertEquals(config.users, rows.maxOf { it.botsPresent })
             assertEquals(0, rows.last().botsPresent, "everyone has quit in the end")
@@ -213,7 +214,8 @@ class LoadFunctionalTest {
             assertEquals("waves", summary.scenario)
             assertEquals(inTwoWaves.users * 2, summary.visits, summary.toSummaryText())
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            // The bots leave one by one while the others talk: what was on its way to one leaving is no loss, only what is missing.
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
             assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
         }
