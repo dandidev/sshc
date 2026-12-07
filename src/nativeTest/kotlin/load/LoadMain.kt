@@ -79,7 +79,7 @@ fun main(args: Array<String>) {
         config = config,
         scenario = scenario,
         // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
-        connect = { name, source -> TestClient(nodes.nodeOf(numberOf.getValue(name)).port, name, source, generateKey(), hostKey).also { it.login() } },
+        connect = { name, source, login -> TestClient(nodes.nodeOf(numberOf.getValue(name), login).port, name, source, generateKey(), hostKey).also { it.login() } },
         serverSampler = ClusterSampler.of(nodes.map { ProcessSampler(it.pid, ticksPerSecond) }),
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,

@@ -39,8 +39,8 @@ private val DRAIN = 5.seconds
  * and the loop and nothing else: each client's script is stepped by a [SimulatedClient], the logins are done by the
  * [Connector] on a thread of its own, and what should arrive is worked out by the [Expectations]. Run once.
  *
- * [connect] logs in the client of the given name from the given source address and returns its connection. The caller
- * owns what it returns.
+ * [connect] logs in the client of the given name from the given source address, for the how-manieth time the login
+ * number says, from 0, and returns its connection. The caller owns what it returns.
  * [serverSampler] measures the server, which is one process or the nodes of a cluster, if they can be read.
  * [generatorSampler] measures this process.
  * [isStopRequested] says whether someone asked to stop the run early.
@@ -49,7 +49,7 @@ private val DRAIN = 5.seconds
  */
 internal class LoadRunner(
     private val config: LoadConfig,
-    connect: (name: String, source: String) -> TestClient,
+    connect: (name: String, source: String, login: Int) -> TestClient,
     private val serverSampler: ClusterSampler?,
     private val generatorSampler: ProcessSampler?,
     private val isStopRequested: () -> Boolean,
@@ -69,7 +69,7 @@ internal class LoadRunner(
         SimulatedClient(
             script,
             WritePacer(MIN_WRITE_INTERVAL),
-            requestLogin = { connector.request(script.name, botSourceOf(number)) },
+            requestLogin = { login -> connector.request(script.name, botSourceOf(number), login) },
             onEvent = ::onClientEvent,
             mayQuit = ::mayQuit,
         )
@@ -151,7 +151,7 @@ internal class LoadRunner(
                     simulated[number].loggedIn(client, client, clock())
                     receiveFrom(client) // the login may have left output in libssh, and no socket event would tell about it
                 }
-                is LoginOutcome.Failed -> simulated[numberOf.getValue(outcome.client)].loginFailed(outcome.reason)
+                is LoginOutcome.Failed -> simulated[numberOf.getValue(outcome.client)].loginFailed(outcome.reason, clock())
             }
         }
     }

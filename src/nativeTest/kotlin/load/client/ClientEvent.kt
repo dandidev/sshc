@@ -11,7 +11,7 @@ internal enum class FailureKind {
     /** The login was done, and no welcome came. */
     WELCOME,
 
-    /** Its connection ended by itself. */
+    /** Its connection ended by itself, and it could not log in again. */
     LOST,
 
     /** The connection did not close after its quit. */

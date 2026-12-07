@@ -13,12 +13,13 @@ import kotlin.time.Duration.Companion.seconds
 
 class SimulatedClientTest {
     private val events = mutableListOf<ClientEvent>()
-    private var loginRequests = 0
+    private val logins = mutableListOf<Int>()
+    private val loginRequests: Int get() = logins.size
     private val keyboard = FakeKeyboard()
     private val link = FakeLink()
 
     private fun simulated(script: ClientScript, interval: Duration = Duration.ZERO, mayQuit: (Duration) -> Boolean = { true }) =
-        SimulatedClient(script, WritePacer(interval), requestLogin = { loginRequests++ }, onEvent = { events += it }, mayQuit = mayQuit)
+        SimulatedClient(script, WritePacer(interval), requestLogin = { logins += it }, onEvent = { events += it }, mayQuit = mayQuit)
 
     // The login has finished and the welcome has come.
     private fun SimulatedClient.letIn(at: Duration, nick: String? = "alice") {
@@ -147,7 +148,7 @@ class SimulatedClientTest {
     fun `vanishing and resetting end the connection at once and the client goes on`() {
         listOf("vanish" to LeaveCause.VANISH, "reset" to LeaveCause.RESET).forEach { (ended, cause) ->
             events.clear()
-            loginRequests = 0
+            logins.clear()
             val bobKeyboard = FakeKeyboard()
             val bobLink = FakeLink()
             val script = client("bob") { connect(); if (cause == LeaveCause.VANISH) vanish() else reset(); connect() }
@@ -168,7 +169,7 @@ class SimulatedClientTest {
     fun `a login that failed ends the client`() {
         val alice = simulated(client("alice") { connect(); say("never") })
         alice.advance(Duration.ZERO)
-        alice.loginFailed("connect failed: refused")
+        alice.loginFailed("connect failed: refused", Duration.ZERO)
         alice.advance(1.seconds)
         assertEquals<List<ClientEvent>>(listOf(ClientEvent.Failed("alice", FailureKind.LOGIN, "connect failed: refused")), events)
         assertTrue(alice.isDone)
@@ -185,19 +186,47 @@ class SimulatedClientTest {
     }
 
     @Test
-    fun `a connection that ends by itself is reported as lost`() {
-        val alice = simulated(client("alice") { connect(); wait(10.seconds); say("never") })
+    fun `a connection that ends by itself is left and the client logs in again and goes on with the wait it was in`() {
+        val alice = simulated(client("alice") { connect(); wait(10.seconds); say("later") })
         alice.advance(Duration.ZERO)
         alice.letIn(Duration.ZERO)
         alice.advance(1.seconds)
         link.isConnected = false
         alice.advance(2.seconds)
-        assertEquals(
-            listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice"), ClientEvent.Failed("alice", FailureKind.LOST, "the connection was lost after step 2 of 3: Wait(duration=10s)")),
-            events,
-        )
+        assertEquals(listOf(0, 1), logins, "the second login is its next")
+        assertEquals(listOf(ClientEvent.Joined("alice"), ClientEvent.Left("alice", LeaveCause.LOST), ClientEvent.Closed("alice")), events)
+
+        val again = FakeLink()
+        alice.loggedIn(keyboard, again, 3.seconds)
+        again.nick = "alice"
+        alice.advance(4.seconds)
+        assertEquals(ClientEvent.Joined("alice"), events.last())
+        alice.advance(10.seconds)
+        assertTrue(keyboard.sent.isEmpty(), "the wait, from the join at 1 s, goes on to its end")
+        alice.advance(11.seconds)
+        assertEquals(listOf("say later"), keyboard.sent)
         assertTrue(alice.isDone)
-        assertFalse("say never" in keyboard.sent)
+    }
+
+    @Test
+    fun `a lost client whose logins fail tries again after a pause and gives up after the last try`() {
+        val alice = simulated(client("alice") { connect(); wait(100.seconds) })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        link.isConnected = false
+        var now = 1.seconds
+        alice.advance(now)
+        repeat(REJOIN_TRIES) { attempt ->
+            assertEquals(attempt + 2, loginRequests, "login after try $attempt")
+            alice.loginFailed("refused", now)
+            alice.advance(now + REJOIN_PAUSE - 1.milliseconds)
+            assertEquals(attempt + 2, loginRequests, "no login before the pause is over")
+            now += REJOIN_PAUSE
+            alice.advance(now)
+        }
+        assertEquals(REJOIN_TRIES + 1, loginRequests)
+        assertEquals(ClientEvent.Failed("alice", FailureKind.LOST, "lost, and the $REJOIN_TRIES logins after it failed: refused"), events.last())
+        assertTrue(alice.isDone)
     }
 
     @Test

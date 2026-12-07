@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.FailureKind
+import io.github.dandidev.sshc.load.client.LeaveCause
 import kotlin.time.Duration
 
 private const val SECONDS_IN_A_MINUTE = 60
@@ -23,7 +24,7 @@ internal class RunTally {
     var visits = 0
         private set
 
-    /** How many logins failed, or brought no welcome. */
+    /** How many logins failed, brought no welcome, or could not bring back a client whose connection was lost. */
     var failedLogins = 0
         private set
 
@@ -55,17 +56,20 @@ internal class RunTally {
             }
             is ClientEvent.Said -> minuteSent[slot]++
             is ClientEvent.Failed -> when (event.kind) {
-                FailureKind.LOGIN, FailureKind.WELCOME -> {
+                FailureKind.LOGIN, FailureKind.WELCOME, FailureKind.LOST -> {
                     failedLogins++
                     if (firstLoginFailure == null) firstLoginFailure = event.reason
                 }
-                FailureKind.LOST, FailureKind.QUIT -> {
-                    lostConnections++
-                    if (firstLostConnection == null) firstLostConnection = "${event.client} at ${now.inWholeSeconds} s: ${event.reason}"
-                }
+                FailureKind.QUIT -> loseConnection(event.client, now, event.reason)
             }
-            is ClientEvent.Left, is ClientEvent.Closed -> {}
+            is ClientEvent.Left -> if (event.cause == LeaveCause.LOST) loseConnection(event.client, now, "it ended by itself")
+            is ClientEvent.Closed -> {}
         }
+    }
+
+    private fun loseConnection(client: String, now: Duration, reason: String) {
+        lostConnections++
+        if (firstLostConnection == null) firstLostConnection = "$client at ${now.inWholeSeconds} s: $reason"
     }
 
     /** Counts the [latency] of a message that arrived. */

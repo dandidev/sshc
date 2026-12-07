@@ -23,5 +23,8 @@ internal fun parseLoadNodes(text: String): List<LoadNode> {
     return nodes
 }
 
-/** Returns the node the bot numbered [bot] logs in to: the bots go round the nodes in turn. */
-internal fun List<LoadNode>.nodeOf(bot: Int): LoadNode = this[bot % size]
+/**
+ * Returns the node the bot numbered [bot] logs in to for its [login]th time, from 0: the bots go round the nodes in
+ * turn, and a bot that logs in again goes to the next node, so that one whose node went away finds another.
+ */
+internal fun List<LoadNode>.nodeOf(bot: Int, login: Int = 0): LoadNode = this[(bot + login) % size]

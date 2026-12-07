@@ -27,12 +27,12 @@ internal sealed interface LoginOutcome<out C> {
  * with [request] and takes what has finished with [takeOutcomes]. Every client has at most one login going, so the
  * two queues are bounded by the number of clients.
  *
- * [connect] logs in the client of the given name from the given source address and returns what the caller needs of it,
- * or throws if the login fails: whatever it throws is a failed login, as a thread that died would leave the client
+ * [connect] logs in the client of the given name from the given source address, for the how-manieth time of that client
+ * the login number says, from 0, and returns what the caller needs of it, or throws if the login fails: whatever it throws is a failed login, as a thread that died would leave the client
  * waiting for ever.
  */
-internal class Connector<C>(private val connect: (name: String, source: String) -> C) {
-    private class Request(val name: String, val source: String)
+internal class Connector<C>(private val connect: (name: String, source: String, login: Int) -> C) {
+    private class Request(val name: String, val source: String, val login: Int)
 
     private val requests = Channel<Request>(Channel.UNLIMITED)
     private val outcomes = Channel<LoginOutcome<C>>(Channel.UNLIMITED)
@@ -40,9 +40,9 @@ internal class Connector<C>(private val connect: (name: String, source: String) 
     private val thread = newSingleThreadContext("connector")
     private val serving = CoroutineScope(thread).launch { serve() }
 
-    /** Asks for the login of the client [name] from the address [source]. */
-    fun request(name: String, source: String) {
-        requests.trySend(Request(name, source))
+    /** Asks for the login of the client [name] from the address [source], its [login]th, from 0. */
+    fun request(name: String, source: String, login: Int = 0) {
+        requests.trySend(Request(name, source, login))
     }
 
     /** Returns every login that has finished since the last call, in the order they finished. */
@@ -69,7 +69,7 @@ internal class Connector<C>(private val connect: (name: String, source: String) 
             if (isStopped.load()) break
             outcomes.trySend(
                 try {
-                    LoginOutcome.Joined(request.name, connect(request.name, request.source))
+                    LoginOutcome.Joined(request.name, connect(request.name, request.source, request.login))
                 } catch (e: Throwable) {
                     LoginOutcome.Failed(request.name, e.message ?: e.toString())
                 },
