@@ -1,11 +1,9 @@
 package io.github.dandidev.sshc.club.internal
 
 import io.github.dandidev.sshc.club.ClubCommand
-import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
-import io.github.dandidev.sshc.club.Presence
-import io.github.dandidev.sshc.text.Text
+import io.github.dandidev.sshc.club.Profile
 
 /** The version of the bytes a command is written as, the first byte of each; a change of the format is a new one. */
 internal const val COMMAND_FORMAT_VERSION = 2
@@ -33,8 +31,7 @@ internal object CommandCodec {
                 out.byte(JOIN)
                 out.presence(command.presence)
                 out.fingerprint(command.fingerprint)
-                out.text(command.wantedNick.toString())
-                out.text(command.color.label)
+                out.profile(Profile(command.wantedNick, command.color))
             }
             is ClubCommand.Say -> {
                 out.byte(SAY)
@@ -84,9 +81,7 @@ internal object CommandCodec {
         return when (kind) {
             JOIN -> {
                 val fingerprint = reader.fingerprint()
-                val nick = reader.nick(reservedFirst)
-                val color = reader.color()
-                if (nick == null || color == null) null else ClubCommand.Join(presence, fingerprint, nick, color)
+                reader.profile(reservedFirst)?.let { ClubCommand.Join(presence, fingerprint, it.nick, it.color) }
             }
             SAY -> ClubCommand.Say(presence, reader.string())
             CHANGE_NICK -> reader.nick(reservedFirst)?.let { ClubCommand.ChangeNick(presence, it) }

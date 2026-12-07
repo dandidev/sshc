@@ -35,7 +35,8 @@ public interface Club {
     public companion object {
         /**
          * Returns a club that applies each command at once, made from the [bytes] of a [snapshot], or null if they are
-         * damaged as [decodeCommandOrNull] tells damage; no nick starts with [reservedFirst].
+         * damaged: of another version, not all used, or holding a value that breaks its type's rule, as a nick that
+         * starts with [reservedFirst].
          */
         public fun restoredOrNull(bytes: ByteArray, reservedFirst: Char): Club? = LocalClub.restoredOrNull(bytes, reservedFirst)
     }

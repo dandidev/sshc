@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.club.Profile
 import io.github.dandidev.sshc.text.Text
 
 // The club's values as bytes, the same in a command and in a snapshot of the club: a presence as its three numbers, a
@@ -28,6 +29,12 @@ internal fun ByteWriter.fingerprint(fingerprint: Fingerprint) {
     text(fingerprint.short)
 }
 
+/** Writes [profile], its nick then its color. */
+internal fun ByteWriter.profile(profile: Profile) {
+    text(profile.nick.toString())
+    text(profile.color.label)
+}
+
 /** Reads a presence. */
 internal fun ByteReader.presence(): Presence = Presence(long(), long(), long())
 
@@ -50,3 +57,10 @@ internal fun ByteReader.nick(reservedFirst: Char): Nick? = Nick.ofOrNull(Text.of
  * byte strings are never one value.
  */
 internal fun ByteReader.color(): NickColor? = string().let { label -> NickColor.namedOrNull(label)?.takeIf { it.label == label } }
+
+/** Reads a profile, or null if its nick or its color isn't one; no nick starts with [reservedFirst]. */
+internal fun ByteReader.profile(reservedFirst: Char): Profile? {
+    val nick = nick(reservedFirst)
+    val color = color()
+    return if (nick == null || color == null) null else Profile(nick, color)
+}

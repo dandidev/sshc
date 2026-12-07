@@ -5,6 +5,7 @@ package io.github.dandidev.sshc.raft.internal
 import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -87,6 +88,13 @@ internal fun encodeConfiguration(configuration: raft_configuration): ByteArray =
     bytes
 }
 
+/** Returns a copy of [bytes] in memory made by raft_malloc, which libraft can free; never null, though [bytes] be empty. */
+internal fun nativeCopyOf(bytes: ByteArray): COpaquePointer {
+    val copy = checkNotNull(raft_malloc(bytes.size.coerceAtLeast(1).convert()))
+    if (bytes.isNotEmpty()) bytes.usePinned { memcpy(copy, it.addressOf(0), bytes.size.convert()) }
+    return copy
+}
+
 /**
  * Decodes the configuration [bytes] into [configuration], in memory that libraft frees, or raises [DamagedBytes] if
  * they are not one.
@@ -95,8 +103,7 @@ internal fun decodeConfigurationInto(bytes: ByteArray, configuration: raft_confi
     raft_configuration_init(configuration.ptr)
     val rv = memScoped {
         val buffer = alloc<raft_buffer>()
-        val copy = checkNotNull(raft_malloc(bytes.size.coerceAtLeast(1).convert()))
-        if (bytes.isNotEmpty()) bytes.usePinned { memcpy(copy, it.addressOf(0), bytes.size.convert()) }
+        val copy = nativeCopyOf(bytes)
         buffer.base = copy
         buffer.len = bytes.size.convert()
         val result = raft_configuration_decode(buffer.ptr, configuration.ptr)

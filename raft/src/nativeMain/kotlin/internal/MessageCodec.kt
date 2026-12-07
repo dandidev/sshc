@@ -20,10 +20,6 @@ import libraft.RAFT_REQUEST_VOTE
 import libraft.RAFT_REQUEST_VOTE_RESULT
 import libraft.RAFT_TIMEOUT_NOW
 import libraft.raft_free
-import libraft.raft_malloc
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
-import platform.posix.memcpy
 import io.github.dandidev.sshc.raft.Snapshot
 import libraft.raft_message
 import platform.posix.memset
@@ -199,8 +195,7 @@ internal object MessageCodec {
                 if (reader.left != 0 || m.last_index == 0uL || m.last_term == 0uL) throw DamagedBytes()
                 // libraft frees both, on every way through, once the message is taken.
                 decodeConfigurationInto(configuration, m.conf)
-                m.data.base = checkNotNull(raft_malloc(state.size.coerceAtLeast(1).convert()))
-                if (state.isNotEmpty()) state.usePinned { memcpy(m.data.base, it.addressOf(0), state.size.convert()) }
+                m.data.base = nativeCopyOf(state)
                 m.data.len = state.size.convert()
                 message.type = RAFT_INSTALL_SNAPSHOT
             }

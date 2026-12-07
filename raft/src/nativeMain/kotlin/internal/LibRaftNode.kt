@@ -48,13 +48,11 @@ import libraft.RAFT_UPDATE_TIMEOUT
 import libraft.RAFT_UPDATE_VOTED_FOR
 import libraft.RAFT_VOTER
 import libraft.raft
-import libraft.raft_buffer
 import libraft.raft_close
 import libraft.raft_commit_index
 import libraft.raft_configuration
 import libraft.raft_configuration_add
 import libraft.raft_configuration_close
-import libraft.raft_configuration_encode
 import libraft.raft_configuration_init
 import libraft.raft_current_term
 import libraft.raft_event
@@ -199,7 +197,7 @@ internal class LibRaftNode(
         val logFrom = maxOf(logStart, applied - snapshotKeep + 1)
         log.subList(0, (logFrom - logStart).toInt()).clear()
         logStart = logFrom
-        return update.withSnapshotToPersist(SnapshotToWrite(taken, logFrom))
+        return update.copy(isSnapshotDue = false, snapshotToPersist = SnapshotToWrite(taken, logFrom))
     }
 
     // The snapshot the leader sent is written: libraft takes it as committed, and the log starts after it.
@@ -235,7 +233,7 @@ internal class LibRaftNode(
     private fun passTime(now: Duration): RaftUpdate {
         val update = drive(now) { it.type = RAFT_TIMEOUT }
         val asked = raft_timeout(server.ptr).toLong().milliseconds
-        return update.withNextTimeoutAt(if (asked > now) asked else now + heartbeat)
+        return update.copy(nextTimeoutAt = if (asked > now) asked else now + heartbeat)
     }
 
     private fun receive(event: RaftEvent.Received): RaftUpdate {
@@ -380,13 +378,14 @@ internal class LibRaftNode(
     private companion object {
         val NOTHING_TO_DO = RaftUpdate(null, null, emptyList(), emptyList(), null, wasSubmitRefused = false)
 
-        fun RaftUpdate.withSnapshotToPersist(toWrite: SnapshotToWrite) = RaftUpdate(
-            termAndVote, entries, messages, committed, nextTimeoutAt, wasSubmitRefused, isSnapshotDue = false,
-            snapshotToPersist = toWrite, snapshotToInstall = snapshotToInstall,
-        )
-
-        fun RaftUpdate.withNextTimeoutAt(at: Duration) = RaftUpdate(
-            termAndVote, entries, messages, committed, at, wasSubmitRefused, isSnapshotDue, snapshotToPersist, snapshotToInstall,
+        // The same update but for what is named.
+        fun RaftUpdate.copy(
+            nextTimeoutAt: Duration? = this.nextTimeoutAt,
+            isSnapshotDue: Boolean = this.isSnapshotDue,
+            snapshotToPersist: SnapshotToWrite? = this.snapshotToPersist,
+        ) = RaftUpdate(
+            termAndVote, entries, messages, committed, nextTimeoutAt, wasSubmitRefused, isSnapshotDue, snapshotToPersist,
+            snapshotToInstall,
         )
     }
 }

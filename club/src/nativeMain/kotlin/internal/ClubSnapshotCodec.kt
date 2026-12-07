@@ -57,17 +57,6 @@ internal object ClubSnapshotCodec {
         return ClubState(users, lastMessages)
     }
 
-    private fun ByteWriter.profile(profile: Profile) {
-        text(profile.nick.toString())
-        text(profile.color.label)
-    }
-
-    private fun ByteReader.profile(reservedFirst: Char): Profile? {
-        val nick = nick(reservedFirst)
-        val color = color()
-        return if (nick == null || color == null) null else Profile(nick, color)
-    }
-
     // A count is never more than the bytes left, as each item takes at least one.
     private fun ByteReader.count(): Int {
         val count = long()
