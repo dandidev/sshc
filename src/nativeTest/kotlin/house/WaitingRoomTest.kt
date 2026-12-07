@@ -59,6 +59,23 @@ class WaitingRoomTest {
         assertNull(room.dueAt())
     }
 
+    // A second guest, bob, who waits as alice does.
+    private fun bobWaits(): FakeClient {
+        val bob = ssh.client("bob")
+        room.wait(bob.id.presence(NODE, RUN), Guest(bob.id, fingerprint("bob"), username("bob"), nick("bob"), VisitLog("b", fingerprint("bob"))))
+        return bob
+    }
+
+    @Test
+    fun `two joins given up in the same round are both told and closed`() {
+        val bob = bobWaits()
+        now = GIVEN_UP_AFTER
+        room.seeToWaiting()
+        assertTrue(alice.isClosed && bob.isClosed)
+        assertEquals(2, leaves())
+        assertNull(room.dueAt())
+    }
+
     @Test
     fun `an event of someone who is not waiting is not handled`() {
         assertFalse(room.tryHandle(ssh.client("bob").id.presence(NODE, RUN), alice.ends()))
@@ -73,6 +90,14 @@ class WaitingRoomTest {
         assertTrue(alice.isClosed)
         assertEquals(1, leaves())
         assertTrue(takeLogged().single().endsWith("abandoned, username 'alice': connection lost"))
+    }
+
+    @Test
+    fun `at the shutdown every guest who waits is told and closed`() {
+        val bob = bobWaits()
+        room.shutDown()
+        assertTrue(alice.isClosed && bob.isClosed)
+        assertEquals(2, leaves())
     }
 
     @Test
