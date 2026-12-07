@@ -10,6 +10,12 @@ A release server and bots on this machine: `./scripts/load.sh [--users 60]`, the
 
 `scripts/compare-runs.sh <run folder> <run folder>` puts the `figures.txt` of two runs side by side.
 
+## Faults while the bots chat
+
+The nodes are started by the fault program (`faults.kexe`, `FaultMain.kt`), not by the script: it writes the cluster files, starts each node, waits until it listens and prints `ready port:pid,...`, which the script gives the generator as `--nodes`. With `SSHC_LOAD_FAULTS=<plan>` it also does the faults of a named plan (`FAULT_PLANS` in `fault/FaultPlans.kt`: `all-cases`, `leader-kill`) to the nodes while the bots chat, from the moment the generator puts `bots-in` in the run's folder, once the join window is over. A plan is written like the bots' scripts (`faults("name") { val killed = kill(leader); awaitLeader(); wait(30.seconds); restart(killed); awaitCaughtUp(killed) }`); the program finds the leader from the nodes' logs, where each node writes `the leader is node N` when it learns of one, and writes what it did to `faults.jsonl`. `SSHC_LOAD_SNAPSHOT_EVERY` and `SSHC_LOAD_SNAPSHOT_KEEP` set the nodes' snapshots, small enough for a node that comes back to be sent one. A network split is not among the faults: it needs root.
+
+The generator follows `faults.jsonl`: it measures a node started again by its new process, and a bot whose connection is lost logs in again on the next node, up to ten times two seconds apart. At the end each fault is judged by its kind (`fault/FaultVerdict.kt`): a kill, a stop or a freeze as long as the cluster's silence (10 s) loses the node, so its bots must be told within 10 s, once it can act, and come back, and the bots of the other nodes must lose no connection and no message of the senders that stayed; a shorter freeze must lose nothing; a node that ends by itself, other than right after a long freeze, crashed. The report draws a dashed line on every chart for each thing done to a node and lists the verdicts; with faults a run is clean when every bot joined and every verdict is as expected.
+
 First run (2026-12-06, 10 bots, 30 s of chat, `--join-window 10s`, one disk with other programs on it), one node against three:
 
 | | one node | three nodes |
