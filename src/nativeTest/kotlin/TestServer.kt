@@ -266,7 +266,8 @@ internal fun generateKey(): ssh_key = memScoped {
     key.value!!
 }
 
-private fun exportPrivateKey(key: ssh_key, path: String) {
+/** Writes the private [key] to [path], readable by its owner only, as a host key file. */
+internal fun exportPrivateKey(key: ssh_key, path: String) {
     check(ssh_pki_export_privkey_file(key, null, null, null, path) == SSH_OK) { "key export failed" }
     chmod(path, PRIVATE_FILE_MODE) // libssh leaves it readable to all, and OpenSSH refuses such a key
 }
