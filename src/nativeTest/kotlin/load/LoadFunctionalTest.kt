@@ -2,7 +2,9 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.model.MissingBreakdown
-import io.github.dandidev.sshc.load.persona.POEM_LINES
+import io.github.dandidev.sshc.load.persona.botName
+import io.github.dandidev.sshc.load.persona.chatScenario
+import io.github.dandidev.sshc.load.script.Step
 import io.github.dandidev.sshc.load.persona.crowd
 import io.github.dandidev.sshc.load.persona.waves
 import io.github.dandidev.sshc.withServer
@@ -33,6 +35,10 @@ class LoadFunctionalTest {
     // The same room as the real run, only faster: within the server's limit of one message a second per user.
     private val config = LoadConfig(duration = 8.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER, minGap = 200.milliseconds, maxGap = 300.milliseconds)
 
+    // The first line the bot [name] says in the chat of the config.
+    private fun firstLineOf(name: String): String =
+        chatScenario(config, Random(config.seed)).scripts.single { it.name == name }.steps.filterIsInstance<Step.Say>().first().text
+
     @Test
     fun `twenty bots chat while a person watches from 127_0_0_1 and every message reaches everyone present`() =
         withServer(maxConnections = ServerFit.connectionLimitOf(config)) { server ->
@@ -42,7 +48,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = config,
-                connect = { name, source -> server.connect(name, source) },
+                connect = { name, source, _ -> server.connect(name, source) },
                 serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -53,7 +59,8 @@ class LoadFunctionalTest {
             assertTrue(summary.isFinished)
             // Enough was said for a clean result to mean something: every bot that talks had a chance.
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            // The bots leave one by one while the others talk: what was on its way to one leaving is no loss, only what is missing.
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
             assertEquals(config.users, rows.maxOf { it.botsPresent })
             assertEquals(0, rows.last().botsPresent, "everyone has quit in the end")
@@ -67,7 +74,7 @@ class LoadFunctionalTest {
             assertTrue(server.openFiles >= config.users, "open files ${server.openFiles}") // a socket for each bot
             assertTrue(server.threads >= 2, "threads ${server.threads}")
             assertNotNull(server.voluntarySwitchesPerSecond)
-            person.await(POEM_LINES[0]) // the person sees the conversation, from its first line
+            person.await(firstLineOf(botName(0))) // the person sees the conversation, from the first line of the first talker
             person.awaitCount("left", times = config.users, timeout = 5.seconds) // and every bot leaving at the end
         }
 
@@ -83,7 +90,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = ServerFit.connectionLimitOf(joiningFast)) { server ->
             val summary = LoadRunner(
                 config = joiningFast,
-                connect = { name, source -> server.connect(name, source) },
+                connect = { name, source, _ -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -105,7 +112,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = config.copy(duration = 60.seconds),
-                connect = { name, source -> server.connect(name, source) },
+                connect = { name, source, _ -> server.connect(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { rows >= ROWS_BEFORE_STOP },
@@ -130,7 +137,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = ServerFit.connectionLimitOf(churning)) { server ->
             val summary = LoadRunner(
                 config = churning,
-                connect = { name, source -> server.connectWithNewKey(name, source) }, // as the load generator does: each visit a person of its own
+                connect = { name, source, _ -> server.connectWithNewKey(name, source) }, // as the load generator does: each visit a person of its own
                 serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -157,7 +164,7 @@ class LoadFunctionalTest {
         withServer(maxConnections = ServerFit.connectionLimitOf(churningWithCrashes)) { server ->
             val summary = LoadRunner(
                 config = churningWithCrashes,
-                connect = { name, source -> server.connectWithNewKey(name, source) },
+                connect = { name, source, _ -> server.connectWithNewKey(name, source) },
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -174,9 +181,10 @@ class LoadFunctionalTest {
             assertTrue(summary.isClean, context)
         }
 
-    // Thirty bots in two waves (a wave and its valley take 16 s, so 30 s hold two) with an empty valley of 8 s between them.
+    // Thirty bots in two waves (a wave and its valley take 2 + 6 + 2 + 8 = 18 s, so 34 s hold two, the last with its
+    // windows and 10 s) with an empty valley of 8 s between them.
     private val inTwoWaves = LoadConfig(
-        users = 30, duration = 30.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
+        users = 30, duration = 34.seconds, joinWindow = 2.seconds, settleBefore = SETTLE, settleAfter = SETTLE_AFTER,
         minGap = 100.milliseconds, maxGap = 150.milliseconds, stay = 6.seconds, away = 8.seconds,
     )
 
@@ -187,7 +195,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = inTwoWaves,
-                connect = { name, source -> server.connectWithNewKey(name, source) }, // each wave a person of its own, as the load generator does
+                connect = { name, source, _ -> server.connectWithNewKey(name, source) }, // each wave a person of its own, as the load generator does
                 serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },
@@ -206,7 +214,8 @@ class LoadFunctionalTest {
             assertEquals("waves", summary.scenario)
             assertEquals(inTwoWaves.users * 2, summary.visits, summary.toSummaryText())
             assertTrue(summary.delivery.sent >= 20, summary.toSummaryText())
-            assertEquals(summary.delivery.expected, summary.delivery.delivered, summary.toSummaryText())
+            // The bots leave one by one while the others talk: what was on its way to one leaving is no loss, only what is missing.
+            assertEquals(0, summary.delivery.missing, summary.toSummaryText())
             assertTrue(summary.resources?.isReleased == true, summary.toSummaryText())
             assertTrue(summary.isClean, summary.toSummaryText())
         }
@@ -224,7 +233,7 @@ class LoadFunctionalTest {
 
             val summary = LoadRunner(
                 config = inACrowd,
-                connect = { name, source -> server.connectWithNewKey(name, source) },
+                connect = { name, source, _ -> server.connectWithNewKey(name, source) },
                 serverSampler = ClusterSampler.of(listOf(ProcessSampler(server.pid, sysconf(_SC_CLK_TCK)))),
                 generatorSampler = null,
                 isStopRequested = { false },

@@ -29,14 +29,22 @@ class PersonasTest {
     }
 
     @Test
-    fun `everyone joins within the join window after the wait before and quits when the chat ends`() {
+    fun `everyone joins within the join window after the wait before and quits within the leave window before the chat ends`() {
         for (script in scenario.scripts) {
             val steps = script.steps
             val join = steps.first() as Step.WaitUntil
             assertTrue(join.at >= config.settleBefore && join.at < config.settleBefore + config.joinWindow, "${script.name} joins at ${join.at}")
             assertEquals(Step.Connect, steps[1])
-            assertEquals(listOf(Step.WaitUntil(chatEnd), Step.Quit), steps.takeLast(2), script.name)
+            assertEquals(Step.Quit, steps.last(), script.name)
+            val quit = steps[steps.lastIndex - 1] as Step.WaitUntil
+            assertTrue(quit.at > chatEnd - config.leaveWindow && quit.at <= chatEnd, "${script.name} quits at ${quit.at}")
         }
+    }
+
+    @Test
+    fun `the bots quit one by one and not together`() {
+        val quits = scenario.scripts.map { (it.steps[it.steps.lastIndex - 1] as Step.WaitUntil).at }
+        assertEquals(config.users, quits.toSet().size)
     }
 
     @Test
@@ -104,7 +112,10 @@ class PersonasTest {
                     assertTrue(script.steps[index - 1] is Step.WaitUntil, "${script.name}: $step at $index")
                 }
             }
-            assertEquals(listOf(Step.WaitUntil(churning.settleBefore + churning.duration), Step.Quit), script.steps.takeLast(2), script.name)
+            assertEquals(Step.Quit, script.steps.last(), script.name)
+            val quit = (script.steps[script.steps.lastIndex - 1] as Step.WaitUntil).at
+            val end = churning.settleBefore + churning.duration
+            assertTrue(quit > end - churning.leaveWindow && quit <= end, "${script.name} quits at $quit")
         }
     }
 

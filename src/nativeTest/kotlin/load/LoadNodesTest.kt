@@ -42,4 +42,10 @@ class LoadNodesTest {
         val nodes = parseLoadNodes("1:10,2:11,3:12")
         assertEquals(listOf(1, 2, 3, 1, 2, 3, 1), (0..6).map { nodes.nodeOf(it).port })
     }
+
+    @Test
+    fun `a bot that logs in again goes to the next node`() {
+        val nodes = parseLoadNodes("1:10,2:11,3:12")
+        assertEquals(listOf(2, 3, 1, 2), (0..3).map { login -> nodes.nodeOf(1, login).port })
+    }
 }

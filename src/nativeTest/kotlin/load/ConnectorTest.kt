@@ -14,7 +14,7 @@ private val TIMEOUT = 5.seconds
 class ConnectorTest {
     private val logins = mutableListOf<String>()
 
-    private fun connector(failFor: Set<String> = emptySet(), onLogin: (String) -> Unit = {}) = Connector { name, source ->
+    private fun connector(failFor: Set<String> = emptySet(), onLogin: (String) -> Unit = {}) = Connector { name, source, _ ->
         onLogin(name)
         check(name !in failFor) { "refused $name" }
         "$name from $source"
@@ -58,7 +58,7 @@ class ConnectorTest {
 
     @Test
     fun `whatever a login throws is a failed login and the thread goes on`() {
-        val connector = Connector<String> { name, _ -> if (name == "alice") throw AssertionError("no answer in time") else name }
+        val connector = Connector<String> { name, _, _ -> if (name == "alice") throw AssertionError("no answer in time") else name }
         connector.request("alice", "127.0.0.2")
         connector.request("bob", "127.0.0.2")
         val outcomes = connector.awaitOutcomes(2)

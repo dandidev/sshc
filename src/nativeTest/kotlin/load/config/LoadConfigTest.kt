@@ -19,6 +19,7 @@ class LoadConfigTest {
         assertFailsWith<IllegalArgumentException> { LoadConfig(users = 1) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(users = MAX_BOTS + 1) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(duration = 2.minutes, joinWindow = 2.minutes) }
+        assertFailsWith<IllegalArgumentException> { LoadConfig(duration = 2.minutes, joinWindow = 1.minutes, leaveWindow = 61.seconds) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(minGap = 5.seconds, maxGap = 1.seconds) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(settleBefore = (-1).seconds) }
         assertFailsWith<IllegalArgumentException> { LoadConfig(settleAfter = (-1).seconds) }

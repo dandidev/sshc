@@ -46,6 +46,18 @@ class ReplicatedClubTest {
     }
 
     @Test
+    fun `every node tells the leader it knows and tells it again when another is elected`() {
+        val first = startWithLeader()
+        cluster.runUntil("every node tells the leader") { (1L..3L).all { leaderNoteOf(first) in cluster.notes[it].orEmpty() } }
+        cluster.stop(first)
+        cluster.runUntil("a new leader") { cluster.leaderOrNull().let { it != null && it != first } }
+        val second = assertNotNull(cluster.leaderOrNull())
+        val others = (1L..3L).filter { it != first }
+        cluster.runUntil("the others tell the new leader") { others.all { leaderNoteOf(second) in cluster.notes[it].orEmpty() } }
+        assertEquals(1, cluster.notes.getValue(second).count { it == leaderNoteOf(first) }, "a leader is told once, not every round")
+    }
+
+    @Test
     fun `a join on a follower is answered with a welcome on its own node`() {
         val leader = startWithLeader()
         val follower = (1L..3L).first { it != leader }

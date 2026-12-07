@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class LoadOptionsTest {
     // The `[--name value]` pairs the usage shows, as arguments.
@@ -29,6 +30,12 @@ class LoadOptionsTest {
     fun `an option given is taken and the others keep their defaults`() {
         val config = loadConfigOf(parseLoadOptions(listOf("--users", "40", "--stay", "1m")))
         assertEquals(LoadConfig(users = 40, stay = 1.minutes), config)
+    }
+
+    @Test
+    fun `the leave window is the join window given unless it is given itself`() {
+        assertEquals(30.seconds, loadConfigOf(parseLoadOptions(listOf("--join-window", "30s"))).leaveWindow)
+        assertEquals(10.seconds, loadConfigOf(parseLoadOptions(listOf("--join-window", "30s", "--leave-window", "10s"))).leaveWindow)
     }
 
     @Test

@@ -26,6 +26,8 @@ internal data class LoadConfig(
     val duration: Duration = 20.minutes,
     /** The time from the start of the chat within which every bot joins, each at a random moment. */
     val joinWindow: Duration = 2.minutes,
+    /** The time before the end of the chat within which every bot leaves for the last time, each at a random moment. */
+    val leaveWindow: Duration = joinWindow,
     /** The shortest pause between two messages in the room. */
     val minGap: Duration = 1.seconds,
     /** The longest pause between two messages in the room. */
@@ -58,6 +60,9 @@ internal data class LoadConfig(
         require(users in MIN_USERS..MAX_BOTS) { "users must be between $MIN_USERS and $MAX_BOTS, got $users" }
         require(duration.isPositive()) { "the duration must be positive, got $duration" }
         require(!joinWindow.isNegative() && joinWindow < duration) { "the join window must fit in the duration, got $joinWindow" }
+        require(!leaveWindow.isNegative() && joinWindow + leaveWindow <= duration) {
+            "the join and leave windows must fit in the duration together, got $joinWindow and $leaveWindow"
+        }
         require(!settleBefore.isNegative() && !settleAfter.isNegative()) { "the waits must not be negative, got $settleBefore and $settleAfter" }
         require(stay.isPositive() && away.isPositive()) { "the stay and the time away must be positive, got $stay and $away" }
         require(maxPresent >= 1) { "the most present must be at least 1, got $maxPresent" }

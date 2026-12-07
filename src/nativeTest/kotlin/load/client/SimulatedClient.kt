@@ -12,8 +12,16 @@ internal val WELCOME_WAIT = 10.seconds
 /** How long a client that has quit gets to see the connection close, which the server does at once. */
 internal val QUIT_WAIT = 3.seconds
 
+private const val NO_WELCOME = "no welcome after the login"
+
 // How often a client that is held back from quitting asks again.
 private val QUIT_RECHECK = 100.milliseconds
+
+/** How many times a client whose connection was lost tries to log in again, [REJOIN_PAUSE] apart, before it gives up. */
+internal const val REJOIN_TRIES = 10
+
+/** The pause between two logins of a client whose connection was lost. */
+internal val REJOIN_PAUSE = 2.seconds
 
 private sealed interface Phase {
     data object Ready : Phase
@@ -21,8 +29,14 @@ private sealed interface Phase {
     data object LoggingIn : Phase
     data class AwaitingWelcome(val deadline: Duration) : Phase
     data class Closing(val deadline: Duration) : Phase
+    data class Rejoining(val at: Duration) : Phase
     data object Finished : Phase
     data object Failed : Phase
+}
+
+// A client logging in again after its connection was lost: the logins it has tried, and the phase it goes back to.
+private class Rejoin(val resumed: Phase) {
+    var tries = 0
 }
 
 /**
@@ -32,14 +46,18 @@ private sealed interface Phase {
  * before, which for a wait is the time it was due, so a late call keeps the script's schedule and the waits that
  * follow pass at once. Chat thread only.
  *
- * [requestLogin] asks the run to log this client in; the answer comes as [loggedIn] or [loginFailed].
+ * A client whose connection ends by itself logs in again, its next login, and goes on with its script where it was; if
+ * [REJOIN_TRIES] logins fail it gives up.
+ *
+ * [requestLogin] asks the run to log this client in, for the how-manieth time it says, from 0; the answer comes as
+ * [loggedIn] or [loginFailed].
  * [mayQuit] says whether the client may quit at a time: the run holds the quits at the end until what was said has
  * arrived.
  */
 internal class SimulatedClient(
     private val script: ClientScript,
     private val pacer: WritePacer,
-    private val requestLogin: () -> Unit,
+    private val requestLogin: (login: Int) -> Unit,
     private val onEvent: (ClientEvent) -> Unit,
     private val mayQuit: (Duration) -> Boolean = { true },
 ) {
@@ -49,6 +67,8 @@ internal class SimulatedClient(
     private var phase: Phase = Phase.Ready
     private var keyboard: Keyboard? = null
     private var link: Link? = null
+    private var logins = 0
+    private var rejoin: Rejoin? = null
 
     /** Whether the client has done all its steps or cannot go on. */
     val isDone: Boolean get() = phase == Phase.Finished || phase == Phase.Failed
@@ -60,17 +80,21 @@ internal class SimulatedClient(
         phase = Phase.AwaitingWelcome(now + WELCOME_WAIT)
     }
 
-    /** Tells the client that its login failed, for [reason]. */
-    fun loginFailed(reason: String) = fail(FailureKind.LOGIN, reason)
+    /** Tells the client that its login failed, for [reason], at [now]. */
+    fun loginFailed(reason: String, now: Duration) {
+        val rejoin = rejoin
+        if (rejoin == null) fail(FailureKind.LOGIN, reason) else rejoinLater(rejoin, reason, now)
+    }
 
     /** Does what is due at [now]: as many steps as can be done without waiting. */
     fun advance(now: Duration) {
         while (true) {
-            if (isLost()) return lose()
+            if (isLost()) lose(now)
             val moved = when (val current = phase) {
                 Phase.Ready -> startNextStep(now)
                 is Phase.Waiting -> (now >= current.until).also { if (it) finishStep(current.until) }
                 Phase.LoggingIn, Phase.Finished, Phase.Failed -> false
+                is Phase.Rejoining -> (now >= current.at).also { if (it) logIn() }
                 is Phase.AwaitingWelcome -> awaitWelcome(current, now)
                 is Phase.Closing -> awaitClose(current, now)
             }
@@ -86,11 +110,31 @@ internal class SimulatedClient(
         link = null
     }
 
-    private fun lose() {
+    private fun lose(now: Duration) {
         forgetLine()
-        onEvent(ClientEvent.Left(name, LeaveCause.LOST))
+        // A connection that ends before the welcome never had the client in the room: it is a login that failed.
+        val wasInRoom = phase !is Phase.AwaitingWelcome
+        if (wasInRoom) onEvent(ClientEvent.Left(name, LeaveCause.LOST))
         onEvent(ClientEvent.Closed(name))
-        fail(FailureKind.LOST, "the connection was lost after step $index of ${script.steps.size}: ${script.steps.getOrNull(index - 1)}")
+        val going = rejoin
+        if (!wasInRoom && going != null) return rejoinLater(going, "the connection ended before the welcome", now)
+        if (going == null) rejoin = Rejoin(resumed = phase.takeIf { it is Phase.Waiting } ?: Phase.Ready)
+        phase = Phase.Rejoining(now)
+    }
+
+    private fun logIn() {
+        phase = Phase.LoggingIn
+        rejoin?.let { it.tries++ }
+        requestLogin(logins++)
+    }
+
+    private fun rejoinLater(rejoin: Rejoin, reason: String, now: Duration) {
+        forgetLine()
+        if (rejoin.tries < REJOIN_TRIES) {
+            phase = Phase.Rejoining(now + REJOIN_PAUSE)
+        } else {
+            fail(FailureKind.LOST, "lost, and the $REJOIN_TRIES logins after it failed: $reason")
+        }
     }
 
     private fun fail(kind: FailureKind, reason: String) {
@@ -123,10 +167,7 @@ internal class SimulatedClient(
         when (step) {
             is Step.Wait -> phase = Phase.Waiting(stepEndedAt + step.duration)
             is Step.WaitUntil -> phase = Phase.Waiting(maxOf(step.at, stepEndedAt)) // never back before the step before
-            Step.Connect -> {
-                phase = Phase.LoggingIn
-                requestLogin()
-            }
+            Step.Connect -> logIn()
             is Step.Say -> write(now) { checkNotNull(keyboard) { mustConnectFirst(step) }.say(step.text); ClientEvent.Said(name, step.text) }
             Step.Quit -> {
                 pacer.wrote(now)
@@ -161,10 +202,19 @@ internal class SimulatedClient(
     private fun awaitWelcome(current: Phase.AwaitingWelcome, now: Duration): Boolean {
         if (link?.nick != null) {
             onEvent(ClientEvent.Joined(name))
-            finishStep(now)
+            val rejoin = rejoin
+            if (rejoin == null) {
+                finishStep(now)
+            } else {
+                this.rejoin = null
+                phase = rejoin.resumed
+            }
             return true
         }
-        if (now >= current.deadline) fail(FailureKind.WELCOME, "no welcome after the login")
+        if (now >= current.deadline) {
+            val rejoin = rejoin
+            if (rejoin == null) fail(FailureKind.WELCOME, NO_WELCOME) else rejoinLater(rejoin, NO_WELCOME, now)
+        }
         return false
     }
 

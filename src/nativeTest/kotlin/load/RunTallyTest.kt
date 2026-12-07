@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.load
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.FailureKind
 import io.github.dandidev.sshc.load.client.LeaveCause
+import io.github.dandidev.sshc.load.fault.NodeVisit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -23,14 +24,27 @@ class RunTallyTest {
     }
 
     @Test
-    fun `failed logins and lost connections are counted and the first of each is kept`() {
+    fun `failed logins and lost connections are counted when they happen and the first of each is kept`() {
         tally.record(1, ClientEvent.Failed("bot-1", FailureKind.LOGIN, "refused"), 1.seconds)
         tally.record(2, ClientEvent.Failed("bot-2", FailureKind.WELCOME, "no welcome"), 2.seconds)
-        tally.record(4, ClientEvent.Failed("bot-4", FailureKind.LOST, "reset"), 12.seconds)
+        tally.record(4, ClientEvent.Left("bot-4", LeaveCause.LOST), 12.seconds)
         tally.record(5, ClientEvent.Failed("bot-5", FailureKind.QUIT, "still open"), 13.seconds)
         assertEquals(listOf(2, 2), listOf(tally.failedLogins, tally.lostConnections))
         assertEquals("refused", tally.firstLoginFailure)
-        assertEquals("bot-4 at 12 s: reset", tally.firstLostConnection)
+        assertEquals("bot-4 at 12 s: it ended by itself", tally.firstLostConnection)
+        tally.record(4, ClientEvent.Failed("bot-4", FailureKind.LOST, "no login after it"), 40.seconds)
+        assertEquals(listOf(3, 2), listOf(tally.failedLogins, tally.lostConnections), "a bot that could not come back is a failed login")
+    }
+
+    @Test
+    fun `each visit is kept with its node and ends when the bot leaves and a lost one says so`() {
+        tally.record(3, ClientEvent.Joined("bot-3"), 10.seconds, node = 1)
+        tally.record(3, ClientEvent.Left("bot-3", LeaveCause.LOST), 20.seconds, node = 1)
+        tally.record(3, ClientEvent.Joined("bot-3"), 22.seconds, node = 2)
+        assertEquals(
+            listOf(NodeVisit(3, 1, 10.seconds, until = 20.seconds, isLost = true), NodeVisit(3, 2, 22.seconds)),
+            tally.visitsOnNodes,
+        )
     }
 
     @Test

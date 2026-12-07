@@ -12,6 +12,8 @@ import io.github.dandidev.sshc.load.client.QUIT_WAIT
 import io.github.dandidev.sshc.load.client.SimulatedClient
 import io.github.dandidev.sshc.load.client.WritePacer
 import io.github.dandidev.sshc.load.model.Expectations
+import io.github.dandidev.sshc.load.fault.FaultEvent
+import io.github.dandidev.sshc.load.fault.faultVerdictsOf
 import io.github.dandidev.sshc.load.persona.chatScenario
 import io.github.dandidev.sshc.load.script.Scenario
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -39,22 +41,26 @@ private val DRAIN = 5.seconds
  * and the loop and nothing else: each client's script is stepped by a [SimulatedClient], the logins are done by the
  * [Connector] on a thread of its own, and what should arrive is worked out by the [Expectations]. Run once.
  *
- * [connect] logs in the client of the given name from the given source address and returns its connection. The caller
- * owns what it returns.
+ * [connect] logs in the client of the given name from the given source address, for the how-manieth time the login
+ * number says, from 0, and returns its connection. The caller owns what it returns.
  * [serverSampler] measures the server, which is one process or the nodes of a cluster, if they can be read.
  * [generatorSampler] measures this process.
  * [isStopRequested] says whether someone asked to stop the run early.
  * [onRow] receives a row for each second of the run.
  * [scenario] holds the clients and what each does; the clients are numbered in its order.
+ * [nodeOf] says which node, from 1, the given client's given login, from 0, went to.
+ * [faultEvents] returns what the fault program did to the nodes, on the run's clock, which the run judges at its end.
  */
 internal class LoadRunner(
     private val config: LoadConfig,
-    connect: (name: String, source: String) -> TestClient,
+    connect: (name: String, source: String, login: Int) -> TestClient,
     private val serverSampler: ClusterSampler?,
     private val generatorSampler: ProcessSampler?,
     private val isStopRequested: () -> Boolean,
     private val onRow: (StatusRow) -> Unit,
     scenario: Scenario = chatScenario(config, Random(config.seed)),
+    private val nodeOf: (number: Int, login: Int) -> Int = { _, _ -> 1 },
+    private val faultEvents: () -> List<FaultEvent> = { emptyList() },
 ) {
     private val startedAt = TimeSource.Monotonic.markNow()
     private val scenarioName = scenario.name
@@ -69,13 +75,14 @@ internal class LoadRunner(
         SimulatedClient(
             script,
             WritePacer(MIN_WRITE_INTERVAL),
-            requestLogin = { connector.request(script.name, botSourceOf(number)) },
+            requestLogin = { login -> connector.request(script.name, botSourceOf(number), login) },
             onEvent = ::onClientEvent,
             mayQuit = ::mayQuit,
         )
     }
 
     private val loadClients = arrayOfNulls<LoadClient>(names.size) // the connection each client has now
+    private val nodeOfClient = IntArray(names.size) { 1 } // the node of each client's connection
     private val openedClients = mutableListOf<LoadClient>() // every connection that was opened, to close those still open
     private val touched = mutableSetOf<Int>() // the clients that did something since their output was last read
     private val tally = RunTally()
@@ -124,6 +131,8 @@ internal class LoadRunner(
             visits = tally.visits,
             firstLostConnection = tally.firstLostConnection,
             scenario = scenarioName,
+            faults = faultVerdictsOf(faultEvents()).map { it.judge(tally.visitsOnNodes, ledger::missingSentBetween) },
+            faultEvents = faultEvents(),
         )
     }
 
@@ -136,7 +145,7 @@ internal class LoadRunner(
         expectations.onEvent(event)
         val number = numberOf.getValue(event.client)
         touched += number
-        tally.record(number, event, clock())
+        tally.record(number, event, clock(), nodeOfClient[number])
     }
 
     private fun takeOutcomes() {
@@ -145,13 +154,14 @@ internal class LoadRunner(
                 is LoginOutcome.Joined -> {
                     val number = numberOf.getValue(outcome.client)
                     val client = LoadClient(number, outcome.connection)
+                    nodeOfClient[number] = nodeOf(number, outcome.login)
                     loadClients[number] = client
                     openedClients += client
                     expectations.loggedIn(outcome.client)
                     simulated[number].loggedIn(client, client, clock())
                     receiveFrom(client) // the login may have left output in libssh, and no socket event would tell about it
                 }
-                is LoginOutcome.Failed -> simulated[numberOf.getValue(outcome.client)].loginFailed(outcome.reason)
+                is LoginOutcome.Failed -> simulated[numberOf.getValue(outcome.client)].loginFailed(outcome.reason, clock())
             }
         }
     }

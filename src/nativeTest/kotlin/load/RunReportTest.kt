@@ -1,6 +1,9 @@
 package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.fault.FaultEvent
+import io.github.dandidev.sshc.load.fault.FaultEventKind
+import io.github.dandidev.sshc.load.fault.FaultFinding
 import io.github.dandidev.sshc.load.model.DeliveryStats
 import io.github.dandidev.sshc.load.model.ReceiverGap
 import io.github.dandidev.sshc.load.model.LineSample
@@ -81,6 +84,19 @@ class RunReportTest {
     fun `the first lost connection is named`() {
         val text = summary.copy(lostConnections = 2, firstLostConnection = "bot-3 at 12 s: the connection was lost").toSummaryText()
         assertTrue("first lost connection: bot-3 at 12 s: the connection was lost" in text, text)
+    }
+
+    @Test
+    fun `a run with faults is clean when every fault did what its kind allows whatever connections it lost`() {
+        val kill = FaultEvent(100.seconds, FaultEventKind.KILLED, 1)
+        val passed = FaultFinding(100.seconds, "kill", 1, isPassed = true, detail = "3 bots on it told and back")
+        val withFaults = summary.copy(lostConnections = 3, faultEvents = listOf(kill), faults = listOf(passed))
+        assertTrue(withFaults.isClean)
+        assertTrue("fault at 01:40, kill of node 1: as expected, 3 bots on it told and back" in withFaults.toSummaryText())
+        assertFalse(withFaults.copy(faults = listOf(passed.copy(isPassed = false))).isClean)
+        val script = toReportScript(withFaults, listOf(row))
+        assertTrue("\"faultEvents\":[{\"second\":100.0,\"event\":\"killed\",\"node\":1}]" in script, script)
+        assertTrue("\"faults\":[{\"second\":100.0,\"what\":\"kill\",\"node\":1,\"passed\":true,\"detail\":\"3 bots on it told and back\"}]" in script)
     }
 
     @Test

@@ -2,6 +2,8 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.FailureKind
+import io.github.dandidev.sshc.load.client.LeaveCause
+import io.github.dandidev.sshc.load.fault.NodeVisit
 import kotlin.time.Duration
 
 private const val SECONDS_IN_A_MINUTE = 60
@@ -9,7 +11,7 @@ private const val SECONDS_IN_A_MINUTE = 60
 /**
  * The counts of a run: who joined and when, how many visits, logins that failed and connections that were lost, the
  * first of each, and the latency of what arrived, of the whole run and of the last minute, one slot a second, as the
- * live line shows it. Chat thread only.
+ * live line shows it, and each bot's visits on the nodes, which the faults are judged by. Chat thread only.
  */
 internal class RunTally {
     private val latency = LatencyHistogram()
@@ -18,12 +20,14 @@ internal class RunTally {
     private var slot = 0
     private val presentAt = mutableMapOf<Int, Duration>()
     private val joinedClients = mutableSetOf<Int>()
+    private val nodeVisits = mutableListOf<NodeVisit>()
+    private val openVisits = mutableMapOf<Int, Int>() // the index in nodeVisits of each bot's visit going on
 
     /** How many joins there were, a bot that came back counting again. */
     var visits = 0
         private set
 
-    /** How many logins failed, or brought no welcome. */
+    /** How many logins failed, brought no welcome, or could not bring back a client whose connection was lost. */
     var failedLogins = 0
         private set
 
@@ -45,27 +49,38 @@ internal class RunTally {
     /** When each bot last joined, by its number. */
     val joinTimes: Map<Int, Duration> get() = presentAt.toMap()
 
-    /** Counts what the bot numbered [number] did, [event], at [now]. */
-    fun record(number: Int, event: ClientEvent, now: Duration) {
+    /** Each bot's visits on the nodes so far, the one going on to the end. */
+    val visitsOnNodes: List<NodeVisit> get() = nodeVisits.toList()
+
+    /** Counts what the bot numbered [number] did, [event], at [now], on the node numbered [node]. */
+    fun record(number: Int, event: ClientEvent, now: Duration, node: Int = 1) {
         when (event) {
             is ClientEvent.Joined -> {
                 presentAt[number] = now
                 joinedClients += number
                 visits++
+                openVisits[number] = nodeVisits.size
+                nodeVisits += NodeVisit(number, node, now)
             }
             is ClientEvent.Said -> minuteSent[slot]++
             is ClientEvent.Failed -> when (event.kind) {
-                FailureKind.LOGIN, FailureKind.WELCOME -> {
+                FailureKind.LOGIN, FailureKind.WELCOME, FailureKind.LOST -> {
                     failedLogins++
                     if (firstLoginFailure == null) firstLoginFailure = event.reason
                 }
-                FailureKind.LOST, FailureKind.QUIT -> {
-                    lostConnections++
-                    if (firstLostConnection == null) firstLostConnection = "${event.client} at ${now.inWholeSeconds} s: ${event.reason}"
-                }
+                FailureKind.QUIT -> loseConnection(event.client, now, event.reason)
             }
-            is ClientEvent.Left, is ClientEvent.Closed -> {}
+            is ClientEvent.Left -> {
+                openVisits.remove(number)?.let { nodeVisits[it] = nodeVisits[it].copy(until = now, isLost = event.cause == LeaveCause.LOST) }
+                if (event.cause == LeaveCause.LOST) loseConnection(event.client, now, "it ended by itself")
+            }
+            is ClientEvent.Closed -> {}
         }
+    }
+
+    private fun loseConnection(client: String, now: Duration, reason: String) {
+        lostConnections++
+        if (firstLostConnection == null) firstLostConnection = "$client at ${now.inWholeSeconds} s: $reason"
     }
 
     /** Counts the [latency] of a message that arrived. */

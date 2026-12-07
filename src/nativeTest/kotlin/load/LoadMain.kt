@@ -4,6 +4,11 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.config.RoleMix
+import io.github.dandidev.sshc.load.fault.BOTS_IN_FILE
+import io.github.dandidev.sshc.load.fault.FaultEvent
+import io.github.dandidev.sshc.load.fault.FaultEventKind
+import io.github.dandidev.sshc.load.fault.FaultFollower
+import io.github.dandidev.sshc.load.fault.monotonicNow
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
@@ -21,6 +26,7 @@ import libssh.ssh_key
 import libssh.ssh_keyVar
 import libssh.ssh_pki_import_pubkey_file
 import platform.posix.SIGPIPE
+import kotlin.time.Duration.Companion.seconds
 import platform.posix.SIG_IGN
 import platform.posix._SC_CLK_TCK
 import platform.posix.fclose
@@ -47,6 +53,8 @@ private const val FIGURES_FILE = "figures.txt"
  * SIGINT or SIGTERM ends the run early, in the same orderly way. Exits with 1 if the run found problems.
  * `load max-connections [options]` only prints the connection limit the server needs for such a run, so
  * that the script starts the server without knowing how the room is made up; `load --help` prints the options.
+ * Once the join window is over it puts [BOTS_IN_FILE] in the report folder, which starts the fault program's plan, and
+ * it follows what that program does to the nodes, to measure a node started again and to judge each fault at the end.
  */
 fun main(args: Array<String>) {
     if (args.toList() == listOf(HELP_COMMAND)) {
@@ -75,15 +83,35 @@ fun main(args: Array<String>) {
         "${config.settleBefore} before the first join and ${config.settleAfter} after the last quit")
     val ticksPerSecond = sysconf(_SC_CLK_TCK)
     val rows = mutableListOf<StatusRow>()
+    var areBotsIn = false // told to the fault program by a file, once the join window is over
+    // The nodes' processes as the fault program starts them again, and what it did, on the run's clock.
+    val samplers = nodes.map<LoadNode, ProcessSampler?> { ProcessSampler(it.pid, ticksPerSecond) }.toMutableList()
+    val faults = FaultFollower(directory)
+    val faultEvents = mutableListOf<FaultEvent>()
+    val runStart = monotonicNow()
     val summary = LoadRunner(
         config = config,
         scenario = scenario,
         // Each bot is a person of its own, with a key of its own: one key would be one person logging in again.
-        connect = { name, source -> TestClient(nodes.nodeOf(numberOf.getValue(name)).port, name, source, generateKey(), hostKey).also { it.login() } },
-        serverSampler = ClusterSampler.of(nodes.map { ProcessSampler(it.pid, ticksPerSecond) }),
+        connect = { name, source, login -> TestClient(nodes.nodeOf(numberOf.getValue(name), login).port, name, source, generateKey(), hostKey).also { it.login() } },
+        serverSampler = ClusterSampler(nodes.indices.map { node -> { now -> samplers[node]?.sampleOrNull(now) } }),
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,
+        nodeOf = { number, login -> nodes.indexOf(nodes.nodeOf(number, login)) + 1 },
+        faultEvents = { faultEvents },
         onRow = { row ->
+            for (event in faults.takeNew()) {
+                faultEvents += event.copy(at = event.at - runStart)
+                when (event.kind) {
+                    FaultEventKind.STARTED -> samplers[event.node - 1] = event.pid?.let { ProcessSampler(it, ticksPerSecond) }
+                    FaultEventKind.KILLED, FaultEventKind.STOPPED, FaultEventKind.EXITED -> samplers[event.node - 1] = null
+                    FaultEventKind.FROZEN, FaultEventKind.THAWED, FaultEventKind.LEADER -> {}
+                }
+            }
+            if (!areBotsIn && row.second.seconds >= config.settleBefore + config.joinWindow) {
+                fclose(fopen("$directory/$BOTS_IN_FILE", "w"))
+                areBotsIn = true
+            }
             if (rows.size % ROWS_BETWEEN_HEADERS == 0) println(STATUS_HEADER)
             rows += row
             println(row.toStatusLine())
