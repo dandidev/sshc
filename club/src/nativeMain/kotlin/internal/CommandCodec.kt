@@ -10,9 +10,6 @@ import io.github.dandidev.sshc.text.Text
 /** The version of the bytes a command is written as, the first byte of each; a change of the format is a new one. */
 internal const val COMMAND_FORMAT_VERSION = 2
 
-// No field the house makes is longer than this; a longer one is damage.
-private const val MAX_FIELD_BYTES = 64 * 1024
-
 private const val JOIN = 1
 private const val SAY = 2
 private const val CHANGE_NICK = 3
@@ -35,8 +32,7 @@ internal object CommandCodec {
             is ClubCommand.Join -> {
                 out.byte(JOIN)
                 out.presence(command.presence)
-                out.text(command.fingerprint.text)
-                out.text(command.fingerprint.short)
+                out.fingerprint(command.fingerprint)
                 out.text(command.wantedNick.toString())
                 out.text(command.color.label)
             }
@@ -84,10 +80,10 @@ internal object CommandCodec {
         val kind = reader.byte()
         if (kind == NODE_RESTARTED) return ClubCommand.NodeRestarted(reader.long(), reader.long())
         if (kind == NODE_LOST) return ClubCommand.NodeLost(reader.long())
-        val presence = Presence(reader.long(), reader.long(), reader.long())
+        val presence = reader.presence()
         return when (kind) {
             JOIN -> {
-                val fingerprint = Fingerprint(reader.string(), reader.string())
+                val fingerprint = reader.fingerprint()
                 val nick = reader.nick(reservedFirst)
                 val color = reader.color()
                 if (nick == null || color == null) null else ClubCommand.Join(presence, fingerprint, nick, color)
@@ -99,25 +95,4 @@ internal object CommandCodec {
             else -> null
         }
     }
-
-    private fun ByteWriter.presence(presence: Presence) {
-        long(presence.node)
-        long(presence.run)
-        long(presence.number)
-    }
-
-    private fun ByteWriter.text(value: String) = bytes(value.encodeToByteArray())
-
-    // Strict, so that bytes that aren't UTF-8 are damage and not a different text.
-    private fun ByteReader.string(): String =
-        try {
-            bytes(MAX_FIELD_BYTES).decodeToString(throwOnInvalidSequence = true)
-        } catch (_: CharacterCodingException) {
-            throw DamagedBytes()
-        }
-
-    private fun ByteReader.nick(reservedFirst: Char): Nick? = Nick.ofOrNull(Text.ofBytes(bytes(MAX_FIELD_BYTES)), reservedFirst)
-
-    // A color is written by its label, in the one form that was written, so two byte strings are never one command.
-    private fun ByteReader.color(): NickColor? = string().let { label -> NickColor.namedOrNull(label)?.takeIf { it.label == label } }
 }

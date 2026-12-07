@@ -2,7 +2,6 @@
 
 package io.github.dandidev.sshc.cluster
 
-import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.link.NodeAddress
 import io.github.dandidev.sshc.link.NodeLink
 import io.github.dandidev.sshc.raft.NodeId
@@ -50,12 +49,16 @@ private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu
  * directory of its own and a club in memory, all on one clock that only [runUntil] moves, so that seconds of elections
  * take no time. Test thread only.
  */
-internal class TestCluster(private val maxWaitingCommands: Int = 1024, private val silence: Duration = DEFAULT_SILENCE) {
+internal class TestCluster(
+    private val maxWaitingCommands: Int = 1024,
+    private val silence: Duration = DEFAULT_SILENCE,
+    private val snapshotEvery: Long = RaftNode.DEFAULT_SNAPSHOT_EVERY,
+    private val snapshotKeep: Long = RaftNode.DEFAULT_SNAPSHOT_KEEP,
+) {
     private val directory = temporaryDirectory()
     private val ports = (1L..3L).associateWith { freePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
     private val paused = mutableSetOf<Long>()
-    private val clubs = mutableMapOf<Long, Club>()
     private val runs = mutableMapOf<Long, Long>()
 
     /** The time now on the cluster's clock. */
@@ -73,7 +76,6 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
 
     /** Starts node [id], from what its directory holds. */
     fun start(id: Long) {
-        val inner = Club()
         val link = checkNotNull(
             NodeLink.startOrNull(
                 self = id,
@@ -89,10 +91,15 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
         val node = ReplicatedClub(
             node = id,
             run = run,
-            raft = RaftNode.create(NodeId(id), ports.keys.map(::NodeId), seed = id.toInt() + 100 * (++starts)),
+            raft = RaftNode.create(
+                NodeId(id),
+                ports.keys.map(::NodeId),
+                seed = id.toInt() + 100 * (++starts),
+                snapshotEvery = snapshotEvery,
+                snapshotKeep = snapshotKeep,
+            ),
             storage = RaftStorage.open("$directory/$id") { notes.getOrPut(id) { mutableListOf() } += "slow write $it" },
             link = link,
-            inner = inner,
             reservedFirst = '*',
             clock = { now },
             note = { notes.getOrPut(id) { mutableListOf() } += it },
@@ -100,7 +107,6 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024, private v
             maxWaitingCommands = maxWaitingCommands,
         )
         running[id] = node
-        clubs[id] = inner
         node.start()
     }
 

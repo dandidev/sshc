@@ -189,4 +189,116 @@ class RaftStorageTest {
         assertEquals(1, slow.size)
         assertTrue(assertNotNull(reopen(storage)).term == 1L)
     }
+
+    // A log of ten entries, from 1, with the term and the vote.
+    private fun storageWithTenEntries(): RaftStorage = open().also { storage ->
+        storage.load()
+        storage.write(TermAndVote(2, null), EntriesToPersist(1, (1..10).map { entry(1, "e$it") }))
+    }
+
+    private fun snapshotAt(index: Long, state: String = "state $index") =
+        Snapshot(index, term = 1, configurationIndex = 1, configuration = byteArrayOf(1, 2, 3), state = state.encodeToByteArray())
+
+    private fun assertSnapshot(expected: Snapshot, actual: Snapshot?) {
+        assertNotNull(actual)
+        assertEquals(listOf(expected.index, expected.term, expected.configurationIndex), listOf(actual.index, actual.term, actual.configurationIndex))
+        assertEquals(expected.configuration.toList(), actual.configuration.toList())
+        assertEquals(expected.state.toList(), actual.state.toList())
+    }
+
+    private fun copyFile(from: String, to: String) {
+        platform.posix.system("cp '$from' '$to'")
+    }
+
+    @Test
+    fun `a snapshot is loaded with the log from where it was told to start`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        val saved = assertNotNull(reopen(storage))
+        assertSnapshot(snapshotAt(8), saved.snapshot)
+        assertEquals(6L, saved.firstIndex)
+        assertEquals((6..10).map { entry(1, "e$it") }, saved.entries)
+        assertEquals(2L, saved.term)
+    }
+
+    @Test
+    fun `entries written after a snapshot follow the kept ones and may replace them`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        storage.write(null, EntriesToPersist(11, listOf(entry(2, "e11"))))
+        storage.write(null, EntriesToPersist(9, listOf(entry(2, "new9"))))
+        val saved = assertNotNull(reopen(storage))
+        assertEquals(listOf(entry(1, "e6"), entry(1, "e7"), entry(1, "e8"), entry(2, "new9")), saved.entries)
+    }
+
+    @Test
+    fun `entries from before the start of the log are refused`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        assertFailsWith<StorageException> { storage.write(null, EntriesToPersist(5, listOf(entry(2, "x")))) }
+    }
+
+    @Test
+    fun `a later snapshot replaces the one before and drops more of the log`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(5), logFrom = 3))
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(9), logFrom = 8))
+        val saved = assertNotNull(reopen(storage))
+        assertSnapshot(snapshotAt(9), saved.snapshot)
+        assertEquals(8L, saved.firstIndex)
+        assertEquals((8..10).map { entry(1, "e$it") }, saved.entries)
+    }
+
+    @Test
+    fun `a snapshot from past the end of the log leaves it empty to go on after the snapshot`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(40), logFrom = 41))
+        storage.write(null, EntriesToPersist(41, listOf(entry(3, "e41"))))
+        val saved = assertNotNull(reopen(storage))
+        assertSnapshot(snapshotAt(40), saved.snapshot)
+        assertEquals(41L, saved.firstIndex)
+        assertEquals(listOf(entry(3, "e41")), saved.entries)
+    }
+
+    @Test
+    fun `a damaged snapshot file stops the start`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(8), logFrom = 6))
+        storage.close()
+        val fd = open("${directory.path}/node/snapshot", O_RDWR)
+        lseek(fd, 12, SEEK_SET)
+        byteArrayOf(77).usePinned { write(fd, it.addressOf(0), 1.convert()) }
+        close(fd)
+        assertFailsWith<StorageException> { open().load() }
+    }
+
+    @Test
+    fun `a log that starts after what the snapshot holds stops the start`() {
+        val storage = storageWithTenEntries()
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(3), logFrom = 2))
+        copyFile("${directory.path}/node/snapshot", "${directory.path}/older")
+        storage.writeSnapshot(SnapshotToWrite(snapshotAt(9), logFrom = 8))
+        storage.close()
+        copyFile("${directory.path}/older", "${directory.path}/node/snapshot")
+        assertFailsWith<StorageException> { open().load() }
+    }
+
+    @Test
+    fun `a log written before snapshots existed is loaded from index 1`() {
+        val storage = storageWithTenEntries()
+        storage.close()
+        // The header of the first version: the magic and the version, without the index of the first entry.
+        val fd = open(logFile(), O_RDWR)
+        val bytes = ByteArray(logSize().toInt())
+        bytes.usePinned { read(fd, it.addressOf(0), bytes.size.convert()) }
+        val oldHeader = bytes.copyOf(8).also { it[4] = 1 }
+        val old = oldHeader + bytes.copyOfRange(16, bytes.size)
+        ftruncate(fd, 0)
+        lseek(fd, 0, SEEK_SET)
+        old.usePinned { write(fd, it.addressOf(0), old.size.convert()) }
+        close(fd)
+        val saved = assertNotNull(open().load())
+        assertEquals(1L, saved.firstIndex)
+        assertEquals((1..10).map { entry(1, "e$it") }, saved.entries)
+    }
 }

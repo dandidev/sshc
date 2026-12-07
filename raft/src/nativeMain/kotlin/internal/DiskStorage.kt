@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.raft.EntriesToPersist
 import io.github.dandidev.sshc.raft.LogEntry
 import io.github.dandidev.sshc.raft.RaftStorage
 import io.github.dandidev.sshc.raft.SavedState
+import io.github.dandidev.sshc.raft.SnapshotToWrite
 import io.github.dandidev.sshc.raft.StorageException
 import io.github.dandidev.sshc.raft.TermAndVote
 import kotlin.time.Duration
@@ -11,12 +12,15 @@ import kotlin.time.TimeSource
 
 private const val STATE_FILE = "state"
 private const val LOG_FILE = "log"
+private const val SNAPSHOT_FILE = "snapshot"
 private const val MAX_RECORD_BYTES = 64 * 1024 * 1024
 
 /**
- * The Raft log in a directory: the term and the vote in one small file that is replaced whole, the entries in a file
- * that is only appended to, a record each with its checksum. A write is on the disk when [write] returns, and one
- * that took over [slowAfter] is told to [onSlowWrite]. Reactor thread only.
+ * The Raft log in a directory: the term and the vote in one small file that is replaced whole, the last snapshot in
+ * another, and the entries in a file that is only appended to, a record each with its checksum, after a header that
+ * says the index of the first; a snapshot drops the entries before it by writing the rest to a new file that takes the
+ * old one's place. A write is on the disk when it returns, and one that took over [slowAfter] is told to
+ * [onSlowWrite]. Reactor thread only.
  */
 internal class DiskStorage(
     private val directory: String,
@@ -25,27 +29,49 @@ internal class DiskStorage(
 ) : RaftStorage {
     private var log: PosixFile? = null
 
-    // Where each entry's record starts in the log file; entry n is at offsets[n - 1].
+    // The index of the log file's first entry, and where each entry's record starts; entry n is at offsets[n - firstIndex].
+    private var firstIndex = 1L
     private val offsets = ArrayList<Long>()
 
     override fun load(): SavedState? {
         makeDirectory(directory)
-        val stateBytes = readFileOrNull("$directory/$STATE_FILE")
-        val state = stateBytes?.let { decodeStateOrNull(it) ?: throw StorageException("the state file is damaged: $directory") }
+        val state = readFileOrNull("$directory/$STATE_FILE")?.let {
+            decodeStateOrNull(it) ?: throw StorageException("the state file is damaged: $directory")
+        }
+        val snapshot = readFileOrNull("$directory/$SNAPSHOT_FILE")?.let {
+            decodeSnapshotOrNull(it) ?: throw StorageException("the snapshot file is damaged: $directory")
+        }
         val entries = loadLog()
         if (state == null) {
-            if (entries.isNotEmpty()) throw StorageException("there is a log but no state file: $directory")
+            if (entries.isNotEmpty() || snapshot != null) throw StorageException("there is a log but no state file: $directory")
             return null
         }
-        return SavedState(state.term, state.votedFor, entries)
+        val isGap = if (snapshot == null) firstIndex != 1L else firstIndex > snapshot.index + 1
+        if (isGap) throw StorageException("the log starts at $firstIndex, which leaves a gap after the snapshot: $directory")
+        return SavedState(state.term, state.votedFor, entries, firstIndex, snapshot)
     }
 
-    override fun write(termAndVote: TermAndVote?, entries: EntriesToPersist?) {
-        val started = TimeSource.Monotonic.markNow()
+    override fun write(termAndVote: TermAndVote?, entries: EntriesToPersist?) = timed {
         termAndVote?.let { replaceFile(directory, STATE_FILE, encodeState(it.term, it.votedFor)) }
         entries?.let { append(it) }
-        val took = started.elapsedNow()
-        if (took >= slowAfter) onSlowWrite(took)
+    }
+
+    // The snapshot first, so that wherever this is cut short, the snapshot and the log hold every entry between them.
+    override fun writeSnapshot(toWrite: SnapshotToWrite) = timed {
+        replaceFile(directory, SNAPSHOT_FILE, encodeSnapshot(toWrite.snapshot))
+        val file = checkNotNull(log) { "the storage is not loaded" }
+        val dropped = (toWrite.logFrom - firstIndex).coerceIn(0L, offsets.size.toLong()).toInt()
+        val bytes = file.readAll()
+        val kept = if (dropped < offsets.size) bytes.copyOfRange(offsets[dropped].toInt(), bytes.size) else ByteArray(0)
+        val start = if (dropped < offsets.size) firstIndex + dropped else toWrite.logFrom
+        file.close()
+        replaceFile(directory, LOG_FILE, logHeader(start) + kept)
+        log = PosixFile("$directory/$LOG_FILE")
+        val shift = offsets.getOrNull(dropped)?.let { it - logHeader(start).size } ?: 0L
+        val moved = offsets.drop(dropped).map { it - shift }
+        offsets.clear()
+        offsets += moved
+        firstIndex = start
     }
 
     override fun close() {
@@ -53,24 +79,37 @@ internal class DiskStorage(
         log = null
     }
 
+    private fun timed(write: () -> Unit) {
+        val started = TimeSource.Monotonic.markNow()
+        write()
+        val took = started.elapsedNow()
+        if (took >= slowAfter) onSlowWrite(took)
+    }
+
     // Reads the log file, cutting off a record that was cut short at its end; one that is damaged in the middle is no
-    // tear but damage, and stops the start.
+    // tear but damage, and stops the start. A file too short for its header is a new one.
     private fun loadLog(): List<LogEntry> {
         val path = "$directory/$LOG_FILE"
         val file = PosixFile(path)
         log = file
         val bytes = file.readAll()
         offsets.clear()
-        if (bytes.size < LOG_HEADER_BYTES || !bytes.copyOf(LOG_HEADER_BYTES).contentEquals(logHeader())) {
-            if (bytes.size >= LOG_HEADER_BYTES) throw StorageException("the log is of another format: $path")
+        val start = try {
+            logStartOrNull(bytes)
+        } catch (_: DamagedBytes) {
+            throw StorageException("the log is of another format: $path")
+        }
+        if (start == null) {
             file.truncate(0)
-            file.append(logHeader())
+            file.append(logHeader(1))
             file.sync()
             syncDirectory(directory)
+            firstIndex = 1
             return emptyList()
         }
+        firstIndex = start.firstIndex
         val entries = ArrayList<LogEntry>()
-        var position = LOG_HEADER_BYTES
+        var position = start.position
         while (position < bytes.size) {
             val (entry, next) = readRecord(bytes, position, path) ?: break
             offsets += position.toLong()
@@ -104,10 +143,11 @@ internal class DiskStorage(
 
     private fun append(toWrite: EntriesToPersist) {
         val file = checkNotNull(log) { "the storage is not loaded" }
-        if (toWrite.firstIndex < 1 || toWrite.firstIndex > offsets.size + 1L) {
-            throw StorageException("entries from ${toWrite.firstIndex} do not follow the log of ${offsets.size}")
+        val next = firstIndex + offsets.size
+        if (toWrite.firstIndex < firstIndex || toWrite.firstIndex > next) {
+            throw StorageException("entries from ${toWrite.firstIndex} do not follow the log of $firstIndex to ${next - 1}")
         }
-        val keep = (toWrite.firstIndex - 1).toInt()
+        val keep = (toWrite.firstIndex - firstIndex).toInt()
         if (keep < offsets.size) {
             file.truncate(offsets[keep])
             while (offsets.size > keep) offsets.removeLast()

@@ -73,10 +73,13 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 
 - The link between nodes is built as the `link` module, proved and sealed with one cluster key (no forward secrecy, no key for each node yet), and the program reads the key and the addresses from the cluster file; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
 - A node that is shut down leaves its users in the others' clubs until it starts again (its restart removes them) or the leader's 10 s rule does; a node that stops could ask the cluster once, without waiting, to remove them.
-- Raft itself: snapshots; the log on disk is built (one append-only file, no segments yet).
+- Raft itself: the log on disk and snapshots are built; a snapshot is sent whole, in one message. A node whose disk is lost isn't caught up (the leader holds it as having everything): the install notes must say to start it from a copy of another node's log directory, until membership changes exist.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.
 - Events of users on other nodes: `Reception.deliver` drops all mail for no one, and so does it for them, each round, so nothing piles up. Under Raft it tells them apart by `Presence.node` and passes them on, to the log for one, instead of dropping them; the club may stop making them for another node's users. Both come with the Raft layer, when that way exists to be tested.
 - With more rooms, what differs is decided in `Club`.
-- An archive of `#main`.
+- An archive of `#main`, to search back from: whoever joins sees the last 20 messages, which every node holds alike
+  (they are part of the club, so a snapshot carries them), and older ones come from the archive. To decide with it:
+  an archive each node writes on its own disk has a gap on a node that was sent a snapshot, as the commands it missed
+  are gone; the gap is either accepted or filled from another node.

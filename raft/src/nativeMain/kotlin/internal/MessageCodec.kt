@@ -15,10 +15,16 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import libraft.RAFT_APPEND_ENTRIES
 import libraft.RAFT_APPEND_ENTRIES_RESULT
+import libraft.RAFT_INSTALL_SNAPSHOT
 import libraft.RAFT_REQUEST_VOTE
 import libraft.RAFT_REQUEST_VOTE_RESULT
 import libraft.RAFT_TIMEOUT_NOW
 import libraft.raft_free
+import libraft.raft_malloc
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.posix.memcpy
+import io.github.dandidev.sshc.raft.Snapshot
 import libraft.raft_message
 import platform.posix.memset
 
@@ -36,13 +42,14 @@ internal class DecodedMessage(val message: CPointer<raft_message>) {
     }
 }
 
-/** Turns the messages of libraft into bytes and back; those about snapshots are not carried, as there are none. */
+/** Turns the messages of libraft into bytes and back. */
 internal object MessageCodec {
     /**
-     * Returns [message] as bytes, the entries of an append taken from the log with [entryAt] by their index, or null
-     * for a kind that is not carried.
+     * Returns [message] as bytes, the entries of an append taken from the log with [entryAt] by their index and what an
+     * InstallSnapshot sends from [snapshot], or null for a kind that is not carried or a snapshot that is not the one
+     * the message names.
      */
-    fun encode(message: raft_message, entryAt: (Long) -> LogEntry): ByteArray? {
+    fun encode(message: raft_message, entryAt: (Long) -> LogEntry, snapshot: Snapshot?): ByteArray? {
         val out = ByteWriter()
         when (message.type) {
             RAFT_APPEND_ENTRIES -> {
@@ -86,6 +93,19 @@ internal object MessageCodec {
                 out.boolean(m.pre_vote)
                 out.short(m.features.toInt())
                 out.short(m.capacity.toInt())
+            }
+            RAFT_INSTALL_SNAPSHOT -> {
+                // libraft names the snapshot only, and the caller fills in what it holds.
+                val m = message.install_snapshot
+                if (snapshot == null || snapshot.index != m.last_index.toLong()) return null
+                out.byte(KIND_INSTALL_SNAPSHOT)
+                out.byte(m.version.toInt())
+                out.long(m.term.toLong())
+                out.long(m.last_index.toLong())
+                out.long(m.last_term.toLong())
+                out.long(snapshot.configurationIndex)
+                out.bytes(snapshot.configuration)
+                out.bytes(snapshot.state)
             }
             RAFT_TIMEOUT_NOW -> {
                 val m = message.timeout_now
@@ -167,6 +187,23 @@ internal object MessageCodec {
                 m.features = reader.short().toUShort()
                 m.capacity = reader.short().toUShort()
             }
+            KIND_INSTALL_SNAPSHOT -> {
+                val m = message.install_snapshot
+                m.version = reader.byte().toUByte()
+                m.term = reader.long().toULong()
+                m.last_index = reader.long().toULong()
+                m.last_term = reader.long().toULong()
+                m.conf_index = reader.long().toULong()
+                val configuration = reader.bytes()
+                val state = reader.bytes()
+                if (reader.left != 0 || m.last_index == 0uL || m.last_term == 0uL) throw DamagedBytes()
+                // libraft frees both, on every way through, once the message is taken.
+                decodeConfigurationInto(configuration, m.conf)
+                m.data.base = checkNotNull(raft_malloc(state.size.coerceAtLeast(1).convert()))
+                if (state.isNotEmpty()) state.usePinned { memcpy(m.data.base, it.addressOf(0), state.size.convert()) }
+                m.data.len = state.size.convert()
+                message.type = RAFT_INSTALL_SNAPSHOT
+            }
             KIND_TIMEOUT_NOW -> {
                 message.type = RAFT_TIMEOUT_NOW
                 val m = message.timeout_now
@@ -185,6 +222,7 @@ internal object MessageCodec {
     private const val KIND_REQUEST_VOTE = 3
     private const val KIND_REQUEST_VOTE_RESULT = 4
     private const val KIND_TIMEOUT_NOW = 5
+    private const val KIND_INSTALL_SNAPSHOT = 6
 
     // An entry is at least a term, a kind and a length.
     private const val MIN_ENTRY_BYTES = Long.SIZE_BYTES + 1 + Int.SIZE_BYTES

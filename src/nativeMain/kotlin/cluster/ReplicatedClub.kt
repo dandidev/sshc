@@ -19,14 +19,15 @@ import kotlin.time.Duration
 private const val MAX_WAITING_COMMANDS = 1024
 
 /**
- * The club of a node in a cluster: a [Club] that gives each command to the cluster's log and applies to the [inner]
- * club only what a majority has on disk, so that every node applies the same commands in the same order and what the
+ * The club of a node in a cluster: a [Club] that gives each command to the cluster's log and applies to the club
+ * inside, in memory, only what a majority has on disk, so that every node applies the same commands in the same order and what the
  * club says is already safe. A command is written as bytes; the leader puts it in the log, a follower passes it to the
  * leader over the [link], and with no leader it waits here. The round is driven from outside: [advance] reads the link,
  * lets [raft] decide, writes to [storage] before anything is sent, sends, and applies; [timeUntilDue] says when to
  * call it next. A command in the log that can't be read is skipped and told to [note], on every node alike. A peer the
  * [silenceWatch] gives up is given to the log as lost, so that its people leave everywhere, and it lets them go itself
- * if it still runs. Reactor thread only.
+ * if it still runs. When Raft asks, the club inside is given to it as a snapshot; and a snapshot, from the disk or from
+ * the leader, takes the place of the club inside. Reactor thread only.
  */
 internal class ReplicatedClub(
     private val node: Long,
@@ -34,13 +35,13 @@ internal class ReplicatedClub(
     private val raft: RaftNode,
     private val storage: RaftStorage,
     private val link: NodeLink,
-    private val inner: Club,
     private val reservedFirst: Char,
     private val clock: () -> Duration,
     private val note: (String) -> Unit,
     private val silenceWatch: SilenceWatch,
     private val maxWaitingCommands: Int = MAX_WAITING_COMMANDS,
 ) : Club {
+    private var inner = Club()
     private val waiting = ArrayDeque<ByteArray>()
     private var timeoutAt: Duration? = null
 
@@ -66,7 +67,9 @@ internal class ReplicatedClub(
      * connections, and leave, on every node.
      */
     fun start() {
-        handle(raft.step(RaftEvent.Start(clock(), storage.load())))
+        val saved = storage.load()
+        saved?.snapshot?.let { inner = clubOf(it.state) }
+        handle(raft.step(RaftEvent.Start(clock(), saved)))
         restart = encodeCommand(ClubCommand.NodeRestarted(node, run))
         sendRestartIfPossible()
     }
@@ -74,6 +77,8 @@ internal class ReplicatedClub(
     override fun apply(command: ClubCommand) = propose(encodeCommand(command))
 
     override fun takeEvents(): Map<Presence, List<ClubEvent>> = inner.takeEvents()
+
+    override fun snapshot(): ByteArray = inner.snapshot()
 
     /** Does what is due: reads the link, serves the time Raft asked for, sends commands that waited, and sends out what was queued. */
     fun advance() {
@@ -168,17 +173,35 @@ internal class ReplicatedClub(
 
     // What the module says to do, in the order it asks: write, then send, then apply; written entries are on the disk
     // at once, so the module is told, and what that says is handled the same way.
+    // A snapshot is written first. What the club inside is given back after each step is handled the same way: that
+    // the written entries are on the disk, that the snapshot sent is, or the snapshot asked for.
     private fun handle(first: RaftUpdate) {
         var update: RaftUpdate? = first
         while (update != null) {
+            update.snapshotToPersist?.let(storage::writeSnapshot)
+            update.snapshotToInstall?.let(storage::writeSnapshot)
             storage.write(update.termAndVote, update.entries)
             val written = update.entries?.let { it.firstIndex + it.entries.size - 1 }
             for (message in update.messages) link.queue(message.to.number, nodeMessage(NodeMessageKind.RAFT, message.bytes))
             update.committed.forEach(::applyCommitted)
             update.nextTimeoutAt?.let { timeoutAt = it }
-            update = written?.let { raft.step(RaftEvent.Persisted(clock(), it)) }
+            val installed = update.snapshotToInstall
+            val isSnapshotDue = update.isSnapshotDue
+            update = when {
+                written != null -> raft.step(RaftEvent.Persisted(clock(), written))
+                installed != null -> {
+                    note("took the snapshot of the leader, at entry ${installed.snapshot.index}, in place of the club")
+                    inner = clubOf(installed.snapshot.state)
+                    raft.step(RaftEvent.SnapshotPersisted(clock()))
+                }
+                isSnapshotDue -> raft.step(RaftEvent.SnapshotTaken(clock(), inner.snapshot()))
+                else -> null
+            }
         }
     }
+
+    // A snapshot that can't be read is a fault of this program, as only it writes them: it can't go on without the club.
+    private fun clubOf(state: ByteArray): Club = checkNotNull(Club.restoredOrNull(state, reservedFirst)) { "a snapshot of the club can't be read" }
 
     private fun applyCommitted(bytes: ByteArray) {
         val command = decodeCommandOrNull(bytes, reservedFirst)

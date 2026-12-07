@@ -8,6 +8,9 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.interpretCPointer
@@ -18,7 +21,14 @@ import kotlinx.cinterop.usePinned
 import libraft.RAFT_BARRIER
 import libraft.RAFT_CHANGE
 import libraft.RAFT_COMMAND
+import libraft.raft_buffer
+import libraft.raft_configuration
+import libraft.raft_configuration_close
+import libraft.raft_configuration_decode
+import libraft.raft_configuration_encode
+import libraft.raft_configuration_init
 import libraft.raft_entry
+import libraft.raft_free
 import libraft.raft_malloc
 import platform.posix.memcpy
 
@@ -66,4 +76,35 @@ private fun kindOf(type: UInt): EntryKind = when (type) {
     RAFT_CHANGE -> EntryKind.CONFIGURATION
     RAFT_BARRIER -> EntryKind.BARRIER
     else -> error("unknown entry type $type")
+}
+
+/** Returns [configuration] as the bytes libraft writes it as, the same that a configuration entry holds. */
+internal fun encodeConfiguration(configuration: raft_configuration): ByteArray = memScoped {
+    val buffer = alloc<raft_buffer>()
+    check(raft_configuration_encode(configuration.ptr, buffer.ptr) == 0)
+    val bytes = checkNotNull(buffer.base).reinterpret<ByteVar>().readBytes(buffer.len.toInt())
+    raft_free(buffer.base)
+    bytes
+}
+
+/**
+ * Decodes the configuration [bytes] into [configuration], in memory that libraft frees, or raises [DamagedBytes] if
+ * they are not one.
+ */
+internal fun decodeConfigurationInto(bytes: ByteArray, configuration: raft_configuration) {
+    raft_configuration_init(configuration.ptr)
+    val rv = memScoped {
+        val buffer = alloc<raft_buffer>()
+        val copy = checkNotNull(raft_malloc(bytes.size.coerceAtLeast(1).convert()))
+        if (bytes.isNotEmpty()) bytes.usePinned { memcpy(copy, it.addressOf(0), bytes.size.convert()) }
+        buffer.base = copy
+        buffer.len = bytes.size.convert()
+        val result = raft_configuration_decode(buffer.ptr, configuration.ptr)
+        raft_free(copy)
+        result
+    }
+    if (rv != 0) {
+        raft_configuration_close(configuration.ptr)
+        throw DamagedBytes()
+    }
 }

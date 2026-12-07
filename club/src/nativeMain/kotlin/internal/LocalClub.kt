@@ -15,8 +15,8 @@ internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
 
 /**
  * The club held in memory: its users, its room and what needs all of them to be decided (whether a key is in, whether
- * a nick is free). Whether a name is a nick at all its sender has checked. [apply] is the only way to change it.
- * Reactor thread only.
+ * a nick is free). Whether a name is a nick at all its sender has checked. [apply] is the only way to change it, and
+ * [snapshot] and [restoredOrNull] carry it whole to another club. Reactor thread only.
  */
 internal class LocalClub : Club {
     private val mainRoom = Room(historyMessages = MAIN_ROOM_HISTORY_MESSAGES)
@@ -24,6 +24,10 @@ internal class LocalClub : Club {
     private val outbox = Outbox()
 
     override fun takeEvents(): Map<Presence, List<ClubEvent>> = outbox.takeAll()
+
+    override fun snapshot(): ByteArray = ClubSnapshotCodec.encode(
+        ClubState(users.values.map { SnapshotUser(it.presence, it.fingerprint, it.profile) }, mainRoom.history),
+    )
 
     override fun apply(command: ClubCommand) {
         when (command) {
@@ -102,7 +106,24 @@ internal class LocalClub : Club {
         }
     }
 
+    // Takes [state] in, the users in the order they came, so that the club goes on as the one it was taken from: nobody
+    // is told anything, as nothing happened.
+    private fun restore(state: ClubState) {
+        mainRoom.restoreHistory(state.lastMessages)
+        for (saved in state.users) {
+            val user = User(saved.presence, saved.fingerprint, saved.profile, outbox)
+            users[saved.presence] = user
+            mainRoom.add(user)
+        }
+    }
+
     // Whether someone in the club other than [asker] has [nick] as their name.
     private fun isTaken(nick: Nick, asker: User? = null): Boolean =
         users.values.any { it !== asker && it.profile.nick.isSameNameAs(nick) }
+
+    companion object {
+        /** Returns the club that [bytes] of [snapshot] hold, or null if they are damaged; no nick starts with [reservedFirst]. */
+        fun restoredOrNull(bytes: ByteArray, reservedFirst: Char): LocalClub? =
+            ClubSnapshotCodec.decodeOrNull(bytes, reservedFirst)?.let { state -> LocalClub().also { it.restore(state) } }
+    }
 }
