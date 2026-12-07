@@ -67,11 +67,3 @@ private fun kindOf(type: UInt): EntryKind = when (type) {
     RAFT_BARRIER -> EntryKind.BARRIER
     else -> error("unknown entry type $type")
 }
-
-/** Returns the kind a stored raft entry type means; used for what a message carries. */
-internal fun kindOfRawType(type: UInt): EntryKind? = when (type) {
-    RAFT_COMMAND -> EntryKind.COMMAND
-    RAFT_CHANGE -> EntryKind.CONFIGURATION
-    RAFT_BARRIER -> EntryKind.BARRIER
-    else -> null
-}

@@ -55,7 +55,7 @@ private fun startClusterNodeOrNull(file: String, run: Long, clock: () -> Duratio
     val text = readFileOrNull(file)?.decodeToString() ?: return null.also { note("cluster file: $file can't be read") }
     val config = ClusterConfig.parseOrNull(text, readFile = ::readFileOrNull, note = note) ?: return null
     val node = ClusterNode.startOrNull(config, run, clock, note) ?: return null
-    note("node ${config.node} of a cluster with ${config.peers.size} others, listening on ${config.listenOn.host}:${config.listenOn.port}")
+    note("node ${config.node} of a cluster with ${config.peers.size} others, listening on ${config.listenOn}")
     return node
 }
 

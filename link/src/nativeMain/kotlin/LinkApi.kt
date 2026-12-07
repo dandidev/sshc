@@ -7,8 +7,37 @@ import kotlin.time.Duration.Companion.seconds
 // The API of the module `link`: the only file that declares anything public. A [NodeLink] is told what to send to
 // which node, and says what came from which. Bytes only: what they mean is the caller's.
 
-/** The place a node listens, as an IPv4 number and a port; a name is never looked up, as that could block. */
-public data class NodeAddress(val host: String, val port: Int)
+/**
+ * The place a node listens: an IPv4 number, of four parts from 0 to 255, and a port from 1 to 65535. A name is never
+ * looked up, as that could block, so there is no address of a name.
+ */
+public class NodeAddress private constructor(
+    /** The four parts of the IPv4 number, first to last. */
+    public val parts: List<Int>,
+    /** The port. */
+    public val port: Int,
+) {
+    override fun equals(other: Any?): Boolean = other is NodeAddress && other.parts == parts && other.port == port
+
+    override fun hashCode(): Int = 31 * parts.hashCode() + port
+
+    override fun toString(): String = "${parts.joinToString(".")}:$port"
+
+    public companion object {
+        private const val PARTS = 4
+        private const val MAX_PART = 255
+        private val PORTS = 1..65535
+
+        /** Returns the address that [text] says, as `127.0.0.1:7001`, or null if it is not one. */
+        public fun ofOrNull(text: String): NodeAddress? {
+            val port = text.substringAfterLast(':', "").toIntOrNull()?.takeIf { it in PORTS } ?: return null
+            val parts = text.substringBeforeLast(':', "").split('.').map { part ->
+                part.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it <= MAX_PART } ?: return null
+            }
+            return if (parts.size == PARTS) NodeAddress(parts, port) else null
+        }
+    }
+}
 
 /** One packet of bytes that the node [from] sent. */
 public class Received(public val from: Long, public val bytes: ByteArray)

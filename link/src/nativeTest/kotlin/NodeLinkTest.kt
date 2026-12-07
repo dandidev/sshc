@@ -54,7 +54,7 @@ class NodeLinkTest {
         listeners.forEach(::closeSocket)
     }
 
-    private fun address(node: Long) = NodeAddress("127.0.0.1", checkNotNull(ports[node]))
+    private fun address(node: Long) = checkNotNull(NodeAddress.ofOrNull("127.0.0.1:${checkNotNull(ports[node])}"))
 
     private fun start(self: Long, settings: LinkSettings = QUICK, key: ByteArray = KEY): NodeLink {
         val peers = ports.keys.filter { it != self }.associateWith(::address)

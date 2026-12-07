@@ -35,14 +35,16 @@ class ClusterConfigTest {
         assertTrue(notes.single().contains(reason), "$reason not in $notes")
     }
 
+    private fun address(text: String) = checkNotNull(NodeAddress.ofOrNull(text))
+
     private fun without(name: String) = good.lines().filterNot { it.startsWith(name) }.joinToString("\n")
 
     @Test
     fun `a good file gives the node and its peers and the key`() {
         val config = assertNotNull(parse(good))
         assertEquals(1, config.node)
-        assertEquals(NodeAddress("127.0.0.1", 7001), config.listenOn)
-        assertEquals(mapOf(2L to NodeAddress("127.0.0.1", 7002), 3L to NodeAddress("10.0.0.3", 7003)), config.peers)
+        assertEquals(address("127.0.0.1:7001"), config.listenOn)
+        assertEquals(mapOf(2L to address("127.0.0.1:7002"), 3L to address("10.0.0.3:7003")), config.peers)
         assertContentEquals(key, config.clusterKey)
         assertEquals("raft1", config.logDirectory)
         assertTrue(notes.isEmpty())

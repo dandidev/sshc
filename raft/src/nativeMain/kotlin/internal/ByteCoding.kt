@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.raft.internal
 
-// The bytes of a message between two nodes: little-endian numbers and length-prefixed byte strings.
+// The bytes of the files on disk and of a message between two nodes: little-endian numbers and length-prefixed byte
+// strings.
 
 /** Raised by [ByteReader] where the bytes end too soon or say something that can't be. */
 internal class DamagedBytes : Exception()
