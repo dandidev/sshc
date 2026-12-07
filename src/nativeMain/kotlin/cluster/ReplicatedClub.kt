@@ -48,6 +48,7 @@ internal class ReplicatedClub(
     // The restart of this machine waits apart, so that waiting commands never push it out. Its place among the others
     // doesn't matter: it ends only earlier runs, which no command of this run is about.
     private var restart: ByteArray? = null
+    private var toldLeader: NodeId? = null
 
     /**
      * Whether this node is cut off from the majority, as the [silenceWatch] says: a follower that hears no leader stands
@@ -88,6 +89,7 @@ internal class ReplicatedClub(
             handle(raft.step(RaftEvent.TimePassed(clock())))
         }
         releaseWaiting()
+        tellLeaderIfNew()
         silenceWatch.noteLeadership(raft.isLeader, hasLeader = raft.leader != null)
         for (peer in silenceWatch.takeLost()) {
             note("node $peer has been silent too long: its people leave")
@@ -128,6 +130,13 @@ internal class ReplicatedClub(
     }
 
     // Returns false if the node is not the leader after all, which it finds out only by trying.
+    private fun tellLeaderIfNew() {
+        val leader = raft.leader ?: return
+        if (leader == toldLeader) return
+        toldLeader = leader
+        note(leaderNoteOf(leader.number))
+    }
+
     private fun submit(bytes: ByteArray): Boolean {
         val update = raft.step(RaftEvent.Submit(clock(), bytes))
         if (!update.wasSubmitRefused) handle(update)
@@ -198,3 +207,6 @@ internal class ReplicatedClub(
         if (command == null) note("skipped a command of the log that can't be read") else inner.apply(command)
     }
 }
+
+/** Returns what a node tells when it learns that [node] is the leader: the load run's faults read it to find the leader. */
+internal fun leaderNoteOf(node: Long): String = "the leader is node $node"
