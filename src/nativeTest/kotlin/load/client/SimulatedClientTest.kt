@@ -209,6 +209,23 @@ class SimulatedClientTest {
     }
 
     @Test
+    fun `a login again whose connection ends before the welcome is a failed try and no leave`() {
+        val alice = simulated(client("alice") { connect(); wait(100.seconds) })
+        alice.advance(Duration.ZERO)
+        alice.letIn(Duration.ZERO)
+        alice.advance(1.seconds)
+        link.isConnected = false
+        alice.advance(2.seconds)
+        val refused = FakeLink()
+        alice.loggedIn(keyboard, refused, 3.seconds)
+        refused.isConnected = false
+        alice.advance(4.seconds)
+        assertEquals(1, events.count { it is ClientEvent.Left }, "only the visit that was in the room left")
+        alice.advance(4.seconds + REJOIN_PAUSE)
+        assertEquals(3, loginRequests, "it tries again after the pause")
+    }
+
+    @Test
     fun `a lost client whose logins fail tries again after a pause and gives up after the last try`() {
         val alice = simulated(client("alice") { connect(); wait(100.seconds) })
         alice.advance(Duration.ZERO)

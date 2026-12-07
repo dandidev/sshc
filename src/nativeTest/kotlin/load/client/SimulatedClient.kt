@@ -112,9 +112,13 @@ internal class SimulatedClient(
 
     private fun lose(now: Duration) {
         forgetLine()
-        onEvent(ClientEvent.Left(name, LeaveCause.LOST))
+        // A connection that ends before the welcome never had the client in the room: it is a login that failed.
+        val wasInRoom = phase !is Phase.AwaitingWelcome
+        if (wasInRoom) onEvent(ClientEvent.Left(name, LeaveCause.LOST))
         onEvent(ClientEvent.Closed(name))
-        if (rejoin == null) rejoin = Rejoin(resumed = phase.takeIf { it is Phase.Waiting } ?: Phase.Ready)
+        val going = rejoin
+        if (!wasInRoom && going != null) return rejoinLater(going, "the connection ended before the welcome", now)
+        if (going == null) rejoin = Rejoin(resumed = phase.takeIf { it is Phase.Waiting } ?: Phase.Ready)
         phase = Phase.Rejoining(now)
     }
 

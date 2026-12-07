@@ -2,6 +2,8 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.config.RoleMix
+import io.github.dandidev.sshc.load.fault.FaultEvent
+import io.github.dandidev.sshc.load.fault.FaultFinding
 import io.github.dandidev.sshc.load.model.DeliveryStats
 import io.github.dandidev.sshc.load.model.LineSample
 import io.github.dandidev.sshc.load.model.MissingBreakdown
@@ -70,14 +72,22 @@ internal data class RunSummary(
     val firstLostConnection: String? = null,
     val scenario: String = DEFAULT_SCENARIO,
     val duplicateSamples: List<LineSample> = emptyList(),
+    /** What each fault the fault program did was found to do to the bots, in the order they came. */
+    val faults: List<FaultFinding> = emptyList(),
+    /** What the fault program did to the nodes, on the run's clock. */
+    val faultEvents: List<FaultEvent> = emptyList(),
 ) {
     /**
      * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
-     * server gave back what the visits took.
+     * server gave back what the visits took; in a run with faults, whether every bot got in and each fault did what its
+     * kind allows, which judges the connections and messages around it.
      */
     val isClean: Boolean
-        get() = joined == bots && failedLogins == 0 && lostConnections == 0 && delivery.isClean &&
-            resources?.isReleased != false
+        get() = if (faultEvents.isNotEmpty()) {
+            joined == bots && faults.all { it.isPassed }
+        } else {
+            joined == bots && failedLogins == 0 && lostConnections == 0 && delivery.isClean && resources?.isReleased != false
+        }
 }
 
 internal const val STATUS_HEADER =
@@ -117,6 +127,9 @@ internal fun RunSummary.toSummaryText(): String = buildString {
         appendLine("duplicates $duplicates, reordered $reordered")
     }
     appendLine("latency: p50 ${millisOf(latency.p50)} ms, p95 ${millisOf(latency.p95)} ms, p99 ${millisOf(latency.p99)} ms")
+    for (fault in faults) {
+        appendLine("fault at ${clockOf(fault.at.inWholeSeconds.toInt())}, ${fault.what} of node ${fault.node}: ${if (fault.isPassed) "as expected" else "PROBLEM"}, ${fault.detail}")
+    }
     missingLines().forEach(::appendLine)
     sampleLine("duplicates", duplicateSamples)?.let(::appendLine)
 }
@@ -195,7 +208,16 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "clean" to isClean.toString(),
         ).joinToString(",") { (name, value) -> "${json(name)}:$value" })
     }
-    append("},\"rows\":[")
+    append("},\"faultEvents\":[")
+    append(summary.faultEvents.joinToString(",") { "{\"second\":${json(it.at.toDouble(DurationUnit.SECONDS))},\"event\":${json(it.kind.word)},\"node\":${json(it.node)}}" })
+    append("],\"faults\":[")
+    append(
+        summary.faults.joinToString(",") {
+            "{\"second\":${json(it.at.toDouble(DurationUnit.SECONDS))},\"what\":${json(it.what)},\"node\":${json(it.node)}," +
+                "\"passed\":${it.isPassed},\"detail\":${json(it.detail)}}"
+        },
+    )
+    append("],\"rows\":[")
     append(rows.joinToString(",") { row -> REPORT_COLUMNS.joinToString(",", "{", "}") { "${json(it.name)}:${it.valueOf(row)}" } })
     append("]};\n")
 }

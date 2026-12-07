@@ -12,23 +12,17 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.addressOf
 import platform.posix.O_APPEND
 import platform.posix.O_CREAT
 import platform.posix.O_RDONLY
 import platform.posix.O_WRONLY
-import platform.posix.SEEK_SET
 import platform.posix.WNOHANG
 import platform.posix.close
 import platform.posix.kill
-import platform.posix.lseek
 import platform.posix.open
-import platform.posix.read
 import platform.posix.waitpid
 import spawn.spawn_program
 
-private const val READ_BUFFER_BYTES = 8192
 private const val LOG_FILE_MODE = 420 // 0644: the user may read and write it, everyone else read it
 
 /**
@@ -36,8 +30,7 @@ private const val LOG_FILE_MODE = 420 // 0644: the user may read and write it, e
  * [logPath], which keeps the lines of every start; [takeNewLines] reads them. Fault program's thread only.
  */
 internal class NodeProcess(val number: Int, private val command: List<String>, private val logPath: String) {
-    private var readOffset = 0L
-    private val partialLine = StringBuilder()
+    private val log = FileTail(logPath)
 
     /** The process of the node, or null if it doesn't run. */
     var pid: Int? = null
@@ -78,22 +71,5 @@ internal class NodeProcess(val number: Int, private val command: List<String>, p
     }
 
     /** Returns the whole lines the node has written to its log since the last call. */
-    fun takeNewLines(): List<String> {
-        val fd = open(logPath, O_RDONLY)
-        if (fd < 0) return emptyList()
-        lseek(fd, readOffset, SEEK_SET)
-        val buffer = ByteArray(READ_BUFFER_BYTES)
-        while (true) {
-            val count = buffer.usePinned { read(fd, it.addressOf(0), READ_BUFFER_BYTES.toULong()) }
-            if (count <= 0) break
-            readOffset += count
-            partialLine.append(buffer.decodeToString(0, count.toInt()))
-        }
-        close(fd)
-        val end = partialLine.lastIndexOf('\n')
-        if (end < 0) return emptyList()
-        val lines = partialLine.substring(0, end).split('\n')
-        partialLine.deleteRange(0, end + 1)
-        return lines
-    }
+    fun takeNewLines(): List<String> = log.takeNewLines()
 }

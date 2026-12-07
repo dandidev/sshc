@@ -34,6 +34,17 @@ class DeliveryLedgerTest {
     }
 
     @Test
+    fun `what is missing is counted by the time it was sent and the senders asked for`() {
+        send(1)
+        send(2)
+        send(5)
+        receive(BOB, 2)
+        receive(CAROL, 2)
+        assertEquals(2, ledger.missingSentBetween(1.seconds, 3.seconds) { true }, "line 1 to both, line 2 arrived, line 5 too late")
+        assertEquals(0, ledger.missingSentBetween(1.seconds, 3.seconds) { it != ALICE })
+    }
+
+    @Test
     fun `a recipient that never got it counts as missing`() {
         send(0)
         receive(BOB, 0)

@@ -14,8 +14,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What came of one login. */
 internal sealed interface LoginOutcome<out C> {
-    /** The client [client] is logged in, over [connection]. */
-    data class Joined<C>(val client: String, val connection: C) : LoginOutcome<C>
+    /** The client [client] is logged in, for its [login]th time from 0, over [connection]. */
+    data class Joined<C>(val client: String, val connection: C, val login: Int = 0) : LoginOutcome<C>
 
     /** The login of [client] failed, for [reason]. */
     data class Failed(val client: String, val reason: String) : LoginOutcome<Nothing>
@@ -69,7 +69,7 @@ internal class Connector<C>(private val connect: (name: String, source: String, 
             if (isStopped.load()) break
             outcomes.trySend(
                 try {
-                    LoginOutcome.Joined(request.name, connect(request.name, request.source, request.login))
+                    LoginOutcome.Joined(request.name, connect(request.name, request.source, request.login), request.login)
                 } catch (e: Throwable) {
                     LoginOutcome.Failed(request.name, e.message ?: e.toString())
                 },

@@ -181,6 +181,13 @@ internal class DeliveryLedger(users: Int) {
         }
     }
 
+    /**
+     * Returns how many deliveries are still missing of the messages sent from [from] until [until] by the senders that
+     * [isCounted] picks: to receivers that are still in the room, or that stayed until they left.
+     */
+    fun missingSentBetween(from: Duration, until: Duration, isCounted: (sender: Int) -> Boolean): Long =
+        messages.values.filter { it.sentAt >= from && it.sentAt < until && isCounted(it.sender) }.sumOf { it.outstanding.size.toLong() }
+
     /** The counts so far; what is still on its way counts as missing. */
     fun stats() = DeliveryStats(
         sent = sent,
