@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.POEM_LINES
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

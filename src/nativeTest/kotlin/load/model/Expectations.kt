@@ -1,9 +1,6 @@
 package io.github.dandidev.sshc.load.model
 
-import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
-import io.github.dandidev.sshc.load.isRefusalNotice
-import io.github.dandidev.sshc.load.spokenLineOrNull
 import kotlin.time.Duration
 
 /**

@@ -2,6 +2,8 @@
 
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO

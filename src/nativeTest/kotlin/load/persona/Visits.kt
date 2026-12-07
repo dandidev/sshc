@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
+import io.github.dandidev.sshc.load.config.LoadConfig
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds

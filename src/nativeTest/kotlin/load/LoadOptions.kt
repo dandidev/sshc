@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
 import kotlin.time.Duration
 

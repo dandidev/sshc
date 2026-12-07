@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.load
+package io.github.dandidev.sshc.load.persona
 
 /**
  * What the simulated users say: the first canto of Arany János's Toldi (1846), so in the public domain.

@@ -1,9 +1,9 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.MIN_WRITE_INTERVAL
-import io.github.dandidev.sshc.load.Role
-import io.github.dandidev.sshc.load.RoleMix
+import io.github.dandidev.sshc.load.config.MIN_WRITE_INTERVAL
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.ClientScript
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.Step

@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.persona.MeanGaps
 import io.github.dandidev.sshc.protection.MESSAGES_PER_SECOND
 import kotlin.time.DurationUnit

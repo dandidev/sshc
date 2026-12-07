@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.load
+package io.github.dandidev.sshc.load.config
 
 // The bots spread over loopback addresses, as the server limits each address: 127.0.0.1 is left to the people who join.
 private const val LOOPBACK_PREFIX = "127.0.0."

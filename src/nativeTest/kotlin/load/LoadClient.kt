@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.model.welcomedNickOrNull
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.load.client.Keyboard
 import io.github.dandidev.sshc.load.client.Link

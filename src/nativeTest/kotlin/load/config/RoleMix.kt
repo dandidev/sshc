@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.load
+package io.github.dandidev.sshc.load.config
 
 import kotlin.math.roundToInt
 

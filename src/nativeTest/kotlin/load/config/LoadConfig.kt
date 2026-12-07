@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.load
+package io.github.dandidev.sshc.load.config
 
 import io.github.dandidev.sshc.protection.MESSAGES_PER_SECOND
 import kotlin.time.Duration

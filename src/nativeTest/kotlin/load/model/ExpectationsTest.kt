@@ -1,6 +1,5 @@
 package io.github.dandidev.sshc.load.model
 
-import io.github.dandidev.sshc.load.DeliveryLedger
 import io.github.dandidev.sshc.load.client.ClientEvent
 import io.github.dandidev.sshc.load.client.LeaveCause
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE

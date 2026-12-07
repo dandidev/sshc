@@ -1,4 +1,4 @@
-package io.github.dandidev.sshc.load
+package io.github.dandidev.sshc.load.model
 
 import io.github.dandidev.sshc.TOO_MANY_MESSAGES_NOTICE
 

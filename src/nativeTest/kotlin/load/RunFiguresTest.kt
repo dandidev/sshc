@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.model.DeliveryStats
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -1,8 +1,8 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.RoleMix
-import io.github.dandidev.sshc.load.Role
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.scenario
 import kotlin.random.Random
