@@ -121,4 +121,43 @@ class LibRaftNodeTest {
         val applied = node.step(RaftEvent.Received(12.milliseconds, NodeId(2), append(prevIndex = 2, commit = 2))).committed
         assertEquals(listOf("new"), applied.map { it.decodeToString() })
     }
+
+    // An InstallSnapshot from the leader 2 of term 2, of a snapshot at index 50 that holds [state].
+    private fun installSnapshot(configuration: ByteArray, state: String): ByteArray = ByteWriter().apply {
+        byte(6) // an InstallSnapshot
+        byte(0)
+        long(2) // term
+        long(50) // last index
+        long(2) // last term
+        long(1) // index of the configuration
+        bytes(configuration)
+        bytes(state.encodeToByteArray())
+    }.toByteArray()
+
+    @Test
+    fun `a snapshot the leader sends is given to write and is then taken as applied`() {
+        val node = node(1, 1, 2, 3)
+        val first = node.step(RaftEvent.Start(Duration.ZERO, saved = null))
+        val configuration = assertNotNull(first.entries).entries.single().bytes
+        val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), installSnapshot(configuration, "the club")))
+        val toInstall = assertNotNull(update.snapshotToInstall)
+        assertEquals(listOf(50L, 2L, 1L, 51L), listOf(toInstall.snapshot.index, toInstall.snapshot.term, toInstall.snapshot.configurationIndex, toInstall.logFrom))
+        assertEquals("the club", toInstall.snapshot.state.decodeToString())
+        assertContentEquals(configuration, toInstall.snapshot.configuration)
+        val done = node.step(RaftEvent.SnapshotPersisted(11.milliseconds))
+        assertTrue(done.committed.isEmpty(), "what the snapshot holds is applied again")
+        val reply = done.messages.single()
+        assertEquals(NodeId(2), reply.to)
+        assertEquals(2, reply.bytes[0].toInt()) // a result of an append
+        assertEquals(50L, (0..7).fold(0L) { acc, i -> acc or ((reply.bytes[18 + i].toLong() and 0xff) shl (8 * i)) }, "the last index told")
+    }
+
+    @Test
+    fun `a snapshot whose configuration is damaged is dropped`() {
+        val node = node(1, 1, 2, 3)
+        node.step(RaftEvent.Start(Duration.ZERO, saved = null))
+        val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), installSnapshot(byteArrayOf(9, 9, 9), "the club")))
+        assertNull(update.snapshotToInstall)
+        assertTrue(update.messages.isEmpty())
+    }
 }
