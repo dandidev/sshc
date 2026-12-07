@@ -19,6 +19,7 @@ private const val CHANGE_NICK = 3
 private const val CHANGE_COLOR = 4
 private const val LEAVE_CLUB = 5
 private const val NODE_RESTARTED = 6
+private const val NODE_LOST = 7
 
 /**
  * A [ClubCommand] as bytes and back: the version, the kind, the presence, then the fields of the kind, each text as its
@@ -63,6 +64,10 @@ internal object CommandCodec {
                 out.long(command.node)
                 out.long(command.run)
             }
+            is ClubCommand.NodeLost -> {
+                out.byte(NODE_LOST)
+                out.long(command.node)
+            }
         }
         return out.toByteArray()
     }
@@ -78,6 +83,7 @@ internal object CommandCodec {
     private fun read(reader: ByteReader, reservedFirst: Char): ClubCommand? {
         val kind = reader.byte()
         if (kind == NODE_RESTARTED) return ClubCommand.NodeRestarted(reader.long(), reader.long())
+        if (kind == NODE_LOST) return ClubCommand.NodeLost(reader.long())
         val presence = Presence(reader.long(), reader.long(), reader.long())
         return when (kind) {
             JOIN -> {

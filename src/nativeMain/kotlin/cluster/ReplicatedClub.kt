@@ -14,9 +14,15 @@ import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
 import io.github.dandidev.sshc.raft.RaftUpdate
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 // How many commands wait for a leader before the oldest is dropped; a person whose line is dropped gets the 10 s rule.
 private const val MAX_WAITING_COMMANDS = 1024
+
+// How long the leader hears nothing from a machine before it takes it for gone, and a node has no leader before it takes
+// itself for cut off: twice the longest a write was measured to stall on a shared disk (4.3 s), so that a slow node is
+// not taken for a dead one.
+private val SILENCE_BEFORE_LOST = 10.seconds
 
 /**
  * The club of a node in a cluster: a [Club] that gives each command to the cluster's log and applies to the [inner]
@@ -24,12 +30,15 @@ private const val MAX_WAITING_COMMANDS = 1024
  * club says is already safe. A command is written as bytes; the leader puts it in the log, a follower passes it to the
  * leader over the [link], and with no leader it waits here. The round is driven from outside: [advance] reads the link,
  * lets [raft] decide, writes to [storage] before anything is sent, sends, and applies; [timeUntilDue] says when to
- * call it next. A command in the log that can't be read is skipped and told to [note], on every node alike. Reactor
- * thread only.
+ * call it next. A command in the log that can't be read is skipped and told to [note], on every node alike. The leader
+ * keeps count of when it last heard from each of the [peers]: one silent for [SILENCE_BEFORE_LOST] is given to the log
+ * as lost, once until it speaks again, so that its people leave everywhere, and it lets them go itself if it still
+ * runs. Reactor thread only.
  */
 internal class ReplicatedClub(
     private val node: Long,
     private val run: Long,
+    private val peers: List<Long>,
     private val raft: RaftNode,
     private val storage: RaftStorage,
     private val link: NodeLink,
@@ -42,9 +51,23 @@ internal class ReplicatedClub(
     private val waiting = ArrayDeque<ByteArray>()
     private var timeoutAt: Duration? = null
 
+    // When this node last heard from each peer, kept while it is the leader, counted from when it became one.
+    private val lastHeard = mutableMapOf<Long, Duration>()
+    private val toldLost = mutableSetOf<Long>()
+    private var wasLeader = false
+
+    // When this node last knew of a leader, itself included: its start, before it has known one.
+    private var hadLeaderAt = Duration.ZERO
+
     // The restart of this machine waits apart, so that waiting commands never push it out. Its place among the others
     // doesn't matter: it ends only earlier runs, which no command of this run is about.
     private var restart: ByteArray? = null
+
+    /**
+     * Whether this node has known of no leader for [SILENCE_BEFORE_LOST]: a follower that hears no leader stands for
+     * election, and a leader that hears no majority steps down, so either way it is cut off from the majority.
+     */
+    val isCutOff: Boolean get() = clock() - hadLeaderAt >= SILENCE_BEFORE_LOST
 
     /** Whether this node is the leader now. */
     val isLeader: Boolean get() = raft.isLeader
@@ -58,6 +81,7 @@ internal class ReplicatedClub(
      * connections, and leave, on every node.
      */
     fun start() {
+        hadLeaderAt = clock()
         handle(raft.step(RaftEvent.Start(clock(), storage.load())))
         restart = encodeCommand(ClubCommand.NodeRestarted(node, run))
         sendRestartIfPossible()
@@ -75,12 +99,16 @@ internal class ReplicatedClub(
             handle(raft.step(RaftEvent.TimePassed(clock())))
         }
         releaseWaiting()
+        if (raft.leader != null) hadLeaderAt = clock()
+        giveUpSilentPeers()
         link.flush()
     }
 
     /** Returns how long it is until [advance] has something to do, or [Duration.INFINITE]. */
     fun timeUntilDue(): Duration {
-        val own = timeoutAt?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
+        val cutOffAt = (hadLeaderAt + SILENCE_BEFORE_LOST).takeIf { raft.leader == null }
+        val due = listOfNotNull(timeoutAt, nextSilenceAt(), cutOffAt).minOrNull()
+        val own = due?.let { (it - clock()).coerceAtLeast(Duration.ZERO) } ?: Duration.INFINITE
         return minOf(own, link.timeUntilDue())
     }
 
@@ -100,6 +128,8 @@ internal class ReplicatedClub(
     /** Takes what the node [Received.from] sent over the link. */
     internal fun receive(received: Received) {
         val (kind, bytes) = readNodeMessage(received.bytes) ?: return note("dropped a message of node ${received.from} that is of no known kind")
+        lastHeard[received.from] = clock()
+        toldLost.remove(received.from)
         when (kind) {
             NodeMessageKind.RAFT -> handle(raft.step(RaftEvent.Received(clock(), NodeId(received.from), bytes)))
             NodeMessageKind.COMMAND ->
@@ -150,6 +180,27 @@ internal class ReplicatedClub(
         waiting.clear()
         commands.forEach(::route)
     }
+
+    // A leader that has just become one counts every peer's silence from now, as it can't know how long they were silent
+    // before; then it gives the log, once, each peer it hasn't heard from for too long.
+    private fun giveUpSilentPeers() {
+        val isLeader = raft.isLeader
+        if (isLeader && !wasLeader) {
+            peers.forEach { lastHeard[it] = clock() }
+            toldLost.clear()
+        }
+        wasLeader = isLeader
+        if (!isLeader) return
+        for (peer in peers.filter { it !in toldLost && clock() - lastHeard.getValue(it) >= SILENCE_BEFORE_LOST }) {
+            note("node $peer has been silent for $SILENCE_BEFORE_LOST: its people leave")
+            toldLost += peer
+            route(encodeCommand(ClubCommand.NodeLost(peer)))
+        }
+    }
+
+    // When the leader is next due to give up a silent peer, or null if it isn't the leader or has given up all.
+    private fun nextSilenceAt(): Duration? = if (!wasLeader) null else
+        peers.filter { it !in toldLost }.mapNotNull { lastHeard[it] }.minOrNull()?.plus(SILENCE_BEFORE_LOST)
 
     // What the module says to do, in the order it asks: write, then send, then apply; written entries are on the disk
     // at once, so the module is told, and what that says is handled the same way.

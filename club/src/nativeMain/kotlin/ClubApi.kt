@@ -76,6 +76,12 @@ public sealed interface ClubCommand {
      */
     public data class NodeRestarted(val node: Long, val run: Long) : ClubCommand
 
+    /**
+     * The machine [node] has been silent for so long that the cluster takes it for gone: everyone on it, on any run,
+     * leaves, and each is told with [ClubEvent.Removed], so that the machine, if it still runs, lets them go too.
+     */
+    public data class NodeLost(val node: Long) : ClubCommand
+
     /** A person with the key [fingerprint] asks to come in as [wantedNick] with the color [color]; see [ClubEvent.Welcome] and [ClubEvent.JoinRefused]. */
     public data class Join(
         override val presence: Presence,
@@ -113,7 +119,7 @@ public data class Profile(val nick: Nick, val color: NickColor)
 
 /**
  * Something that happened in the club, from one presence's point of view, with profiles as they were then: an
- * [Answer] to a command of the person themselves, or [News] of the room.
+ * [Answer] to a command of the person themselves, [News] of the room, or [Removed].
  */
 public sealed interface ClubEvent {
     /** The answer to a command of the person it is for, and only to them. */
@@ -121,6 +127,12 @@ public sealed interface ClubEvent {
 
     /** What happened in the room, told to those in it. */
     public sealed interface News : ClubEvent
+
+    /**
+     * The person is no longer in the club, though they didn't ask to go: their machine was taken for gone. The last
+     * event for that presence.
+     */
+    public data object Removed : ClubEvent
 
     /** The person is in the club as [profile]: the answer to their join. */
     public data class Welcome(val profile: Profile) : Answer

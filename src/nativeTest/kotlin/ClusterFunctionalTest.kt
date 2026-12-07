@@ -8,24 +8,30 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import platform.posix.SIGCONT
 import platform.posix.SIGKILL
+import platform.posix.SIGSTOP
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fwrite
+import platform.posix.kill
 import platform.posix.system
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 private const val NODES = 3
 private const val USERS = 10
 private const val KEY_BYTES = 32
+private const val EXIT_CUT_OFF = 4
 
 // Longer than a client waits for a plain answer: an election and a majority come first.
 private val CLUSTER_WAIT = 30.seconds
 
 /**
  * Three real `sshc` processes that are one cluster, over loopback: what a person types on one is seen on the others,
- * and a node that starts again loses its ghosts. The Raft log of each is in a directory of its own.
+ * a node that starts again loses its ghosts, and the people of a node silent for 10 s leave. The Raft log of each is in
+ * a directory of its own.
  */
 class ClusterFunctionalTest {
     // The files of a cluster of three: a key, and a cluster file for each node, which a node reads again when it restarts.
@@ -90,6 +96,44 @@ class ClusterFunctionalTest {
         bob.await("left", CLUSTER_WAIT)
         // Her nick is free again only once the old alice has left: with a ghost, this join would be refused.
         servers.getValue(2).connect("alice").await("Welcome", CLUSTER_WAIT)
+    }
+
+    @Test
+    fun `the people of a node that is gone leave and can come in on another`() = withCluster { _, servers ->
+        val bob = servers.getValue(1).connect("bob")
+        bob.await("Welcome", CLUSTER_WAIT)
+        servers.getValue(2).connect("alice").await("Welcome", CLUSTER_WAIT)
+        bob.await("alice", CLUSTER_WAIT)
+        servers.getValue(2).stop(SIGKILL)
+        bob.await("left", CLUSTER_WAIT)
+        servers.getValue(3).connect("alice").await("Welcome", CLUSTER_WAIT)
+    }
+
+    @Test
+    fun `a node left alone tells its people that the club is lost and stops with status 4`() = withCluster { _, servers ->
+        val alice = servers.getValue(1).connect("alice")
+        alice.await("Welcome", CLUSTER_WAIT)
+        servers.getValue(2).stop(SIGKILL)
+        servers.getValue(3).stop(SIGKILL)
+        alice.await("lost contact with the club", CLUSTER_WAIT)
+        assertEquals(EXIT_CUT_OFF, servers.getValue(1).awaitExit(CLUSTER_WAIT))
+    }
+
+    @Test
+    fun `a node that stalls and goes on tells its people that the club is lost`() = withCluster { _, servers ->
+        val bob = servers.getValue(1).connect("bob")
+        bob.await("Welcome", CLUSTER_WAIT)
+        val alice = servers.getValue(2).connect("alice")
+        alice.await("Welcome", CLUSTER_WAIT)
+        bob.await("alice", CLUSTER_WAIT)
+        val stalled = servers.getValue(2).pid
+        kill(stalled, SIGSTOP)
+        try {
+            bob.await("left", CLUSTER_WAIT)
+        } finally {
+            kill(stalled, SIGCONT)
+        }
+        alice.await("lost contact with the club", CLUSTER_WAIT)
     }
 }
 

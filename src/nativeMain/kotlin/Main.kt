@@ -36,6 +36,7 @@ private const val MIN_CONNECTION_LIMIT = 1
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private const val EXIT_CRASHED = 3
+private const val EXIT_CUT_OFF = 4
 
 private fun exitWithUsage(): Nothing {
     fputs("usage: sshc [port] [hostkey-file] [max-connections] [$CLUSTER_OPTION cluster-file]\n", stderr)
@@ -103,10 +104,11 @@ fun main(allArguments: Array<String>) {
     )
 
     // Returns once the reactor does, which it does once signalled, with all connections closed.
-    runBlocking { launch(newSingleThreadContext("reactor")) { eventLoop.run() } }
+    val end = runBlocking { withContext(newSingleThreadContext("reactor")) { eventLoop.run() } }
     server.stop() // with the logins still in progress, once the reactor no longer runs
 
     Log.info(ProgramLogEvent.STOP, "server stopped")
     Log.stop()
-    exitProcess(0) // the log thread may still be stuck in a stalled write
+    // Non-zero when cut off, so that what runs the program starts it again and sees it as a failure.
+    exitProcess(if (end == LoopEnd.CUT_OFF) EXIT_CUT_OFF else 0) // the log thread may still be stuck in a stalled write
 }

@@ -15,6 +15,12 @@ internal interface Cluster {
     /** The machine number the club knows this node as: 0 when the program runs alone. */
     val node: Long
 
+    /**
+     * Whether this node has been without a leader for so long that it takes itself for cut off: the program then
+     * stops, and whatever runs it starts it again, which removes its people everywhere.
+     */
+    val isCutOff: Boolean
+
     /** The descriptors that wake the wait of the reactor when the cluster has something to do. */
     val wakeFds: List<Int>
 

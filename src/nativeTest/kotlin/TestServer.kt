@@ -205,6 +205,12 @@ class TestServer(maxConnections: Int? = null, clusterFile: String? = null) {
     }
 
     /** Sends [signalNumber] and returns the exit code. */
+    /** Waits for the server to end by itself and returns its exit code. */
+    fun awaitExit(timeout: Duration): Int {
+        isStopped = true
+        return process.awaitExit(timeout)
+    }
+
     fun stop(signalNumber: Int = SIGTERM): Int {
         isStopped = true
         process.signal(signalNumber)

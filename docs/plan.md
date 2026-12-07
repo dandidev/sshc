@@ -21,7 +21,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 
 - **Replicated:** users, rooms, who is logged in where.
 - **Local:** connection, terminal, visit, message limit.
-- A `Presence` is three numbers: the machine (the node's number in the cluster, 0 when the program runs alone), the run (random, drawn at each start) and the connection's number. A node that starts gives the log `NodeRestarted(machine, run)` first thing, once there is a leader: everyone of that machine on an earlier run leaves, on every node, with `Left` shown to the room, and their nick and key are free. That covers a quick restart and a whole cluster that starts again; a machine that stays down is for the leader to see (next, 30 s).
+- A `Presence` is three numbers: the machine (the node's number in the cluster, 0 when the program runs alone), the run (random, drawn at each start) and the connection's number. A node that starts gives the log `NodeRestarted(machine, run)` first thing, once there is a leader: everyone of that machine on an earlier run leaves, on every node, with `Left` shown to the room, and their nick and key are free. That covers a quick restart and a whole cluster that starts again; a machine that stays down the leader sees (below).
 - Randomness and time come in the command.
 - A command's reply arrives as an event after the majority; only local commands answer at the cursor.
 - Built, for a club that doesn't answer at once. The prompt comes at once, and success isn't signalled. Only a command waiting over 300 ms for the majority gets `* waiting: <line>` above the typed line, and then `* sent: <line>`.
@@ -29,7 +29,7 @@ The club is deterministic and changed only by the `ClubCommand`s given to `Club.
 - A command unanswered after 10 s gets `* not confirmed: <line>`, as the node can't know whether it went through or will; the node then gives up and drops all its users, those who only read too.
 - Built for a join, which waits for the answer of a club that doesn't give it at once. A join waits for the majority: until the welcome the person only waits. Over 300 ms they get `* waiting to join`; after about 10 s `* could not join, try again later`, and the connection is closed, so that waiting logins don't pile up.
 - Someone who goes while their join waits is sent a `LeaveClub`, so that they don't stay in the club afterwards.
-- A lost node: the leader appends, after 30 s without a sign of life, one entry that all users of that machine leave. A cut-off node drops its users, and that closes their connections.
+- Built: a lost node. The leader appends, after 10 s of hearing nothing from a machine (twice the longest a write stalled on a shared disk), one entry, `NodeLost`, that all users of that machine leave; a new leader counts from its election. A cut-off node that hears the cluster again applies it too, and drops its users with "lost contact with the club". A node that knows of no leader for 10 s drops its users the same way and stops with exit status 4; the install notes must say to run it with a restart policy (Docker `restart: always`), and its restart then removes its users everywhere.
 
 ## The Raft library
 
@@ -72,9 +72,8 @@ A new module `raft` (the only one that sees libraft) only decides: what goes in 
 ## Open
 
 - The link between nodes is built as the `link` module, proved and sealed with one cluster key (no forward secrecy, no key for each node yet), and the program reads the key and the addresses from the cluster file; the wire format of the two kinds of messages (Raft's, and a command passed to the leader) is the program's.
-- A node that is shut down leaves its users in the others' clubs until it starts again (its restart removes them) or the leader's 30 s rule exists; a node that stops asks the cluster once, without waiting, to remove them.
+- A node that is shut down leaves its users in the others' clubs until it starts again (its restart removes them) or the leader's 10 s rule does; a node that stops could ask the cluster once, without waiting, to remove them.
 - Raft itself: snapshots; the log on disk is built (one append-only file, no segments yet).
-- How a node notices that it is cut off while no command of its users waits.
 - Only `ParsedLine.ForClub` goes through Raft; `ParsedLine.Local` is answered at once on the node.
 - The prompt after `/nick`: the new nick at once if the node's own state says it is free and allowed, else the old one. Two users asking for one nick at the same moment: the second is told it is taken, and its prompt is right again after the next Enter.
 - Command ids, so a resent command applies once.

@@ -56,4 +56,7 @@ internal class Clubhouse(
 
     /** Closes the house, as the server stops: everyone inside is checked out. */
     fun close() = reception.shutDown()
+
+    /** Closes the house as the node is cut off from the club: everyone inside is told so and checked out. */
+    fun giveUp() = reception.giveUp()
 }

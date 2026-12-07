@@ -16,7 +16,7 @@ Lines of `name=value`; empty lines and lines starting with `#` are skipped; a wr
 
 A relative path is relative to the folder the program is started in. The program needs `libraft` and `libsodium` (and so `libuv`, `lz4`) to run, with or without `--cluster`.
 
-Limits are named constants in the source. A join the club doesn't answer is told after 300 ms and given up after 10 s; a line is told after 300 ms too, and after 10 s without an answer everyone is dropped (`Reception.kt`). Limits per IP address are the firewall's: [nftables.md](nftables.md).
+Limits are named constants in the source. A join the club doesn't answer is told after 300 ms and given up after 10 s; a line is told after 300 ms too, and after 10 s without an answer everyone is dropped (`Reception.kt`). In a cluster, a node the leader hasn't heard from for 10 s is taken for gone and its users leave, and a node that has known of no leader for 10 s stops with exit status 4, to be started again by whatever runs it (`ReplicatedClub.kt`, `Main.kt`), and the leader's heartbeat is 50 ms (`raft`, `LibRaftNode.kt`). Limits per IP address are the firewall's: [nftables.md](nftables.md).
 
 ## Load run
 

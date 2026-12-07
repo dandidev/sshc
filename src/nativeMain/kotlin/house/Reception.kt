@@ -57,7 +57,10 @@ internal class Reception(
         butler.handle(event)?.let { checkOut(butler, it) }
     }
 
-    /** Tells the butler of each person the club has said something for since; what is for no one is dropped. */
+    /**
+     * Tells the butler of each person the club has said something for since, and checks out those it removed; what is
+     * for no one is dropped.
+     */
     fun deliver() {
         for (presence in mailroom.presencesWithMail()) {
             val butler = butlers[presence]
@@ -67,6 +70,7 @@ internal class Reception(
                 waiting != null -> admit(waiting, presence, mailroom.takeFor(presence))
                 else -> mailroom.takeFor(presence)
             }
+            butlers[presence]?.takeIf { it.isRemoved }?.let { checkOut(it, LeaveReason.Dropped(DropReason.NODE_LOST)) }
         }
     }
 
@@ -93,6 +97,12 @@ internal class Reception(
     fun shutDown() {
         waitingRoom.shutDown()
         checkOutAll(LeaveReason.Shutdown)
+    }
+
+    /** Checks out everyone, telling them the club is lost, and tells those who still wait, as the node is cut off. */
+    fun giveUp() {
+        waitingRoom.shutDown()
+        checkOutAll(LeaveReason.Dropped(DropReason.NODE_LOST))
     }
 
     private fun checkOutAll(leaveReason: LeaveReason) {
@@ -123,9 +133,10 @@ internal class Reception(
         return Butler(id, log, server, badge, screen, mailroom, floodGuard, pickColor, WaitingLines(clock))
     }
 
+    // Someone the club removed is out of it already, so it isn't told.
     private fun checkOut(butler: Butler, leaveReason: LeaveReason) {
         butler.end(leaveReason)
-        mailroom.send(ClubCommand.LeaveClub(butler.presence))
+        if (!butler.isRemoved) mailroom.send(ClubCommand.LeaveClub(butler.presence))
         butlers.remove(butler.presence)
     }
 }

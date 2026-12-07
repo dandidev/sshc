@@ -9,4 +9,5 @@ internal enum class DropReason(val words: String) {
     INPUT_OVERFLOW("too much input"),
     NOT_READING("not reading"),
     NO_ANSWER("no answer from the club"),
+    NODE_LOST("the cluster took this node for gone"),
 }

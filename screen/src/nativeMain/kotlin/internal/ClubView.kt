@@ -35,6 +35,7 @@ internal object ClubView {
     /** Returns the line a person sees for [event], or null if they see none. */
     fun show(event: ClubEvent): StyledText? = when (event) {
         ClubEvent.MessageSaid -> null
+        ClubEvent.Removed -> null // the end of the visit tells it
         is ClubEvent.Welcome -> StyledText(TextSpan("Welcome, "), colored(event.profile), TextSpan("! Type /help for commands."))
         is ClubEvent.Joined -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) joined"))
         is ClubEvent.Left -> StyledText(TextSpan(MARK), colored(event.profile), TextSpan(" (${event.fingerprint.short}) left"))
