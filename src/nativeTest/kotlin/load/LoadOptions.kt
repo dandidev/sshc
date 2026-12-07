@@ -80,9 +80,15 @@ internal val LOAD_USAGE: String =
  * Returns the options of [args], `--name value` pairs, by name; throws [IllegalArgumentException] if one has no value or
  * isn't one of [LoadOptions.all].
  */
-internal fun parseLoadOptions(args: List<String>): Map<String, String> {
+internal fun parseLoadOptions(args: List<String>): Map<String, String> = parseOptions(args, LoadOptions.all)
+
+/**
+ * Returns the options of [args], `--name value` pairs, by name; throws [IllegalArgumentException] if one has no value or
+ * isn't one of [options].
+ */
+internal fun parseOptions(args: List<String>, options: List<LoadOption<*>>): Map<String, String> {
     require(args.size % 2 == 0) { "every option needs a value" }
-    val known = LoadOptions.all.map { it.name }.toSet()
+    val known = options.map { it.name }.toSet()
     return args.chunked(2).associate { (name, value) ->
         val option = name.removePrefix("--")
         require(name.startsWith("--") && option in known) { "unknown argument $name" }

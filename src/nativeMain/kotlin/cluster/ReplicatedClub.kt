@@ -208,5 +208,8 @@ internal class ReplicatedClub(
     }
 }
 
-/** Returns what a node tells when it learns that [node] is the leader: the load run's faults read it to find the leader. */
-internal fun leaderNoteOf(node: Long): String = "the leader is node $node"
+/** The start of what a node tells when it learns of a leader, before the leader's number: the load run's faults read it. */
+internal const val LEADER_NOTE = "the leader is node "
+
+/** Returns what a node tells when it learns that [node] is the leader. */
+internal fun leaderNoteOf(node: Long): String = "$LEADER_NOTE$node"

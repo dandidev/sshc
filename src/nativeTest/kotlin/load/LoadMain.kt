@@ -4,6 +4,7 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.config.RoleMix
+import io.github.dandidev.sshc.load.fault.BOTS_IN_FILE
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
@@ -21,6 +22,7 @@ import libssh.ssh_key
 import libssh.ssh_keyVar
 import libssh.ssh_pki_import_pubkey_file
 import platform.posix.SIGPIPE
+import kotlin.time.Duration.Companion.seconds
 import platform.posix.SIG_IGN
 import platform.posix._SC_CLK_TCK
 import platform.posix.fclose
@@ -47,6 +49,7 @@ private const val FIGURES_FILE = "figures.txt"
  * SIGINT or SIGTERM ends the run early, in the same orderly way. Exits with 1 if the run found problems.
  * `load max-connections [options]` only prints the connection limit the server needs for such a run, so
  * that the script starts the server without knowing how the room is made up; `load --help` prints the options.
+ * Once the join window is over it puts [BOTS_IN_FILE] in the report folder, which starts the fault program's plan.
  */
 fun main(args: Array<String>) {
     if (args.toList() == listOf(HELP_COMMAND)) {
@@ -75,6 +78,7 @@ fun main(args: Array<String>) {
         "${config.settleBefore} before the first join and ${config.settleAfter} after the last quit")
     val ticksPerSecond = sysconf(_SC_CLK_TCK)
     val rows = mutableListOf<StatusRow>()
+    var areBotsIn = false // told to the fault program by a file, once the join window is over
     val summary = LoadRunner(
         config = config,
         scenario = scenario,
@@ -84,6 +88,10 @@ fun main(args: Array<String>) {
         generatorSampler = ProcessSampler(getpid(), ticksPerSecond),
         isStopRequested = ShutdownSignal::tryConsumeRequest,
         onRow = { row ->
+            if (!areBotsIn && row.second.seconds >= config.settleBefore + config.joinWindow) {
+                fclose(fopen("$directory/$BOTS_IN_FILE", "w"))
+                areBotsIn = true
+            }
             if (rows.size % ROWS_BETWEEN_HEADERS == 0) println(STATUS_HEADER)
             rows += row
             println(row.toStatusLine())
