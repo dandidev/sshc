@@ -47,6 +47,9 @@ internal class Butler(
     /** The name the club knows the person's stay by. */
     val presence: Presence get() = badge.presence
 
+    /** Whether the club has let the person go without their asking, so that the visit is over. */
+    val isRemoved: Boolean get() = badge.isRemoved
+
     /**
      * Acts on what [event] tells of the connection, and returns why the visit ends as soon as something in it ends it,
      * leaving the rest alone, or null if it goes on.
@@ -182,11 +185,11 @@ internal class Butler(
         server.closeNow(client, exitStatus = EXIT_STATUS_OK.takeIf { leaveReason == LeaveReason.Quit })
     }
 
-    // What the person is told as the visit ends: only a shutdown and a club that is given up on are told.
+    // What the person is told as the visit ends: only a shutdown and a club that is lost, given up on or gone, are told.
     private fun tellEnd(leaveReason: LeaveReason) {
         when (leaveReason) {
             LeaveReason.Shutdown -> screen.end(LocalNotice.ShuttingDown)
-            is LeaveReason.Dropped -> if (leaveReason.reason == DropReason.NO_ANSWER) {
+            is LeaveReason.Dropped -> if (leaveReason.reason == DropReason.NO_ANSWER || leaveReason.reason == DropReason.NODE_LOST) {
                 waitingLines.takeAll().forEach { screen.showMeanwhile(LocalNotice.NotConfirmed(it)) }
                 screen.end(LocalNotice.ClubLost)
             }

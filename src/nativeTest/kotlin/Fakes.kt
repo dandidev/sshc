@@ -94,6 +94,9 @@ internal class FakeCluster(override val club: Club = Club()) : Cluster {
     override val node: Long = NODE
     override val wakeFds: List<Int> = emptyList()
 
+    /** Whether the cluster says the node is cut off. */
+    override var isCutOff: Boolean = false
+
     /** What the cluster has been asked, in order: `advance` and `close`. */
     val calls = mutableListOf<String>()
 

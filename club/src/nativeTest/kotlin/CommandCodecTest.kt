@@ -46,6 +46,7 @@ class CommandCodecTest {
         ClubCommand.ChangeNick(PRESENCE, nick("bob")),
         ClubCommand.LeaveClub(PRESENCE),
         ClubCommand.NodeRestarted(node = 3, run = -7),
+        ClubCommand.NodeLost(node = 2),
     ) + NickColor.entries.map { ClubCommand.ChangeColor(PRESENCE, it) }
 
     @Test
@@ -75,13 +76,18 @@ class CommandCodecTest {
     }
 
     @Test
+    fun `a lost node is written as the version then the kind then the machine`() {
+        assertContentEquals(byteArrayOf(2, 7, 2, 0, 0, 0, 0, 0, 0, 0), encodeCommand(ClubCommand.NodeLost(node = 2)))
+    }
+
+    @Test
     fun `nothing or an unknown version or an unknown kind is turned down`() {
         assertNull(decode(ByteArray(0)))
         assertNull(decode(written(5, version = 3) {}))
         assertNull(decode(written(5, version = 1) {}))
         assertNull(decode(written(5, version = 0) {}))
         assertNull(decode(written(0) {}))
-        assertNull(decode(written(7) {}))
+        assertNull(decode(written(8) {}))
     }
 
     @Test

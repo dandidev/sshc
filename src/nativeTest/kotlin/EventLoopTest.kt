@@ -32,14 +32,14 @@ class EventLoopTest {
     private var club: Club = Club()
     private var cluster: Cluster = Alone()
 
-    private fun run() {
+    private fun run(): LoopEnd {
         val eventLoop = EventLoop(
             server,
             Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }, node = NODE, run = RUN),
             cluster,
             tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
-        eventLoop.run()
+        return eventLoop.run()
     }
 
     @BeforeTest
@@ -216,6 +216,28 @@ class EventLoopTest {
         server.rounds += { server.events += alice.connected }
         run()
         assertEquals(WAITING_TOLD_AFTER, server.timeouts[1])
+    }
+
+    @Test
+    fun `a node cut off tells its users the club is lost and closes them and ends the loop as cut off`() {
+        val fake = FakeCluster()
+        cluster = fake
+        club = fake.club
+        val alice = server.client("alice")
+        server.rounds += { server.events += alice.connected }
+        server.rounds += { alice.takeSentText(); fake.isCutOff = true }
+        server.rounds += { error("the loop went on after the node was cut off") }
+        assertEquals(LoopEnd.CUT_OFF, run())
+        assertTrue("lost contact with the club" in alice.takeSentText())
+        assertTrue(alice.isClosed)
+        assertTrue(logged().any { "cut off" in it }, "$logLines")
+        assertEquals("close", fake.calls.last())
+    }
+
+    @Test
+    fun `a shutdown ends the loop as a shutdown`() {
+        server.rounds += {}
+        assertEquals(LoopEnd.SHUTDOWN, run())
     }
 
     @Test

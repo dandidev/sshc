@@ -54,6 +54,7 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
     private val directory = temporaryDirectory()
     private val ports = (1L..3L).associateWith { freePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
+    private val paused = mutableSetOf<Long>()
     private val clubs = mutableMapOf<Long, Club>()
     private val runs = mutableMapOf<Long, Long>()
 
@@ -88,6 +89,7 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
         val node = ReplicatedClub(
             node = id,
             run = run,
+            peers = ports.keys.filter { it != id },
             raft = RaftNode.create(NodeId(id), ports.keys.map(::NodeId), seed = id.toInt() + 100 * (++starts)),
             storage = RaftStorage.open("$directory/$id") { notes.getOrPut(id) { mutableListOf() } += "slow write $it" },
             link = link,
@@ -110,6 +112,16 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
         running.remove(id)?.close()
     }
 
+    /** Stops the rounds of node [id], as a cut-off or stalled node: it hears and says nothing, but keeps all it has. */
+    fun pause(id: Long) {
+        paused += id
+    }
+
+    /** Lets node [id] do its rounds again after [pause]. */
+    fun resume(id: Long) {
+        paused -= id
+    }
+
     /** Returns the leader among the nodes that run, or null. */
     fun leaderOrNull(): Long? = running.entries.firstOrNull { it.value.isLeader }?.key
 
@@ -119,8 +131,9 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
         while (!done()) {
             check(now < end) { "took over $limit: $what; notes: $notes" }
             now += STEP
-            running.values.forEach { it.advance() }
-            waitReadable(running.values.map { it.wakeFd })
+            val going = running.filterKeys { it !in paused }.values
+            going.forEach { it.advance() }
+            waitReadable(going.map { it.wakeFd })
         }
     }
 

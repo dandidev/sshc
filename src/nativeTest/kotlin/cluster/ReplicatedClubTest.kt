@@ -13,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), '*'))
 
@@ -102,6 +103,85 @@ class ReplicatedClubTest {
         val survivor = (1L..3L).first { it != first && it != cluster.leaderOrNull() }
         cluster.club(survivor).apply(join(survivor, "alice"))
         cluster.runUntil("the welcome") { eventsAt(survivor, survivor).any { it is ClubEvent.Welcome } }
+    }
+
+    // Alice in on a follower, which is returned, and the watcher on the leader has seen her come.
+    private fun aliceOnAFollower(leader: Long): Long {
+        val follower = (1L..3L).first { it != leader }
+        cluster.club(leader).apply(join(leader, "watcher"))
+        cluster.club(follower).apply(join(follower, "alice"))
+        cluster.runUntil("alice is in and seen by the watcher") { eventsAt(leader, leader).any { it is ClubEvent.Joined } }
+        return follower
+    }
+
+    @Test
+    fun `the people of a node silent for 10 s leave on every node and not before`() {
+        val leader = startWithLeader()
+        val silent = aliceOnAFollower(leader)
+        val other = (1L..3L).first { it != leader && it != silent }
+        cluster.stop(silent)
+        val stoppedAt = cluster.now
+        cluster.runUntil("the watcher is told that alice left") { eventsAt(leader, leader).any { it is ClubEvent.Left } }
+        val after = cluster.now - stoppedAt
+        assertTrue(after >= 10.seconds && after < 11.seconds, "alice left $after after her node stopped")
+        cluster.club(other).apply(join(other, "alice"))
+        cluster.runUntil("alice is welcomed on another node, as her nick and key are free") {
+            eventsAt(other, other).any { it is ClubEvent.Welcome }
+        }
+    }
+
+    @Test
+    fun `a node that was cut off and comes back lets its people go`() {
+        val leader = startWithLeader()
+        val cutOff = aliceOnAFollower(leader)
+        cluster.pause(cutOff)
+        cluster.runUntil("the watcher is told that alice left") { eventsAt(leader, leader).any { it is ClubEvent.Left } }
+        cluster.resume(cutOff)
+        cluster.runUntil("alice's node is told she was removed") { ClubEvent.Removed in eventsAt(cutOff, cutOff) }
+    }
+
+    @Test
+    fun `no node is taken for gone while all of them run`() {
+        val leader = startWithLeader()
+        aliceOnAFollower(leader)
+        val end = cluster.now + 15.seconds
+        cluster.runUntil("15 s of the cluster running") { cluster.now >= end }
+        assertTrue(eventsAt(leader, leader).none { it is ClubEvent.Left }, "${eventsAt(leader, leader)}")
+        assertTrue((1L..3L).none { cluster.club(it).isCutOff })
+    }
+
+    @Test
+    fun `a leader left without a majority is cut off 10 s after it last was the leader`() {
+        val leader = startWithLeader()
+        (1L..3L).filter { it != leader }.forEach(cluster::stop)
+        cluster.runUntil("the leader steps down") { !cluster.club(leader).isLeader }
+        val steppedDownAt = cluster.now
+        cluster.runUntil("the node takes itself for cut off") { cluster.club(leader).isCutOff }
+        assertTrue(cluster.now - steppedDownAt <= 10.seconds, "cut off ${cluster.now - steppedDownAt} after it stepped down")
+    }
+
+    @Test
+    fun `a follower left alone is cut off 10 s after it last knew a leader and not before`() {
+        val leader = startWithLeader()
+        val alone = (1L..3L).first { it != leader }
+        (1L..3L).filter { it != alone }.forEach(cluster::stop)
+        val stoppedAt = cluster.now
+        cluster.runUntil("the node takes itself for cut off") { cluster.club(alone).isCutOff }
+        assertTrue(cluster.now - stoppedAt >= 10.seconds, "cut off ${cluster.now - stoppedAt} after the others stopped")
+    }
+
+    @Test
+    fun `a new leader takes a silent node for gone counting from its election`() {
+        val first = startWithLeader()
+        cluster.club(first).apply(join(first, "alice"))
+        val watching = (1L..3L).first { it != first }
+        cluster.club(watching).apply(join(watching, "watcher"))
+        cluster.runUntil("the watcher sees alice") { eventsAt(watching, watching).any { it is ClubEvent.Welcome } && eventsAt(watching, first).any { it is ClubEvent.Welcome } }
+        cluster.stop(first)
+        cluster.runUntil("another leader") { cluster.leaderOrNull().let { it != null && it != first } }
+        val electedAt = cluster.now
+        cluster.runUntil("the watcher is told that alice left") { eventsAt(watching, watching).any { it is ClubEvent.Left } }
+        assertTrue(cluster.now - electedAt >= 10.seconds, "alice left ${cluster.now - electedAt} after the election")
     }
 
     @Test

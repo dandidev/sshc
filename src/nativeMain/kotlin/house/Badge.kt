@@ -21,8 +21,16 @@ internal class Badge(
     var profile: Profile = profile
         private set
 
-    /** Writes on the badge what the answers among [events] say of the person: a welcome, a new nick or a new color. */
+    /** Whether the club has let the person go without their asking, as their machine was taken for gone. */
+    var isRemoved: Boolean = false
+        private set
+
+    /**
+     * Writes on the badge what [events] say of the person: a welcome, a new nick or a new color among the answers, and
+     * whether they were removed.
+     */
     fun note(events: List<ClubEvent>) {
+        if (ClubEvent.Removed in events) isRemoved = true
         for (answer in events.filterIsInstance<ClubEvent.Answer>()) {
             when (answer) {
                 is ClubEvent.Welcome -> profile = answer.profile

@@ -19,6 +19,7 @@ internal class ClusterNode private constructor(
     private val replicated: ReplicatedClub,
 ) : Cluster {
     override val club: Club get() = replicated
+    override val isCutOff: Boolean get() = replicated.isCutOff
     override val wakeFds: List<Int> get() = listOf(replicated.wakeFd)
 
     override fun advance() = replicated.advance()
@@ -45,6 +46,7 @@ internal class ClusterNode private constructor(
             val replicated = ReplicatedClub(
                 node = config.node,
                 run = run,
+                peers = config.peers.keys.sorted(),
                 raft = RaftNode.create(NodeId(config.node), (config.peers.keys + config.node).sorted().map(::NodeId), seed = run.toInt()),
                 storage = storage,
                 link = link,
