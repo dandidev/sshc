@@ -1,5 +1,8 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.model.MissingBreakdown
+import io.github.dandidev.sshc.load.persona.POEM_LINES
 import io.github.dandidev.sshc.load.persona.crowd
 import io.github.dandidev.sshc.load.persona.waves
 import io.github.dandidev.sshc.withServer
@@ -32,7 +35,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `twenty bots chat while a person watches from 127_0_0_1 and every message reaches everyone present`() =
-        withServer(maxConnections = config.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(config)) { server ->
             val person = server.connect("person")
             person.await("Welcome")
             val rows = mutableListOf<StatusRow>()
@@ -77,7 +80,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `bots joining one after another are never made to write more than the server takes`() =
-        withServer(maxConnections = joiningFast.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(joiningFast)) { server ->
             val summary = LoadRunner(
                 config = joiningFast,
                 connect = { name, source -> server.connect(name, source) },
@@ -95,7 +98,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `a stop request ends the run early and every bot still leaves`() =
-        withServer(maxConnections = config.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(config)) { server ->
             val person = server.connect("person")
             person.await("Welcome")
             var rows = 0
@@ -124,7 +127,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `bots that leave and come back leave the run clean and the server gives back what they took`() =
-        withServer(maxConnections = churning.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(churning)) { server ->
             val summary = LoadRunner(
                 config = churning,
                 connect = { name, source -> server.connectWithNewKey(name, source) }, // as the load generator does: each visit a person of its own
@@ -151,7 +154,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `bots that crash or reset beside the others do not take their connections with them`() =
-        withServer(maxConnections = churningWithCrashes.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(churningWithCrashes)) { server ->
             val summary = LoadRunner(
                 config = churningWithCrashes,
                 connect = { name, source -> server.connectWithNewKey(name, source) },
@@ -179,7 +182,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `the waves scenario fills the room then empties it in the valley then fills it again and runs clean`() =
-        withServer(maxConnections = inTwoWaves.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(inTwoWaves)) { server ->
             val rows = mutableListOf<StatusRow>()
 
             val summary = LoadRunner(
@@ -216,7 +219,7 @@ class LoadFunctionalTest {
 
     @Test
     fun `a crowd that fills and empties with crashes among the leaves never has more present than the limit and runs clean`() =
-        withServer(maxConnections = inACrowd.maxConnections) { server ->
+        withServer(maxConnections = ServerFit.connectionLimitOf(inACrowd)) { server ->
             val rows = mutableListOf<StatusRow>()
 
             val summary = LoadRunner(

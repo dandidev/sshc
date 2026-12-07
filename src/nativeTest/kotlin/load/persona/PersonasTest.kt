@@ -1,8 +1,9 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.MIN_WRITE_INTERVAL
-import io.github.dandidev.sshc.load.Role
+import io.github.dandidev.sshc.load.config.MIN_WRITE_INTERVAL
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.ClientScript
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.Step
@@ -19,7 +20,7 @@ class PersonasTest {
     private val chatEnd = config.settleBefore + config.duration
 
     private fun scriptOf(bot: Int): ClientScript = scenario.scripts.single { it.name == botName(bot) }
-    private fun botsWith(role: Role) = (0 until config.users).filter { config.roleOf(it) == role }
+    private fun botsWith(role: Role) = (0 until config.users).filter { RoleMix(config.users).roleOf(it) == role }
     private fun List<Step>.writes() = filter { it is Step.Say }
 
     @Test
@@ -63,7 +64,7 @@ class PersonasTest {
     @Test
     fun `together the bots write about as many lines as the config asks for`() {
         val lines = scenario.scripts.sumOf { script -> script.steps.count { it is Step.Say } }
-        val expected = config.messagesPerSecond * config.duration.inWholeSeconds
+        val expected = MeanGaps(config).messagesPerSecond * config.duration.inWholeSeconds
         assertTrue(lines > expected * 0.7 && lines < expected * 1.3, "$lines lines, expected about $expected")
     }
 
@@ -117,5 +118,10 @@ class PersonasTest {
     @Test
     fun `with a stay the same seed still gives the same scripts`() {
         assertEquals(churnScenario.scripts.map { it.steps }, chatScenario(churning, Random(1)).scripts.map { it.steps })
+    }
+
+    @Test
+    fun `a pause of one to five seconds is one message every three seconds`() {
+        assertEquals(1 / 3.0, MeanGaps(LoadConfig()).messagesPerSecond)
     }
 }

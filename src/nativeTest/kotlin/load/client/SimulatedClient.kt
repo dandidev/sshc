@@ -32,9 +32,9 @@ private sealed interface Phase {
  * before, which for a wait is the time it was due, so a late call keeps the script's schedule and the waits that
  * follow pass at once. Chat thread only.
  *
- * @param requestLogin asks the run to log this client in; the answer comes as [loggedIn] or [loginFailed].
- * @param mayQuit says whether the client may quit at a time: the run holds the quits at the end until what was said
- * has arrived.
+ * [requestLogin] asks the run to log this client in; the answer comes as [loggedIn] or [loginFailed].
+ * [mayQuit] says whether the client may quit at a time: the run holds the quits at the end until what was said has
+ * arrived.
  */
 internal class SimulatedClient(
     private val script: ClientScript,
@@ -127,18 +127,21 @@ internal class SimulatedClient(
                 phase = Phase.LoggingIn
                 requestLogin()
             }
-            is Step.Say -> write(now) { keyboard!!.say(step.text); ClientEvent.Said(name, step.text) }
+            is Step.Say -> write(now) { checkNotNull(keyboard) { mustConnectFirst(step) }.say(step.text); ClientEvent.Said(name, step.text) }
             Step.Quit -> {
                 pacer.wrote(now)
-                keyboard!!.quit()
+                checkNotNull(keyboard) { mustConnectFirst(step) }.quit()
                 onEvent(ClientEvent.Left(name, LeaveCause.QUIT))
                 phase = Phase.Closing(now + QUIT_WAIT)
             }
-            Step.Vanish -> end(now, LeaveCause.VANISH) { link!!.vanish() }
-            Step.Reset -> end(now, LeaveCause.RESET) { link!!.reset() }
+            Step.Vanish -> end(now, LeaveCause.VANISH) { checkNotNull(link) { mustConnectFirst(step) }.vanish() }
+            Step.Reset -> end(now, LeaveCause.RESET) { checkNotNull(link) { mustConnectFirst(step) }.reset() }
         }
         return true
     }
+
+    // A script that types or ends a line before it has one is written wrong.
+    private fun mustConnectFirst(step: Step) = "$name has no connection for $step: a script connects first"
 
     private fun write(now: Duration, send: () -> ClientEvent) {
         val event = send()

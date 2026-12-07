@@ -1,5 +1,10 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.model.DeliveryStats
+import io.github.dandidev.sshc.load.model.ReceiverGap
+import io.github.dandidev.sshc.load.model.LineSample
+import io.github.dandidev.sshc.load.model.MissingBreakdown
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -89,27 +94,28 @@ class RunReportTest {
         assertTrue(script.startsWith("window.SSHC_LOAD = {"))
         assertTrue("\"firstLoginFailure\":\"bad \\\"key\\\"\\u000a\\\\\"" in script, script)
         val values = valuesOfFirstRow(script)
-        assertEquals(REPORT_ROW_COLUMNS.size, values.size)
-        // the generator's CPU, then the server's files, threads, wakeups and preemptions
-        assertEquals(listOf("0.6", "25", "4", "312.4", "1.5"), values.subList(9, 14))
-        assertEquals("nodeRssMib", REPORT_ROW_COLUMNS.last())
+        assertEquals(REPORT_COLUMNS.map { it.name }, values.keys.toList())
+        val server = listOf("generatorCpu", "serverOpenFiles", "serverThreads", "serverWakeups", "serverPreemptions")
+        assertEquals(listOf("0.6", "25", "4", "312.4", "1.5"), server.map(values::getValue))
     }
 
-    // The values of the first row, a bracket of its own counting as one.
-    private fun valuesOfFirstRow(script: String): List<String> {
-        val text = script.substringAfter("\"rows\":[[").substringBefore("]};").removeSuffix("]")
-        val values = mutableListOf<String>()
+    // The values of the first row by the names of its columns, a list in brackets counting as one value.
+    private fun valuesOfFirstRow(script: String): Map<String, String> {
+        val text = script.substringAfter("\"rows\":[{").substringBefore("}")
+        val pairs = mutableListOf<String>()
         var depth = 0
         var start = 0
         text.forEachIndexed { i, c ->
             when {
                 c == '[' -> depth++
                 c == ']' -> depth--
-                c == ',' && depth == 0 -> { values += text.substring(start, i); start = i + 1 }
+                c == ',' && depth == 0 -> { pairs += text.substring(start, i); start = i + 1 }
             }
         }
-        return values + text.substring(start)
+        return (pairs + text.substring(start)).associate { it.substringBefore(':').removeSurrounding("\"") to it.substringAfter(':') }
     }
+
+    private val diskColumns = listOf("diskWritesPerSecond", "diskWriteMs", "diskFlushesPerSecond", "diskFlushMs", "diskUtil")
 
     @Test
     fun `the report data has the disk of the second and each node's CPU and memory`() {
@@ -118,16 +124,16 @@ class RunReportTest {
             nodes = listOf(ProcessSample(10.0, 5.0, 2048), null, ProcessSample(30.5, 9.0, 4096)),
         )
         val values = valuesOfFirstRow(toReportScript(summary, listOf(withDisk)))
-        assertEquals(listOf("120.0", "1.5", "40.0", "0.8", "12.3"), values.subList(REPORT_ROW_COLUMNS.indexOf("diskWritesPerSecond"), REPORT_ROW_COLUMNS.indexOf("diskUtil") + 1))
-        assertEquals("[10.0,null,30.5]", values[REPORT_ROW_COLUMNS.indexOf("nodeCpu")])
-        assertEquals("[2.0,null,4.0]", values[REPORT_ROW_COLUMNS.indexOf("nodeRssMib")])
+        assertEquals(listOf("120.0", "1.5", "40.0", "0.8", "12.3"), diskColumns.map(values::getValue))
+        assertEquals("[10.0,null,30.5]", values["nodeCpu"])
+        assertEquals("[2.0,null,4.0]", values["nodeRssMib"])
     }
 
     @Test
     fun `a second without the disk has nulls for it and a run without nodes has empty lists`() {
         val values = valuesOfFirstRow(toReportScript(summary, listOf(row)))
-        assertEquals(List(5) { "null" }, values.subList(REPORT_ROW_COLUMNS.indexOf("diskWritesPerSecond"), REPORT_ROW_COLUMNS.indexOf("diskUtil") + 1))
-        assertEquals(listOf("[]", "[]"), values.takeLast(2))
+        assertEquals(List(5) { "null" }, diskColumns.map(values::getValue))
+        assertEquals(listOf("[]", "[]"), listOf(values["nodeCpu"], values["nodeRssMib"]))
     }
 
     private val gap = ReceiverGap(receiver = 30, missing = 312, firstSentAt = 192.seconds, lastSentAt = 1190.seconds, isOneBlock = true)

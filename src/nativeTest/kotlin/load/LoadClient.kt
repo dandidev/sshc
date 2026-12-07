@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.load
 
+import io.github.dandidev.sshc.load.model.welcomedNickOrNull
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.load.client.Keyboard
 import io.github.dandidev.sshc.load.client.Link
@@ -16,10 +17,12 @@ private const val QUIT = "/quit"
  * It reads the nick from the server's welcome, since the server may give another nick than the username:
  * only with it can the bot's messages be told apart from those of a person with a similar name. It never
  * waits for the server, so one thread can serve every bot.
- *
- * @property number which bot this is in the run.
  */
-internal class LoadClient(val number: Int, private val connection: TestClient) : Keyboard, Link {
+internal class LoadClient(
+    /** Which bot this is in the run. */
+    val number: Int,
+    private val connection: TestClient,
+) : Keyboard, Link {
     private val partialLine = StringBuilder()
 
     /** The nick the server gave this bot in its welcome, or null before the welcome has arrived. */
@@ -38,7 +41,6 @@ internal class LoadClient(val number: Int, private val connection: TestClient) :
 
     /** Sends [text] as a line typed in the chat. */
     override fun say(text: String) = connection.send(text + ENTER)
-
 
     /** Asks to leave, as a user typing `/quit`. */
     override fun quit() = say(QUIT)

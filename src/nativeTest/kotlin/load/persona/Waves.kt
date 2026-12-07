@@ -1,7 +1,8 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.Role
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.scenario
 import kotlin.random.Random
@@ -26,6 +27,7 @@ internal fun waves(config: LoadConfig, random: Random): Scenario {
     val lastWave = ((config.duration - config.joinWindow - SHORTEST_WAVE_TAIL) / period).toInt()
     require(lastWave >= 1) { "waves needs a duration of at least ${period + config.joinWindow + SHORTEST_WAVE_TAIL} for this join window, stay and time away" }
     val gaps = MeanGaps(config)
+    val roles = RoleMix(config.users)
     return scenario("waves") {
         for (bot in 0 until config.users) {
             client(botName(bot)) {
@@ -36,7 +38,7 @@ internal fun waves(config: LoadConfig, random: Random): Scenario {
                     val quitAt = if (wave == lastWave) chatEnd else windowStart + config.joinWindow + config.stay
                     waitUntil(joinAt)
                     connect()
-                    when (config.roleOf(bot)) {
+                    when (roles.roleOf(bot)) {
                         Role.TALKER -> chatterUntil(joinAt, quitAt, Rhythm(gaps.talker, random)) { say(speech.nextLine()) }
                         Role.OCCASIONAL -> chatterUntil(joinAt, quitAt, Rhythm(gaps.other, random)) { say(speech.nextLine()) }
                         Role.READER -> {}

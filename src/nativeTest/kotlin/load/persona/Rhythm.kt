@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.MIN_WRITE_INTERVAL
+import io.github.dandidev.sshc.load.config.MIN_WRITE_INTERVAL
 import kotlin.random.Random
 import kotlin.time.Duration
 

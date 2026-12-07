@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
+import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.script.Scenario
 import kotlin.random.Random
 

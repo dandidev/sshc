@@ -1,7 +1,8 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.Role
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.ClientScript
 import io.github.dandidev.sshc.load.script.Step
 import kotlin.random.Random
@@ -23,7 +24,7 @@ class WavesTest {
     private val waveCount = 3
     private val scenario = waves(config, Random(1))
 
-    private fun botsWith(role: Role) = (0 until config.users).filter { config.roleOf(it) == role }
+    private fun botsWith(role: Role) = (0 until config.users).filter { RoleMix(config.users).roleOf(it) == role }
     private fun scriptOf(bot: Int): ClientScript = scenario.scripts.single { it.name == botName(bot) }
 
     // The time the step at [index] waits until, for a step that is a WaitUntil.

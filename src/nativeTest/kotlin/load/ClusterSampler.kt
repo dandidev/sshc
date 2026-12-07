@@ -13,7 +13,7 @@ internal data class ClusterSample(val total: ProcessSample, val nodes: List<Proc
  * Measures the nodes of a run, one process each, as one server: with a single node its total is that node's own
  * sample, so a run on several nodes has the same figures as one on a single node and the two can be compared.
  *
- * @param samplers one for each node: the sample of the node at the given time, or null once it has ended.
+ * [samplers] give, one for each node, the sample of the node at a time, or null once it has ended.
  */
 internal class ClusterSampler(private val samplers: List<(Duration) -> ProcessSample?>) {
     /** The nodes at time [now], or null if none of them can be read. */

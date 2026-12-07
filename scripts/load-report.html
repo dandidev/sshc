@@ -61,17 +61,12 @@
     return;
   }
   const s = data.summary;
-  // Each row: second, botsPresent, messages, messagesPerMinute, p50Ms, p95Ms, serverCpu, serverThreadCpu, serverRssMib, generatorCpu, serverOpenFiles, serverThreads, serverWakeups, serverPreemptions,
-  // diskWritesPerSecond, diskWriteMs, diskFlushesPerSecond, diskFlushMs, diskUtil, and the CPU and the memory (MiB) of each node as a list
-  const nodeCount = data.rows.length ? (data.rows[0][19] || []).length : 0;
+  // Each row has its values by the names of the columns the generator writes (REPORT_COLUMNS in RunReport.kt); nodeCpu
+  // and nodeRssMib hold a value for each node, which become nodeCpu0, nodeCpu1 and so on here.
+  const nodeCount = data.rows.length ? (data.rows[0].nodeCpu || []).length : 0;
   const rows = data.rows.map(r => {
-    const row = {
-      minute: r[0] / 60, bots: r[1], messages: r[2], perMinute: r[3], p50: r[4], p95: r[5],
-      cpu: r[6], thread: r[7], rss: r[8], generator: r[9],
-      files: r[10], threads: r[11], wakeups: r[12], preemptions: r[13],
-      writes: r[14], writeMs: r[15], flushes: r[16], flushMs: r[17], util: r[18],
-    };
-    for (let i = 0; i < nodeCount; i++) { row['nodeCpu' + i] = r[19][i]; row['nodeRss' + i] = r[20][i]; }
+    const row = {...r, minute: r.second / 60};
+    for (let i = 0; i < nodeCount; i++) { row['nodeCpu' + i] = r.nodeCpu[i]; row['nodeRss' + i] = r.nodeRssMib[i]; }
     return row;
   });
 
@@ -87,8 +82,8 @@
     `${s.finished ? '' : ' (stopped early)'} · ${s.users} bots: ${s.talkers} talkers, ${s.occasionals} occasional, ${s.readers} readers · ` +
     `ran ${clock(s.ranForSeconds)} of ${clock(s.durationSeconds)} · a message every ${s.minGapSeconds}–${s.maxGapSeconds} s · seed ${s.seed}`));
 
-  const rss = known('rss');
-  const cpu = known('cpu');
+  const rss = known('serverRssMib');
+  const cpu = known('serverCpu');
   const figures = [
     ['Bots joined', `${s.joined} / ${s.users}`, s.failedLogins ? `${s.failedLogins} failed logins` : 'no failed login'],
     ['Messages sent', String(s.sent), `${s.delivered} of ${s.expected} deliveries`],
@@ -96,7 +91,7 @@
     ['Latency p95', `${fixed(s.p95Ms)} ms`, `p50 ${fixed(s.p50Ms)} ms, p99 ${fixed(s.p99Ms)} ms`],
     ['Server memory', rss.length ? `${fixed(Math.max(...rss))} MiB` : '–', rss.length ? `peak; first ${fixed(rss[0])}, last ${fixed(rss[rss.length - 1])}` : ''],
     ['Server CPU', `${fixed(average(cpu))} %`, cpu.length ? `average; peak ${fixed(Math.max(...cpu))} %` : ''],
-    ...(known('writeMs').length ? [['Disk write time', `${fixed(average(known('writeMs')))} ms`, `average; peak ${fixed(Math.max(...known('writeMs')))} ms, flush average ${fixed(average(known('flushMs')))} ms`]] : []),
+    ...(known('diskWriteMs').length ? [['Disk write time', `${fixed(average(known('diskWriteMs')))} ms`, `average; peak ${fixed(Math.max(...known('diskWriteMs')))} ms, flush average ${fixed(average(known('diskFlushMs')))} ms`]] : []),
     ['Lost connections', String(s.lostConnections), s.firstLoginFailure ? `first login failure: ${s.firstLoginFailure}` : ''],
   ];
   const figureBox = document.getElementById('figures');
@@ -113,14 +108,14 @@
   }
 
   const charts = [
-    {title: 'Bots in the room', note: 'bots that have joined and are still connected', unit: '', series: [['bots', 'bots']]},
-    {title: 'Messages per minute', note: 'sent in the room during the minute before', unit: '', series: [['perMinute', 'messages']]},
-    {title: 'Latency', note: 'from sending to arriving, over the minute before, in ms', unit: ' ms', series: [['p50', 'p50'], ['p95', 'p95']]},
-    {title: 'Server CPU', note: '100 % is one core; the busiest thread is normally the reactor', unit: ' %', series: [['cpu', 'process'], ['thread', 'busiest thread']]},
-    {title: 'Server memory', note: 'resident set size, in MiB', unit: ' MiB', series: [['rss', 'RSS']]},
-    {title: 'Server wakeups', note: 'times a server thread went to sleep by itself, and times the kernel took the CPU from one, per second', unit: ' /s', series: [['wakeups', 'wakeups'], ['preemptions', 'preemptions']]},
-    {title: 'Server files and threads', note: 'open files and sockets, about one per connection, and threads', unit: '', series: [['files', 'files'], ['threads', 'threads']]},
-    {title: 'Generator CPU', note: 'the bots\' own process, on the same machine', unit: ' %', series: [['generator', 'process']]},
+    {title: 'Bots in the room', note: 'bots that have joined and are still connected', unit: '', series: [['botsPresent', 'bots']]},
+    {title: 'Messages per minute', note: 'sent in the room during the minute before', unit: '', series: [['messagesPerMinute', 'messages']]},
+    {title: 'Latency', note: 'from sending to arriving, over the minute before, in ms', unit: ' ms', series: [['p50Ms', 'p50'], ['p95Ms', 'p95']]},
+    {title: 'Server CPU', note: '100 % is one core; the busiest thread is normally the reactor', unit: ' %', series: [['serverCpu', 'process'], ['serverThreadCpu', 'busiest thread']]},
+    {title: 'Server memory', note: 'resident set size, in MiB', unit: ' MiB', series: [['serverRssMib', 'RSS']]},
+    {title: 'Server wakeups', note: 'times a server thread went to sleep by itself, and times the kernel took the CPU from one, per second', unit: ' /s', series: [['serverWakeups', 'wakeups'], ['serverPreemptions', 'preemptions']]},
+    {title: 'Server files and threads', note: 'open files and sockets, about one per connection, and threads', unit: '', series: [['serverOpenFiles', 'files'], ['serverThreads', 'threads']]},
+    {title: 'Generator CPU', note: 'the bots\' own process, on the same machine', unit: ' %', series: [['generatorCpu', 'process']]},
   ];
   // Only a run on several nodes has a line for each, up to the colors there are; only one that watched a disk has its charts.
   const nodes = Array.from({length: Math.min(nodeCount, 3)}, (_, i) => i);
@@ -130,11 +125,11 @@
       {title: 'Memory of each node', note: 'resident set size, in MiB', unit: ' MiB', series: nodes.map(i => ['nodeRss' + i, 'node ' + (i + 1)])},
     );
   }
-  if (known('writeMs').length) {
+  if (known('diskWriteMs').length) {
     charts.push(
-      {title: 'Disk writes', note: 'writes and flushes the disk of the Raft logs completed per second (iostat)', unit: ' /s', series: [['writes', 'writes'], ['flushes', 'flushes']]},
-      {title: 'Disk write time', note: 'how long a write and a flush took on average, in ms (iostat)', unit: ' ms', series: [['writeMs', 'write'], ['flushMs', 'flush']]},
-      {title: 'Disk busy', note: 'the share of the second the disk was busy (iostat)', unit: ' %', series: [['util', 'busy']]},
+      {title: 'Disk writes', note: 'writes and flushes the disk of the Raft logs completed per second (iostat)', unit: ' /s', series: [['diskWritesPerSecond', 'writes'], ['diskFlushesPerSecond', 'flushes']]},
+      {title: 'Disk write time', note: 'how long a write and a flush took on average, in ms (iostat)', unit: ' ms', series: [['diskWriteMs', 'write'], ['diskFlushMs', 'flush']]},
+      {title: 'Disk busy', note: 'the share of the second the disk was busy (iostat)', unit: ' %', series: [['diskUtil', 'busy']]},
     );
   }
   const colors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)'];

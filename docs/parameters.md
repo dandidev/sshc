@@ -24,4 +24,4 @@ Limits are named constants in the source. A join the club doesn't answer is told
 
 ## Load run
 
-`./scripts/load.sh`: the options and their defaults are in `src/nativeTest/kotlin/load/LoadConfig.kt` and `LoadMain.kt`.
+`./scripts/load.sh`: the options are in `src/nativeTest/kotlin/load/LoadOptions.kt`, their defaults in `load/config/LoadConfig.kt`; `build/bin/native/loadReleaseExecutable/load.kexe --help` lists both.

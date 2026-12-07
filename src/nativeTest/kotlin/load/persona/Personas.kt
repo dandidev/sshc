@@ -1,14 +1,15 @@
 package io.github.dandidev.sshc.load.persona
 
-import io.github.dandidev.sshc.load.LoadConfig
-import io.github.dandidev.sshc.load.Role
-import io.github.dandidev.sshc.load.TALKER_MESSAGE_SHARE
+import io.github.dandidev.sshc.load.config.LoadConfig
+import io.github.dandidev.sshc.load.config.Role
+import io.github.dandidev.sshc.load.config.RoleMix
 import io.github.dandidev.sshc.load.script.Scenario
 import io.github.dandidev.sshc.load.script.ScriptBuilder
 import io.github.dandidev.sshc.load.script.scenario
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
 
 /** Returns the name of the bot numbered [bot], which is also its user name and, if it is free, its nick. */
 internal fun botName(bot: Int): String = "bot-$bot"
@@ -22,6 +23,7 @@ internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
     val firstJoins = List(config.users) { config.settleBefore + config.joinWindow * random.nextDouble() }
     val chatEnd = config.settleBefore + config.duration
     val gaps = MeanGaps(config)
+    val roles = RoleMix(config.users)
     return scenario("chat") {
         for (bot in 0 until config.users) {
             client(botName(bot)) {
@@ -29,7 +31,7 @@ internal fun chatScenario(config: LoadConfig, random: Random): Scenario {
                 visitsOf(config, random, firstJoins[bot], chatEnd).forEach { visit ->
                     waitUntil(visit.start)
                     connect()
-                    when (config.roleOf(bot)) {
+                    when (roles.roleOf(bot)) {
                         Role.READER -> {}
                         Role.TALKER -> chatterUntil(visit.start, visit.end, Rhythm(gaps.talker, random)) { say(speech.nextLine()) }
                         Role.OCCASIONAL -> chatterUntil(visit.start, visit.end, Rhythm(gaps.other, random)) { say(speech.nextLine()) }
@@ -59,10 +61,16 @@ internal fun ScriptBuilder.chatterUntil(from: Duration, end: Duration, rhythm: R
     }
 }
 
+/** The share of the messages that the talkers write together; the occasional users write the rest. */
+internal const val TALKER_MESSAGE_SHARE = 0.6
+
 /** The mean time between the messages of one talker and of one of the others, so that together they make the config's rate. */
 internal class MeanGaps(config: LoadConfig) {
-    private val others = config.occasionals
-    private val talkerShare = if (others == 0) 1.0 else TALKER_MESSAGE_SHARE
-    val talker: Duration = (config.talkers / (config.messagesPerSecond * talkerShare)).seconds
-    val other: Duration = if (others == 0) Duration.INFINITE else (others / (config.messagesPerSecond * (1 - TALKER_MESSAGE_SHARE))).seconds
+    /** The messages a second in the room, on average, from the mean of the shortest and longest pause. */
+    val messagesPerSecond: Double = 1 / ((config.minGap + config.maxGap) / 2).toDouble(DurationUnit.SECONDS)
+    private val roles = RoleMix(config.users)
+    private val talkerShare = if (roles.occasionals == 0) 1.0 else TALKER_MESSAGE_SHARE
+    val talker: Duration = (roles.talkers / (messagesPerSecond * talkerShare)).seconds
+    val other: Duration =
+        if (roles.occasionals == 0) Duration.INFINITE else (roles.occasionals / (messagesPerSecond * (1 - TALKER_MESSAGE_SHARE))).seconds
 }

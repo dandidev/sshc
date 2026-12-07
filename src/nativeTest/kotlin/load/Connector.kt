@@ -27,9 +27,9 @@ internal sealed interface LoginOutcome<out C> {
  * with [request] and takes what has finished with [takeOutcomes]. Every client has at most one login going, so the
  * two queues are bounded by the number of clients.
  *
- * @param connect logs in the client of the given name from the given source address and returns what the caller
- * needs of it, or throws if the login fails: whatever it throws is a failed login, as a thread that died would leave
- * the client waiting for ever.
+ * [connect] logs in the client of the given name from the given source address and returns what the caller needs of it,
+ * or throws if the login fails: whatever it throws is a failed login, as a thread that died would leave the client
+ * waiting for ever.
  */
 internal class Connector<C>(private val connect: (name: String, source: String) -> C) {
     private class Request(val name: String, val source: String)
