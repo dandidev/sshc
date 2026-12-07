@@ -25,6 +25,20 @@ public interface Club {
      * them. Nothing is kept for someone who has left.
      */
     public fun takeEvents(): Map<Presence, List<ClubEvent>>
+
+    /**
+     * Returns the club as it is now, without what waits to be taken, as bytes that [restoredOrNull] makes a club of
+     * again, which goes on as this one would: its first byte is the version of the form.
+     */
+    public fun snapshot(): ByteArray
+
+    public companion object {
+        /**
+         * Returns a club that applies each command at once, made from the [bytes] of a [snapshot], or null if they are
+         * damaged as [decodeCommandOrNull] tells damage; no nick starts with [reservedFirst].
+         */
+        public fun restoredOrNull(bytes: ByteArray, reservedFirst: Char): Club? = LocalClub.restoredOrNull(bytes, reservedFirst)
+    }
 }
 
 /** Returns a new, empty club that applies each command at once. */

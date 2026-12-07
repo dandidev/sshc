@@ -18,6 +18,11 @@ internal class Room(private val historyMessages: Int) {
         for (said in lastMessages) user.post(said)
     }
 
+    /** Adds [user] without telling anyone, as a club made from a snapshot does. */
+    fun add(user: User) {
+        users += user
+    }
+
     /** Removes [user] and tells those in the room; does nothing if [user] isn't in the room. */
     fun leave(user: User) {
         if (users.remove(user)) broadcast(ClubEvent.Left(user.profile, user.fingerprint))
@@ -29,6 +34,15 @@ internal class Room(private val historyMessages: Int) {
         lastMessages.addLast(said)
         if (lastMessages.size > historyMessages) lastMessages.removeFirst()
         broadcast(said, except = user)
+    }
+
+    /** The room's last messages, oldest first. */
+    val history: List<ClubEvent.Said> get() = lastMessages.toList()
+
+    /** Takes [said] as the room's last messages, oldest first, as a club made from a snapshot does before anyone joins. */
+    fun restoreHistory(said: List<ClubEvent.Said>) {
+        lastMessages.clear()
+        lastMessages += said.takeLast(historyMessages)
     }
 
     /** Posts [event] to everyone in the room but [except], whom the club answers itself. */
