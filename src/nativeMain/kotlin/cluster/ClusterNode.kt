@@ -47,13 +47,14 @@ internal class ClusterNode private constructor(
                 node = config.node,
                 run = run,
                 peers = config.peers.keys.sorted(),
-                raft = RaftNode.create(NodeId(config.node), (config.peers.keys + config.node).sorted().map(::NodeId), seed = run.toInt()),
+                raft = RaftNode.create(NodeId(config.node), (config.peers.keys + config.node).sorted().map(::NodeId), seed = run.toInt(), heartbeat = config.heartbeat),
                 storage = storage,
                 link = link,
                 inner = Club(),
                 reservedFirst = Screen.NOTICE_MARK,
                 clock = clock,
                 note = note,
+                silence = config.silence,
             )
             try {
                 replicated.start()

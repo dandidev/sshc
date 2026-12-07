@@ -50,7 +50,7 @@ private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu
  * directory of its own and a club in memory, all on one clock that only [runUntil] moves, so that seconds of elections
  * take no time. Test thread only.
  */
-internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
+internal class TestCluster(private val maxWaitingCommands: Int = 1024, private val silence: Duration = DEFAULT_SILENCE) {
     private val directory = temporaryDirectory()
     private val ports = (1L..3L).associateWith { freePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
@@ -98,6 +98,7 @@ internal class TestCluster(private val maxWaitingCommands: Int = 1024) {
             clock = { now },
             note = { notes.getOrPut(id) { mutableListOf() } += it },
             maxWaitingCommands = maxWaitingCommands,
+            silence = silence,
         )
         running[id] = node
         clubs[id] = inner

@@ -8,6 +8,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** The cluster file: what a good one gives, and that every wrong one is turned down with the reason. */
 class ClusterConfigTest {
@@ -43,6 +46,38 @@ class ClusterConfigTest {
         assertContentEquals(key, config.clusterKey)
         assertEquals("raft1", config.logDirectory)
         assertTrue(notes.isEmpty())
+    }
+
+    @Test
+    fun `a file without heartbeat and silence gives the defaults`() {
+        val config = assertNotNull(parse(good))
+        assertEquals(50.milliseconds, config.heartbeat)
+        assertEquals(10.seconds, config.silence)
+    }
+
+    @Test
+    fun `heartbeat and silence are read as times`() {
+        val config = assertNotNull(parse("$good\nheartbeat=20ms\nsilence=1m"))
+        assertEquals(20.milliseconds, config.heartbeat)
+        assertEquals(1.minutes, config.silence)
+    }
+
+    @Test
+    fun `heartbeat and silence at the ends of their ranges are taken`() {
+        assertNotNull(parse("$good\nheartbeat=10ms\nsilence=2s"))
+        assertNotNull(parse("$good\nheartbeat=500ms\nsilence=10m"))
+    }
+
+    @Test
+    fun `a heartbeat or a silence that is not a time or out of its range is turned down`() {
+        for (value in listOf("fast", "50", "9ms", "501ms")) {
+            assertTurnedDown("$good\nheartbeat=$value", "heartbeat must be")
+            notes.clear()
+        }
+        for (value in listOf("long", "10", "1999ms", "11m")) {
+            assertTurnedDown("$good\nsilence=$value", "silence must be")
+            notes.clear()
+        }
     }
 
     @Test
