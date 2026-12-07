@@ -52,7 +52,8 @@ class TestServer(maxConnections: Int? = null, clusterFile: String? = null) {
         writeKnownHosts()
         val cluster = clusterFile?.let { listOf("--cluster", it) }.orEmpty()
         process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()) + cluster)
-        process.awaitOutput("listening on")
+        // The SSH server's own line: in a cluster the node says "listening on" for its link first, before SSH listens.
+        process.awaitOutput("listening on :")
     }
 
     val isRunning: Boolean get() = process.isRunning

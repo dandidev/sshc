@@ -46,10 +46,16 @@ internal class ClusterNode private constructor(
             val replicated = ReplicatedClub(
                 node = config.node,
                 run = run,
-                raft = RaftNode.create(NodeId(config.node), (config.peers.keys + config.node).sorted().map(::NodeId), seed = run.toInt(), heartbeat = config.heartbeat),
+                raft = RaftNode.create(
+                    NodeId(config.node),
+                    (config.peers.keys + config.node).sorted().map(::NodeId),
+                    seed = run.toInt(),
+                    heartbeat = config.heartbeat,
+                    snapshotEvery = config.snapshotEvery,
+                    snapshotKeep = config.snapshotKeep,
+                ),
                 storage = storage,
                 link = link,
-                inner = Club(),
                 reservedFirst = Screen.NOTICE_MARK,
                 clock = clock,
                 note = note,

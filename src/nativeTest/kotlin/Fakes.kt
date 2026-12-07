@@ -57,6 +57,8 @@ internal class DelayedClub(private val club: RecordingClub = RecordingClub()) : 
     }
 
     override fun takeEvents(): Map<Presence, List<ClubEvent>> = (club as Club).takeEvents()
+
+    override fun snapshot(): ByteArray = (club as Club).snapshot()
 }
 
 /**

@@ -83,6 +83,34 @@ class ClusterConfigTest {
     }
 
     @Test
+    fun `a file without the snapshot numbers takes one every 5000 entries and keeps 1000`() {
+        val config = assertNotNull(parse(good))
+        assertEquals(5_000L, config.snapshotEvery)
+        assertEquals(1_000L, config.snapshotKeep)
+    }
+
+    @Test
+    fun `the snapshot numbers are read and taken at the ends of their ranges`() {
+        val config = assertNotNull(parse("$good\nsnapshot-every=200\nsnapshot-keep=50"))
+        assertEquals(200L, config.snapshotEvery)
+        assertEquals(50L, config.snapshotKeep)
+        assertNotNull(parse("$good\nsnapshot-every=10\nsnapshot-keep=1"))
+        assertNotNull(parse("$good\nsnapshot-every=1000000\nsnapshot-keep=1000000"))
+    }
+
+    @Test
+    fun `a snapshot number that is not a number or out of its range is turned down`() {
+        for (value in listOf("many", "9", "1000001", "1e4")) {
+            assertTurnedDown("$good\nsnapshot-every=$value", "snapshot-every must be")
+            notes.clear()
+        }
+        for (value in listOf("some", "0", "1000001")) {
+            assertTurnedDown("$good\nsnapshot-keep=$value", "snapshot-keep must be")
+            notes.clear()
+        }
+    }
+
+    @Test
     fun `a file without a name it needs is turned down`() {
         assertTurnedDown(without("node="), "node must be")
         notes.clear()
