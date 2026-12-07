@@ -122,12 +122,12 @@ class LibRaftNodeTest {
         assertEquals(listOf("new"), applied.map { it.decodeToString() })
     }
 
-    // An InstallSnapshot from the leader 2 of term 2, of a snapshot at index 50 that holds [state].
-    private fun installSnapshot(configuration: ByteArray, state: String): ByteArray = ByteWriter().apply {
+    // An InstallSnapshot from the leader 2 of term 2, of a snapshot at index [lastIndex] that holds [state].
+    private fun installSnapshot(configuration: ByteArray, state: String, lastIndex: Long = 50): ByteArray = ByteWriter().apply {
         byte(6) // an InstallSnapshot
         byte(0)
         long(2) // term
-        long(50) // last index
+        long(lastIndex)
         long(2) // last term
         long(1) // index of the configuration
         bytes(configuration)
@@ -159,5 +159,26 @@ class LibRaftNodeTest {
         val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), installSnapshot(byteArrayOf(9, 9, 9), "the club")))
         assertNull(update.snapshotToInstall)
         assertTrue(update.messages.isEmpty())
+    }
+
+    @Test
+    fun `a snapshot cut short is dropped`() {
+        val node = node(1, 1, 2, 3)
+        val configuration = assertNotNull(node.step(RaftEvent.Start(Duration.ZERO, saved = null)).entries).entries.single().bytes
+        val whole = installSnapshot(configuration, "the club")
+        val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), whole.copyOf(whole.size - 1)))
+        assertNull(update.snapshotToInstall)
+        assertTrue(update.messages.isEmpty(), "the damaged snapshot was answered")
+        assertNull(update.termAndVote, "a damaged message moved the term")
+    }
+
+    @Test
+    fun `a snapshot at index 0 is dropped`() {
+        val node = node(1, 1, 2, 3)
+        val configuration = assertNotNull(node.step(RaftEvent.Start(Duration.ZERO, saved = null)).entries).entries.single().bytes
+        val update = node.step(RaftEvent.Received(10.milliseconds, NodeId(2), installSnapshot(configuration, "the club", lastIndex = 0)))
+        assertNull(update.snapshotToInstall)
+        assertTrue(update.messages.isEmpty(), "the damaged snapshot was answered")
+        assertNull(update.termAndVote, "a damaged message moved the term")
     }
 }

@@ -74,4 +74,41 @@ class RaftSnapshotTest {
         assertEquals(1, cluster.installsBy(follower))
         commit(leader, texts(34..35), all, before = texts(1..33))
     }
+
+    @Test
+    fun `a node that started from its snapshot takes the next one`() {
+        val leader = electLeader()
+        commit(leader, texts(1..15), all)
+        all.forEach(cluster::stop)
+        val first = all.associateWith { assertNotNull(assertNotNull(cluster.savedBy(it)).snapshot).index }
+        all.forEach(cluster::restart)
+        cluster.runUntil("a leader again") { cluster.leaderOrNull() != null }
+        commit(assertNotNull(cluster.leaderOrNull()).number, texts(16..40), all, before = texts(1..15))
+        all.forEach(cluster::stop)
+        for (id in all) {
+            val saved = assertNotNull(cluster.savedBy(id))
+            val snapshot = assertNotNull(saved.snapshot)
+            assertTrue(snapshot.index > first.getValue(id), "node $id kept its snapshot at ${snapshot.index}")
+            assertEquals(snapshot.index - KEEP + 1, saved.firstIndex, "where the log of node $id starts")
+        }
+        all.forEach(cluster::restart)
+        cluster.runUntil("every node applied what it had") { all.all { cluster.appliedBy(it) == applied(texts(1..40)) } }
+    }
+
+    @Test
+    fun `a leader that started from its snapshot sends it to a node behind`() {
+        val leader = electLeader()
+        val behind = all.first { it != leader }
+        val others = all - behind
+        commit(leader, texts(1..3), all)
+        cluster.stop(behind)
+        commit(leader, texts(4..33), others, before = texts(1..3))
+        others.forEach(cluster::stop)
+        others.forEach(cluster::restart)
+        cluster.runUntil("a leader among the others") { cluster.leaderOrNull() != null }
+        cluster.restart(behind)
+        cluster.runUntil("the node behind applied all") { cluster.appliedBy(behind) == applied(texts(1..33)) }
+        assertEquals(1, cluster.installsBy(behind))
+        commit(assertNotNull(cluster.leaderOrNull()).number, texts(34..35), all, before = texts(1..33))
+    }
 }
