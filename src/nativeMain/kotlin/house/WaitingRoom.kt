@@ -54,8 +54,8 @@ internal class WaitingRoom(
     /** Tells the guests who have waited long enough that they wait, and gives up the joins that took too long. */
     fun seeToWaiting() {
         val now = clock()
-        // Over a copy, as each join that is given up is taken out.
-        for ((presence, pendingGuest) in pending.entries.toList()) {
+        // Over a copy of the pairs, as each join that is given up is taken out: a copy of the entries would still read the map.
+        for ((presence, pendingGuest) in pending.toList()) {
             val guest = pendingGuest.guest
             val waiting = pendingGuest.waiting
             if (waiting.isGivenUp(now)) {
@@ -74,7 +74,7 @@ internal class WaitingRoom(
 
     /** Tells every guest who still waits that the server stops, and closes them. */
     fun shutDown() {
-        for ((presence, pendingGuest) in pending.entries.toList()) {
+        for ((presence, pendingGuest) in pending.toList()) {
             val guest = pendingGuest.guest
             guest.log.joinAbandoned(guest.username, "server shutdown")
             withdraw(presence)
