@@ -36,6 +36,10 @@ Time is a `Duration` on the caller's monotonic clock; the module never reads a c
 
 At the start a last record that was cut short or fails its CRC is cut off, as only a tear can end a log; one that fails in the middle, a damaged state or snapshot file, a log without a state file, a log of another version, a gap in the entries or between the snapshot and the log is a `StorageException`, and the program must not go on after it.
 
+## Tests
+
+Besides the cases written by hand, `RaftSafetyTest` plays random runs of three simulated nodes, each from a seed that plays it again: commands, stopped and restarted nodes, a network that loses and holds up messages and is cut in two. After each it checks Raft's safety (one leader a term, the same commands in the same order on every node, nothing applied lost) and that the cluster, healed, applies a last command everywhere; a broken run names its seed, and `RandomRun(seed).play()` plays it again.
+
 ## Not yet
 
 A snapshot sent in pieces, changes of membership (and with them a node whose disk is lost); see [../docs/plan.md](../docs/plan.md).

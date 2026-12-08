@@ -136,6 +136,36 @@ class RaftClusterTest {
         cluster.runUntil("all three applied on every node") { listOf(1L, 2L, 3L).all { cluster.appliedBy(it) == applied("one", "two", "three") } }
     }
 
+    @Test
+    fun `a node cut off from the others commits nothing and catches up once the network is joined`() {
+        val leader = electLeader()
+        commitEverywhere(leader, "one")
+        val others = listOf(1L, 2L, 3L).filter { it != leader }
+        cluster.partition(listOf(leader), others)
+        cluster.runUntil("a leader among the others") { cluster.leaderOrNull()?.number in others }
+        val second = assertNotNull(cluster.leaderOrNull()).number
+        assertTrue(cluster.submit(second, command("two")))
+        cluster.runUntil("two on the others") { others.all { cluster.appliedBy(it) == applied("one", "two") } }
+        assertEquals(applied("one"), cluster.appliedBy(leader), "the cut-off node applied nothing more")
+        cluster.heal()
+        cluster.runUntil("two on the node cut off") { cluster.appliedBy(leader) == applied("one", "two") }
+    }
+
+    @Test
+    fun `a network that loses every other message still elects a leader and commits`() {
+        SimulatedCluster(listOf(1, 2, 3), network = NetworkFaults(lossRate = 0.5), random = kotlin.random.Random(3)).let { lossy ->
+            try {
+                lossy.startAll()
+                lossy.runUntil("a leader", limit = 60.seconds) { lossy.leaderOrNull() != null }
+                lossy.submit(assertNotNull(lossy.leaderOrNull()).number, command("one"))
+                lossy.runUntil("one everywhere", limit = 60.seconds) { listOf(1L, 2L, 3L).all { lossy.appliedBy(it) == applied("one") } }
+                assertTrue(lossy.lostMessages > 0, "no message was lost")
+            } finally {
+                lossy.close()
+            }
+        }
+    }
+
     private fun commitEverywhereAmong(leader: Long, among: List<Long>, vararg texts: String) {
         val newOnes = texts.drop(cluster.appliedBy(among.first()).size)
         newOnes.forEach { assertTrue(cluster.submit(leader, command(it))) }
