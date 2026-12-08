@@ -14,6 +14,7 @@ import io.github.dandidev.sshc.load.client.WritePacer
 import io.github.dandidev.sshc.load.model.Expectations
 import io.github.dandidev.sshc.load.fault.FaultEvent
 import io.github.dandidev.sshc.load.fault.faultVerdictsOf
+import io.github.dandidev.sshc.load.fault.monotonicNow
 import io.github.dandidev.sshc.load.persona.chatScenario
 import io.github.dandidev.sshc.load.script.Scenario
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -28,7 +29,6 @@ import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 private const val POLL_WAIT_MS = 10
 private val ROW_STEP = 1.seconds
@@ -49,7 +49,8 @@ private val DRAIN = 5.seconds
  * [onRow] receives a row for each second of the run.
  * [scenario] holds the clients and what each does; the clients are numbered in its order.
  * [nodeOf] says which node, from 1, the given client's given login, from 0, went to.
- * [faultEvents] returns what the fault program did to the nodes, on the run's clock, which the run judges at its end.
+ * [faultEvents] returns what the fault program did to the nodes, on the machine's monotonic clock as that program told it;
+ * the run puts them on its own clock, so that they and what the bots saw are timed from one start, and judges them at its end.
  */
 internal class LoadRunner(
     private val config: LoadConfig,
@@ -62,7 +63,7 @@ internal class LoadRunner(
     private val nodeOf: (number: Int, login: Int) -> Int = { _, _ -> 1 },
     private val faultEvents: () -> List<FaultEvent> = { emptyList() },
 ) {
-    private val startedAt = TimeSource.Monotonic.markNow()
+    private val startedAt = monotonicNow()
     private val scenarioName = scenario.name
     private val names = scenario.scripts.map { it.name }
     private val numberOf = names.withIndex().associate { it.value to it.index }
@@ -113,6 +114,7 @@ internal class LoadRunner(
         if (!isFinished) quitAll()
         if (isFinished) settleAfterQuits()
         openedClients.filter { it.isConnected }.forEach { it.close() } // only those still open: another's closed socket may have its number now
+        val done = faultEvents().map { it.copy(at = it.at - startedAt) }
         return RunSummary(
             config = config,
             joined = tally.joined,
@@ -131,8 +133,8 @@ internal class LoadRunner(
             visits = tally.visits,
             firstLostConnection = tally.firstLostConnection,
             scenario = scenarioName,
-            faults = faultVerdictsOf(faultEvents()).map { it.judge(tally.visitsOnNodes, ledger::missingSentBetween) },
-            faultEvents = faultEvents(),
+            faults = faultVerdictsOf(done).map { it.judge(tally.visitsOnNodes, ledger::missingSentBetween) },
+            faultEvents = done,
         )
     }
 
@@ -241,5 +243,5 @@ internal class LoadRunner(
         return ResourceCheck(before, after)
     }
 
-    private fun clock(): Duration = startedAt.elapsedNow()
+    private fun clock(): Duration = monotonicNow() - startedAt
 }

@@ -74,15 +74,16 @@ internal class FaultRunner(
         is FaultStep.Wait -> null.also { val until = clock() + step.duration; waitUntil("the wait", Duration.INFINITE) { clock() >= until } }
         is FaultStep.Kill -> nodeOf(step.node).also { node ->
             ending += node.number
-            node.signal(SIGKILL)
             tell(FaultEventKind.KILLED, node)
+            node.signal(SIGKILL)
             waitForEnd(node)
         }.number
         is FaultStep.Stop -> nodeOf(step.node).also { node ->
             ending += node.number
-            node.signal(SIGTERM)
-            // Told as the stop begins, as a kill is: the verdict looks for who was on the node at that time.
+            // Told before the signal, as a kill is: the verdict looks for who was on the node then, and a node that
+            // ends closes its connections within a millisecond.
             tell(FaultEventKind.STOPPED, node)
+            node.signal(SIGTERM)
             waitForEnd(node)
         }.number
         is FaultStep.Freeze -> nodeOf(step.node).also { node -> freeze(node, step.duration) }.number

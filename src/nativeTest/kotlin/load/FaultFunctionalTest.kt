@@ -16,7 +16,6 @@ import io.github.dandidev.sshc.load.fault.FaultPlan
 import io.github.dandidev.sshc.load.fault.FaultRunner
 import io.github.dandidev.sshc.load.fault.NodeProcess
 import io.github.dandidev.sshc.load.fault.faults
-import io.github.dandidev.sshc.load.fault.monotonicNow
 import kotlinx.cinterop.ExperimentalForeignApi
 import libssh.ssh_key
 import platform.posix.fclose
@@ -167,7 +166,6 @@ class FaultFunctionalTest {
             while (stage.value == 0) platform.posix.usleep(50_000u)
             val follower = FaultFollower(directory)
             val faultEvents = mutableListOf<FaultEvent>()
-            val runStart = monotonicNow()
             val summary = LoadRunner(
                 config = config,
                 connect = { name, source, login ->
@@ -177,7 +175,7 @@ class FaultFunctionalTest {
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
-                onRow = { faultEvents += follower.takeNew().map { it.copy(at = it.at - runStart) } },
+                onRow = { faultEvents += follower.takeNew() },
                 nodeOf = { number, login -> (number + login) % NODES + 1 },
                 faultEvents = { faultEvents },
             ).run()
