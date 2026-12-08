@@ -10,37 +10,7 @@ A release server and bots on this machine: `./scripts/load.sh [--users 60]`, the
 
 `scripts/compare-runs.sh <run folder> <run folder>` puts the `figures.txt` of two runs side by side.
 
-## Faults while the bots chat
-
-The nodes are started by the fault program (`faults.kexe`, `FaultMain.kt`), not by the script: it writes the cluster files, starts each node, waits until it listens and prints `ready port:pid,...`, which the script gives the generator as `--nodes`. With `SSHC_LOAD_FAULTS=<plan>` it also does the faults of a named plan (`FAULT_PLANS` in `fault/FaultPlans.kt`: `all-cases`, `leader-kill`) to the nodes while the bots chat, from the moment the generator puts `bots-in` in the run's folder, once the join window is over. A plan is written like the bots' scripts (`faults("name") { val killed = kill(leader); awaitLeader(); wait(30.seconds); restart(killed); awaitCaughtUp(killed) }`); the program finds the leader from the nodes' logs, where each node writes `the leader is node N` when it learns of one, and writes what it did to `faults.jsonl`. `SSHC_LOAD_SNAPSHOT_EVERY` and `SSHC_LOAD_SNAPSHOT_KEEP` set the nodes' snapshots, small enough for a node that comes back to be sent one. A network split is not among the faults: it needs root.
-
-The generator follows `faults.jsonl`: it measures a node started again by its new process, and a bot whose connection is lost logs in again on the next node, up to ten times two seconds apart. At the end each fault is judged by its kind (`fault/FaultVerdict.kt`): a kill, a stop or a freeze as long as the cluster's silence (10 s) loses the node, so its bots must be told within 10 s, once it can act, and come back, and the bots of the other nodes must lose no connection and no message of the senders that stayed; a shorter freeze must lose nothing; a node that ends by itself, other than right after a long freeze, crashed. The report draws a dashed line on every chart for each thing done to a node and lists the verdicts; with faults a run is clean when every bot joined, no message came twice or out of order, and every verdict is as expected.
-
-First run (2026-12-06, 10 bots, 30 s of chat, `--join-window 10s`, one disk with other programs on it), one node against three:
-
-| | one node | three nodes |
-|---|---|---|
-| latency p50 / p95 | 2.0 / 3.2 ms | 101 / 110 ms |
-| CPU, mean (100 is one core) | 0.14 % | 211 % |
-| busiest thread of a node, mean | 0.1 % | 98 % (nodes 1 and 2; node 3 idle) |
-| wakeups a second | 21 | 1383 |
-| memory, peak | 13 MiB | 54 MiB |
-| disk: writes a second / time of a write, mean / worst | – | 4.0 / 0.39 ms / 5.2 ms |
-
-Every message arrived in both. The reactor threads of nodes 1 and 2 were near a full core each from the first second, with no bot in the room, while node 3 was idle; three nodes started by hand, without the generator or `iostat`, did the same. A trace showed why: a socket the link dials was watched for being writable and never let go, so the link's epoll was always ready and the reactor never slept; only nodes that dial (a lower number dials a higher one) had such a socket. Fixed: three idle nodes now use about 0.5 % each. The 100 ms a message took was libraft's heartbeat, 100 ms by default: a follower applies a command only when the next heartbeat tells it what is committed. With the heartbeat set to 20 ms for a try, the same run took 23 ms; it is 50 ms now.
-
-100 bots for 20 minutes, the defaults otherwise (a message in the room every 1–5 s, about 20 a minute), the same day, one node against three with the 50 ms heartbeat ([1 node](load-results/2026-12-06-100-users-1-node), [3 nodes](load-results/2026-12-06-100-users-3-nodes)):
-
-| | one node | three nodes |
-|---|---|---|
-| clean, missing | yes, 0 of 37 528 | yes, 0 of 37 528 |
-| latency p50 / p95 / p99 | 12 / 25 / 30 ms | 60 / 71 / 78 ms |
-| CPU, mean / highest (all nodes together) | 0.5 / 5.0 % | 4.6 / 10.0 % |
-| wakeups a second | 21 | 152 |
-| memory, peak (all nodes together) | 21 MiB | 58 MiB |
-| disk: writes a second, time of a write mean / worst, busy at most | – | 2.7, 1.0 / 11 ms, 9.5 % |
-
-What three nodes add to a message is about the heartbeat; the disk, which other programs write to as well, is not what holds it up at this rate. The flush columns of `iostat` read 0 on this disk.
+A load run only gives load: nothing is done to the nodes while it runs. What the cluster does under faults is checked by the tests ([testing.md](testing.md)). A bot whose connection is lost logs in again on the next node, and the run counts it as lost.
 
 ## Memory
 

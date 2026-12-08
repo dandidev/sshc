@@ -39,11 +39,6 @@
          padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tip .when { color: var(--muted); }
   .missing { color: var(--bad); }
-  .faults { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
-  .faults h2 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
-  .faults table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .faults td, .faults th { text-align: left; padding: 3px 10px 3px 0; vertical-align: top; }
-  .faults th { color: var(--muted); font-weight: 400; }
 </style>
 </head>
 <body>
@@ -53,7 +48,6 @@
     <p class="lead" id="lead"></p>
   </header>
   <section class="figures" id="figures"></section>
-  <section class="faults" id="faults" hidden></section>
   <section class="charts" id="charts"></section>
 </main>
 <script src="data.js"></script>
@@ -113,30 +107,6 @@
     figureBox.append(box);
   }
 
-  // The faults: a line on every chart for each thing done to a node, and a row for each verdict.
-  const faultEvents = (data.faultEvents || []).filter(e => e.event !== 'leader');
-  const faults = data.faults || [];
-  if (faults.length || faultEvents.length) {
-    const box = document.getElementById('faults');
-    box.hidden = false;
-    const heading = document.createElement('h2');
-    heading.textContent = 'Faults';
-    const table = document.createElement('table');
-    const head = table.insertRow();
-    for (const name of ['time', 'fault', 'node', 'verdict', 'what the bots saw']) {
-      const th = document.createElement('th');
-      th.textContent = name;
-      head.append(th);
-    }
-    for (const fault of faults) {
-      const row = table.insertRow();
-      const verdictCell = document.createElement('span');
-      verdictCell.className = 'verdict ' + (fault.passed ? 'ok' : 'bad');
-      verdictCell.textContent = fault.passed ? 'as expected' : 'problem';
-      [clock(fault.second), fault.what, String(fault.node), verdictCell, fault.detail].forEach(value => row.insertCell().append(value));
-    }
-    box.append(heading, table);
-  }
   const charts = [
     {title: 'Bots in the room', note: 'bots that have joined and are still connected', unit: '', series: [['botsPresent', 'bots']]},
     {title: 'Messages per minute', note: 'sent in the room during the minute before', unit: '', series: [['messagesPerMinute', 'messages']]},
@@ -236,12 +206,6 @@
     for (let m = 0; m <= lastMinute + 1e-9; m += minuteStep) {
       const label = add('text', {x: x(m), y: height - 6, 'text-anchor': 'middle'});
       label.textContent = `${m} min`;
-    }
-    for (const event of faultEvents) {
-      const line = add('line', {x1: x(event.second / 60), x2: x(event.second / 60), y1: pad.top, y2: pad.top + innerH,
-        stroke: event.event === 'started' || event.event === 'thawed' ? 'var(--ok)' : 'var(--bad)', 'stroke-width': 1, 'stroke-dasharray': '3 3'});
-      const title = add('title', {}, line);
-      title.textContent = `${clock(event.second)} node ${event.node} ${event.event}`;
     }
     chart.series.forEach(([key], i) => {
       let path = '';

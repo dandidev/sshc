@@ -14,13 +14,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** The file in the report folder where the fault program writes what it did, a [FaultEvent] a line. */
+/** The file in the report folder where the fault runner writes what it did, a [FaultEvent] a line. */
 internal const val FAULT_EVENTS_FILE = "faults.jsonl"
 
-/** The file the load generator puts in the report folder when the bots are in, which starts the fault plan. */
-internal const val BOTS_IN_FILE = "bots-in"
 
-/** What happened to a node, as the fault program tells it. */
+/** What happened to a node, as the fault runner tells it. */
 internal enum class FaultEventKind(val word: String) {
     /** The node was started and listens; its process is new. */
     STARTED("started"),

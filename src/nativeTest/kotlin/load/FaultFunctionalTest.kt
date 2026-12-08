@@ -46,7 +46,7 @@ private val BOT_MESSAGE = Regex("bot-\\d+: .*")
 private val STYLE = Regex("\u001b\\[[0-9;]*m")
 
 /**
- * A few bots on a real cluster of three, two on each node, while the fault program's runner does one kind of fault to one
+ * A few bots on a real cluster of three, two on each node, while the fault runner does one kind of fault to one
  * node: the node's own bots lose their connections and come back, or nothing is lost, and no message comes twice or out
  * of order. Afterwards whoever joins is shown the same last messages on every node.
  */
@@ -142,7 +142,7 @@ class FaultFunctionalTest {
             writeText("$directory/node$node.conf", "node=$node\nlisten=127.0.0.1:${links[node - 1]}\n$peers\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n")
             listOf(SERVER_BINARY, "${ports[node - 1]}", "$directory/hostkey", "100", "--cluster", "$directory/node$node.conf")
         }
-        // The fault runner on a thread of its own, as the fault program is a process of its own: 1 once the nodes listen,
+        // The fault runner on a thread of its own, beside the bots: 1 once the nodes listen,
         // 2 when it has stopped them.
         val stage = AtomicInt(0)
         val isOver = AtomicInt(0)
