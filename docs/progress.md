@@ -18,6 +18,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **Load run, tidied by the design rules:** the options in one list (`LoadOptions`), the report's columns by name (`REPORT_COLUMNS`), the run's counts in `RunTally`, the config only the options (`RoleMix`, `botSourceOf`, `ServerFit`); its packages depend only downwards (`config`, `model`, `persona` below `load`).
 - **Faults in the load run:** a fault program starts the nodes and does a named plan (`all-cases`, `leader-kill`) while the bots chat; each fault is judged by its kind and shown in the report; `--leave-window` spreads the last leaves. Next: a 20-bot run with `all-cases`, and its analysis with charts.
 - **Joins given up together:** a node crashed when two joins were given up in one round (the waiting room read the map it was emptying, found by the load run's leader kill); fixed, with a test of two at once and at shutdown.
+- **Raft safety in random runs:** 200 seeded runs of the simulated cluster with lost and delayed messages, stopped nodes and cut networks, checked for one leader a term, one order of commands and nothing lost (`RaftSafetyTest`). Next: the same checks on the real binaries with a few users; the load run only gives load, spread over the nodes.
 - **A time limit for the test tasks,** after checking that it ends a hung run.
 
 ## Not decided
