@@ -81,8 +81,9 @@ internal class FaultRunner(
         is FaultStep.Stop -> nodeOf(step.node).also { node ->
             ending += node.number
             node.signal(SIGTERM)
-            waitForEnd(node)
+            // Told as the stop begins, as a kill is: the verdict looks for who was on the node at that time.
             tell(FaultEventKind.STOPPED, node)
+            waitForEnd(node)
         }.number
         is FaultStep.Freeze -> nodeOf(step.node).also { node -> freeze(node, step.duration) }.number
         is FaultStep.Restart -> nodeOf(step.node).also { node -> if (!node.isRunning) start(node) }.number
