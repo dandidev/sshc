@@ -8,7 +8,6 @@ import io.github.dandidev.sshc.load.fault.BOTS_IN_FILE
 import io.github.dandidev.sshc.load.fault.FaultEvent
 import io.github.dandidev.sshc.load.fault.FaultEventKind
 import io.github.dandidev.sshc.load.fault.FaultFollower
-import io.github.dandidev.sshc.load.fault.monotonicNow
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.persona.DEFAULT_SCENARIO
@@ -84,11 +83,10 @@ fun main(args: Array<String>) {
     val ticksPerSecond = sysconf(_SC_CLK_TCK)
     val rows = mutableListOf<StatusRow>()
     var areBotsIn = false // told to the fault program by a file, once the join window is over
-    // The nodes' processes as the fault program starts them again, and what it did, on the run's clock.
+    // The nodes' processes as the fault program starts them again, and what it did.
     val samplers = nodes.map<LoadNode, ProcessSampler?> { ProcessSampler(it.pid, ticksPerSecond) }.toMutableList()
     val faults = FaultFollower(directory)
     val faultEvents = mutableListOf<FaultEvent>()
-    val runStart = monotonicNow()
     val summary = LoadRunner(
         config = config,
         scenario = scenario,
@@ -101,7 +99,7 @@ fun main(args: Array<String>) {
         faultEvents = { faultEvents },
         onRow = { row ->
             for (event in faults.takeNew()) {
-                faultEvents += event.copy(at = event.at - runStart)
+                faultEvents += event
                 when (event.kind) {
                     FaultEventKind.STARTED -> samplers[event.node - 1] = event.pid?.let { ProcessSampler(it, ticksPerSecond) }
                     FaultEventKind.KILLED, FaultEventKind.STOPPED, FaultEventKind.EXITED -> samplers[event.node - 1] = null

@@ -94,6 +94,9 @@ class RunReportTest {
         assertTrue(withFaults.isClean)
         assertTrue("fault at 01:40, kill of node 1: as expected, 3 bots on it told and back" in withFaults.toSummaryText())
         assertFalse(withFaults.copy(faults = listOf(passed.copy(isPassed = false))).isClean)
+        // No fault allows a message to come twice or out of order.
+        assertFalse(withFaults.copy(delivery = cleanDelivery.copy(duplicates = 1)).isClean, "a duplicate")
+        assertFalse(withFaults.copy(delivery = cleanDelivery.copy(reordered = 1)).isClean, "a reordered one")
         val script = toReportScript(withFaults, listOf(row))
         assertTrue("\"faultEvents\":[{\"second\":100.0,\"event\":\"killed\",\"node\":1}]" in script, script)
         assertTrue("\"faults\":[{\"second\":100.0,\"what\":\"kill\",\"node\":1,\"passed\":true,\"detail\":\"3 bots on it told and back\"}]" in script)

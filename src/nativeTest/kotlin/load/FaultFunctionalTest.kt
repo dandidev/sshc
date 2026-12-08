@@ -4,19 +4,20 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.SERVER_BINARY
 import io.github.dandidev.sshc.TestClient
-import io.github.dandidev.sshc.cluster.freePort
 import io.github.dandidev.sshc.cluster.temporaryDirectory
 import io.github.dandidev.sshc.exportPrivateKey
+import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.fault.FAULT_EVENTS_FILE
 import io.github.dandidev.sshc.load.fault.FaultEvent
 import io.github.dandidev.sshc.load.fault.FaultFollower
+import io.github.dandidev.sshc.load.fault.FaultPlan
 import io.github.dandidev.sshc.load.fault.FaultRunner
 import io.github.dandidev.sshc.load.fault.NodeProcess
 import io.github.dandidev.sshc.load.fault.faults
-import io.github.dandidev.sshc.load.fault.monotonicNow
 import kotlinx.cinterop.ExperimentalForeignApi
+import libssh.ssh_key
 import platform.posix.fclose
 import platform.posix.fflush
 import platform.posix.fopen
@@ -35,30 +36,104 @@ import kotlin.time.Duration.Companion.seconds
 private const val NODES = 3
 private const val CLUSTER_KEY_BYTES = 32
 
+private const val BOTS = 6
+private const val BOTS_PER_NODE = BOTS / NODES
+
+// The room's last messages, which whoever joins is shown.
+private const val HISTORY_MESSAGES = 20
+private const val END_OF_HISTORY = "that was the history"
+private val BOT_MESSAGE = Regex("bot-\\d+: .*")
+private val STYLE = Regex("\u001b\\[[0-9;]*m")
+
 /**
- * A load run on a real cluster of three while the fault program's runner kills the leader and starts it again: the
- * whole chain, from the faults to their verdict, on the server under test.
+ * A few bots on a real cluster of three, two on each node, while the fault program's runner does one kind of fault to one
+ * node: the node's own bots lose their connections and come back, or nothing is lost, and no message comes twice or out
+ * of order. Afterwards whoever joins is shown the same last messages on every node.
  */
 class FaultFunctionalTest {
-    // Twelve bots for 40 s; the leader is killed 10 s after they are in, and is back 5 s after a new one is elected.
     private val config = LoadConfig(
-        users = 12, duration = 40.seconds, joinWindow = 2.seconds, settleBefore = 2.seconds, settleAfter = 2.seconds,
+        users = BOTS, duration = 40.seconds, joinWindow = 2.seconds, settleBefore = 2.seconds, settleAfter = 2.seconds,
         minGap = 300.milliseconds, maxGap = 500.milliseconds,
     )
-    private val plan = faults("leader killed") {
-        wait(config.settleBefore + config.joinWindow + 10.seconds)
-        val killed = kill(leader)
-        awaitLeader()
-        wait(5.seconds)
-        restart(killed)
-        awaitCaughtUp(killed)
+
+    // Every fault comes 10 s after the bots are in, so that each node has bots that have already talked.
+    private val calm = config.settleBefore + config.joinWindow + 10.seconds
+
+    @Test
+    fun `a killed leader loses its own bots which come back and the others lose nothing`() {
+        val summary = runWith(faults("leader killed") {
+            wait(calm)
+            val killed = kill(leader)
+            awaitLeader()
+            wait(5.seconds)
+            restart(killed)
+            awaitCaughtUp(killed)
+        })
+        summary.assertNodeLost("kill")
     }
 
     @Test
-    fun `a leader killed while the bots chat loses its own bots which come back and the others lose nothing`() {
+    fun `a killed follower loses its own bots which come back and the others lose nothing`() {
+        val summary = runWith(faults("follower killed") {
+            wait(calm)
+            val killed = kill(follower)
+            wait(5.seconds)
+            restart(killed)
+            awaitCaughtUp(killed)
+        })
+        summary.assertNodeLost("kill")
+    }
+
+    @Test
+    fun `a stopped follower sends its own bots away which come back and the others lose nothing`() {
+        val summary = runWith(faults("follower stopped") {
+            wait(calm)
+            val stopped = stop(follower)
+            wait(5.seconds)
+            restart(stopped)
+            awaitCaughtUp(stopped)
+        })
+        summary.assertNodeLost("stop")
+    }
+
+    @Test
+    fun `a follower frozen for less than the silence loses nothing`() {
+        val summary = runWith(faults("short freeze") {
+            wait(calm)
+            freeze(follower, 5.seconds)
+        })
+        val context = summary.toSummaryText()
+        assertEquals(listOf("freeze 5 s"), summary.faults.map { it.what }, context)
+        assertEquals(0, summary.lostConnections, context)
+        assertTrue(summary.isClean, context)
+    }
+
+    @Test
+    fun `a follower frozen for longer than the silence loses its own bots which come back`() {
+        val summary = runWith(faults("long freeze") {
+            wait(calm)
+            val frozen = freeze(follower, 15.seconds)
+            restart(frozen)
+            awaitCaughtUp(frozen)
+        })
+        summary.assertNodeLost("freeze 15 s")
+    }
+
+    // The one fault was [what], judged as expected, and it did reach the node's bots.
+    private fun RunSummary.assertNodeLost(what: String) {
+        val context = toSummaryText()
+        assertEquals(listOf(what), faults.map { it.what }, context)
+        assertTrue(faults.single().isPassed, context)
+        // A verdict that found no bot on the node would pass too, having judged nothing.
+        assertTrue(faults.single().detail.startsWith("$BOTS_PER_NODE bots on it"), context)
+        assertTrue(lostConnections >= BOTS_PER_NODE, "the node's bots lost their connections: $context")
+        assertTrue(isClean, context)
+    }
+
+    private fun runWith(plan: FaultPlan): RunSummary {
         val directory = temporaryDirectory()
-        val ports = List(NODES) { freePort() }
-        val links = List(NODES) { freePort() }
+        val ports = List(NODES) { findFreePort() }
+        val links = List(NODES) { findFreePort() }
         val hostKey = generateKey()
         exportPrivateKey(hostKey, "$directory/hostkey")
         writeText("$directory/key", "k".repeat(CLUSTER_KEY_BYTES))
@@ -91,7 +166,6 @@ class FaultFunctionalTest {
             while (stage.value == 0) platform.posix.usleep(50_000u)
             val follower = FaultFollower(directory)
             val faultEvents = mutableListOf<FaultEvent>()
-            val runStart = monotonicNow()
             val summary = LoadRunner(
                 config = config,
                 connect = { name, source, login ->
@@ -101,23 +175,33 @@ class FaultFunctionalTest {
                 serverSampler = null,
                 generatorSampler = null,
                 isStopRequested = { false },
-                onRow = { faultEvents += follower.takeNew().map { it.copy(at = it.at - runStart) } },
+                onRow = { faultEvents += follower.takeNew() },
                 nodeOf = { number, login -> (number + login) % NODES + 1 },
                 faultEvents = { faultEvents },
             ).run()
 
-            val context = summary.toSummaryText()
-            assertEquals(1, summary.faults.size, context)
-            assertEquals("kill", summary.faults.single().what, context)
-            assertTrue(summary.faults.single().isPassed, context)
-            assertTrue(summary.lostConnections >= config.users / NODES, "the killed leader's bots lost their connections: $context")
-            assertTrue(summary.isClean, context)
+            assertSameHistoryEverywhere(ports, hostKey)
+            return summary
         } finally {
             isOver.value = 1
             while (stage.value != 2) platform.posix.usleep(50_000u)
             worker.requestTermination().result
             system("rm -rf '$directory'")
         }
+    }
+
+    // A reader joins on each node, then someone says a last line: what each was shown before it must be the same.
+    private fun assertSameHistoryEverywhere(ports: List<Int>, hostKey: ssh_key) {
+        fun join(port: Int, name: String) = TestClient(port, name, "127.0.0.1", generateKey(), hostKey).also { it.login(); it.await("Welcome") }
+        val readers = ports.mapIndexed { index, port -> join(port, "reader-${index + 1}") }
+        val speaker = join(ports.first(), "speaker")
+        speaker.send("$END_OF_HISTORY\n")
+        val histories = readers.map { reader ->
+            reader.await(END_OF_HISTORY).replace(STYLE, "").lines().mapNotNull { BOT_MESSAGE.find(it)?.value?.trimEnd() }
+        }
+        assertEquals(HISTORY_MESSAGES, histories.first().size, "node 1 showed ${histories.first()}")
+        histories.forEachIndexed { index, history -> assertEquals(histories.first(), history, "node ${index + 1} shows another history than node 1") }
+        (readers + speaker).forEach { it.close() }
     }
 
     private fun writeText(path: String, text: String) {
