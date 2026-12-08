@@ -79,12 +79,12 @@ internal data class RunSummary(
 ) {
     /**
      * Whether every bot got in and stayed, every message reached everyone it should have, once and in order, and the
-     * server gave back what the visits took; in a run with faults, whether every bot got in and each fault did what its
-     * kind allows, which judges the connections and messages around it.
+     * server gave back what the visits took; in a run with faults, whether every bot got in, no message came twice or out
+     * of order, and each fault did what its kind allows, which judges the connections and the missing messages around it.
      */
     val isClean: Boolean
         get() = if (faultEvents.isNotEmpty()) {
-            joined == bots && faults.all { it.isPassed }
+            joined == bots && delivery.duplicates == 0L && delivery.reordered == 0L && faults.all { it.isPassed }
         } else {
             joined == bots && failedLogins == 0 && lostConnections == 0 && delivery.isClean && resources?.isReleased != false
         }
