@@ -16,6 +16,8 @@ A load run only gives load: nothing is done to the nodes while it runs. What the
 
 RSS follows the highest number of connections: retention by the allocator, not a leak (2026-11-22). Measure with `scripts/memory/measure.sh`; runs are in [memory-runs](memory-runs).
 
+The same holds in a cluster (2026-12-08): five waves of 100 bots, 500 joins, then quiet. Memory rises in the first wave and stays: with one server 17–19 MiB in each quiet stretch (10 before the bots), with three nodes together 61–63 MiB (50 before). The three nodes' level crept up 1.2 MiB from the first quiet stretch to the last; that this is the Raft log kept until the first snapshot is a guess, not measured. Reports: [three nodes](load-results/2026-12-08-100-users-waves-3-nodes/report.html), [one server](load-results/2026-12-08-100-users-waves-1-server/report.html).
+
 Since the log module (#72) an idle server uses about 1.1 MiB more (2026-11-26, builds compared, with 128 KiB pages): the startup line goes through `Log` on the main thread (+0.75 MiB) and the log thread starts before the server (+0.37 MiB). A fixed cost, about 0.1 MiB under load (one run each), left as it is. Why one line costs that much is unproven; probably new allocator pages.
 
 ### Allocator page size
