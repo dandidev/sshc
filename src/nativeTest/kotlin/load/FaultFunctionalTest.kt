@@ -18,6 +18,7 @@ import io.github.dandidev.sshc.load.fault.NodeProcess
 import io.github.dandidev.sshc.load.fault.faults
 import io.github.dandidev.sshc.load.fault.monotonicNow
 import kotlinx.cinterop.ExperimentalForeignApi
+import libssh.ssh_key
 import platform.posix.fclose
 import platform.posix.fflush
 import platform.posix.fopen
@@ -39,10 +40,16 @@ private const val CLUSTER_KEY_BYTES = 32
 private const val BOTS = 6
 private const val BOTS_PER_NODE = BOTS / NODES
 
+// The room's last messages, which whoever joins is shown.
+private const val HISTORY_MESSAGES = 20
+private const val END_OF_HISTORY = "that was the history"
+private val BOT_MESSAGE = Regex("bot-\\d+: .*")
+private val STYLE = Regex("\u001b\\[[0-9;]*m")
+
 /**
  * A few bots on a real cluster of three, two on each node, while the fault program's runner does one kind of fault to one
  * node: the node's own bots lose their connections and come back, or nothing is lost, and no message comes twice or out
- * of order.
+ * of order. Afterwards whoever joins is shown the same last messages on every node.
  */
 class FaultFunctionalTest {
     private val config = LoadConfig(
@@ -175,6 +182,7 @@ class FaultFunctionalTest {
                 faultEvents = { faultEvents },
             ).run()
 
+            assertSameHistoryEverywhere(ports, hostKey)
             return summary
         } finally {
             isOver.value = 1
@@ -182,6 +190,20 @@ class FaultFunctionalTest {
             worker.requestTermination().result
             system("rm -rf '$directory'")
         }
+    }
+
+    // A reader joins on each node, then someone says a last line: what each was shown before it must be the same.
+    private fun assertSameHistoryEverywhere(ports: List<Int>, hostKey: ssh_key) {
+        fun join(port: Int, name: String) = TestClient(port, name, "127.0.0.1", generateKey(), hostKey).also { it.login(); it.await("Welcome") }
+        val readers = ports.mapIndexed { index, port -> join(port, "reader-${index + 1}") }
+        val speaker = join(ports.first(), "speaker")
+        speaker.send("$END_OF_HISTORY\n")
+        val histories = readers.map { reader ->
+            reader.await(END_OF_HISTORY).replace(STYLE, "").lines().mapNotNull { BOT_MESSAGE.find(it)?.value?.trimEnd() }
+        }
+        assertEquals(HISTORY_MESSAGES, histories.first().size, "node 1 showed ${histories.first()}")
+        histories.forEachIndexed { index, history -> assertEquals(histories.first(), history, "node ${index + 1} shows another history than node 1") }
+        (readers + speaker).forEach { it.close() }
     }
 
     private fun writeText(path: String, text: String) {
