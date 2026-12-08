@@ -72,9 +72,9 @@ internal data class RunSummary(
     val firstLostConnection: String? = null,
     val scenario: String = DEFAULT_SCENARIO,
     val duplicateSamples: List<LineSample> = emptyList(),
-    /** What each fault the fault program did was found to do to the bots, in the order they came. */
+    /** What each fault done to the nodes was found to do to the bots, in the order they came; none in a load run. */
     val faults: List<FaultFinding> = emptyList(),
-    /** What the fault program did to the nodes, on the run's clock. */
+    /** What was done to the nodes, on the run's clock; nothing in a load run. */
     val faultEvents: List<FaultEvent> = emptyList(),
 ) {
     /**
@@ -208,16 +208,7 @@ internal fun toReportScript(summary: RunSummary, rows: List<StatusRow>): String 
             "clean" to isClean.toString(),
         ).joinToString(",") { (name, value) -> "${json(name)}:$value" })
     }
-    append("},\"faultEvents\":[")
-    append(summary.faultEvents.joinToString(",") { "{\"second\":${json(it.at.toDouble(DurationUnit.SECONDS))},\"event\":${json(it.kind.word)},\"node\":${json(it.node)}}" })
-    append("],\"faults\":[")
-    append(
-        summary.faults.joinToString(",") {
-            "{\"second\":${json(it.at.toDouble(DurationUnit.SECONDS))},\"what\":${json(it.what)},\"node\":${json(it.node)}," +
-                "\"passed\":${it.isPassed},\"detail\":${json(it.detail)}}"
-        },
-    )
-    append("],\"rows\":[")
+    append("},\"rows\":[")
     append(rows.joinToString(",") { row -> REPORT_COLUMNS.joinToString(",", "{", "}") { "${json(it.name)}:${it.valueOf(row)}" } })
     append("]};\n")
 }

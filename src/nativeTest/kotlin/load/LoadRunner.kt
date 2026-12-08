@@ -49,7 +49,7 @@ private val DRAIN = 5.seconds
  * [onRow] receives a row for each second of the run.
  * [scenario] holds the clients and what each does; the clients are numbered in its order.
  * [nodeOf] says which node, from 1, the given client's given login, from 0, went to.
- * [faultEvents] returns what the fault program did to the nodes, on the machine's monotonic clock as that program told it;
+ * [faultEvents] returns what the fault runner did to the nodes, on the machine's monotonic clock as that program told it;
  * the run puts them on its own clock, so that they and what the bots saw are timed from one start, and judges them at its end.
  */
 internal class LoadRunner(

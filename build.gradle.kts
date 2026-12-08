@@ -37,11 +37,6 @@ kotlin {
                 compilation = compilations.getByName("test")
                 entryPoint = "io.github.dandidev.sshc.load.main"
             }
-            // Starts the nodes of a load run and does the faults of a plan to them, beside the generator.
-            executable("faults", listOf(NativeBuildType.RELEASE)) {
-                compilation = compilations.getByName("test")
-                entryPoint = "io.github.dandidev.sshc.load.faultsMain"
-            }
         }
     }
 
