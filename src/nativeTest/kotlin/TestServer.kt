@@ -298,8 +298,9 @@ private fun newSocket(source: String): Int = memScoped {
 
 private var nextPort = FIRST_TEST_PORT + getpid() % TEST_PORT_RANGE
 
+/** Returns a port on loopback that is free now, each call another, for a server a test is about to start. */
 // Below the range the kernel picks client ports from: a client socket could take the port otherwise.
-private fun findFreePort(): Int = memScoped {
+internal fun findFreePort(): Int = memScoped {
     repeat(TEST_PORT_RANGE) {
         val port = FIRST_TEST_PORT + (nextPort++ - FIRST_TEST_PORT) % TEST_PORT_RANGE
         val fd = socket(AF_INET, SOCK_STREAM, 0)

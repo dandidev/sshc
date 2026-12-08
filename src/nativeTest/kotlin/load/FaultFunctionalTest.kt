@@ -4,9 +4,9 @@ package io.github.dandidev.sshc.load
 
 import io.github.dandidev.sshc.SERVER_BINARY
 import io.github.dandidev.sshc.TestClient
-import io.github.dandidev.sshc.cluster.freePort
 import io.github.dandidev.sshc.cluster.temporaryDirectory
 import io.github.dandidev.sshc.exportPrivateKey
+import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.generateKey
 import io.github.dandidev.sshc.load.config.LoadConfig
 import io.github.dandidev.sshc.load.fault.FAULT_EVENTS_FILE
@@ -133,8 +133,8 @@ class FaultFunctionalTest {
 
     private fun runWith(plan: FaultPlan): RunSummary {
         val directory = temporaryDirectory()
-        val ports = List(NODES) { freePort() }
-        val links = List(NODES) { freePort() }
+        val ports = List(NODES) { findFreePort() }
+        val links = List(NODES) { findFreePort() }
         val hostKey = generateKey()
         exportPrivateKey(hostKey, "$directory/hostkey")
         writeText("$directory/key", "k".repeat(CLUSTER_KEY_BYTES))
