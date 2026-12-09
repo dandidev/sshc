@@ -1,5 +1,6 @@
 headers = raft.h
 headerFilter = raft.h
-compilerOpts = -I/usr/include
+compilerOpts.linux_x64 = -I/usr/include
 # libraft needs libuv, built for a newer glibc than the one Kotlin/Native links against; the symbols are found at run time.
-linkerOpts = -L/usr/lib -lraft --allow-shlib-undefined
+linkerOpts.linux_x64 = -L/usr/lib -lraft --allow-shlib-undefined
+linkerOpts.linux_arm64 = -lraft --allow-shlib-undefined

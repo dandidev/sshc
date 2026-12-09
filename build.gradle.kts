@@ -11,6 +11,9 @@ repositories {
     mavenCentral()
 }
 
+val arm64 = providers.gradleProperty("arm64").isPresent
+val armSysroot = layout.buildDirectory.dir("arm64-sysroot").get().asFile.path
+
 kotlin {
     linuxX64("native") {
         val mainCompilation = compilations.getByName("main")
@@ -65,7 +68,50 @@ kotlin {
         }
     }
 
+    if (arm64) {
+        // For the Raspberry Pi 3 and the like, linked against the libraries that the sysroot stage of Dockerfile.arm64 builds (scripts/arm64-images.sh).
+        linuxArm64("arm") {
+            val armMain = compilations.getByName("main")
+            armMain.cinterops {
+                val shutdownsignal by creating {
+                    definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
+                    packageName("shutdownsignal")
+                }
+            }
+            val armCluster = this.compilations.create("cluster") {
+                associateWith(armMain)
+                defaultSourceSet.kotlin.srcDir("src/clusterMain/kotlin")
+                defaultSourceSet.dependencies {
+                    implementation(project(":raft"))
+                    implementation(project(":link"))
+                }
+                cinterops {
+                    val shutdownsignal by creating {
+                        definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
+                        packageName("shutdownsignal")
+                    }
+                }
+            }
+            binaries {
+                executable("standalone") {
+                    baseName = "sshclub-standalone"
+                    entryPoint = "io.github.dandidev.sshc.main"
+                    linkerOpts("-L$armSysroot/lib")
+                    binaryOption("fixedBlockPageSize", "16")
+                }
+                executable("node") {
+                    baseName = "sshclub-node"
+                    compilation = armCluster
+                    entryPoint = "io.github.dandidev.sshc.cluster.main"
+                    linkerOpts("-L$armSysroot/lib")
+                    binaryOption("fixedBlockPageSize", "16")
+                }
+            }
+        }
+    }
+
     sourceSets {
+        if (arm64) getByName("armMain").dependsOn(getByName("nativeMain"))
         nativeMain.dependencies {
             implementation(project(":club"))
             implementation(project(":screen"))
