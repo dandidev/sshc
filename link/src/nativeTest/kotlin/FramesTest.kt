@@ -3,6 +3,8 @@ package io.github.dandidev.sshc.link
 import io.github.dandidev.sshc.link.internal.FrameReader
 import io.github.dandidev.sshc.link.internal.FrameTooLong
 import io.github.dandidev.sshc.link.internal.MAX_FRAME_BYTES
+import io.github.dandidev.sshc.link.internal.MAX_UNPROVEN_FRAME_BYTES
+import io.github.dandidev.sshc.link.internal.UNPROVEN_FRAMES
 import io.github.dandidev.sshc.link.internal.encodeFrame
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -46,5 +48,14 @@ class FramesTest {
         assertFailsWith<FrameTooLong> { FrameReader().feed(byteArrayOf(-1, -1, -1, -1)) }
         val atLimit = MAX_FRAME_BYTES
         assertTrue(FrameReader().feed(byteArrayOf(atLimit.toByte(), (atLimit shr 8).toByte(), (atLimit shr 16).toByte(), (atLimit shr 24).toByte())).isEmpty())
+    }
+
+    @Test
+    fun `only the first packets of a reader that waits for a proof are limited to a greeting`() {
+        assertFailsWith<FrameTooLong> { FrameReader(UNPROVEN_FRAMES).feed(encodeFrame(ByteArray(MAX_UNPROVEN_FRAME_BYTES + 1))) }
+        val reader = FrameReader(UNPROVEN_FRAMES)
+        val short = ByteArray(MAX_UNPROVEN_FRAME_BYTES)
+        val long = ByteArray(MAX_UNPROVEN_FRAME_BYTES * 10)
+        assertEquals(listOf(32, 32, 320), reader.feed(encodeFrame(short) + encodeFrame(short) + encodeFrame(long)).map { it.size })
     }
 }

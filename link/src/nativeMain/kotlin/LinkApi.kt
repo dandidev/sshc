@@ -50,6 +50,8 @@ public data class LinkSettings(
     val helloWithin: Duration = 5.seconds,
     /** How many bytes wait for each node; over it, the oldest packets are dropped, which Raft stands. */
     val maxQueuedBytes: Int = 64 * 1024 * 1024,
+    /** How many connections that haven't proved the cluster's key may be open; over it, the oldest is closed. */
+    val maxStrangers: Int = 32,
 )
 
 /**

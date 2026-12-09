@@ -6,20 +6,25 @@ import io.github.dandidev.sshc.link.NodeLink
 import io.github.dandidev.sshc.link.Received
 import kotlin.time.Duration
 
-private const val NODE_NUMBER_BYTES = 8
-private const val GREETING_BYTES = NODE_NUMBER_BYTES + NONCE_BYTES
 private const val ACCEPTS_PER_CALL = 16
 
-/** A connection that has been accepted but hasn't said which node it is, and may not be open for long. */
+/**
+ * A connection that has been accepted and hasn't proved the cluster's key, and may not be open for long. Once it has
+ * said which node it is, it has been answered, and its [session] and the [claimed] node are kept until its proof comes:
+ * nothing of what it says is taken for true before that.
+ */
 private class Stranger(val fd: Int, val since: Duration) {
-    val reader = FrameReader()
+    val reader = FrameReader(UNPROVEN_FRAMES)
+    var claimed: Peer? = null
+    var session: Session? = null
 }
 
 /**
  * The link over TCP: a listening socket, a [Peer] for each other node and the strangers not yet greeted, all under one
  * epoll. A connection begins with the dialer's number and a number it draws; the other end answers with one of its own,
  * both make the keys of the [Session] from them and [clusterKey], and each sends a sealed empty packet as its proof.
- * Reactor thread only.
+ * A connection that was dialed to this node is a stranger until its proof is opened, and only then does it take the
+ * place of the old connection of that node. Reactor thread only.
  */
 internal class TcpNodeLink(
     private val self: Long,
@@ -100,7 +105,10 @@ internal class TcpNodeLink(
             peer.fd?.let(::closeSocket)
             peer.disconnect(retryAt = Duration.INFINITE)
         }
-        strangers.keys.forEach(::closeSocket)
+        strangers.values.forEach {
+            it.session?.wipe()
+            closeSocket(it.fd)
+        }
         if (listening >= 0) closeSocket(listening)
         epoll.close()
         Cipher.wipe(clusterKey)
@@ -134,6 +142,9 @@ internal class TcpNodeLink(
             val fd = acceptOrNull(listening) ?: return
             strangers[fd] = Stranger(fd, now)
             epoll.add(fd)
+            while (strangers.size > settings.maxStrangers) {
+                dropStranger(strangers.values.minBy { it.since }, "a connection, the oldest of more strangers than ${settings.maxStrangers}")
+            }
         }
     }
 
@@ -152,21 +163,48 @@ internal class TcpNodeLink(
             }
         }
         if (frames.isEmpty()) return
-        val greeting = frames.first()
-        val node = if (greeting.size == GREETING_BYTES) greeting.copyOf(NODE_NUMBER_BYTES).toNodeNumber() else null
-        val peer = node?.let { peers[it] }
-        if (node == null || peer == null || node >= self) {
-            dropStranger(stranger, "a connection that said it was ${node ?: "no node"}, which doesn't dial this node")
+        var rest = frames
+        if (stranger.session == null) {
+            if (!greet(stranger, frames.first())) return
+            rest = frames.drop(1)
+        }
+        val session = checkNotNull(stranger.session)
+        val peer = checkNotNull(stranger.claimed)
+        val proof = rest.firstOrNull() ?: return
+        val opened = session.openOrNull(proof)
+        if (opened == null || opened.isNotEmpty()) {
+            dropStranger(stranger, "a connection that did not prove the cluster's key, as node ${peer.node}")
             return
         }
         strangers.remove(stranger.fd)
         peer.fd?.let { lose(peer, null) }
+        peer.accept(stranger.fd, now, stranger.reader, session)
+        peerByFd[stranger.fd] = peer
+        note("the link to node ${peer.node} is up")
+        takeFrames(peer, rest.drop(1), received)
+    }
+
+    // Answers the [greeting] of [stranger] if it says it is a node that dials this one; returns false, the stranger
+    // closed, if not, or if the socket doesn't take the answer at once.
+    private fun greet(stranger: Stranger, greeting: ByteArray): Boolean {
+        val node = if (greeting.size == GREETING_BYTES) greeting.copyOf(NODE_NUMBER_BYTES).toNodeNumber() else null
+        val peer = node?.let { peers[it] }
+        if (node == null || peer == null || node >= self) {
+            dropStranger(stranger, "a connection that said it was ${node ?: "no node"}, which doesn't dial this node")
+            return false
+        }
         val dialerNumber = greeting.copyOfRange(NODE_NUMBER_BYTES, GREETING_BYTES)
         val ownNumber = Cipher.randomBytes(NONCE_BYTES)
         val session = Session.of(clusterKey, node, self, dialerNumber, ownNumber, isDialer = false)
-        peer.accept(stranger.fd, now, stranger.reader, session, greeting = encodeFrame(ownNumber) + encodeFrame(session.seal(ByteArray(0))))
-        peerByFd[stranger.fd] = peer
-        takeFrames(peer, frames.drop(1), received)
+        val answer = encodeFrame(ownNumber) + encodeFrame(session.seal(ByteArray(0)))
+        if (writeTo(stranger.fd, answer, 0) != answer.size) {
+            session.wipe()
+            dropStranger(stranger, "a connection that didn't take the answer to its greeting")
+            return false
+        }
+        stranger.claimed = peer
+        stranger.session = session
+        return true
     }
 
     private fun readPeer(peer: Peer, ready: Readiness, now: Duration, received: MutableList<Received>) {
@@ -241,6 +279,7 @@ internal class TcpNodeLink(
     }
 
     private fun dropStranger(stranger: Stranger, reason: String?) {
+        stranger.session?.wipe()
         if (reason != null) note("refused $reason")
         epoll.remove(stranger.fd)
         closeSocket(stranger.fd)
@@ -248,7 +287,9 @@ internal class TcpNodeLink(
     }
 
     private fun closeSlowGreetings(now: Duration) {
-        strangers.values.filter { now - it.since >= settings.helloWithin }.forEach { dropStranger(it, "a connection that didn't say who it is in time") }
+        strangers.values.filter { now - it.since >= settings.helloWithin }.forEach {
+            dropStranger(it, if (it.session == null) "a connection that didn't say who it is in time" else "a connection that did not finish the greeting in time")
+        }
         peers.values
             .filter { it.fd != null && it.phase != Phase.UP && now - it.since >= settings.helloWithin }
             .forEach { lose(it, "did not finish the greeting in time: closed the link to") }

@@ -51,8 +51,8 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
     var watchesWriting = false
         private set
 
-    /** The packets of what arrives on the connection, cut. */
-    var reader = FrameReader()
+    /** The packets of what arrives on the connection, cut; long ones only after the proof. */
+    var reader = FrameReader(UNPROVEN_FRAMES)
         private set
 
     /** When a connection that this node dials is dialed next. */
@@ -103,15 +103,13 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
     }
 
     /**
-     * Starts the connection that the node dialed to this one on [socket] at [now], whose first bytes [read] has cut
-     * already: the keys are [made], and [greeting], this node's number and proof, goes out; the other end's proof is
-     * awaited.
+     * Takes the connection that the node dialed to this one on [socket] at [now], which has proved the cluster's key
+     * with [made] and has been answered: it is up, and [read] has cut its first bytes already.
      */
-    fun accept(socket: Int, now: Duration, read: FrameReader, made: Session, greeting: ByteArray) {
-        start(socket, Phase.AWAITING_PROOF, now)
+    fun accept(socket: Int, now: Duration, read: FrameReader, made: Session) {
+        start(socket, Phase.UP, now)
         reader = read
         session = made
-        this.greeting = greeting
     }
 
     /** Marks the connection up: the other end has proved the key, and packets go. */
@@ -195,6 +193,6 @@ internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean
         sealedHead = null
         headSent = 0
         watchesWriting = false
-        reader = FrameReader()
+        reader = FrameReader(UNPROVEN_FRAMES)
     }
 }

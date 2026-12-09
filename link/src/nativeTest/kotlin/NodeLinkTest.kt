@@ -3,13 +3,18 @@
 package io.github.dandidev.sshc.link
 
 import io.github.dandidev.sshc.link.internal.Cipher
+import io.github.dandidev.sshc.link.internal.GREETING_BYTES
 import io.github.dandidev.sshc.link.internal.KEY_BYTES
 import io.github.dandidev.sshc.link.internal.NONCE_BYTES
 import io.github.dandidev.sshc.link.internal.Session
+import io.github.dandidev.sshc.link.internal.acceptOrNull
 import io.github.dandidev.sshc.link.internal.closeSocket
 import io.github.dandidev.sshc.link.internal.encodeFrame
 import io.github.dandidev.sshc.link.internal.listenOrNull
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -22,6 +27,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import platform.posix.send
 
 private val LIMIT = 10.seconds
 private val QUICK = LinkSettings(reconnectAfter = 50.milliseconds, helloWithin = 150.milliseconds)
@@ -276,6 +282,75 @@ class NodeLinkTest {
         val raw = raw(3)
         raw.send(encodeFrame(1L.toBytes()))
         closes(raw)
+    }
+
+    @Test
+    fun `a packet longer than a greeting is refused before the key is proved`() {
+        start(3)
+        val raw = raw(3)
+        raw.send(encodeFrame(ByteArray(GREETING_BYTES + 1)))
+        closes(raw)
+        assertTrue(notes.any { "too long" in it }, notes.toString())
+    }
+
+    @Test
+    fun `a packet longer than a greeting right behind the proof is delivered`() {
+        start(3)
+        val raw = raw(3)
+        val number = Cipher.randomBytes(NONCE_BYTES)
+        raw.send(encodeFrame(1L.toBytes() + number))
+        runUntil("the link's answer came", whileWaiting = { raw.pump() }) { raw.frames.size >= 2 }
+        val session = Session.of(KEY, 1, 3, number, raw.frames[0], isDialer = true)
+        val text = "x".repeat(GREETING_BYTES * 4)
+        raw.send(encodeFrame(session.seal(ByteArray(0))) + encodeFrame(session.seal(packet(text))))
+        runUntil("the packet arrived") { receivedBy(3).isNotEmpty() }
+        assertEquals(listOf(1L to text), receivedBy(3))
+    }
+
+    @Test
+    fun `a node that answers a dial with a long packet instead of its number is closed`() {
+        val listener = checkNotNull(listenOrNull(address(2)))
+        listeners += listener
+        val one = start(1)
+        one.queue(2, packet("hello"))
+        var accepted = -1
+        runUntil("the node dialed", whileWaiting = { if (accepted < 0) accepted = acceptOrNull(listener) ?: -1 }) { accepted >= 0 }
+        val long = encodeFrame(ByteArray(GREETING_BYTES + 1))
+        long.usePinned { check(send(accepted, it.addressOf(0), long.size.convert(), 0) == long.size.convert<Long>()) { "send failed" } }
+        runUntil("the link was closed", done = { notes.any { "too long" in it } })
+        closeSocket(accepted)
+    }
+
+    @Test
+    fun `a greeting that is never proved does not close the link that is up`() {
+        start(2)
+        val old = raw(2)
+        val oldSession = greet(old, 1, 2)
+        val stranger = raw(2)
+        stranger.send(encodeFrame(1L.toBytes() + Cipher.randomBytes(NONCE_BYTES)))
+        runUntil("the link answered the stranger", whileWaiting = { stranger.pump(); old.pump() }) { stranger.frames.size >= 2 }
+        assertFalse(old.isClosed)
+        old.send(encodeFrame(oldSession.seal(packet("still here"))))
+        runUntil("the old connection was heard", whileWaiting = { old.pump() }) { receivedBy(2).size == 1 }
+        assertFalse(old.isClosed)
+    }
+
+    @Test
+    fun `the oldest stranger is closed when there are more than the limit`() {
+        val three = start(3, QUICK.copy(helloWithin = LIMIT, maxStrangers = 2))
+        // One at a time, so that the link has accepted each before the next comes.
+        val strangers = List(3) {
+            raw(3).also {
+                repeat(QUIET_ROUNDS) {
+                    three.flush()
+                    three.takeReceived()
+                }
+            }
+        }
+        runUntil("the oldest was closed", whileWaiting = { strangers.forEach { it.pump() } }) { strangers[0].isClosed }
+        assertFalse(strangers[1].isClosed)
+        assertFalse(strangers[2].isClosed)
+        assertTrue(notes.any { "oldest of more strangers" in it }, notes.toString())
     }
 
     @Test
