@@ -171,8 +171,7 @@ internal class TcpNodeLink(
         val session = checkNotNull(stranger.session)
         val peer = checkNotNull(stranger.claimed)
         val proof = rest.firstOrNull() ?: return
-        val opened = session.openOrNull(proof)
-        if (opened == null || opened.isNotEmpty()) {
+        if (!session.isProof(proof)) {
             dropStranger(stranger, "a connection that did not prove the cluster's key, as node ${peer.node}")
             return
         }
@@ -196,7 +195,7 @@ internal class TcpNodeLink(
         val dialerNumber = greeting.copyOfRange(NODE_NUMBER_BYTES, GREETING_BYTES)
         val ownNumber = Cipher.randomBytes(NONCE_BYTES)
         val session = Session.of(clusterKey, node, self, dialerNumber, ownNumber, isDialer = false)
-        val answer = encodeFrame(ownNumber) + encodeFrame(session.seal(ByteArray(0)))
+        val answer = encodeFrame(ownNumber) + encodeFrame(session.proof())
         if (writeTo(stranger.fd, answer, 0) != answer.size) {
             session.wipe()
             dropStranger(stranger, "a connection that didn't take the answer to its greeting")
@@ -253,12 +252,11 @@ internal class TcpNodeLink(
             return
         }
         val session = Session.of(clusterKey, self, peer.node, peer.ownNumber, number, isDialer = true)
-        peer.takeKeys(session, encodeFrame(session.seal(ByteArray(0))))
+        peer.takeKeys(session, encodeFrame(session.proof()))
     }
 
     private fun takeProof(peer: Peer, proof: ByteArray) {
-        val opened = checkNotNull(peer.session).openOrNull(proof)
-        if (opened == null || opened.isNotEmpty()) {
+        if (!checkNotNull(peer.session).isProof(proof)) {
             lose(peer, "did not prove the cluster's key: closed the link to")
             return
         }
