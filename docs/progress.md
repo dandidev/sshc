@@ -20,6 +20,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **Joins given up together:** a node crashed when two joins were given up in one round (the waiting room read the map it was emptying, found by the load run's leader kill); fixed, with a test of two at once and at shutdown.
 - **Raft safety in random runs:** 200 seeded runs of the simulated cluster with lost and delayed messages, stopped nodes and cut networks, checked for one leader a term, one order of commands and nothing lost (`RaftSafetyTest`). Next: the same checks on the real binaries with a few users; the load run only gives load, spread over the nodes.
 - **Raft on the real binaries:** each kind of fault on three nodes with six bots (`FaultFunctionalTest`), no message twice or out of order, the same history on every node afterwards. Left out: two nodes lost at once, a cut network. Memory after waves of 100 bots rises once and stays, on one server and on three nodes: [load-run.md](load-run.md#memory).
+- **An idle cluster's CPU:** measured; the heartbeat is most of it: [load-run.md](load-run.md#what-an-idle-cluster-costs). The default of 50 ms is not changed.
 - **A time limit for the test tasks,** after checking that it ends a hung run.
 
 ## Not decided
