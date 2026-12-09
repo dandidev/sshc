@@ -2,7 +2,6 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.cluster.freePort
 import io.github.dandidev.sshc.cluster.temporaryDirectory
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -41,7 +40,7 @@ class ClusterFunctionalTest {
     // with the [extra] lines.
     private class Files(extra: String) {
         val directory = temporaryDirectory()
-        private val ports = (1..NODES).associateWith { freePort() }
+        private val ports = (1..NODES).associateWith { findFreePort() }
 
         init {
             writeFile("$directory/key", ByteArray(KEY_BYTES) { (it + 7).toByte() })
@@ -141,6 +140,8 @@ class ClusterFunctionalTest {
             kill(stalled, SIGCONT)
         }
         alice.await("lost contact with the club", CLUSTER_WAIT)
+        // Once it runs again, node 2 either finds itself cut off and stops, or hears the leader and goes on: both are right.
+        servers.getValue(2).stop(SIGKILL)
     }
 
     // Six people on node 1 say 8 lines each, line-0 to line-47, which alice on node 2 hears: no more than the flood guard

@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.cluster
 
+import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
@@ -27,7 +28,7 @@ private val STEP = 5.milliseconds
 /** The node of a cluster as the program starts it from a configuration: two of them, over real links and files, on a clock the test moves. */
 class ClusterNodeTest {
     private val directory = temporaryDirectory()
-    private val ports = mapOf(1L to freePort(), 2L to freePort())
+    private val ports = mapOf(1L to findFreePort(), 2L to findFreePort())
     private val notes = mutableListOf<String>()
     private val started = mutableListOf<ClusterNode>()
     private var now = Duration.ZERO
