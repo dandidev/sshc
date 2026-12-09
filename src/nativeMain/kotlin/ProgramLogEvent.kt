@@ -7,7 +7,4 @@ internal enum class ProgramLogEvent {
 
     /** An exception nobody caught ends the process. */
     CRASH,
-
-    /** The node tells of the cluster it is in: that it joined, what its link or its disk noted. */
-    CLUSTER,
 }

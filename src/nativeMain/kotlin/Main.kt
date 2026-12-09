@@ -2,9 +2,8 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.cluster.Alone
-import io.github.dandidev.sshc.cluster.Cluster
 import io.github.dandidev.sshc.cluster.ClusterConfig
+import io.github.dandidev.sshc.cluster.ClusterLogEvent
 import io.github.dandidev.sshc.cluster.ClusterNode
 import io.github.dandidev.sshc.cluster.readFileOrNull
 import io.github.dandidev.sshc.house.Clubhouse
@@ -36,7 +35,6 @@ private const val MIN_CONNECTION_LIMIT = 1
 private const val EXIT_STARTUP_FAILED = 1
 private const val EXIT_BAD_USAGE = 2
 private const val EXIT_CRASHED = 3
-private const val EXIT_CUT_OFF = 4
 
 private fun exitWithUsage(): Nothing {
     fputs("usage: sshc [port] [hostkey-file] [max-connections] [$CLUSTER_OPTION cluster-file]\n", stderr)
@@ -50,8 +48,8 @@ private fun exitAfterLog(status: Int): Nothing {
 }
 
 // Starts this program as a node of the cluster that the file says, or returns null, with the reason in the log.
-private fun startClusterNodeOrNull(file: String, run: Long, clock: () -> Duration): Cluster? {
-    val note = { message: String -> Log.info(ProgramLogEvent.CLUSTER, message) }
+private fun startClusterNodeOrNull(file: String, run: Long, clock: () -> Duration): ClubBase? {
+    val note = { message: String -> Log.info(ClusterLogEvent.CLUSTER, message) }
     val text = readFileOrNull(file)?.decodeToString() ?: return null.also { note("cluster file: $file can't be read") }
     val config = ClusterConfig.parseOrNull(text, readFile = ::readFileOrNull, note = note) ?: return null
     val node = ClusterNode.startOrNull(config, run, clock, note) ?: return null
@@ -100,15 +98,14 @@ fun main(allArguments: Array<String>) {
         server,
         Clubhouse(server, cluster.club, FloodGuard(clock), clock, node = cluster.node, run = run),
         cluster,
-        tryConsumeShutdownRequest = ShutdownSignal::tryConsumeRequest,
+        stopRequestOrNull = { if (ShutdownSignal.tryConsumeRequest()) StopRequest.Shutdown else cluster.stopRequestOrNull() },
     )
 
     // Returns once the reactor does, which it does once signalled, with all connections closed.
-    val end = runBlocking { withContext(newSingleThreadContext("reactor")) { eventLoop.run() } }
+    val stop = runBlocking { withContext(newSingleThreadContext("reactor")) { eventLoop.run() } }
     server.stop() // with the logins still in progress, once the reactor no longer runs
 
     Log.info(ProgramLogEvent.STOP, "server stopped")
     Log.stop()
-    // Non-zero when cut off, so that what runs the program starts it again and sees it as a failure.
-    exitProcess(if (end == LoopEnd.CUT_OFF) EXIT_CUT_OFF else 0) // the log thread may still be stuck in a stalled write
+    exitProcess(if (stop is StopRequest.Lost) stop.exitStatus else 0) // the log thread may still be stuck in a stalled write
 }

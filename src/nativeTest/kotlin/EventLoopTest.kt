@@ -3,8 +3,6 @@ package io.github.dandidev.sshc
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.NickColor
-import io.github.dandidev.sshc.cluster.Alone
-import io.github.dandidev.sshc.cluster.Cluster
 import io.github.dandidev.sshc.house.Clubhouse
 import io.github.dandidev.sshc.house.GIVEN_UP_AFTER
 import io.github.dandidev.sshc.house.WAITING_TOLD_AFTER
@@ -30,14 +28,14 @@ class EventLoopTest {
     private val logLines = mutableListOf<String>()
     private var now = Duration.ZERO
     private var club: Club = Club()
-    private var cluster: Cluster = Alone()
+    private var cluster: ClubBase = Alone()
 
-    private fun run(): LoopEnd {
+    private fun run(): StopRequest {
         val eventLoop = EventLoop(
             server,
             Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }, node = NODE, run = RUN),
             cluster,
-            tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
+            stopRequestOrNull = { if (server.tryConsumeShutdownRequest()) StopRequest.Shutdown else cluster.stopRequestOrNull() },
         )
         return eventLoop.run()
     }
@@ -219,25 +217,24 @@ class EventLoopTest {
     }
 
     @Test
-    fun `a node cut off tells its users the club is lost and closes them and ends the loop as cut off`() {
+    fun `a node cut off tells its users the club is lost and closes them and ends the loop as lost`() {
         val fake = FakeCluster()
         cluster = fake
         club = fake.club
         val alice = server.client("alice")
         server.rounds += { server.events += alice.connected }
-        server.rounds += { alice.takeSentText(); fake.isCutOff = true }
+        server.rounds += { alice.takeSentText(); fake.stopRequest = StopRequest.Lost(4) }
         server.rounds += { error("the loop went on after the node was cut off") }
-        assertEquals(LoopEnd.CUT_OFF, run())
+        assertEquals(StopRequest.Lost(4), run())
         assertTrue("lost contact with the club" in alice.takeSentText())
         assertTrue(alice.isClosed)
-        assertTrue(logged().any { "cut off" in it }, "$logLines")
         assertEquals("close", fake.calls.last())
     }
 
     @Test
     fun `a shutdown ends the loop as a shutdown`() {
         server.rounds += {}
-        assertEquals(LoopEnd.SHUTDOWN, run())
+        assertEquals(StopRequest.Shutdown, run())
     }
 
     @Test
