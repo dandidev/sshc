@@ -6,8 +6,10 @@ import io.github.dandidev.sshc.link.internal.NONCE_BYTES
 import io.github.dandidev.sshc.link.internal.Session
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private val KEY = ByteArray(KEY_BYTES) { it.toByte() }
 private val OTHER_KEY = ByteArray(KEY_BYTES) { (it + 1).toByte() }
@@ -26,6 +28,36 @@ class SessionTest {
         assertContentEquals(text("up"), acceptor.openOrNull(dialer.seal(text("up"))))
         assertContentEquals(text("down"), dialer.openOrNull(acceptor.seal(text("down"))))
         assertContentEquals(text("up again"), acceptor.openOrNull(dialer.seal(text("up again"))))
+    }
+
+    @Test
+    fun `a proof is taken for a proof by the other end`() {
+        assertTrue(acceptor.isProof(dialer.proof()))
+        assertTrue(dialer.isProof(acceptor.proof()))
+    }
+
+    @Test
+    fun `a packet that holds something is no proof`() {
+        assertFalse(acceptor.isProof(dialer.seal(text("not a proof"))))
+    }
+
+    @Test
+    fun `a proof that was changed on the way is none`() {
+        val proof = dialer.proof()
+        proof[0] = (proof[0].toInt() xor 1).toByte()
+        assertFalse(acceptor.isProof(proof))
+    }
+
+    @Test
+    fun `a proof that comes out of order is none`() {
+        dialer.proof()
+        assertFalse(acceptor.isProof(dialer.proof()))
+    }
+
+    @Test
+    fun `a proof of an end with another key is none`() {
+        val stranger = Session.of(OTHER_KEY, 1, 2, dialerNumber, acceptorNumber, isDialer = true)
+        assertFalse(acceptor.isProof(stranger.proof()))
     }
 
     @Test

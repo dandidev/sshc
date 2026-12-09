@@ -19,6 +19,12 @@ internal class Session private constructor(private val sendKey: ByteArray, priva
     /** Returns what [sealed] holds if it is the next packet from the other end, else null, and then the session is no good. */
     fun openOrNull(sealed: ByteArray): ByteArray? = Cipher.openOrNull(receiveKey, received, sealed)?.also { received++ }
 
+    /** Returns the packet that proves the key to the other end: the next one this way, sealed, holding nothing. */
+    fun proof(): ByteArray = seal(ByteArray(0))
+
+    /** Returns whether [sealed] is the other end's proof: its next packet, holding nothing; if not, the session is no good. */
+    fun isProof(sealed: ByteArray): Boolean = openOrNull(sealed)?.isEmpty() == true
+
     /** Overwrites the keys. */
     fun wipe() {
         Cipher.wipe(sendKey)
