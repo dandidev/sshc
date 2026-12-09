@@ -12,6 +12,19 @@ A release server and bots on this machine: `./scripts/load.sh [--users 60]`, the
 
 A load run only gives load: nothing is done to the nodes while it runs. What the cluster does under faults is checked by the tests ([testing.md](testing.md)). A bot whose connection is lost logs in again on the next node, and the run counts it as lost.
 
+### What an idle cluster costs
+
+Measured on 2026-12-09 on this machine, release build, no client, 120 s each, twice (the two agree within 0.03% in total); CPU of one core, from `/proc/<pid>/task/*/schedstat`:
+
+| Setup | All nodes | Leader | Each follower | Leader's wakeups |
+|---|---|---|---|---|
+| one server | 0.11% | | | 21/s |
+| three nodes, `heartbeat` 50 ms (the default) | 2.55% | 1.23% | 0.66% | 62/s |
+| three nodes, 200 ms | 0.87% | 0.39% | 0.24% | 31/s |
+| three nodes, 500 ms | 0.55% | 0.21% | 0.17% | 24/s |
+
+So the heartbeat is most of what an idle cluster costs, and nearly all of it is the main thread; the GC thread is under a tenth of a percent. A longer heartbeat makes a message on a follower wait about as long ([parameters.md](parameters.md)), which these runs didn't measure.
+
 ## Memory
 
 RSS follows the highest number of connections: retention by the allocator, not a leak (2026-11-22). Measure with `scripts/memory/measure.sh`; runs are in [memory-runs](memory-runs).
