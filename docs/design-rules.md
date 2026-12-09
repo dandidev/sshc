@@ -7,7 +7,8 @@ The yardstick for a code review. A finding names the rule it breaks (`D1`, `R2`,
 Who may know what is not decided yet; it is written here once it is. Until then only what needs no decision:
 
 D1. No cycle between packages or modules.
-D2. A part that gets an object only to hand it on (it should be given to the one who uses it), except a part whose job is putting others together: `Main`, `Clubhouse`, `Reception`. A new one is added here by name.
+D2. A part that gets an object only to hand it on (it should be given to the one who uses it), except a part whose job is putting others together: `Main`, `NodeMain`, `runProgram`, `Clubhouse`, `Reception`. A new one is added here by name.
+D3. The standalone side never knows the node side: nothing in `src/nativeMain` uses `raft`, `link` or the `cluster` package, so that `sshclub-standalone` holds none of it (`checkModuleBoundary`, and a functional test of what the binary is linked to). The node side may use the standalone side. What the node adds goes in through `ClubBase` and its `Beat`; the `EventLoop` knows nothing of clusters.
 
 ## R: Red flags (Ousterhout, *A Philosophy of Software Design*)
 

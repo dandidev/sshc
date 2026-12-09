@@ -21,7 +21,15 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || echo "warning: could not raise the limit of open files" >&2
 
 PORT="${SSHC_LOAD_PORT:-22222}"
-SERVER="${SSHC_SERVER_BINARY:-build/bin/native/releaseExecutable/sshc.kexe}"
+NODES="${SSHC_LOAD_NODES:-1}"
+case "$NODES" in ''|*[!0-9]*|0) echo "SSHC_LOAD_NODES must be a number above 0" >&2; exit 2 ;; esac
+# One server is the standalone program; more are nodes of a cluster.
+if [ "$NODES" -gt 1 ]; then
+  PROGRAM=node
+else
+  PROGRAM=standalone
+fi
+SERVER="${SSHC_SERVER_BINARY:-build/bin/native/${PROGRAM}ReleaseExecutable/sshclub-$PROGRAM.kexe}"
 GENERATOR=build/bin/native/loadReleaseExecutable/load.kexe
 # Kept between runs, so that the fingerprint a person accepted in OpenSSH stays valid.
 HOST_KEY=build/load/hostkey
@@ -31,11 +39,9 @@ echo "==> building the release binaries"
 if [ -n "${SSHC_SERVER_BINARY:-}" ]; then
   ./gradlew --console=plain -q linkLoadReleaseExecutableNative || exit 1
 else
-  ./gradlew --console=plain -q linkReleaseExecutableNative linkLoadReleaseExecutableNative || exit 1
+  ./gradlew --console=plain -q "link${PROGRAM^}ReleaseExecutableNative" linkLoadReleaseExecutableNative || exit 1
 fi
 
-NODES="${SSHC_LOAD_NODES:-1}"
-case "$NODES" in ''|*[!0-9]*|0) echo "SSHC_LOAD_NODES must be a number above 0" >&2; exit 2 ;; esac
 LINK_PORT_OFFSET=100 # a node's link port is its SSH port and this
 KEY_BYTES=32
 
@@ -66,8 +72,8 @@ log_of() {
   if [ "$NODES" -gt 1 ]; then echo "$report/node$1.log"; else echo "$report/server.log"; fi
 }
 
-# Writes the cluster file of node $1: it listens on its own link port and knows the link ports of the others.
-write_cluster_file() {
+# Writes the node config of node $1: it listens on its own link port and knows the link ports of the others.
+write_node_config() {
   local node=$1 other
   {
     echo "node=$node"
@@ -82,12 +88,12 @@ write_cluster_file() {
 
 # Starts node $1 and adds its process to server_pids.
 start_node() {
-  local node=$1 cluster=()
+  local node=$1 config=()
   if [ "$NODES" -gt 1 ]; then
-    write_cluster_file "$node"
-    cluster=(--cluster "$report/node$node.conf")
+    write_node_config "$node"
+    config=(--config "$report/node$node.conf")
   fi
-  "${server_command[@]}" "$SERVER" "$((PORT + node - 1))" "$HOST_KEY" "$max_connections" "${cluster[@]}" >"$(log_of "$node")" 2>&1 &
+  "${server_command[@]}" "$SERVER" "$((PORT + node - 1))" "$HOST_KEY" "$max_connections" "${config[@]}" >"$(log_of "$node")" 2>&1 &
   server_pids+=("$!")
 }
 

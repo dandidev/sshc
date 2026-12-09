@@ -16,12 +16,12 @@ It is also a place to learn [Claude Code](https://claude.com/claude-code), with 
 You need Linux x86_64, a JDK (tested with 21), libssh with its headers (tested with 0.12.2) and OpenSSH.
 
 ```sh
-./gradlew linkReleaseExecutableNative
+./gradlew linkStandaloneReleaseExecutableNative
 ssh-keygen -t ed25519 -N '' -f hostkey
-./build/bin/native/releaseExecutable/sshc.kexe 2222 hostkey
+./build/bin/native/standaloneReleaseExecutable/sshclub-standalone.kexe 2222 hostkey
 ```
 
-The arguments are `[port] [hostkey-file] [max-connections] [--cluster cluster-file]`; the defaults are `2222`, `./hostkey` and `256`. With `--cluster` the program is one node of a cluster; the file is described in `docs/parameters.md`.
+The arguments are `[port] [hostkey-file] [max-connections]`; the defaults are `2222`, `./hostkey` and `256`. The build makes two programs: `sshclub-standalone`, a club in memory with no Raft in it, and `sshclub-node` (`./gradlew linkNodeReleaseExecutableNative`), one node of a cluster, which takes `--config node-config-file` as its last arguments; the file is described in `docs/parameters.md`.
 
 Join from another terminal. Your user name becomes your nick, and you need an SSH key: passwords are refused.
 
@@ -55,7 +55,7 @@ You can send 8 lines at once, then one a second.
 **Logging.** The server writes one line per event to standard output: time, level, address, key fingerprint, nick, event and message. Chat messages, passwords and keys are never logged. Append the output to a file and let `logrotate` rotate it:
 
 ```sh
-sshc.kexe 2222 hostkey >> /var/log/sshc/sshc.log
+sshclub-standalone.kexe 2222 hostkey >> /var/log/sshc/sshc.log
 ```
 
 ```

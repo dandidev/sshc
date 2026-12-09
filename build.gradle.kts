@@ -13,7 +13,8 @@ repositories {
 
 kotlin {
     linuxX64("native") {
-        compilations.getByName("main").cinterops {
+        val mainCompilation = compilations.getByName("main")
+        mainCompilation.cinterops {
             val shutdownsignal by creating {
                 definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
                 packageName("shutdownsignal")
@@ -26,10 +27,34 @@ kotlin {
                 packageName("spawn")
             }
         }
+        // What only a node needs, so that sshclub-standalone holds no Raft and no link: it sees the main code, not the other way.
+        val clusterCompilation = this.compilations.create("cluster") {
+            associateWith(mainCompilation)
+            defaultSourceSet.kotlin.srcDir("src/clusterMain/kotlin")
+            // The main code's own cinterop is part of its compilation, so the node's program has to link it too.
+            cinterops {
+                val shutdownsignal by creating {
+                    definitionFile.set(project.file("src/nativeInterop/cinterop/shutdownsignal.def"))
+                    packageName("shutdownsignal")
+                }
+            }
+            defaultSourceSet.dependencies {
+                implementation(project(":raft"))
+                implementation(project(":link"))
+            }
+        }
+        compilations.getByName("test").associateWith(clusterCompilation)
         binaries {
-            executable {
+            executable("standalone") {
+                baseName = "sshclub-standalone"
                 entryPoint = "io.github.dandidev.sshc.main"
                 // The allocator's page in KiB, 128 by default, which left the heap mostly empty: docs/load-run.md.
+                binaryOption("fixedBlockPageSize", "16")
+            }
+            executable("node") {
+                baseName = "sshclub-node"
+                compilation = clusterCompilation
+                entryPoint = "io.github.dandidev.sshc.cluster.main"
                 binaryOption("fixedBlockPageSize", "16")
             }
             // Built from the test sources for TestClient, and optimized so that it doesn't limit what it measures.
@@ -47,12 +72,12 @@ kotlin {
             implementation(project(":text"))
             implementation(project(":ssh"))
             implementation(project(":log"))
-            implementation(project(":raft"))
-            implementation(project(":link"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         nativeTest.dependencies {
             implementation(kotlin("test"))
+            implementation(project(":raft"))
+            implementation(project(":link"))
         }
     }
 }
@@ -66,7 +91,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
     filter.excludeTestsMatching(screenTests)
 }
 
-val serverBinary = layout.buildDirectory.file("bin/native/debugExecutable/sshc.kexe")
+val serverBinary = layout.buildDirectory.file("bin/native/standaloneDebugExecutable/sshclub-standalone.kexe")
+val nodeBinary = layout.buildDirectory.file("bin/native/nodeDebugExecutable/sshclub-node.kexe")
 val testBinary = layout.buildDirectory.file("bin/native/debugTest/test.kexe")
 
 // Runs the group again only when what it tests has changed, as Gradle does for the unit tests: it compares
@@ -80,9 +106,10 @@ fun Exec.runOnlyWhenInputsChange() {
 tasks.register<Exec>("functionalTest") {
     group = "verification"
     description = "Runs end-to-end tests against the real server binary."
-    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
-    inputs.files(testBinary, serverBinary)
+    dependsOn("linkDebugTestNative", "linkStandaloneDebugExecutableNative", "linkNodeDebugExecutableNative")
+    inputs.files(testBinary, serverBinary, nodeBinary)
     environment("SSHC_BINARY", serverBinary.get().asFile.path)
+    environment("SSHC_NODE_BINARY", nodeBinary.get().asFile.path)
     commandLine(testBinary.get().asFile.path, "--ktest_filter=$functionalTests")
     runOnlyWhenInputsChange()
 }
@@ -96,9 +123,10 @@ fun isOnPath(tool: String): Boolean =
 tasks.register<Exec>("screenTest") {
     group = "verification"
     description = "Runs typing scenarios in real terminals (tmux), with ssh -T and rlwrap, and checks the screens."
-    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
-    inputs.files(testBinary, serverBinary)
+    dependsOn("linkDebugTestNative", "linkStandaloneDebugExecutableNative", "linkNodeDebugExecutableNative")
+    inputs.files(testBinary, serverBinary, nodeBinary)
     environment("SSHC_BINARY", serverBinary.get().asFile.path)
+    environment("SSHC_NODE_BINARY", nodeBinary.get().asFile.path)
     commandLine(testBinary.get().asFile.path, "--ktest_filter=$screenTests")
     runOnlyWhenInputsChange()
     doFirst {
@@ -122,6 +150,7 @@ val forbiddenInProgram = mapOf(
     "libssh, which only the ssh module may use" to Regex("""\blibssh\.(ssh_|SSH_)|^import libssh\.""", RegexOption.MULTILINE),
     "terminal, which only the screen module may use" to Regex("""\bio\.github\.dandidev\.sshc\.terminal\b"""),
     "libsodium, which only the link module may use" to Regex("""\blibsodium\.(sodium_|crypto_|randombytes_)|^import libsodium\.""", RegexOption.MULTILINE),
+    "the raft and link modules, which only the node's code in src/clusterMain may use" to Regex("""\bio\.github\.dandidev\.sshc\.(raft|link)\b"""),
     "libraft, which only the raft module may use" to Regex("""\blibraft\.(raft_|RAFT_)|^import libraft\.""", RegexOption.MULTILINE),
 )
 
@@ -168,7 +197,7 @@ val minRepeatRuns = 1
 tasks.register("repeatFunctionalTest") {
     group = "verification"
     description = "Repeats functional tests and prints only a summary: -Pruns=<count> -Pfilter=<ktest filter>."
-    dependsOn("linkDebugTestNative", "linkDebugExecutableNative")
+    dependsOn("linkDebugTestNative", "linkStandaloneDebugExecutableNative", "linkNodeDebugExecutableNative")
     // Not cached: a repeat exists to run again, even when nothing has changed.
     outputs.upToDateWhen { false }
 
@@ -191,7 +220,10 @@ tasks.register("repeatFunctionalTest") {
             val process = ProcessBuilder(testBinary.get().asFile.path, "--ktest_filter=$filter")
                 .redirectErrorStream(true)
                 .redirectOutput(log)
-                .apply { environment()["SSHC_BINARY"] = serverBinary.get().asFile.path }
+                .apply {
+                    environment()["SSHC_BINARY"] = serverBinary.get().asFile.path
+                    environment()["SSHC_NODE_BINARY"] = nodeBinary.get().asFile.path
+                }
                 .start()
             val exitCode = process.waitFor()
             val output = log.readText()

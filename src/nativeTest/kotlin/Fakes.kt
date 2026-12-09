@@ -1,7 +1,6 @@
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.club.Club
-import io.github.dandidev.sshc.cluster.Cluster
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
@@ -91,13 +90,15 @@ internal const val NODE = 1L
 /** The run of the program that the tests' houses are in. */
 internal const val RUN = 1L
 
-/** A cluster that says what it is called to, and does what a test gives it for each [advance]. */
-internal class FakeCluster(override val club: Club = Club()) : Cluster {
+/** A club base that says what it is called to, and does what a test gives it for each [advance]. */
+internal class FakeCluster(override val club: Club = Club()) : ClubBase {
     override val node: Long = NODE
     override val wakeFds: List<Int> = emptyList()
 
-    /** Whether the cluster says the node is cut off. */
-    override var isCutOff: Boolean = false
+    /** The stop the cluster asks for, or null. */
+    var stopRequest: StopRequest? = null
+
+    override fun stopRequestOrNull(): StopRequest? = stopRequest
 
     /** What the cluster has been asked, in order: `advance` and `close`. */
     val calls = mutableListOf<String>()

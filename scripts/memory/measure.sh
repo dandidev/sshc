@@ -6,7 +6,7 @@
 # also writes the mappings, trims, and reads again. Everything goes to build/memory/<label>/: load.log, samples.log,
 # smaps-*.txt, and the report's server.log (which holds the MSTAT lines), figures.txt and data.js.
 # TRIM_EVERY=<seconds> also trims that often while bots are present, to see what the floor is at that crowd (off by default).
-# The server should be the only process called sshc.kexe: the script finds it by that name.
+# The server should be the only process whose name starts with sshclub-standal (the kernel keeps 15 characters of a name): the script finds it by that.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 LABEL=${1:?label}; EXTRA=${2-}; shift 2
@@ -16,7 +16,7 @@ LOG=$OUT/load.log; DONE=$OUT/done
 gcc -shared -fPIC -O1 -o build/memory/libmstat.so scripts/memory/mstat.c -lpthread || exit 1
 cat > build/memory/server-wrapped.sh <<W
 #!/usr/bin/env bash
-exec env LD_PRELOAD=$PWD/build/memory/libmstat.so \${SSHC_EXTRA_ENV:-} $PWD/build/bin/native/releaseExecutable/sshc.kexe "\$@"
+exec env LD_PRELOAD=$PWD/build/memory/libmstat.so \${SSHC_EXTRA_ENV:-} $PWD/build/bin/native/standaloneReleaseExecutable/sshclub-standalone.kexe "\$@"
 W
 chmod +x build/memory/server-wrapped.sh
 
@@ -33,7 +33,7 @@ watch_memory() {
   local seen=0 zero_since=0 trimmed=0 valley=0 pid bots now last_trim periodic_trims=0
   last_trim=$(date +%s)
   while [ ! -f "$DONE" ]; do
-    pid=$(pgrep -x sshc.kexe | head -1)
+    pid=$(pgrep -x sshclub-standal | head -1)
     if [ -n "$pid" ]; then
       bots=$(grep -E '^[0-9]+:[0-9]+ ' "$LOG" | tail -1 | awk '{print $2}' | cut -d/ -f1)
       kill -USR1 "$pid"; sample "$pid" periodic
