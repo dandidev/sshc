@@ -29,7 +29,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 ## Commands
 - Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests :raft:allTests :link:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
-- Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent, only what changed.
+- Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent: for a version release, or to hunt a test that fails now and then; not before every push (10 runs of the cluster tests take about an hour).
 - Build: `./gradlew linkStandaloneDebugExecutableNative linkNodeDebugExecutableNative`; run: `sshclub-standalone.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256) or `sshclub-node.kexe [port] [hostkey-file] [max-connections] --cluster-config cluster-config-file --node-config node-config-file`.
 - Load run: `./scripts/load.sh`, see `docs/load-run.md`.
 - A check fails: stop and report what failed and why; don't work around it.
@@ -110,7 +110,7 @@ Also: `try*` has a side effect and returns whether it succeeded; `should*` for a
 - Never delete, skip or weaken a test to pass; tell me why if one seems wrong.
 - User-level behaviour gets functional tests against a real local server; what a user sees in a terminal gets a screen test.
 - Every new test is seen failing for its own reason, by breaking the code on purpose and reading the message.
-- A new or changed functional test runs once after its commit and 10 times before the push; one failure means find out why before going on.
+- A new or changed functional test runs once after its commit, and `fullCheck` passes before the push; the 10-fold repetition is for a version release or a test that is suspected to be flaky. One failure means find out why before going on.
 - No fixed `sleep`: wait for an event with a timeout.
 - A test proves it reached the state it's about.
 - Each libssh assumption gets its own test.
