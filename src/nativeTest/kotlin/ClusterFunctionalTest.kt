@@ -36,25 +36,28 @@ private val CLUSTER_WAIT = 30.seconds
  * a directory of its own.
  */
 class ClusterFunctionalTest {
-    // The files of a cluster of three: a key, and a node config for each node, which a node reads again when it restarts,
-    // with the [extra] lines.
+    // The files of a cluster of three: a key, the cluster config all of them share, and a node config for each node,
+    // with the [extra] lines, which a node reads again when it restarts.
     private class Files(extra: String) {
         val directory = temporaryDirectory()
         private val ports = (1..NODES).associateWith { findFreePort() }
 
+        private val clusterConfigFile = "$directory/cluster.conf"
+
         init {
             writeFile("$directory/key", ByteArray(KEY_BYTES) { (it + 7).toByte() })
+            writeFile(clusterConfigFile, (1..NODES).joinToString("\n") { "node.$it=127.0.0.1:${ports.getValue(it)}" }.encodeToByteArray())
             (1..NODES).forEach { node ->
-                val peers = (1..NODES).filter { it != node }.joinToString("\n") { "peer.$it=127.0.0.1:${ports.getValue(it)}" }
                 writeFile(
-                    configFile(node),
-                    "node=$node\nlisten=127.0.0.1:${ports.getValue(node)}\n$peers\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n$extra"
-                        .encodeToByteArray(),
+                    nodeConfigFile(node),
+                    "node=$node\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n$extra".encodeToByteArray(),
                 )
             }
         }
 
-        fun configFile(node: Int) = "$directory/node$node.conf"
+        private fun nodeConfigFile(node: Int) = "$directory/node$node.conf"
+
+        fun nodeFiles(node: Int) = NodeFiles(clusterConfigFile, nodeConfigFile(node))
 
         fun snapshotFile(node: Int) = "$directory/raft$node/snapshot"
 
@@ -67,7 +70,7 @@ class ClusterFunctionalTest {
         val files = Files(extra)
         val servers = mutableMapOf<Int, TestServer>()
         try {
-            (1..NODES).forEach { servers[it] = TestServer(configFile = files.configFile(it)) }
+            (1..NODES).forEach { servers[it] = TestServer(nodeFiles = files.nodeFiles(it)) }
             test(files, servers)
         } finally {
             servers.values.forEach { it.close() }
@@ -98,7 +101,7 @@ class ClusterFunctionalTest {
         bob.await("alice", CLUSTER_WAIT)
         // A crash: nothing is said, and alice's connection is gone with the process.
         servers.getValue(2).stop(SIGKILL)
-        servers[2] = TestServer(configFile = files.configFile(2))
+        servers[2] = TestServer(nodeFiles = files.nodeFiles(2))
         bob.await("left", CLUSTER_WAIT)
         // Her nick is free again only once the old alice has left: with a ghost, this join would be refused.
         servers.getValue(2).connect("alice").await("Welcome", CLUSTER_WAIT)
@@ -164,7 +167,7 @@ class ClusterFunctionalTest {
         manyTalk(servers.getValue(1), alice)
         servers.getValue(3).stop(SIGKILL)
         assertTrue(access(files.snapshotFile(3), F_OK) == 0, "node 3 wrote no snapshot")
-        servers[3] = TestServer(configFile = files.configFile(3))
+        servers[3] = TestServer(nodeFiles = files.nodeFiles(3))
         servers.getValue(3).connect("carol").awaitAll(listOf("line-28", "line-47"), CLUSTER_WAIT)
     }
 
@@ -179,7 +182,7 @@ class ClusterFunctionalTest {
             // Only a leader that runs lets carol leave: a line passed to node 3 while it was still taken for the leader is lost.
             alice.await("left", CLUSTER_WAIT)
             manyTalk(servers.getValue(1), alice)
-            servers[3] = TestServer(configFile = files.configFile(3))
+            servers[3] = TestServer(nodeFiles = files.nodeFiles(3))
             servers.getValue(3).awaitLog("took the snapshot of the leader", CLUSTER_WAIT)
             servers.getValue(3).connect("dave").awaitAll(listOf("line-28", "line-47"), CLUSTER_WAIT)
         }

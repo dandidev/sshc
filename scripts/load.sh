@@ -72,15 +72,19 @@ log_of() {
   if [ "$NODES" -gt 1 ]; then echo "$report/node$1.log"; else echo "$report/server.log"; fi
 }
 
-# Writes the node config of node $1: it listens on its own link port and knows the link ports of the others.
+# Writes the cluster config, the same for every node: the link port of each.
+write_cluster_config() {
+  local node
+  for ((node = 1; node <= NODES; node++)); do
+    echo "node.$node=127.0.0.1:$((PORT + LINK_PORT_OFFSET + node - 1))"
+  done >"$report/cluster.conf"
+}
+
+# Writes the node config of node $1.
 write_node_config() {
-  local node=$1 other
+  local node=$1
   {
     echo "node=$node"
-    echo "listen=127.0.0.1:$((PORT + LINK_PORT_OFFSET + node - 1))"
-    for ((other = 1; other <= NODES; other++)); do
-      if [ "$other" != "$node" ]; then echo "peer.$other=127.0.0.1:$((PORT + LINK_PORT_OFFSET + other - 1))"; fi
-    done
     echo "key-file=$PWD/$report/cluster.key"
     echo "log-dir=$PWD/$report/raft$node"
   } >"$report/node$node.conf"
@@ -91,7 +95,7 @@ start_node() {
   local node=$1 config=()
   if [ "$NODES" -gt 1 ]; then
     write_node_config "$node"
-    config=(--config "$report/node$node.conf")
+    config=(--cluster-config "$report/cluster.conf" --node-config "$report/node$node.conf")
   fi
   "${server_command[@]}" "$SERVER" "$((PORT + node - 1))" "$HOST_KEY" "$max_connections" "${config[@]}" >"$(log_of "$node")" 2>&1 &
   server_pids+=("$!")
@@ -121,7 +125,10 @@ start_iostat() {
   iostat_options=(--iostat-file "$report/iostat.txt" --device "$device")
 }
 
-if [ "$NODES" -gt 1 ]; then head -c "$KEY_BYTES" /dev/urandom >"$report/cluster.key" || exit 1; fi
+if [ "$NODES" -gt 1 ]; then
+  head -c "$KEY_BYTES" /dev/urandom >"$report/cluster.key" || exit 1
+  write_cluster_config
+fi
 nodes_option=""
 for ((node = 1; node <= NODES; node++)); do
   start_node "$node"

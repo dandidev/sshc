@@ -41,14 +41,18 @@ internal class ClusterNode private constructor(
         private const val EXIT_CUT_OFF = 4
 
         /**
-         * Starts the node [NodeConfig.node] as [config] says, in its run [run], on the monotonic [clock]; returns
-         * null, having told [note] why, if the link can't listen or the Raft log on disk can't be used.
+         * Starts the node [NodeConfig.node] of the cluster [cluster] as [config] says, in its run [run], on the monotonic
+         * [clock]; returns null, having told [note] why, if the node is none of the cluster's members, the link can't
+         * listen or the Raft log on disk can't be used.
          */
-        fun startOrNull(config: NodeConfig, run: Long, clock: () -> Duration, note: (String) -> Unit): ClusterNode? {
+        fun startOrNull(cluster: ClusterConfig, config: NodeConfig, run: Long, clock: () -> Duration, note: (String) -> Unit): ClusterNode? {
+            val listenOn = cluster.members[config.node]
+                ?: return null.also { note("node config: node ${config.node} is none of the members of the cluster config") }
+            val peers = cluster.members - config.node
             val link = NodeLink.startOrNull(
                 self = config.node,
-                listenOn = config.listenOn,
-                peers = config.peers,
+                listenOn = listenOn,
+                peers = peers,
                 clusterKey = config.clusterKey,
                 clock = clock,
                 note = { note("link: $it") },
@@ -59,9 +63,9 @@ internal class ClusterNode private constructor(
                 run = run,
                 raft = RaftNode.create(
                     NodeId(config.node),
-                    (config.peers.keys + config.node).sorted().map(::NodeId),
+                    cluster.members.keys.sorted().map(::NodeId),
                     seed = run.toInt(),
-                    heartbeat = config.heartbeat,
+                    heartbeat = cluster.heartbeat,
                     snapshotEvery = config.snapshotEvery,
                     snapshotKeep = config.snapshotKeep,
                 ),
@@ -70,7 +74,7 @@ internal class ClusterNode private constructor(
                 reservedFirst = Screen.NOTICE_MARK,
                 clock = clock,
                 note = note,
-                silenceWatch = SilenceWatch(config.peers.keys.sorted(), config.silence, clock),
+                silenceWatch = SilenceWatch(peers.keys.sorted(), cluster.silence, clock),
             )
             try {
                 replicated.start()
@@ -79,6 +83,7 @@ internal class ClusterNode private constructor(
                 replicated.close()
                 return null
             }
+            note("node ${config.node} of a cluster with ${peers.size} others, listening on $listenOn")
             return ClusterNode(config.node, replicated)
         }
     }

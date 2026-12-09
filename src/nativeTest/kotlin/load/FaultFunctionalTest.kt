@@ -137,10 +137,10 @@ class FaultFunctionalTest {
         val hostKey = generateKey()
         exportPrivateKey(hostKey, "$directory/hostkey")
         writeText("$directory/key", "k".repeat(CLUSTER_KEY_BYTES))
+        writeText("$directory/cluster.conf", (1..NODES).joinToString("\n") { "node.$it=127.0.0.1:${links[it - 1]}" })
         val commands = (1..NODES).map { node ->
-            val peers = (1..NODES).filter { it != node }.joinToString("\n") { "peer.$it=127.0.0.1:${links[it - 1]}" }
-            writeText("$directory/node$node.conf", "node=$node\nlisten=127.0.0.1:${links[node - 1]}\n$peers\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n")
-            listOf(NODE_BINARY, "${ports[node - 1]}", "$directory/hostkey", "100", "--config", "$directory/node$node.conf")
+            writeText("$directory/node$node.conf", "node=$node\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n")
+            listOf(NODE_BINARY, "${ports[node - 1]}", "$directory/hostkey", "100", "--cluster-config", "$directory/cluster.conf", "--node-config", "$directory/node$node.conf")
         }
         // The fault runner on a thread of its own, beside the bots: 1 once the nodes listen,
         // 2 when it has stopped them.

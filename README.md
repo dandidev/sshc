@@ -21,7 +21,7 @@ ssh-keygen -t ed25519 -N '' -f hostkey
 ./build/bin/native/standaloneReleaseExecutable/sshclub-standalone.kexe 2222 hostkey
 ```
 
-The arguments are `[port] [hostkey-file] [max-connections]`; the defaults are `2222`, `./hostkey` and `256`. The build makes two programs: `sshclub-standalone`, a club in memory with no Raft in it, and `sshclub-node` (`./gradlew linkNodeReleaseExecutableNative`), one node of a cluster, which takes `--config node-config-file` as its last arguments; the file is described in `docs/parameters.md`.
+The arguments are `[port] [hostkey-file] [max-connections]`; the defaults are `2222`, `./hostkey` and `256`. The build makes two programs: `sshclub-standalone`, a club in memory with no Raft in it, and `sshclub-node` (`./gradlew linkNodeReleaseExecutableNative`), one node of a cluster, which takes `--cluster-config cluster-config-file --node-config node-config-file` as its last arguments; the files are described in `docs/parameters.md`.
 
 Join from another terminal. Your user name becomes your nick, and you need an SSH key: passwords are refused.
 
