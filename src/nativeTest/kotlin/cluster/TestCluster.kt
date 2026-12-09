@@ -2,38 +2,27 @@
 
 package io.github.dandidev.sshc.cluster
 
+import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.link.NodeAddress
 import io.github.dandidev.sshc.link.NodeLink
 import io.github.dandidev.sshc.raft.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
-import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
-import platform.posix.AF_INET
 import platform.posix.POLLIN
-import platform.posix.SOCK_STREAM
-import platform.posix.bind
 import platform.posix.close
-import platform.posix.getsockname
 import platform.posix.mkdtemp
 import platform.posix.poll
 import platform.posix.pollfd
-import platform.posix.posix_htons
-import platform.posix.sockaddr_in
-import platform.posix.socket
-import platform.posix.socklen_tVar
 import platform.posix.system
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -42,7 +31,6 @@ import kotlin.time.Duration.Companion.seconds
 
 private val STEP = 5.milliseconds
 private val KEY = ByteArray(32) { it.toByte() }
-private const val LOOPBACK_LITTLE_ENDIAN = 0x0100007Fu
 
 /**
  * Nodes 1 to 3 of a cluster in one process: each a [ReplicatedClub] over a real link on loopback, real files in a
@@ -56,7 +44,7 @@ internal class TestCluster(
     private val snapshotKeep: Long = RaftNode.DEFAULT_SNAPSHOT_KEEP,
 ) {
     private val directory = temporaryDirectory()
-    private val ports = (1L..3L).associateWith { freePort() }
+    private val ports = (1L..3L).associateWith { findFreePort() }
     private val running = linkedMapOf<Long, ReplicatedClub>()
     private val paused = mutableSetOf<Long>()
     private val runs = mutableMapOf<Long, Long>()
@@ -167,19 +155,4 @@ private fun waitReadable(fds: List<Int>) = memScoped {
         set[i].events = POLLIN.convert()
     }
     poll(set, fds.size.convert(), 1)
-}
-
-/** Returns a port on loopback that nothing listens on. */
-internal fun freePort(): Int = memScoped {
-    val fd = socket(AF_INET, SOCK_STREAM, 0)
-    val address = alloc<sockaddr_in> {
-        sin_family = AF_INET.convert()
-        sin_addr.s_addr = LOOPBACK_LITTLE_ENDIAN
-        sin_port = 0u
-    }
-    check(bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0) { "bind failed" }
-    val size = alloc<socklen_tVar> { value = sizeOf<sockaddr_in>().convert() }
-    check(getsockname(fd, address.ptr.reinterpret(), size.ptr) == 0) { "getsockname failed" }
-    close(fd)
-    posix_htons(address.sin_port.convert()).toInt() and 0xFFFF
 }

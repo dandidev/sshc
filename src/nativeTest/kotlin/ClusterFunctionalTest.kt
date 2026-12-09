@@ -2,7 +2,6 @@
 
 package io.github.dandidev.sshc
 
-import io.github.dandidev.sshc.cluster.freePort
 import io.github.dandidev.sshc.cluster.temporaryDirectory
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -41,7 +40,7 @@ class ClusterFunctionalTest {
     // with the [extra] lines.
     private class Files(extra: String) {
         val directory = temporaryDirectory()
-        private val ports = (1..NODES).associateWith { freePort() }
+        private val ports = (1..NODES).associateWith { findFreePort() }
 
         init {
             writeFile("$directory/key", ByteArray(KEY_BYTES) { (it + 7).toByte() })
