@@ -27,6 +27,9 @@ val SERVER_BINARY: String
 val NODE_BINARY: String
     get() = getenv("SSHC_NODE_BINARY")?.toKString() ?: error("SSHC_NODE_BINARY isn't set: run the functionalTest task")
 
+/** The two config files that a node is started with. */
+class NodeFiles(val clusterConfig: String, val nodeConfig: String)
+
 /** How long a server gets to finish starting, when a test has no event to wait for. */
 val RAMP_UP = 2.seconds
 
@@ -35,9 +38,9 @@ val RAMP_UP = 2.seconds
  *
  * It keeps functional tests free of setup details, and cleans up after them through [withServer]. Each
  * user name logs in with a key of its own, as each person has their own: the server takes the same key
- * for the same person, and a new login with it closes the old one. With a [configFile] it is a node, of the node binary, of a cluster.
+ * for the same person, and a new login with it closes the old one. With [nodeFiles] it is a node, of the node binary, of a cluster.
  */
-class TestServer(maxConnections: Int? = null, configFile: String? = null) {
+class TestServer(maxConnections: Int? = null, nodeFiles: NodeFiles? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKeys = mutableMapOf<String, ssh_key>()
@@ -54,8 +57,8 @@ class TestServer(maxConnections: Int? = null, configFile: String? = null) {
     init {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
-        val program = if (configFile == null) listOf(SERVER_BINARY) else listOf(NODE_BINARY)
-        val config = configFile?.let { listOf("--config", it) }.orEmpty()
+        val program = if (nodeFiles == null) listOf(SERVER_BINARY) else listOf(NODE_BINARY)
+        val config = nodeFiles?.let { listOf("--cluster-config", it.clusterConfig, "--node-config", it.nodeConfig) }.orEmpty()
         process = TestProcess(program + listOf(port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()) + config)
         // The SSH server's own line: in a cluster the node says "listening on" for its link first, before SSH listens.
         process.awaitOutput("listening on :")

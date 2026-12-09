@@ -26,18 +26,18 @@ class LifecycleFunctionalTest {
     private fun nodeExitCodeOf(vararg arguments: String) = TestProcess(listOf(NODE_BINARY) + arguments).awaitExit()
 
     @Test
-    fun `the standalone program refuses the option of a node`() {
-        assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", "10", "--config", "/nonexistent/node.conf"))
+    fun `the standalone program refuses the options of a node`() {
+        assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", "10", "--cluster-config", "/nonexistent/cluster.conf", "--node-config", "/nonexistent/node.conf"))
     }
 
     @Test
-    fun `a node without its config is a bad usage`() {
+    fun `a node without its configs is a bad usage`() {
         assertEquals(EXIT_BAD_USAGE, nodeExitCodeOf("0", "/nonexistent/hostkey", "10"))
     }
 
     @Test
-    fun `a node whose config can't be read is a startup failure`() {
-        assertEquals(EXIT_STARTUP_FAILED, nodeExitCodeOf("0", "/nonexistent/hostkey", "10", "--config", "/nonexistent/node.conf"))
+    fun `a node whose configs can't be read is a startup failure`() {
+        assertEquals(EXIT_STARTUP_FAILED, nodeExitCodeOf("0", "/nonexistent/hostkey", "10", "--cluster-config", "/nonexistent/cluster.conf", "--node-config", "/nonexistent/node.conf"))
     }
 
     @Test

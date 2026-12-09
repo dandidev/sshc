@@ -39,25 +39,31 @@ class ClusterNodeTest {
         system("rm -rf '$directory'")
     }
 
+    private val cluster = assertNotNull(
+        ClusterConfig.parseOrNull(
+            "node.1=127.0.0.1:${ports.getValue(1)}\nnode.2=127.0.0.1:${ports.getValue(2)}",
+            note = { notes += it },
+        ),
+    )
+
     private fun config(node: Long, logDirectory: String = "$directory/raft$node"): NodeConfig {
-        val other = 3 - node
-        val text = """
-            node=$node
-            listen=127.0.0.1:${ports.getValue(node)}
-            peer.$other=127.0.0.1:${ports.getValue(other)}
-            key-file=key
-            log-dir=$logDirectory
-        """.trimIndent()
+        val text = "node=$node\nkey-file=key\nlog-dir=$logDirectory"
         return assertNotNull(NodeConfig.parseOrNull(text, readFile = { KEY }, note = { notes += it }))
     }
 
     private fun start(node: Long, logDirectory: String = "$directory/raft$node", run: Long = node * 11): ClusterNode? =
-        ClusterNode.startOrNull(config(node, logDirectory), run, clock = { now }, note = { notes += it })?.also { started += it }
+        ClusterNode.startOrNull(cluster, config(node, logDirectory), run, clock = { now }, note = { notes += it })?.also { started += it }
 
     private fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), '*'))
 
     private fun join(node: Long, name: String) =
         ClubCommand.Join(Presence(node, node * 11, 1), Fingerprint("SHA256:$name", name), nick(name), NickColor.GREEN)
+
+    @Test
+    fun `a node that is none of the cluster's members is not started`() {
+        assertNull(start(3))
+        assertTrue(notes.single().contains("node 3 is none of the members"), "$notes")
+    }
 
     @Test
     fun `a node knows its number and gives a descriptor to wake the reactor on`() {
