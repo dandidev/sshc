@@ -12,8 +12,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** The cluster file: what a good one gives, and that every wrong one is turned down with the reason. */
-class ClusterConfigTest {
+/** The node config: what a good one gives, and that every wrong one is turned down with the reason. */
+class NodeConfigTest {
     private val key = ByteArray(NodeLink.KEY_BYTES) { it.toByte() }
     private val notes = mutableListOf<String>()
     private val good = """
@@ -28,7 +28,7 @@ class ClusterConfigTest {
     """.trimIndent()
 
     private fun parse(text: String, file: ByteArray? = key) =
-        ClusterConfig.parseOrNull(text, readFile = { if (it == "cluster.key") file else null }, note = { notes += it })
+        NodeConfig.parseOrNull(text, readFile = { if (it == "cluster.key") file else null }, note = { notes += it })
 
     private fun assertTurnedDown(text: String, reason: String, file: ByteArray? = key) {
         assertNull(parse(text, file))

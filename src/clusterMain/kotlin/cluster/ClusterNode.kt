@@ -41,10 +41,10 @@ internal class ClusterNode private constructor(
         private const val EXIT_CUT_OFF = 4
 
         /**
-         * Starts the node [ClusterConfig.node] as [config] says, in its run [run], on the monotonic [clock]; returns
+         * Starts the node [NodeConfig.node] as [config] says, in its run [run], on the monotonic [clock]; returns
          * null, having told [note] why, if the link can't listen or the Raft log on disk can't be used.
          */
-        fun startOrNull(config: ClusterConfig, run: Long, clock: () -> Duration, note: (String) -> Unit): ClusterNode? {
+        fun startOrNull(config: NodeConfig, run: Long, clock: () -> Duration, note: (String) -> Unit): ClusterNode? {
             val link = NodeLink.startOrNull(
                 self = config.node,
                 listenOn = config.listenOn,

@@ -1,8 +1,8 @@
 # Parameters
 
-`sshc.kexe [port] [hostkey-file] [max-connections] [--cluster cluster-file]` — defaults 2222, `hostkey`, 256 (logins in progress included). Without `--cluster` the program runs alone.
+`sshclub-standalone.kexe [port] [hostkey-file] [max-connections]` — defaults 2222, `hostkey`, 256 (logins in progress included): the club is in memory. `sshclub-node.kexe [port] [hostkey-file] [max-connections] --config node-config-file`: one node of a cluster; the config is required, and the standalone program turns it down.
 
-## Cluster file
+## Node config
 
 Lines of `name=value`; empty lines and lines starting with `#` are skipped; a wrong, missing, unknown or doubled name stops the start, and the log says which.
 
@@ -18,7 +18,7 @@ Lines of `name=value`; empty lines and lines starting with `#` are skipped; a wr
 | `snapshot-keep` | if given, how many entries before a snapshot the log keeps, so that a node that far behind is sent entries and not the snapshot, from 1 to 1000000; 1000 if not. The log holds at most `snapshot-every` + `snapshot-keep` entries |
 | `silence` | if given, how long the leader hears nothing from a node before its users leave, and a node knows of no leader before it stops, from `2s` to `10m`; 10 s if not. The same on every node |
 
-A relative path is relative to the folder the program is started in. The program needs `libraft` and `libsodium` (and so `libuv`, `lz4`) to run, with or without `--cluster`.
+A relative path is relative to the folder the program is started in. Only `sshclub-node` needs `libraft` and `libsodium` (and so `libuv`, `lz4`) to run; `sshclub-standalone` needs neither.
 
 Limits are named constants in the source. A join the club doesn't answer is told after 300 ms and given up after 10 s; a line is told after 300 ms too, and after 10 s without an answer everyone is dropped (`Reception.kt`). In a cluster, a node the leader hasn't heard from for the `silence` of the cluster file is taken for gone and its users leave, and a node that has known of no leader for as long stops with exit status 4, to be started again by whatever runs it; the leader's `heartbeat` is set there too (see above).
 

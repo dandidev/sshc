@@ -2,7 +2,7 @@
 
 package io.github.dandidev.sshc.load
 
-import io.github.dandidev.sshc.SERVER_BINARY
+import io.github.dandidev.sshc.NODE_BINARY
 import io.github.dandidev.sshc.TestClient
 import io.github.dandidev.sshc.cluster.temporaryDirectory
 import io.github.dandidev.sshc.exportPrivateKey
@@ -140,7 +140,7 @@ class FaultFunctionalTest {
         val commands = (1..NODES).map { node ->
             val peers = (1..NODES).filter { it != node }.joinToString("\n") { "peer.$it=127.0.0.1:${links[it - 1]}" }
             writeText("$directory/node$node.conf", "node=$node\nlisten=127.0.0.1:${links[node - 1]}\n$peers\nkey-file=$directory/key\nlog-dir=$directory/raft$node\n")
-            listOf(SERVER_BINARY, "${ports[node - 1]}", "$directory/hostkey", "100", "--cluster", "$directory/node$node.conf")
+            listOf(NODE_BINARY, "${ports[node - 1]}", "$directory/hostkey", "100", "--config", "$directory/node$node.conf")
         }
         // The fault runner on a thread of its own, beside the bots: 1 once the nodes listen,
         // 2 when it has stopped them.

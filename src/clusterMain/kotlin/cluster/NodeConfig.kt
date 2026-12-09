@@ -22,13 +22,13 @@ private val SNAPSHOT_EVERY_RANGE = 10L..1_000_000L
 private val SNAPSHOT_KEEP_RANGE = 1L..1_000_000L
 
 /**
- * What a node needs to join a cluster, from the file named on the command line: the node's own [node] number and the
+ * What a node needs to join a cluster, from the node config file named on the command line: the node's own [node] number and the
  * address it listens on, the [peers] by number, the [clusterKey] that proves and seals what the nodes send, and the
  * [logDirectory] where its Raft log is kept; how often a leader sends its [heartbeat], and the [silence] after which a
  * node is taken for gone by the leader, or for cut off by itself; every how many entries a snapshot is taken,
  * [snapshotEvery], and how many entries before it the log keeps, [snapshotKeep].
  */
-internal class ClusterConfig private constructor(
+internal class NodeConfig private constructor(
     val node: Long,
     val listenOn: NodeAddress,
     val peers: Map<Long, NodeAddress>,
@@ -47,7 +47,7 @@ internal class ClusterConfig private constructor(
          * anything is missing, unknown or wrong; [note] is told which. [readFile] gives the bytes of the file at a path, or null if it
          * can't be read; the key file must hold exactly the bytes of a key.
          */
-        fun parseOrNull(text: String, readFile: (String) -> ByteArray?, note: (String) -> Unit): ClusterConfig? {
+        fun parseOrNull(text: String, readFile: (String) -> ByteArray?, note: (String) -> Unit): NodeConfig? {
             val values = readValuesOrNull(text, note) ?: return null
             val node = values.remove("node")?.let(::numberOrNull)?.takeIf { it > 0 } ?: return fail(note, "node must be a number above 0")
             val listenOn = values.remove("listen")?.let(NodeAddress::ofOrNull) ?: return fail(note, "listen must be an IPv4 address and a port, as 127.0.0.1:7001")
@@ -75,11 +75,11 @@ internal class ClusterConfig private constructor(
             if (node in peers) return fail(note, "peer.$node is this node")
             val key = readFile(keyFile) ?: return fail(note, "key-file $keyFile can't be read")
             if (key.size != NodeLink.KEY_BYTES) return fail(note, "key-file $keyFile must hold ${NodeLink.KEY_BYTES} bytes, not ${key.size}")
-            return ClusterConfig(node, listenOn, peers, key, logDirectory, heartbeat, silence, snapshotEvery, snapshotKeep)
+            return NodeConfig(node, listenOn, peers, key, logDirectory, heartbeat, silence, snapshotEvery, snapshotKeep)
         }
 
-        private fun fail(note: (String) -> Unit, reason: String): ClusterConfig? {
-            note("cluster file: $reason")
+        private fun fail(note: (String) -> Unit, reason: String): NodeConfig? {
+            note("node config: $reason")
             return null
         }
 

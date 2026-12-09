@@ -23,6 +23,10 @@ private const val GUESSER = "guesser"
 val SERVER_BINARY: String
     get() = getenv("SSHC_BINARY")?.toKString() ?: error("SSHC_BINARY isn't set: run the functionalTest task")
 
+/** The binary of a node, which the functionalTest Gradle task provides. */
+val NODE_BINARY: String
+    get() = getenv("SSHC_NODE_BINARY")?.toKString() ?: error("SSHC_NODE_BINARY isn't set: run the functionalTest task")
+
 /** How long a server gets to finish starting, when a test has no event to wait for. */
 val RAMP_UP = 2.seconds
 
@@ -31,9 +35,9 @@ val RAMP_UP = 2.seconds
  *
  * It keeps functional tests free of setup details, and cleans up after them through [withServer]. Each
  * user name logs in with a key of its own, as each person has their own: the server takes the same key
- * for the same person, and a new login with it closes the old one. With a [clusterFile] it is one node of a cluster.
+ * for the same person, and a new login with it closes the old one. With a [configFile] it is a node, of the node binary, of a cluster.
  */
-class TestServer(maxConnections: Int? = null, clusterFile: String? = null) {
+class TestServer(maxConnections: Int? = null, configFile: String? = null) {
     private val directory = temporaryDirectory()
     private val hostKey = generateKey()
     private val clientKeys = mutableMapOf<String, ssh_key>()
@@ -50,8 +54,9 @@ class TestServer(maxConnections: Int? = null, clusterFile: String? = null) {
     init {
         exportPrivateKey(hostKey, hostKeyPath)
         writeKnownHosts()
-        val cluster = clusterFile?.let { listOf("--cluster", it) }.orEmpty()
-        process = TestProcess(listOf(SERVER_BINARY, port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()) + cluster)
+        val program = if (configFile == null) listOf(SERVER_BINARY) else listOf(NODE_BINARY)
+        val config = configFile?.let { listOf("--config", it) }.orEmpty()
+        process = TestProcess(program + listOf(port.toString(), hostKeyPath, (maxConnections ?: DEFAULT_MAX_CONNECTIONS).toString()) + config)
         // The SSH server's own line: in a cluster the node says "listening on" for its link first, before SSH listens.
         process.awaitOutput("listening on :")
     }

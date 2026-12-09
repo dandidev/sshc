@@ -35,7 +35,7 @@ class EventLoopTest {
             server,
             Clubhouse(server, club, FloodGuard(clock = { now }), clock = { now }, node = NODE, run = RUN),
             cluster,
-            stopRequestOrNull = { if (server.tryConsumeShutdownRequest()) StopRequest.Shutdown else cluster.stopRequestOrNull() },
+            tryConsumeShutdownRequest = server::tryConsumeShutdownRequest,
         )
         return eventLoop.run()
     }
@@ -229,6 +229,19 @@ class EventLoopTest {
         assertTrue("lost contact with the club" in alice.takeSentText())
         assertTrue(alice.isClosed)
         assertEquals("close", fake.calls.last())
+    }
+
+    @Test
+    fun `a stop that what arrived in the round takes back is not carried out`() {
+        val fake = FakeCluster()
+        cluster = fake
+        // The club looks lost until it reads what arrived, which comes in the round's advance.
+        fake.stopRequest = StopRequest.Lost(4)
+        fake.onAdvance = { fake.stopRequest = null }
+        val alice = server.client("alice")
+        server.rounds += { server.events += alice.connected }
+        server.rounds += { assertFalse(alice.isClosed, "the node stopped before it read what arrived") }
+        assertEquals(StopRequest.Shutdown, run())
     }
 
     @Test

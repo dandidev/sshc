@@ -23,6 +23,36 @@ private const val LOG_LINES_OVER_QUEUE = 1100
 class LifecycleFunctionalTest {
     private fun exitCodeOf(vararg arguments: String) = TestProcess(listOf(SERVER_BINARY) + arguments).awaitExit()
 
+    private fun nodeExitCodeOf(vararg arguments: String) = TestProcess(listOf(NODE_BINARY) + arguments).awaitExit()
+
+    @Test
+    fun `the standalone program refuses the option of a node`() {
+        assertEquals(EXIT_BAD_USAGE, exitCodeOf("0", "/nonexistent/hostkey", "10", "--config", "/nonexistent/node.conf"))
+    }
+
+    @Test
+    fun `a node without its config is a bad usage`() {
+        assertEquals(EXIT_BAD_USAGE, nodeExitCodeOf("0", "/nonexistent/hostkey", "10"))
+    }
+
+    @Test
+    fun `a node whose config can't be read is a startup failure`() {
+        assertEquals(EXIT_STARTUP_FAILED, nodeExitCodeOf("0", "/nonexistent/hostkey", "10", "--config", "/nonexistent/node.conf"))
+    }
+
+    @Test
+    fun `the standalone program holds no Raft and no link and the node program does`() {
+        fun librariesOf(binary: String): String =
+            TestProcess(listOf("ldd", binary)).also { it.awaitExit() }.outputSoFar
+        val standalone = librariesOf(SERVER_BINARY)
+        val node = librariesOf(NODE_BINARY)
+        assertTrue("libssh" in standalone, standalone)
+        listOf("libraft", "libsodium").forEach {
+            assertFalse(it in standalone, "the standalone program is linked to $it:\n$standalone")
+            assertTrue(it in node, "the node program is not linked to $it:\n$node")
+        }
+    }
+
     @Test
     fun `a busy port is a startup failure`() = withServer { server ->
         assertEquals(EXIT_STARTUP_FAILED, exitCodeOf(server.port.toString(), server.hostKeyPath))

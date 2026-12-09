@@ -13,6 +13,9 @@ internal interface Beat {
     /** Does what is due: reads what arrived, lets the club decide, and sends what it has to. */
     fun advance()
 
+    /** Returns the stop the club asks for, or null if it asks for none; asked of it after each round, once what arrived is done. */
+    fun stopRequestOrNull(): StopRequest?
+
     /** Frees what the beat holds, as the server stops. */
     fun close()
 }

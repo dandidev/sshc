@@ -39,7 +39,7 @@ class ClusterNodeTest {
         system("rm -rf '$directory'")
     }
 
-    private fun config(node: Long, logDirectory: String = "$directory/raft$node"): ClusterConfig {
+    private fun config(node: Long, logDirectory: String = "$directory/raft$node"): NodeConfig {
         val other = 3 - node
         val text = """
             node=$node
@@ -48,7 +48,7 @@ class ClusterNodeTest {
             key-file=key
             log-dir=$logDirectory
         """.trimIndent()
-        return assertNotNull(ClusterConfig.parseOrNull(text, readFile = { KEY }, note = { notes += it }))
+        return assertNotNull(NodeConfig.parseOrNull(text, readFile = { KEY }, note = { notes += it }))
     }
 
     private fun start(node: Long, logDirectory: String = "$directory/raft$node", run: Long = node * 11): ClusterNode? =

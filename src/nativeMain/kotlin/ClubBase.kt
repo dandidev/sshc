@@ -15,7 +15,4 @@ internal interface ClubBase : Beat {
 
     /** The descriptors that wake the wait of the reactor when the beat has something to do. */
     val wakeFds: List<Int>
-
-    /** Returns the stop the club asks for, or null if it asks for none; asked of it after each round. */
-    fun stopRequestOrNull(): StopRequest?
 }
