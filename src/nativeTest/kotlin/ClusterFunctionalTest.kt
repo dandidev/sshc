@@ -140,6 +140,8 @@ class ClusterFunctionalTest {
             kill(stalled, SIGCONT)
         }
         alice.await("lost contact with the club", CLUSTER_WAIT)
+        // Once it runs again, node 2 either finds itself cut off and stops, or hears the leader and goes on: both are right.
+        servers.getValue(2).stop(SIGKILL)
     }
 
     // Six people on node 1 say 8 lines each, line-0 to line-47, which alice on node 2 hears: no more than the flood guard
