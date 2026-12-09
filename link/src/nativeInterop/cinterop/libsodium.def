@@ -1,5 +1,6 @@
 headers = sodium.h
 headerFilter = sodium.h sodium/**
-compilerOpts = -I/usr/include
+compilerOpts.linux_x64 = -I/usr/include
 # libsodium is built for a newer glibc than the one Kotlin/Native links against; the symbols are found at run time.
-linkerOpts = -L/usr/lib -lsodium --allow-shlib-undefined
+linkerOpts.linux_x64 = -L/usr/lib -lsodium --allow-shlib-undefined
+linkerOpts.linux_arm64 = -lsodium --allow-shlib-undefined

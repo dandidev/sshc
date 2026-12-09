@@ -1,4 +1,5 @@
 headers = libssh/libssh.h libssh/server.h libssh/callbacks.h
 headerFilter = libssh/*
-compilerOpts = -I/usr/include
-linkerOpts = -L/usr/lib -lssh
+compilerOpts.linux_x64 = -I/usr/include
+linkerOpts.linux_x64 = -L/usr/lib -lssh
+linkerOpts.linux_arm64 = -lssh --allow-shlib-undefined

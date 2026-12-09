@@ -31,6 +31,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent: for a version release, or to hunt a test that fails now and then; not before every push (10 runs of the cluster tests take about an hour).
 - Build: `./gradlew linkStandaloneDebugExecutableNative linkNodeDebugExecutableNative`; run: `sshclub-standalone.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256) or `sshclub-node.kexe [port] [hostkey-file] [max-connections] --cluster-config cluster-config-file --node-config node-config-file`.
+- Images for a Raspberry Pi 3: `scripts/arm64-images.sh`, see `docs/docker.md`.
 - Load run: `./scripts/load.sh`, see `docs/load-run.md`.
 - A check fails: stop and report what failed and why; don't work around it.
 

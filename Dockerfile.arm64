@@ -1,0 +1,45 @@
+# The images of the two programs for a Raspberry Pi 3 (arm64), made by scripts/arm64-images.sh; the programs themselves
+# are built by Gradle on the build machine and come in as the build context.
+#
+# The libraries are built here, in an arm64 container (emulated on an x86 machine, which takes about half an hour the
+# first time; Docker keeps the result), libssh and libraft from their sources at the versions the program was tested
+# with, because the Debian ones are older or missing.
+FROM debian:trixie-slim AS sysroot
+ARG LIBSSH_TAG=libssh-0.12.2
+ARG RAFT_TAG=v0.22.1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git build-essential cmake autoconf \
+      automake libtool pkg-config libssl-dev zlib1g-dev libuv1-dev liblz4-dev libsodium-dev
+WORKDIR /tmp
+RUN git clone --depth 1 --branch "$LIBSSH_TAG" https://git.libssh.org/projects/libssh.git libssh \
+ && cmake -S libssh -B libssh/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DWITH_GSSAPI=OFF \
+      -DWITH_EXAMPLES=OFF -DUNIT_TESTING=OFF -DWITH_SERVER=ON \
+ && cmake --build libssh/build -j"$(nproc)" && cmake --install libssh/build
+RUN git clone --depth 1 --branch "$RAFT_TAG" https://github.com/cowsql/raft.git raft \
+ && cd raft && autoreconf -i && ./configure --prefix=/usr/local && make -j"$(nproc)" && make install
+RUN mkdir -p /sysroot/include /sysroot/lib \
+ && cp -r /usr/local/include/libssh /usr/local/include/raft /usr/local/include/raft.h /usr/include/sodium.h \
+      /usr/include/sodium /sysroot/include/ \
+ && cp -L /usr/local/lib/libssh.so* /usr/local/lib/libraft.so* /usr/lib/aarch64-linux-gnu/libsodium.so* \
+      /usr/lib/aarch64-linux-gnu/libuv.so* /usr/lib/aarch64-linux-gnu/liblz4.so* /sysroot/lib/
+
+# What Gradle links the arm64 programs against: the headers and the libraries, to be taken out with --output.
+FROM scratch AS sysroot-files
+COPY --from=sysroot /sysroot/ /
+
+# The program and the libraries it loads, with the loader and glibc, all from this one container so that they fit each other.
+FROM debian:trixie-slim AS rootfs
+ARG PROGRAM
+RUN apt-get update && apt-get install -y --no-install-recommends libssl3t64 zlib1g
+COPY --from=sysroot /sysroot/lib /sysroot/lib
+COPY ${PROGRAM}.kexe /rootfs/sshclub
+RUN mkdir -p /rootfs/lib \
+ && LD_LIBRARY_PATH=/sysroot/lib ldd /rootfs/sshclub | awk '/=> \//{print $3}' | sort -u | xargs -I{} cp -L {} /rootfs/lib/ \
+ && cp -L /lib/ld-linux-aarch64.so.1 /rootfs/lib/
+
+# Nothing but the program and its libraries: no shell, no package manager.
+FROM scratch
+COPY --from=rootfs /rootfs/ /
+ENV LD_LIBRARY_PATH=/lib
+USER 65534:65534
+EXPOSE 2222
+ENTRYPOINT ["/sshclub"]
