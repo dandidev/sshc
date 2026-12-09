@@ -30,6 +30,11 @@ class NodeOptionsTest {
     }
 
     @Test
+    fun `a node config without the cluster config is turned down`() {
+        assertNull(NodeOptions.parseOrNull(listOf("2200", "key", "--node-config", "node.conf")))
+    }
+
+    @Test
     fun `a config option without a file is turned down`() {
         assertNull(NodeOptions.parseOrNull(listOf("2200", "--cluster-config", "cluster.conf", "--node-config")))
     }
