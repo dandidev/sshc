@@ -12,6 +12,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **LICENSE**
 
 ### Later
+- **Design review fixes:** a command's way to the leader decided in one place, config errors naming the ranges themselves, and three things written twice written once; nothing a person or an operator sees changes. Left out: a type for the node number outside `raft`, a shared module for the byte writer and reader, splitting `ReplicatedClub`.
 - **Images for a Raspberry Pi 3:** built (`scripts/arm64-images.sh`, `Dockerfile.arm64`, [docker.md](docker.md)) and tried on an emulated arm64; to try on a real Pi 3. Left out: a compose file for three nodes, a check script, a smaller or a multi-arch image.
 - **Two programs:** `sshclub-standalone` and `sshclub-node` from two compilations, one event loop that knows only a `Beat` and a stop request, a cluster config (the same on every node) and a node config (`ClusterConfig`, `NodeConfig`, `--cluster-config`, `--node-config`).
 - **A better way of testing,** planned from what is expected of the tests today.

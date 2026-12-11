@@ -129,7 +129,6 @@ internal class ReplicatedClub(
         }
     }
 
-    // Returns false if the node is not the leader after all, which it finds out only by trying.
     private fun tellLeaderIfNew() {
         val leader = raft.leader ?: return
         if (leader == toldLeader) return
@@ -137,6 +136,7 @@ internal class ReplicatedClub(
         note(leaderNoteOf(leader.number))
     }
 
+    // Returns false if the node is not the leader after all, which it finds out only by trying.
     private fun submit(bytes: ByteArray): Boolean {
         val update = raft.step(RaftEvent.Submit(clock(), bytes))
         if (!update.wasSubmitRefused) handle(update)
@@ -144,24 +144,25 @@ internal class ReplicatedClub(
     }
 
     private fun route(bytes: ByteArray) {
+        if (!trySend(bytes)) wait(bytes)
+    }
+
+    // Gives the command to the leader, this node or another; false if there is none that takes it now.
+    private fun trySend(bytes: ByteArray): Boolean {
         val leader = raft.leader
-        when {
-            raft.isLeader -> if (!submit(bytes)) wait(bytes)
-            leader != null -> link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
-            else -> wait(bytes)
+        return when {
+            raft.isLeader -> submit(bytes)
+            leader != null -> {
+                link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
+                true
+            }
+            else -> false
         }
     }
 
     private fun sendRestartIfPossible() {
         val bytes = restart ?: return
-        val leader = raft.leader
-        when {
-            raft.isLeader -> if (submit(bytes)) restart = null
-            leader != null -> {
-                link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
-                restart = null
-            }
-        }
+        if (trySend(bytes)) restart = null
     }
 
     private fun wait(bytes: ByteArray) {

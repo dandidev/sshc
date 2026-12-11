@@ -88,4 +88,10 @@ class ClusterConfigTest {
         assertTurnedDown("$good\nkey-file=key", "unknown name key-file")
         assertTurnedDown("$good\nheartbeat=20ms\nheartbeat=30ms", "heartbeat is given twice")
     }
+
+    @Test
+    fun `a time out of its range is turned down with the range`() {
+        assertTurnedDown("$good\nheartbeat=1s", "heartbeat must be a time from 10ms to 500ms, as 50ms")
+        assertTurnedDown("$good\nsilence=1s", "silence must be a time from 2s to 10m, as 10s")
+    }
 }

@@ -1,12 +1,13 @@
 package io.github.dandidev.sshc.cluster
 
 import io.github.dandidev.sshc.ClubBase
+import io.github.dandidev.sshc.SERVER_ARGUMENTS_USAGE
 import io.github.dandidev.sshc.exitWithUsage
 import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.runProgram
 import kotlin.time.Duration
 
-private const val USAGE = "usage: sshclub-node [port] [hostkey-file] [max-connections] --cluster-config cluster-config-file --node-config node-config-file"
+private const val USAGE = "usage: sshclub-node $SERVER_ARGUMENTS_USAGE --cluster-config cluster-config-file --node-config node-config-file"
 
 // Starts this program as the node that the two config files say, or returns null, with the reason in the log.
 private fun startNodeOrNull(options: NodeOptions, run: Long, clock: () -> Duration): ClubBase? {
