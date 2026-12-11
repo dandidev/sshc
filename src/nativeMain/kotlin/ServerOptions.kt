@@ -9,6 +9,9 @@ private const val MIN_CONNECTION_LIMIT = 1
 // Logins in progress count too: an unauthenticated client holds a socket and a slot just the same.
 internal const val DEFAULT_MAX_CONNECTIONS = 256
 
+/** The arguments of [ServerOptions] as a usage line writes them. */
+internal const val SERVER_ARGUMENTS_USAGE = "[port] [hostkey-file] [max-connections]"
+
 /** What every program of the server takes on its command line: the [port], the [hostkeyFile] and the [maxConnections]. */
 internal data class ServerOptions(
     val port: String = DEFAULT_PORT,

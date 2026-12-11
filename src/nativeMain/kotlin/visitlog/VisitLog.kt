@@ -41,7 +41,7 @@ internal class VisitLog(
 
     /** Writes that the club didn't answer the join in time, of the person who came with [username]. */
     fun joinTimedOut(username: Text) {
-        writeRefusal(username, "no answer from the club")
+        writeRefusal(username, DropReason.NO_ANSWER.words)
     }
 
     /** Writes that the join of the person who came with [username] was given up for [why] before the club answered. */

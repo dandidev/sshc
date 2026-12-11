@@ -36,10 +36,10 @@ internal class ClusterConfig private constructor(
         fun parseOrNull(text: String, note: (String) -> Unit): ClusterConfig? {
             val lines = ConfigLines.parseOrNull(text, LABEL, note) ?: return null
             val heartbeat = lines.take("heartbeat")
-                ?.let { ConfigLines.durationOrNull(it, HEARTBEAT_RANGE) ?: return lines.fail("heartbeat must be a time from 10ms to 500ms, as 50ms") }
+                ?.let { ConfigLines.durationOrNull(it, HEARTBEAT_RANGE) ?: return lines.fail("heartbeat must be a time from ${HEARTBEAT_RANGE.start} to ${HEARTBEAT_RANGE.endInclusive}, as 50ms") }
                 ?: RaftNode.DEFAULT_HEARTBEAT
             val silence = lines.take("silence")
-                ?.let { ConfigLines.durationOrNull(it, SILENCE_RANGE) ?: return lines.fail("silence must be a time from 2s to 10m, as 10s") }
+                ?.let { ConfigLines.durationOrNull(it, SILENCE_RANGE) ?: return lines.fail("silence must be a time from ${SILENCE_RANGE.start} to ${SILENCE_RANGE.endInclusive}, as 10s") }
                 ?: DEFAULT_SILENCE
             val members = mutableMapOf<Long, NodeAddress>()
             for ((name, value) in lines.left()) {

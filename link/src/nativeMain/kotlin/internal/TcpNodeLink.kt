@@ -294,6 +294,4 @@ internal class TcpNodeLink(
     }
 
     private fun ByteArray.toNodeNumber() = foldIndexed(0L) { i, acc, byte -> acc or ((byte.toLong() and 0xff) shl (i * 8)) }
-
-    private fun Long.toNodeBytes() = ByteArray(NODE_NUMBER_BYTES) { i -> (this shr (i * 8)).toByte() }
 }

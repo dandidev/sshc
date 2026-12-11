@@ -89,4 +89,10 @@ class NodeConfigTest {
         assertTurnedDown(good, "must hold ${NodeLink.KEY_BYTES} bytes, not 31", file = ByteArray(NodeLink.KEY_BYTES - 1))
         assertTurnedDown(good, "must hold ${NodeLink.KEY_BYTES} bytes, not 33", file = ByteArray(NodeLink.KEY_BYTES + 1))
     }
+
+    @Test
+    fun `a snapshot number out of its range is turned down with the range`() {
+        assertTurnedDown("$good\nsnapshot-every=9", "snapshot-every must be a number from 10 to 1000000")
+        assertTurnedDown("$good\nsnapshot-keep=0", "snapshot-keep must be a number from 1 to 1000000")
+    }
 }

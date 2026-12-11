@@ -39,13 +39,11 @@ internal class Session private constructor(private val sendKey: ByteArray, priva
         fun of(clusterKey: ByteArray, dialer: Long, acceptor: Long, dialerNonce: ByteArray, acceptorNonce: ByteArray, isDialer: Boolean): Session {
             fun key(direction: Byte) = Cipher.deriveKey(
                 clusterKey,
-                CONTEXT.encodeToByteArray() + direction + dialer.toBytes() + acceptor.toBytes() + dialerNonce + acceptorNonce,
+                CONTEXT.encodeToByteArray() + direction + dialer.toNodeBytes() + acceptor.toNodeBytes() + dialerNonce + acceptorNonce,
             )
             val fromDialer = key(FROM_DIALER)
             val fromAcceptor = key(FROM_ACCEPTOR)
             return if (isDialer) Session(fromDialer, fromAcceptor) else Session(fromAcceptor, fromDialer)
         }
-
-        private fun Long.toBytes() = ByteArray(Long.SIZE_BYTES) { i -> (this shr (i * 8)).toByte() }
     }
 }

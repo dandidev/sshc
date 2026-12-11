@@ -25,6 +25,9 @@ private const val LENGTH_BYTES = 4
 private const val BYTE_MASK = 0xff
 private const val BITS_PER_BYTE = 8
 
+/** Returns a node's number as it is written on the wire: [NODE_NUMBER_BYTES] bytes, little-endian. */
+internal fun Long.toNodeBytes(): ByteArray = ByteArray(NODE_NUMBER_BYTES) { i -> (this shr (i * BITS_PER_BYTE)).toByte() }
+
 /** Raised by [FrameReader] where a packet says it is longer than it may be. */
 internal class FrameTooLong : Exception()
 
