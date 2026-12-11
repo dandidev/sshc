@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.cluster
 
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,7 +14,7 @@ private val SILENCE = 10.seconds
 /** The watch over silence on a clock of its own: which peers the leader gives up, and when a node is cut off. */
 class SilenceWatchTest {
     private var now = Duration.ZERO
-    private val watch = SilenceWatch(peers = listOf(2, 3), silence = SILENCE, clock = { now })
+    private val watch = SilenceWatch(peers = listOf(NodeId(2), NodeId(3)), silence = SILENCE, clock = { now })
 
     private fun leading() = watch.noteLeadership(isLeader = true, hasLeader = true)
 
@@ -23,22 +24,22 @@ class SilenceWatchTest {
     fun `a leader gives up a peer silent for the silence and not before`() {
         leading()
         now = SILENCE - 1.seconds
-        watch.heard(3)
+        watch.heard(NodeId(3))
         assertEquals(emptyList(), watch.takeLost())
         now = SILENCE
-        assertEquals(listOf(2L), watch.takeLost())
+        assertEquals(listOf(NodeId(2)), watch.takeLost())
     }
 
     @Test
     fun `a peer given up is given up once until it is heard again`() {
         leading()
         now = SILENCE
-        assertEquals(listOf(2L, 3L), watch.takeLost())
+        assertEquals(listOf(NodeId(2), NodeId(3)), watch.takeLost())
         now += SILENCE
         assertEquals(emptyList(), watch.takeLost())
-        watch.heard(2)
+        watch.heard(NodeId(2))
         now += SILENCE
-        assertEquals(listOf(2L), watch.takeLost())
+        assertEquals(listOf(NodeId(2)), watch.takeLost())
     }
 
     @Test
@@ -56,7 +57,7 @@ class SilenceWatchTest {
         leading()
         assertEquals(emptyList(), watch.takeLost())
         now += SILENCE
-        assertEquals(listOf(2L, 3L), watch.takeLost())
+        assertEquals(listOf(NodeId(2), NodeId(3)), watch.takeLost())
     }
 
     @Test
@@ -81,8 +82,8 @@ class SilenceWatchTest {
         leading()
         now = 3.seconds
         leading()
-        watch.heard(2)
-        watch.heard(3)
+        watch.heard(NodeId(2))
+        watch.heard(NodeId(3))
         assertEquals(3.seconds + SILENCE, watch.dueAt())
         watch.noteLeadership(isLeader = false, hasLeader = false)
         assertEquals(3.seconds + SILENCE, watch.dueAt())

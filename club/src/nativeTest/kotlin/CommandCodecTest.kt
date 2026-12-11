@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.club
 
-import io.github.dandidev.sshc.club.internal.ByteWriter
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -9,7 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 private const val RESERVED = '*'
-private val PRESENCE = Presence(node = 0x0102030405060708, run = 0x1112131415161718, number = -5)
+private val PRESENCE = Presence(node = NodeId(0x0102030405060708), run = 0x1112131415161718, number = -5)
 private val FINGERPRINT = Fingerprint("SHA256:abcdef", "abcdef")
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), RESERVED))
@@ -20,7 +21,7 @@ private fun decode(bytes: ByteArray) = decodeCommandOrNull(bytes, RESERVED)
 private fun written(kind: Int, version: Int = 2, fill: ByteWriter.() -> Unit): ByteArray = ByteWriter().apply {
     byte(version)
     byte(kind)
-    long(PRESENCE.node)
+    long(PRESENCE.node.number)
     long(PRESENCE.run)
     long(PRESENCE.number)
     fill()
@@ -45,13 +46,23 @@ class CommandCodecTest {
         ClubCommand.Say(PRESENCE, "árvíztűrő 🙂 tükörfúrógép"),
         ClubCommand.ChangeNick(PRESENCE, nick("bob")),
         ClubCommand.LeaveClub(PRESENCE),
-        ClubCommand.NodeRestarted(node = 3, run = -7),
-        ClubCommand.NodeLost(node = 2),
+        ClubCommand.NodeRestarted(node = NodeId(3), run = -7),
+        ClubCommand.NodeLost(node = NodeId(2)),
     ) + NickColor.entries.map { ClubCommand.ChangeColor(PRESENCE, it) }
 
     @Test
     fun `every kind of command is read back as it was written`() {
         for (command in everyKind) assertEquals(command, decode(encodeCommand(command)), command.toString())
+    }
+
+    @Test
+    fun `a command's bytes are the ones the logs on disk hold`() {
+        val bytes = encodeCommand(ClubCommand.Join(PRESENCE, FINGERPRINT, nick("alice"), NickColor.BLUE))
+        assertEquals(
+            "020108070605040302011817161514131211fbffffffffffffff0d0000005348413235363a6162636465660600" +
+                "000061626364656605000000616c69636504000000626c7565",
+            bytes.toHexString(),
+        )
     }
 
     @Test
@@ -71,13 +82,13 @@ class CommandCodecTest {
     fun `a restart of a node is written as the version then the kind then the machine and the run`() {
         assertContentEquals(
             byteArrayOf(2, 6, 3, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, -1, -1, 0x7f),
-            encodeCommand(ClubCommand.NodeRestarted(node = 3, run = Long.MAX_VALUE)),
+            encodeCommand(ClubCommand.NodeRestarted(node = NodeId(3), run = Long.MAX_VALUE)),
         )
     }
 
     @Test
     fun `a lost node is written as the version then the kind then the machine`() {
-        assertContentEquals(byteArrayOf(2, 7, 2, 0, 0, 0, 0, 0, 0, 0), encodeCommand(ClubCommand.NodeLost(node = 2)))
+        assertContentEquals(byteArrayOf(2, 7, 2, 0, 0, 0, 0, 0, 0, 0), encodeCommand(ClubCommand.NodeLost(node = NodeId(2))))
     }
 
     @Test

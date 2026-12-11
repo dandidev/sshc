@@ -9,6 +9,7 @@ import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.NickRefusal
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.node.NodeId
 
 // How many of its last messages #main keeps, to show to whoever joins.
 internal const val MAIN_ROOM_HISTORY_MESSAGES = 20
@@ -99,7 +100,7 @@ internal class LocalClub : Club {
     }
 
     // A machine taken for gone takes its people with it; each is told, after everything else, that they are out.
-    private fun removeMachine(node: Long) {
+    private fun removeMachine(node: NodeId) {
         for (user in users.values.filter { it.presence.node == node }) {
             leave(user)
             outbox.post(user.presence, ClubEvent.Removed)

@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

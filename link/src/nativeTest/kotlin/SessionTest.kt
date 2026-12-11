@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.link.internal.Cipher
 import io.github.dandidev.sshc.link.internal.KEY_BYTES
 import io.github.dandidev.sshc.link.internal.NONCE_BYTES
 import io.github.dandidev.sshc.link.internal.Session
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
@@ -18,8 +19,8 @@ private val OTHER_KEY = ByteArray(KEY_BYTES) { (it + 1).toByte() }
 class SessionTest {
     private val dialerNumber = ByteArray(NONCE_BYTES) { 1 }
     private val acceptorNumber = ByteArray(NONCE_BYTES) { 2 }
-    private val dialer = Session.of(KEY, 1, 2, dialerNumber, acceptorNumber, isDialer = true)
-    private val acceptor = Session.of(KEY, 1, 2, dialerNumber, acceptorNumber, isDialer = false)
+    private val dialer = Session.of(KEY, NodeId(1), NodeId(2), dialerNumber, acceptorNumber, isDialer = true)
+    private val acceptor = Session.of(KEY, NodeId(1), NodeId(2), dialerNumber, acceptorNumber, isDialer = false)
 
     private fun text(value: String) = value.encodeToByteArray()
 
@@ -56,7 +57,7 @@ class SessionTest {
 
     @Test
     fun `a proof of an end with another key is none`() {
-        val stranger = Session.of(OTHER_KEY, 1, 2, dialerNumber, acceptorNumber, isDialer = true)
+        val stranger = Session.of(OTHER_KEY, NodeId(1), NodeId(2), dialerNumber, acceptorNumber, isDialer = true)
         assertFalse(acceptor.isProof(stranger.proof()))
     }
 
@@ -87,19 +88,19 @@ class SessionTest {
 
     @Test
     fun `an end with another key does not open it`() {
-        val stranger = Session.of(OTHER_KEY, 1, 2, dialerNumber, acceptorNumber, isDialer = false)
+        val stranger = Session.of(OTHER_KEY, NodeId(1), NodeId(2), dialerNumber, acceptorNumber, isDialer = false)
         assertNull(stranger.openOrNull(dialer.seal(text("secret"))))
     }
 
     @Test
     fun `a packet of another connection is not opened`() {
-        val another = Session.of(KEY, 1, 2, dialerNumber, ByteArray(NONCE_BYTES) { 3 }, isDialer = true)
+        val another = Session.of(KEY, NodeId(1), NodeId(2), dialerNumber, ByteArray(NONCE_BYTES) { 3 }, isDialer = true)
         assertNull(acceptor.openOrNull(another.seal(text("replayed"))))
     }
 
     @Test
     fun `the numbers drawn make different keys each time`() {
-        val first = Session.of(KEY, 1, 2, Cipher.randomBytes(NONCE_BYTES), acceptorNumber, isDialer = true)
+        val first = Session.of(KEY, NodeId(1), NodeId(2), Cipher.randomBytes(NONCE_BYTES), acceptorNumber, isDialer = true)
         assertNull(acceptor.openOrNull(first.seal(text("new"))))
     }
 }

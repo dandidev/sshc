@@ -44,6 +44,10 @@ kotlin {
             getByName("armMain").dependsOn(getByName("nativeMain"))
             getByName("armTest").dependsOn(getByName("nativeTest"))
         }
+        nativeMain.dependencies {
+            implementation(project(":codec"))
+            api(project(":node"))
+        }
         nativeTest.dependencies {
             implementation(kotlin("test"))
         }

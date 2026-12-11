@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.cluster
 
 import io.github.dandidev.sshc.link.NodeLink
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -34,7 +35,7 @@ class NodeConfigTest {
     @Test
     fun `a good file gives the node number the key and the log directory`() {
         val config = assertNotNull(parse(good))
-        assertEquals(1, config.node)
+        assertEquals(NodeId(1), config.node)
         assertContentEquals(key, config.clusterKey)
         assertEquals("raft1", config.logDirectory)
         assertTrue(notes.isEmpty())

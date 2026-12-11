@@ -4,10 +4,11 @@ import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
-import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Nick
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 
 /** Returns the fingerprint of the key of the user called [name]. */
@@ -17,7 +18,7 @@ internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = nam
 internal fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), reservedFirst = '*')) { name }
 
 /** Returns the presence of the user called [name]. */
-internal fun presence(name: String) = Presence(node = 1L, run = 1L, number = name.hashCode().toLong())
+internal fun presence(name: String) = Presence(node = NodeId(1), run = 1L, number = name.hashCode().toLong())
 
 /** What the tests of the club share: a club, the users as a test follows them, and the commands every test applies. */
 abstract class ClubTestBase {

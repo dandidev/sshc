@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.ClientId
@@ -31,7 +32,7 @@ internal class Reception(
     private val floodGuard: FloodGuard,
     private val pickColor: () -> NickColor,
     private val clock: () -> Duration,
-    private val node: Long,
+    private val node: NodeId,
     private val run: Long,
 ) {
     private val butlers = linkedMapOf<Presence, Butler>()

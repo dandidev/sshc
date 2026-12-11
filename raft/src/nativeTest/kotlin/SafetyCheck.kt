@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.node.NodeId
+
 /**
  * Returns the rules of Raft's safety that a run broke, from what was seen of it: that a term has one leader at most
  * ([leaders], as term and node), that the nodes apply the same commands in the same order, so that of any two runs of a

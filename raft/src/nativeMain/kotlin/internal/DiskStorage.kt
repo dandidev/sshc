@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.raft.internal
 
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.DamagedBytes
 import io.github.dandidev.sshc.raft.EntriesToPersist
 import io.github.dandidev.sshc.raft.LogEntry
 import io.github.dandidev.sshc.raft.RaftStorage

@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.link
 
 import io.github.dandidev.sshc.link.internal.TcpNodeLink
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,7 +41,7 @@ public class NodeAddress private constructor(
 }
 
 /** One packet of bytes that the node [from] sent. */
-public class Received(public val from: Long, public val bytes: ByteArray)
+public class Received(public val from: NodeId, public val bytes: ByteArray)
 
 /** The limits and times of a [NodeLink], which a test may make smaller. */
 public data class LinkSettings(
@@ -72,7 +73,7 @@ public interface NodeLink {
      * Queues [bytes] as one packet for [node], which is sent by [flush]; a node that isn't in the cluster gets nothing,
      * and nor does a packet over [MAX_PACKET_BYTES].
      */
-    public fun queue(node: Long, bytes: ByteArray)
+    public fun queue(node: NodeId, bytes: ByteArray)
 
     /** Dials the nodes that are due, and sends what the sockets take of what was queued. */
     public fun flush()
@@ -93,9 +94,9 @@ public interface NodeLink {
          * [note] is told what is worth a line in the log, never a key. [clock] is monotonic.
          */
         public fun startOrNull(
-            self: Long,
+            self: NodeId,
             listenOn: NodeAddress,
-            peers: Map<Long, NodeAddress>,
+            peers: Map<NodeId, NodeAddress>,
             clusterKey: ByteArray,
             clock: () -> Duration,
             settings: LinkSettings = LinkSettings(),

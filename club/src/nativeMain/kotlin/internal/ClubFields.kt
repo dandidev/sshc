@@ -5,6 +5,10 @@ import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 
 // The club's values as bytes, the same in a command and in a snapshot of the club: a presence as its three numbers, a
@@ -15,7 +19,7 @@ private const val MAX_FIELD_BYTES = 64 * 1024
 
 /** Writes [presence]. */
 internal fun ByteWriter.presence(presence: Presence) {
-    long(presence.node)
+    long(presence.node.number)
     long(presence.run)
     long(presence.number)
 }
@@ -36,7 +40,7 @@ internal fun ByteWriter.profile(profile: Profile) {
 }
 
 /** Reads a presence. */
-internal fun ByteReader.presence(): Presence = Presence(long(), long(), long())
+internal fun ByteReader.presence(): Presence = Presence(NodeId(long()), long(), long())
 
 /** Reads a text, strictly, so that bytes that aren't UTF-8 are damage and not a different text. */
 internal fun ByteReader.string(): String =

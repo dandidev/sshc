@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.club.JoinRefusal
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -23,7 +24,7 @@ class ReplicatedClubTest {
     private val seen = mutableMapOf<Pair<Long, Long>, MutableList<ClubEvent>>()
 
     // The presence of the person on node [node], in the run it has now.
-    private fun presence(node: Long) = Presence(node, cluster.run(node), 1)
+    private fun presence(node: Long) = Presence(NodeId(node), cluster.run(node), 1)
 
     private fun join(node: Long, name: String, key: String = name) =
         ClubCommand.Join(presence(node), Fingerprint("SHA256:$key", key), nick(name), NickColor.GREEN)
@@ -35,7 +36,7 @@ class ReplicatedClubTest {
 
     // Takes what node [id]'s club has said for each presence since the last call, and keeps all of it.
     private fun eventsAt(id: Long, of: Long): List<ClubEvent> {
-        cluster.club(id).takeEvents().forEach { (presence, events) -> seen.getOrPut(id to presence.node) { mutableListOf() } += events }
+        cluster.club(id).takeEvents().forEach { (presence, events) -> seen.getOrPut(id to presence.node.number) { mutableListOf() } += events }
         return seen[id to of].orEmpty()
     }
 
@@ -48,13 +49,13 @@ class ReplicatedClubTest {
     @Test
     fun `every node tells the leader it knows and tells it again when another is elected`() {
         val first = startWithLeader()
-        cluster.runUntil("every node tells the leader") { (1L..3L).all { leaderNoteOf(first) in cluster.notes[it].orEmpty() } }
+        cluster.runUntil("every node tells the leader") { (1L..3L).all { leaderNoteOf(NodeId(first)) in cluster.notes[it].orEmpty() } }
         cluster.stop(first)
         cluster.runUntil("a new leader") { cluster.leaderOrNull().let { it != null && it != first } }
         val second = assertNotNull(cluster.leaderOrNull())
         val others = (1L..3L).filter { it != first }
-        cluster.runUntil("the others tell the new leader") { others.all { leaderNoteOf(second) in cluster.notes[it].orEmpty() } }
-        assertEquals(1, cluster.notes.getValue(second).count { it == leaderNoteOf(first) }, "a leader is told once, not every round")
+        cluster.runUntil("the others tell the new leader") { others.all { leaderNoteOf(NodeId(second)) in cluster.notes[it].orEmpty() } }
+        assertEquals(1, cluster.notes.getValue(second).count { it == leaderNoteOf(NodeId(first)) }, "a leader is told once, not every round")
     }
 
     @Test
@@ -290,7 +291,7 @@ class ReplicatedClubTest {
         val leader = startWithLeader()
         val follower = (1L..3L).first { it != leader }
         cluster.club(follower).receive(
-            io.github.dandidev.sshc.link.Received(leader, nodeMessage(NodeMessageKind.COMMAND, io.github.dandidev.sshc.club.encodeCommand(join(leader, "mallory")))),
+            io.github.dandidev.sshc.link.Received(NodeId(leader), nodeMessage(NodeMessageKind.COMMAND, io.github.dandidev.sshc.club.encodeCommand(join(leader, "mallory")))),
         )
         assertTrue(cluster.notes[follower].orEmpty().any { "not the leader" in it })
     }
@@ -305,8 +306,8 @@ class ReplicatedClubTest {
     @Test
     fun `a message of no known kind is dropped and told`() {
         startWithLeader()
-        cluster.club(1).receive(io.github.dandidev.sshc.link.Received(2, byteArrayOf(77, 1, 2)))
-        cluster.club(1).receive(io.github.dandidev.sshc.link.Received(2, ByteArray(0)))
+        cluster.club(1).receive(io.github.dandidev.sshc.link.Received(NodeId(2), byteArrayOf(77, 1, 2)))
+        cluster.club(1).receive(io.github.dandidev.sshc.link.Received(NodeId(2), ByteArray(0)))
         assertEquals(2, cluster.notes[1].orEmpty().count { "no known kind" in it })
     }
 }
@@ -324,7 +325,7 @@ class WaitingCommandsTest {
     fun `commands over the limit drop the oldest and tell`() {
         cluster.startAll()
         val club = cluster.club(2)
-        repeat(3) { club.apply(ClubCommand.Say(Presence(2, cluster.run(2), 1), "line $it")) }
+        repeat(3) { club.apply(ClubCommand.Say(Presence(NodeId(2), cluster.run(2), 1), "line $it")) }
         assertEquals(1, cluster.notes[2].orEmpty().count { "waited for a leader too long" in it })
     }
 
@@ -334,14 +335,14 @@ class WaitingCommandsTest {
         cluster.runUntil("a leader") { cluster.leaderOrNull() != null }
         val leader = checkNotNull(cluster.leaderOrNull())
         val restarting = (1L..3L).first { it != leader }
-        val watcher = Presence(leader, cluster.run(leader), 1)
+        val watcher = Presence(NodeId(leader), cluster.run(leader), 1)
         cluster.club(leader).apply(ClubCommand.Join(watcher, Fingerprint("SHA256:w", "w"), nick("watcher"), NickColor.RED))
-        cluster.club(restarting).apply(ClubCommand.Join(Presence(restarting, cluster.run(restarting), 1), Fingerprint("SHA256:a", "a"), nick("alice"), NickColor.RED))
+        cluster.club(restarting).apply(ClubCommand.Join(Presence(NodeId(restarting), cluster.run(restarting), 1), Fingerprint("SHA256:a", "a"), nick("alice"), NickColor.RED))
         val heard = mutableListOf<ClubEvent>()
         cluster.runUntil("alice is in") { heard += cluster.club(leader).takeEvents()[watcher].orEmpty(); heard.any { it is ClubEvent.Joined } }
         cluster.stop(restarting)
         cluster.start(restarting)
-        repeat(5) { cluster.club(restarting).apply(ClubCommand.Say(Presence(restarting, cluster.run(restarting), 2), "waiting $it")) }
+        repeat(5) { cluster.club(restarting).apply(ClubCommand.Say(Presence(NodeId(restarting), cluster.run(restarting), 2), "waiting $it")) }
         cluster.runUntil("the watcher is told that alice left") { heard += cluster.club(leader).takeEvents()[watcher].orEmpty(); heard.any { it is ClubEvent.Left } }
     }
 }

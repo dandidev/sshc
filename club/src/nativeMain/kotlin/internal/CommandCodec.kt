@@ -4,6 +4,10 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
+import io.github.dandidev.sshc.node.NodeId
 
 /** The version of the bytes a command is written as, the first byte of each; a change of the format is a new one. */
 internal const val COMMAND_FORMAT_VERSION = 2
@@ -54,12 +58,12 @@ internal object CommandCodec {
             }
             is ClubCommand.NodeRestarted -> {
                 out.byte(NODE_RESTARTED)
-                out.long(command.node)
+                out.long(command.node.number)
                 out.long(command.run)
             }
             is ClubCommand.NodeLost -> {
                 out.byte(NODE_LOST)
-                out.long(command.node)
+                out.long(command.node.number)
             }
         }
         return out.toByteArray()
@@ -75,8 +79,8 @@ internal object CommandCodec {
 
     private fun read(reader: ByteReader, reservedFirst: Char): ClubCommand? {
         val kind = reader.byte()
-        if (kind == NODE_RESTARTED) return ClubCommand.NodeRestarted(reader.long(), reader.long())
-        if (kind == NODE_LOST) return ClubCommand.NodeLost(reader.long())
+        if (kind == NODE_RESTARTED) return ClubCommand.NodeRestarted(NodeId(reader.long()), reader.long())
+        if (kind == NODE_LOST) return ClubCommand.NodeLost(NodeId(reader.long()))
         val presence = reader.presence()
         return when (kind) {
             JOIN -> {

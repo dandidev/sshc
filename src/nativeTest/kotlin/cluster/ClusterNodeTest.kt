@@ -2,16 +2,15 @@
 
 package io.github.dandidev.sshc.cluster
 
-import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.findFreePort
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
-import kotlinx.cinterop.ExperimentalForeignApi
-import platform.posix.system
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,6 +20,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.system
 
 private val KEY = ByteArray(32) { it.toByte() }
 private val STEP = 5.milliseconds
@@ -57,7 +58,7 @@ class ClusterNodeTest {
     private fun nick(name: String) = checkNotNull(Nick.ofOrNull(Text.of(name), '*'))
 
     private fun join(node: Long, name: String) =
-        ClubCommand.Join(Presence(node, node * 11, 1), Fingerprint("SHA256:$name", name), nick(name), NickColor.GREEN)
+        ClubCommand.Join(Presence(NodeId(node), node * 11, 1), Fingerprint("SHA256:$name", name), nick(name), NickColor.GREEN)
 
     @Test
     fun `a node that is none of the cluster's members is not started`() {
@@ -68,7 +69,7 @@ class ClusterNodeTest {
     @Test
     fun `a node knows its number and gives a descriptor to wake the reactor on`() {
         val node = assertNotNull(start(1))
-        assertEquals(1, node.node)
+        assertEquals(NodeId(1), node.node)
         assertEquals(1, node.wakeFds.size)
         assertTrue(node.wakeFds.single() >= 0)
     }
@@ -86,7 +87,7 @@ class ClusterNodeTest {
             now += STEP
             first.advance()
             second.advance()
-            heardByAlice += first.club.takeEvents()[Presence(1, 11, 1)].orEmpty()
+            heardByAlice += first.club.takeEvents()[Presence(NodeId(1), 11, 1)].orEmpty()
             second.club.takeEvents()
             platform.posix.usleep(1000u)
         }

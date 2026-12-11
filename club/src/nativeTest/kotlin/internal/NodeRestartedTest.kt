@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.JoinRefusal
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -11,9 +12,9 @@ import kotlin.test.assertTrue
 
 /** A machine that begins a new run: those who came in on its earlier runs have lost their connections, and leave. */
 class NodeRestartedTest : ClubTestBase() {
-    private fun on(node: Long, run: Long, name: String) = Presence(node, run, name.hashCode().toLong())
+    private fun on(node: Long, run: Long, name: String) = Presence(NodeId(node), run, name.hashCode().toLong())
 
-    private fun restarted(node: Long, run: Long) = club.apply(ClubCommand.NodeRestarted(node, run))
+    private fun restarted(node: Long, run: Long) = club.apply(ClubCommand.NodeRestarted(NodeId(node), run))
 
     @Test
     fun `those of an earlier run of the machine leave and the others are told`() {

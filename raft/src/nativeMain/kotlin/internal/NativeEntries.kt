@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.raft.internal
 
+import io.github.dandidev.sshc.codec.DamagedBytes
 import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
 import kotlinx.cinterop.ByteVar
@@ -10,11 +11,11 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.interpretCPointer
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf

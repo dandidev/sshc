@@ -2,6 +2,18 @@
 
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.node.NodeId
+import io.github.dandidev.sshc.raft.internal.readFileOrNull
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -15,17 +27,6 @@ import platform.posix.lseek
 import platform.posix.open
 import platform.posix.read
 import platform.posix.write
-import io.github.dandidev.sshc.raft.internal.readFileOrNull
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 private fun entry(term: Long, text: String, kind: EntryKind = EntryKind.COMMAND) = LogEntry(term, kind, text.encodeToByteArray())
 

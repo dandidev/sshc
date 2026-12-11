@@ -1,7 +1,10 @@
 package io.github.dandidev.sshc.raft.internal
 
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.LogEntry
-import io.github.dandidev.sshc.raft.NodeId
 import io.github.dandidev.sshc.raft.Snapshot
 
 // The bytes of the three files on disk, each starting with its own magic and the version of its format.

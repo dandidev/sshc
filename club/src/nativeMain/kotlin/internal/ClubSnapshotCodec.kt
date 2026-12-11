@@ -4,6 +4,9 @@ import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
 
 /** The version of the bytes a snapshot is written as, its first byte; a change of the format is a new one. */
 internal const val SNAPSHOT_FORMAT_VERSION = 1

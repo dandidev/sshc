@@ -11,10 +11,7 @@ import io.github.dandidev.sshc.link.internal.acceptOrNull
 import io.github.dandidev.sshc.link.internal.closeSocket
 import io.github.dandidev.sshc.link.internal.encodeFrame
 import io.github.dandidev.sshc.link.internal.listenOrNull
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.usePinned
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -27,6 +24,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
 import platform.posix.send
 
 private val LIMIT = 10.seconds
@@ -64,7 +65,7 @@ class NodeLinkTest {
 
     private fun start(self: Long, settings: LinkSettings = QUICK, key: ByteArray = KEY): NodeLink {
         val peers = ports.keys.filter { it != self }.associateWith(::address)
-        val link = assertNotNull(NodeLink.startOrNull(self, address(self), peers, key, clock, settings) { notes += "$self: $it" })
+        val link = assertNotNull(NodeLink.startOrNull(NodeId(self), address(self), peers.mapKeys { NodeId(it.key) }, key, clock, settings) { notes += "$self: $it" })
         links[self] = link
         received[self] = mutableListOf()
         return link
@@ -84,7 +85,7 @@ class NodeLinkTest {
             whileWaiting()
             links.forEach { (self, link) ->
                 link.flush()
-                link.takeReceived().forEach { received.getValue(self) += it.from to it.bytes.decodeToString() }
+                link.takeReceived().forEach { received.getValue(self) += it.from.number to it.bytes.decodeToString() }
             }
             val wait = links.values.minOfOrNull { it.timeUntilDue() } ?: Duration.INFINITE
             waitReadable(links.values.map { it.wakeFd }, minOf(wait, 50.milliseconds))
@@ -99,7 +100,7 @@ class NodeLinkTest {
         val number = Cipher.randomBytes(NONCE_BYTES)
         raw.send(encodeFrame(node.toBytes() + number))
         runUntil("the other end's number and proof came", whileWaiting = { raw.pump() }) { raw.frames.size >= 2 }
-        val session = Session.of(key, node, target, number, raw.frames[0], isDialer = true)
+        val session = Session.of(key, NodeId(node), NodeId(target), number, raw.frames[0], isDialer = true)
         if (key === KEY) assertNotNull(session.openOrNull(raw.frames[1]), "the link's proof was not sealed with the key")
         raw.send(encodeFrame(session.seal(ByteArray(0))))
         return session
@@ -111,8 +112,8 @@ class NodeLinkTest {
     fun `a packet queued for another node arrives from the sender in both directions`() {
         val one = start(1)
         val two = start(2)
-        one.queue(2, packet("to two"))
-        two.queue(1, packet("to one"))
+        one.queue(NodeId(2), packet("to two"))
+        two.queue(NodeId(1), packet("to one"))
         runUntil("both arrived") { receivedBy(2).size == 1 && receivedBy(1).size == 1 }
         assertEquals(listOf(1L to "to two"), receivedBy(2))
         assertEquals(listOf(2L to "to one"), receivedBy(1))
@@ -122,7 +123,7 @@ class NodeLinkTest {
     fun `packets queued before the connection is made arrive in order`() {
         val one = start(1)
         start(2)
-        repeat(100) { one.queue(2, packet("p$it")) }
+        repeat(100) { one.queue(NodeId(2), packet("p$it")) }
         runUntil("all arrived") { receivedBy(2).size == 100 }
         assertEquals((0..<100).map { 1L to "p$it" }, receivedBy(2))
     }
@@ -131,7 +132,7 @@ class NodeLinkTest {
     fun `a packet of nothing arrives`() {
         val one = start(1)
         start(2)
-        one.queue(2, ByteArray(0))
+        one.queue(NodeId(2), ByteArray(0))
         runUntil("it arrived") { receivedBy(2).size == 1 }
         assertEquals(listOf(1L to ""), receivedBy(2))
     }
@@ -140,7 +141,7 @@ class NodeLinkTest {
     fun `three nodes all reach each other`() {
         val nodes = listOf(1L, 2L, 3L)
         nodes.forEach { start(it) }
-        for (from in nodes) for (to in nodes.filter { it != from }) links.getValue(from).queue(to, packet("$from>$to"))
+        for (from in nodes) for (to in nodes.filter { it != from }) links.getValue(from).queue(NodeId(to), packet("$from>$to"))
         runUntil("everyone heard from both others") { nodes.all { receivedBy(it).size == 2 } }
         for (to in nodes) assertEquals(nodes.filter { it != to }.map { "$it>$to" }.toSet(), receivedBy(to).map { it.second }.toSet())
     }
@@ -149,7 +150,7 @@ class NodeLinkTest {
     fun `nodes with different keys never get a link up and nothing arrives`() {
         val one = start(1)
         start(2, key = OTHER_KEY)
-        one.queue(2, packet("secret"))
+        one.queue(NodeId(2), packet("secret"))
         runUntil("a refusal was noted", done = { notes.any { "did not prove" in it } })
         assertTrue(receivedBy(2).isEmpty())
         assertTrue(notes.none { "is up" in it }, notes.toString())
@@ -160,7 +161,7 @@ class NodeLinkTest {
         val two = start(2)
         val raw = raw(2)
         val session = greet(raw, 1, 2)
-        two.queue(1, packet("a secret text"))
+        two.queue(NodeId(1), packet("a secret text"))
         runUntil("the packet came", whileWaiting = { raw.pump() }) { raw.frames.size >= 3 }
         val sealed = raw.frames[2]
         assertFalse(sealed.decodeToString().contains("a secret text"))
@@ -252,7 +253,7 @@ class NodeLinkTest {
         val number = Cipher.randomBytes(NONCE_BYTES)
         raw.send(encodeFrame(1L.toBytes() + number))
         runUntil("the link's answer came", whileWaiting = { raw.pump() }) { raw.frames.size >= 2 }
-        val session = Session.of(KEY, 1, 3, number, raw.frames[0], isDialer = true)
+        val session = Session.of(KEY, NodeId(1), NodeId(3), number, raw.frames[0], isDialer = true)
         raw.send(encodeFrame(session.seal(packet("not a proof"))))
         closes(raw)
         assertTrue(notes.any { "did not prove" in it }, notes.toString())
@@ -300,7 +301,7 @@ class NodeLinkTest {
         val number = Cipher.randomBytes(NONCE_BYTES)
         raw.send(encodeFrame(1L.toBytes() + number))
         runUntil("the link's answer came", whileWaiting = { raw.pump() }) { raw.frames.size >= 2 }
-        val session = Session.of(KEY, 1, 3, number, raw.frames[0], isDialer = true)
+        val session = Session.of(KEY, NodeId(1), NodeId(3), number, raw.frames[0], isDialer = true)
         val text = "x".repeat(GREETING_BYTES * 4)
         raw.send(encodeFrame(session.seal(ByteArray(0))) + encodeFrame(session.seal(packet(text))))
         runUntil("the packet arrived") { receivedBy(3).isNotEmpty() }
@@ -312,7 +313,7 @@ class NodeLinkTest {
         val listener = checkNotNull(listenOrNull(address(2)))
         listeners += listener
         val one = start(1)
-        one.queue(2, packet("hello"))
+        one.queue(NodeId(2), packet("hello"))
         var accepted = -1
         runUntil("the node dialed", whileWaiting = { if (accepted < 0) accepted = acceptOrNull(listener) ?: -1 }) { accepted >= 0 }
         val long = encodeFrame(ByteArray(GREETING_BYTES + 1))
@@ -388,7 +389,7 @@ class NodeLinkTest {
     fun `a node that is dialed and never answers is given up on`() {
         listeners += checkNotNull(listenOrNull(address(2)))
         val one = start(1)
-        one.queue(2, packet("into the void"))
+        one.queue(NodeId(2), packet("into the void"))
         runUntil("the greeting was given up", done = { notes.any { "did not finish the greeting" in it } })
     }
 
@@ -396,11 +397,11 @@ class NodeLinkTest {
     fun `a node that goes and comes back gets what was queued meanwhile`() {
         val one = start(1)
         start(2)
-        one.queue(2, packet("before"))
+        one.queue(NodeId(2), packet("before"))
         runUntil("the first arrived") { receivedBy(2).size == 1 }
         stop(2)
         runUntil("the link was noticed to be down", done = { notes.any { it == "1: the link to node 2 is down" } })
-        one.queue(2, packet("meanwhile"))
+        one.queue(NodeId(2), packet("meanwhile"))
         start(2)
         runUntil("the second arrived") { receivedBy(2).any { it.second == "meanwhile" } }
     }
@@ -408,7 +409,7 @@ class NodeLinkTest {
     @Test
     fun `when a node takes nothing the oldest packets are dropped and the newest kept`() {
         val one = start(1, LinkSettings(reconnectAfter = 50.milliseconds, helloWithin = 1.seconds, maxQueuedBytes = 100))
-        repeat(10) { one.queue(2, packet("packet-${it.toString().padStart(2, '0')}-" + "x".repeat(10))) }
+        repeat(10) { one.queue(NodeId(2), packet("packet-${it.toString().padStart(2, '0')}-" + "x".repeat(10))) }
         one.flush()
         start(2)
         runUntil("the newest arrived") { receivedBy(2).any { it.second.startsWith("packet-09") } }
@@ -422,7 +423,7 @@ class NodeLinkTest {
     @Test
     fun `a packet for a node that isn't in the cluster is dropped`() {
         val one = start(1)
-        one.queue(9, packet("nobody"))
+        one.queue(NodeId(9), packet("nobody"))
         one.flush()
         assertTrue(receivedBy(1).isEmpty())
     }
@@ -431,8 +432,8 @@ class NodeLinkTest {
     fun `a packet that is too long to be sent is dropped`() {
         val one = start(1)
         start(2)
-        one.queue(2, ByteArray(NodeLink.MAX_PACKET_BYTES + 1))
-        one.queue(2, packet("after"))
+        one.queue(NodeId(2), ByteArray(NodeLink.MAX_PACKET_BYTES + 1))
+        one.queue(NodeId(2), packet("after"))
         runUntil("the next arrived") { receivedBy(2).isNotEmpty() }
         assertEquals(listOf(1L to "after"), receivedBy(2))
     }
@@ -440,14 +441,14 @@ class NodeLinkTest {
     @Test
     fun `a link that can't listen is none`() {
         start(1)
-        val second = NodeLink.startOrNull(1, address(1), emptyMap(), KEY, clock) { notes += it }
+        val second = NodeLink.startOrNull(NodeId(1), address(1), emptyMap(), KEY, clock) { notes += it }
         assertNull(second)
         assertTrue(notes.any { "cannot listen" in it })
     }
 
     @Test
     fun `a key of the wrong size is no key`() {
-        assertNull(NodeLink.startOrNull(1, address(1), emptyMap(), ByteArray(5), clock) { notes += it })
+        assertNull(NodeLink.startOrNull(NodeId(1), address(1), emptyMap(), ByteArray(5), clock) { notes += it })
         assertTrue(notes.any { "cluster key" in it })
     }
 
@@ -463,8 +464,8 @@ class NodeLinkTest {
     fun `a link that is up and has nothing to send lets the reactor sleep on both sides`() {
         val one = start(1)
         val two = start(2)
-        one.queue(2, packet("to two"))
-        two.queue(1, packet("to one"))
+        one.queue(NodeId(2), packet("to two"))
+        two.queue(NodeId(1), packet("to one"))
         runUntil("both arrived") { receivedBy(2).size == 1 && receivedBy(1).size == 1 }
         // A round more for each, as the program makes them, so that whatever was left of the exchange is done.
         repeat(QUIET_ROUNDS) {
@@ -486,7 +487,7 @@ class NodeLinkTest {
     fun `no line of the log holds the key`() {
         val one = start(1)
         start(2, key = OTHER_KEY)
-        one.queue(2, packet("x"))
+        one.queue(NodeId(2), packet("x"))
         runUntil("a refusal was noted", done = { notes.any { "did not prove" in it } })
         val keyText = KEY.decodeToString()
         assertTrue(notes.none { keyText in it })

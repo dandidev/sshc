@@ -44,6 +44,7 @@ kotlin {
             defaultSourceSet.dependencies {
                 implementation(project(":raft"))
                 implementation(project(":link"))
+                implementation(project(":node"))
             }
         }
         compilations.getByName("test").associateWith(clusterCompilation)
@@ -84,6 +85,7 @@ kotlin {
                 defaultSourceSet.dependencies {
                     implementation(project(":raft"))
                     implementation(project(":link"))
+                    implementation(project(":node"))
                 }
                 cinterops {
                     val shutdownsignal by creating {
@@ -114,6 +116,7 @@ kotlin {
         if (arm64) getByName("armMain").dependsOn(getByName("nativeMain"))
         nativeMain.dependencies {
             implementation(project(":club"))
+            implementation(project(":node"))
             implementation(project(":screen"))
             implementation(project(":text"))
             implementation(project(":ssh"))
@@ -124,6 +127,7 @@ kotlin {
             implementation(kotlin("test"))
             implementation(project(":raft"))
             implementation(project(":link"))
+            implementation(project(":node"))
         }
     }
 }
@@ -217,13 +221,13 @@ tasks.register("checkModuleBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", "checkTest", "checkModuleBoundary")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", ":codec:allTests", ":node:allTests", "checkTest", "checkModuleBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", ":codec:allTests", ":node:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

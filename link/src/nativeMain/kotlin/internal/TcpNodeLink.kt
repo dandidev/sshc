@@ -4,6 +4,7 @@ import io.github.dandidev.sshc.link.LinkSettings
 import io.github.dandidev.sshc.link.NodeAddress
 import io.github.dandidev.sshc.link.NodeLink
 import io.github.dandidev.sshc.link.Received
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.time.Duration
 
 private const val ACCEPTS_PER_CALL = 16
@@ -27,8 +28,8 @@ private class Stranger(val fd: Int, val since: Duration) {
  * place of the old connection of that node. Reactor thread only.
  */
 internal class TcpNodeLink(
-    private val self: Long,
-    peerAddresses: Map<Long, NodeAddress>,
+    private val self: NodeId,
+    peerAddresses: Map<NodeId, NodeAddress>,
     private val clusterKey: ByteArray,
     private val clock: () -> Duration,
     private val settings: LinkSettings,
@@ -56,7 +57,7 @@ internal class TcpNodeLink(
         return true
     }
 
-    override fun queue(node: Long, bytes: ByteArray) {
+    override fun queue(node: NodeId, bytes: ByteArray) {
         val peer = peers[node] ?: return
         if (bytes.size > MAX_PACKET_BYTES) {
             note("a packet for node $node is too long to send, and is dropped")
@@ -186,7 +187,7 @@ internal class TcpNodeLink(
     // Answers the [greeting] of [stranger] if it says it is a node that dials this one; returns false, the stranger
     // closed, if not, or if the socket doesn't take the answer at once.
     private fun greet(stranger: Stranger, greeting: ByteArray): Boolean {
-        val node = if (greeting.size == GREETING_BYTES) greeting.copyOf(NODE_NUMBER_BYTES).toNodeNumber() else null
+        val node = if (greeting.size == GREETING_BYTES) greeting.copyOf(NODE_NUMBER_BYTES).toNodeId() else null
         val peer = node?.let { peers[it] }
         if (node == null || peer == null || node >= self) {
             dropStranger(stranger, "a connection that said it was ${node ?: "no node"}, which doesn't dial this node")
@@ -215,7 +216,7 @@ internal class TcpNodeLink(
                 return
             }
             val ownNumber = Cipher.randomBytes(NONCE_BYTES)
-            peer.sendNumber(ownNumber, encodeFrame(self.toNodeBytes() + ownNumber), now)
+            peer.sendNumber(ownNumber, encodeFrame(self.number.toNodeBytes() + ownNumber), now)
             return
         }
         if (!ready.isReadable && !ready.hasFailed) return
@@ -293,5 +294,5 @@ internal class TcpNodeLink(
             .forEach { lose(it, "did not finish the greeting in time: closed the link to") }
     }
 
-    private fun ByteArray.toNodeNumber() = foldIndexed(0L) { i, acc, byte -> acc or ((byte.toLong() and 0xff) shl (i * 8)) }
+    private fun ByteArray.toNodeId() = NodeId(foldIndexed(0L) { i, acc, byte -> acc or ((byte.toLong() and 0xff) shl (i * 8)) })
 }

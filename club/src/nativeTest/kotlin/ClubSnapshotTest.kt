@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.club
 
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -12,7 +13,7 @@ private const val RESERVED = '*'
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), RESERVED))
 
-private fun presence(node: Long, number: Long) = Presence(node, run = 7, number)
+private fun presence(node: Long, number: Long) = Presence(NodeId(node), run = 7, number)
 
 private fun join(node: Long, number: Long, name: String, color: NickColor = NickColor.GREEN) =
     ClubCommand.Join(presence(node, number), Fingerprint("SHA256:$name", name), nick(name), color)
@@ -39,7 +40,7 @@ class ClubSnapshotTest {
         join(3, 5, "alice", NickColor.PINK),
         ClubCommand.Say(presence(2, 2), "still here"),
         ClubCommand.ChangeNick(presence(1, 1), nick("bobby")),
-        ClubCommand.NodeLost(3),
+        ClubCommand.NodeLost(NodeId(3)),
         ClubCommand.LeaveClub(presence(1, 1)),
     )
 
@@ -52,6 +53,20 @@ class ClubSnapshotTest {
             copy.apply(command)
             assertEquals(original.takeEvents(), copy.takeEvents(), "after $command")
         }
+    }
+
+    @Test
+    fun `a snapshot's bytes are the ones the files on disk hold`() {
+        val club = Club().apply {
+            apply(join(1, 2, "alice"))
+            apply(ClubCommand.Say(presence(1, 2), "hi"))
+        }
+        assertEquals(
+            "0101000000000000000100000000000000070000000000000002000000000000000c0000005348413235363a61" +
+                "6c69636505000000616c69636505000000616c69636505000000677265656e010000000000000005000000616c" +
+                "69636505000000677265656e020000006869",
+            club.snapshot().toHexString(),
+        )
     }
 
     @Test

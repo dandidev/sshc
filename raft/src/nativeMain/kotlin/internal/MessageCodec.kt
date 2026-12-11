@@ -2,10 +2,14 @@
 
 package io.github.dandidev.sshc.raft.internal
 
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.LogEntry
-import io.github.dandidev.sshc.raft.NodeId
-import kotlinx.cinterop.CPointer
+import io.github.dandidev.sshc.raft.Snapshot
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -20,7 +24,6 @@ import libraft.RAFT_REQUEST_VOTE
 import libraft.RAFT_REQUEST_VOTE_RESULT
 import libraft.RAFT_TIMEOUT_NOW
 import libraft.raft_free
-import io.github.dandidev.sshc.raft.Snapshot
 import libraft.raft_message
 import platform.posix.memset
 

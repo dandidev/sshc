@@ -7,6 +7,7 @@ import io.github.dandidev.sshc.club.JoinRefusal
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -30,7 +31,7 @@ class ReplicatedSnapshotTest {
         return assertNotNull(cluster.leaderOrNull())
     }
 
-    private fun presence(node: Long, number: Long) = Presence(node, cluster.run(node), number)
+    private fun presence(node: Long, number: Long) = Presence(NodeId(node), cluster.run(node), number)
 
     private fun join(presence: Presence, name: String, key: String = name) = ClubCommand.Join(
         presence, Fingerprint("SHA256:$key", key), checkNotNull(Nick.ofOrNull(Text.of(name), '*')), NickColor.GREEN,

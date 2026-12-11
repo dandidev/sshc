@@ -6,6 +6,7 @@ import io.github.dandidev.sshc.FakeSshServer
 import io.github.dandidev.sshc.NODE
 import io.github.dandidev.sshc.RUN
 import io.github.dandidev.sshc.club.ClubCommand
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.takeLogged
 import kotlin.test.BeforeTest
@@ -39,7 +40,7 @@ class NodeLostVisitTest {
         house.deliver()
     }
 
-    private fun lost(node: Long) {
+    private fun lost(node: NodeId) {
         club.apply(ClubCommand.NodeLost(node))
         answer()
     }
@@ -69,7 +70,7 @@ class NodeLostVisitTest {
     @Test
     fun `another node lost changes nothing here`() {
         val alice = joined("alice")
-        lost(NODE + 1)
+        lost(NodeId(NODE.number + 1))
         assertFalse(alice.isClosed)
         assertEquals("", alice.takeSentText())
     }
