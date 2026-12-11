@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.raft
 
-import io.github.dandidev.sshc.raft.internal.ByteWriter
+import io.github.dandidev.sshc.codec.ByteWriter
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

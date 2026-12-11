@@ -217,13 +217,13 @@ tasks.register("checkModuleBoundary") {
 tasks.register("quickCheck") {
     group = "verification"
     description = "Compile and unit tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", "checkTest", "checkModuleBoundary")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", ":codec:allTests", "checkTest", "checkModuleBoundary")
 }
 
 tasks.register("fullCheck") {
     group = "verification"
     description = "Compile, unit, functional and screen tests."
-    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
+    dependsOn("assemble", "allTests", ":text:allTests", ":terminal:allTests", ":club:allTests", ":screen:allTests", ":ssh:allTests", ":log:allTests", ":raft:allTests", ":link:allTests", ":codec:allTests", "checkTest", "checkModuleBoundary", "functionalTest", "screenTest")
 }
 
 // Once per clone: git never runs hooks that came with a clone until they are turned on.

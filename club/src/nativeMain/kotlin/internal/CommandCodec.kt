@@ -4,6 +4,9 @@ import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
 
 /** The version of the bytes a command is written as, the first byte of each; a change of the format is a new one. */
 internal const val COMMAND_FORMAT_VERSION = 2

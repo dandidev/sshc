@@ -5,6 +5,9 @@ import io.github.dandidev.sshc.club.Nick
 import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.club.Profile
+import io.github.dandidev.sshc.codec.ByteReader
+import io.github.dandidev.sshc.codec.ByteWriter
+import io.github.dandidev.sshc.codec.DamagedBytes
 import io.github.dandidev.sshc.text.Text
 
 // The club's values as bytes, the same in a command and in a snapshot of the club: a presence as its three numbers, a

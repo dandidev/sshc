@@ -55,6 +55,20 @@ class ClubSnapshotTest {
     }
 
     @Test
+    fun `a snapshot's bytes are the ones the files on disk hold`() {
+        val club = Club().apply {
+            apply(join(1, 2, "alice"))
+            apply(ClubCommand.Say(presence(1, 2), "hi"))
+        }
+        assertEquals(
+            "0101000000000000000100000000000000070000000000000002000000000000000c0000005348413235363a61" +
+                "6c69636505000000616c69636505000000616c69636505000000677265656e010000000000000005000000616c" +
+                "69636505000000677265656e020000006869",
+            club.snapshot().toHexString(),
+        )
+    }
+
+    @Test
     fun `a club made from a snapshot has nothing waiting and tells nobody anything`() {
         assertTrue(restored(busyClub()).takeEvents().isEmpty())
     }

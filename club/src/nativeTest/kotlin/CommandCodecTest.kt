@@ -1,6 +1,6 @@
 package io.github.dandidev.sshc.club
 
-import io.github.dandidev.sshc.club.internal.ByteWriter
+import io.github.dandidev.sshc.codec.ByteWriter
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -52,6 +52,16 @@ class CommandCodecTest {
     @Test
     fun `every kind of command is read back as it was written`() {
         for (command in everyKind) assertEquals(command, decode(encodeCommand(command)), command.toString())
+    }
+
+    @Test
+    fun `a command's bytes are the ones the logs on disk hold`() {
+        val bytes = encodeCommand(ClubCommand.Join(PRESENCE, FINGERPRINT, nick("alice"), NickColor.BLUE))
+        assertEquals(
+            "020108070605040302011817161514131211fbffffffffffffff0d0000005348413235363a6162636465660600" +
+                "000061626364656605000000616c69636504000000626c7565",
+            bytes.toHexString(),
+        )
     }
 
     @Test

@@ -2,6 +2,7 @@
 
 package io.github.dandidev.sshc.raft.internal
 
+import io.github.dandidev.sshc.codec.DamagedBytes
 import io.github.dandidev.sshc.raft.EntriesToPersist
 import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
@@ -15,12 +16,15 @@ import io.github.dandidev.sshc.raft.Snapshot
 import io.github.dandidev.sshc.raft.SnapshotToWrite
 import io.github.dandidev.sshc.raft.StorageException
 import io.github.dandidev.sshc.raft.TermAndVote
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.pointed
@@ -29,14 +33,11 @@ import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
-import kotlinx.cinterop.get
 import kotlinx.cinterop.value
 import libraft.RAFT_PERSISTED_ENTRIES
 import libraft.RAFT_PERSISTED_SNAPSHOT
-import libraft.RAFT_SNAPSHOT
-import libraft.RAFT_UPDATE_SNAPSHOT
-import libraft.raft_snapshot_metadata
 import libraft.RAFT_RECEIVE
+import libraft.RAFT_SNAPSHOT
 import libraft.RAFT_START
 import libraft.RAFT_SUBMIT
 import libraft.RAFT_TIMEOUT
@@ -44,6 +45,7 @@ import libraft.RAFT_UPDATE_COMMIT_INDEX
 import libraft.RAFT_UPDATE_CURRENT_TERM
 import libraft.RAFT_UPDATE_ENTRIES
 import libraft.RAFT_UPDATE_MESSAGES
+import libraft.RAFT_UPDATE_SNAPSHOT
 import libraft.RAFT_UPDATE_TIMEOUT
 import libraft.RAFT_UPDATE_VOTED_FOR
 import libraft.RAFT_VOTER
@@ -58,17 +60,16 @@ import libraft.raft_current_term
 import libraft.raft_event
 import libraft.raft_free
 import libraft.raft_init
-import libraft.raft_set_heartbeat_timeout
 import libraft.raft_leader
 import libraft.raft_seed
+import libraft.raft_set_heartbeat_timeout
+import libraft.raft_snapshot_metadata
 import libraft.raft_state
 import libraft.raft_step
 import libraft.raft_timeout
 import libraft.raft_update
 import libraft.raft_voted_for
 import platform.posix.memset
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 private const val FIRST_TERM = 1L
 
