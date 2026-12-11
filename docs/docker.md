@@ -73,4 +73,4 @@ with `log-dir=/data/raft1` and `key-file=/config/key` in the node config. A node
 
 - `Dockerfile.arm64`: the stage that makes the libraries (`libssh` and `libraft` from their sources at the versions the program was tested with), and the stage that makes an image.
 - The `arm64` Gradle property adds the `linuxArm64` target to every module; without it the build is for this machine only, and needs no arm64 library.
-- Checked by running the images on an emulated arm64 (SSH login in, a node's start), not yet on a real Pi.
+- Checked by running the images on an emulated arm64 (SSH login in, a node's start); `sshclub-standalone` also on a real Pi under Compose (a login from the local network). The firewall rules and a node are not tried on a Pi.
