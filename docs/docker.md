@@ -9,9 +9,56 @@ An image holds only the program and the libraries it loads (`FROM scratch`: no s
 ```sh
 docker load < sshclub-standalone.tar.gz
 ssh-keygen -t ed25519 -N '' -f hostkey
+sudo chown 65534 hostkey
 docker run -d --restart unless-stopped -p 2222:2222 -v "$PWD/hostkey:/hostkey:ro" \
   sshclub-standalone:arm64 2222 /hostkey
 ```
+
+`ssh-keygen` makes the host key readable by its owner only, so it must belong to the user 65534 the program runs as; a node's `key-file` too.
+
+### With Compose
+
+For a server that anyone may reach, next to other services:
+
+```yaml
+services:
+  sshc:
+    image: sshclub-standalone:arm64
+    command: ["2222", "/hostkey"]
+    ports:
+      - "0.0.0.0:2222:2222"
+    volumes:
+      - ./hostkey:/hostkey:ro
+    networks: [sshc]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  sshc:
+```
+
+- Its own network keeps it apart from the containers of the other services; list no other service in it. It can still reach the Internet, and what the Pi itself serves on all its addresses.
+- The port is published on IPv4 only: over IPv6 Docker would pass the connections on itself, and the server would see one address for all of them.
+- Docker's `json-file` log grows without a limit unless it is given one; `docker compose logs sshc` reads it.
+- The server doesn't limit connections per IP address; the firewall does, see below.
+
+#### Firewall
+
+At most 16 open connections from one address, and 20 new ones at once, then one every 5 seconds, as in [nftables.md](nftables.md). A connection to a published port is forwarded to the container, so the rules go into `DOCKER-USER`, the chain Docker keeps for its user's rules; rules in `INPUT` don't limit it.
+
+```sh
+sudo iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctstate NEW -m conntrack --ctstate DNAT --ctorigdstport 2222 \
+  -m hashlimit --hashlimit-name sshc --hashlimit-mode srcip --hashlimit-above 12/minute --hashlimit-burst 20 -j DROP
+sudo iptables -I DOCKER-USER 2 -p tcp -m conntrack --ctstate NEW -m conntrack --ctstate DNAT --ctorigdstport 2222 \
+  -m connlimit --connlimit-above 16 --connlimit-mask 32 -j REJECT --reject-with tcp-reset
+sudo iptables -L DOCKER-USER -n -v
+```
+
+The same commands with `-D DOCKER-USER` and without the number remove them. They are gone after a restart of the machine unless they are kept the way the machine keeps its other firewall rules.
 
 The arguments after the image name are those of the program (`docs/parameters.md`). A node also needs its two config files and a folder for its Raft log that the user 65534 may write:
 
