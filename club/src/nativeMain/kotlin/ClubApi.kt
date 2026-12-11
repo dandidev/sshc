@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.club
 
 import io.github.dandidev.sshc.club.internal.CommandCodec
 import io.github.dandidev.sshc.club.internal.LocalClub
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 
 // The API of the module `club`: the only file that declares anything public. Changes go in as [ClubCommand]s to a
@@ -65,7 +66,7 @@ public fun decodeCommandOrNull(bytes: ByteArray, reservedFirst: Char): ClubComma
  * it: so that no two nodes, nor a node that has restarted, name two stays alike, and everyone who was on a machine, or
  * on one of its earlier runs, can be told from the presence.
  */
-public data class Presence(public val node: Long, public val run: Long, public val number: Long)
+public data class Presence(public val node: NodeId, public val run: Long, public val number: Long)
 
 /**
  * The fingerprint of a user's key, [text], which names the user in the club: one key is one person, and [short] is the
@@ -89,13 +90,13 @@ public sealed interface ClubCommand {
      * The machine [node] has begun its run [run]: everyone who came in on an earlier run of it has lost their
      * connection with the old run, and leaves. Whoever came in on another machine, or on this run, stays.
      */
-    public data class NodeRestarted(val node: Long, val run: Long) : ClubCommand
+    public data class NodeRestarted(val node: NodeId, val run: Long) : ClubCommand
 
     /**
      * The machine [node] has been silent for so long that the cluster takes it for gone: everyone on it, on any run,
      * leaves, and each is told with [ClubEvent.Removed], so that the machine, if it still runs, lets them go too.
      */
-    public data class NodeLost(val node: Long) : ClubCommand
+    public data class NodeLost(val node: NodeId) : ClubCommand
 
     /** A person with the key [fingerprint] asks to come in as [wantedNick] with the color [color]; see [ClubEvent.Welcome] and [ClubEvent.JoinRefused]. */
     public data class Join(

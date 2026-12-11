@@ -3,10 +3,10 @@
 package io.github.dandidev.sshc.raft.internal
 
 import io.github.dandidev.sshc.codec.DamagedBytes
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.EntriesToPersist
 import io.github.dandidev.sshc.raft.EntryKind
 import io.github.dandidev.sshc.raft.LogEntry
-import io.github.dandidev.sshc.raft.NodeId
 import io.github.dandidev.sshc.raft.Outgoing
 import io.github.dandidev.sshc.raft.RaftEvent
 import io.github.dandidev.sshc.raft.RaftNode

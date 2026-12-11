@@ -1,5 +1,7 @@
 package io.github.dandidev.sshc.link.internal
 
+import io.github.dandidev.sshc.node.NodeId
+
 private const val CONTEXT = "sshc-link-v1"
 private const val FROM_DIALER = 'D'.code.toByte()
 private const val FROM_ACCEPTOR = 'A'.code.toByte()
@@ -36,10 +38,10 @@ internal class Session private constructor(private val sendKey: ByteArray, priva
          * Returns the session of the connection that node [dialer] made to node [acceptor], each having drawn its
          * number, as seen from the dialer if [isDialer], else from the acceptor.
          */
-        fun of(clusterKey: ByteArray, dialer: Long, acceptor: Long, dialerNonce: ByteArray, acceptorNonce: ByteArray, isDialer: Boolean): Session {
+        fun of(clusterKey: ByteArray, dialer: NodeId, acceptor: NodeId, dialerNonce: ByteArray, acceptorNonce: ByteArray, isDialer: Boolean): Session {
             fun key(direction: Byte) = Cipher.deriveKey(
                 clusterKey,
-                CONTEXT.encodeToByteArray() + direction + dialer.toNodeBytes() + acceptor.toNodeBytes() + dialerNonce + acceptorNonce,
+                CONTEXT.encodeToByteArray() + direction + dialer.number.toNodeBytes() + acceptor.number.toNodeBytes() + dialerNonce + acceptorNonce,
             )
             val fromDialer = key(FROM_DIALER)
             val fromAcceptor = key(FROM_ACCEPTOR)

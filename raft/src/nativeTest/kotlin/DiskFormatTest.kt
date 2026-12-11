@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.internal.encodeRecord
 import io.github.dandidev.sshc.raft.internal.encodeSnapshot
 import io.github.dandidev.sshc.raft.internal.encodeState

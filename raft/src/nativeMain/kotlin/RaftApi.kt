@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.raft
 
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.internal.DiskStorage
 import io.github.dandidev.sshc.raft.internal.LibRaftNode
 import kotlin.time.Duration
@@ -9,9 +10,6 @@ import kotlin.time.Duration.Companion.seconds
 // The API of the module `raft`: the only file that declares anything public. A [RaftNode] is given [RaftEvent]s and
 // answers each with a [RaftUpdate]: what the caller is to write, send and apply. Nothing here is libraft's, and the
 // module writes no disk and uses no network.
-
-/** The name of a node in the cluster, a number above 0, the same on every node. */
-public value class NodeId(public val number: Long)
 
 /** What a [LogEntry] is for. */
 public enum class EntryKind {

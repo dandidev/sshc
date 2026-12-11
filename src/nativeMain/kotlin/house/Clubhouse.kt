@@ -2,6 +2,7 @@ package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.ssh.ConnectionEvent
 import io.github.dandidev.sshc.ssh.SshServer
@@ -18,7 +19,7 @@ internal class Clubhouse(
     club: Club,
     floodGuard: FloodGuard,
     clock: () -> Duration,
-    node: Long,
+    node: NodeId,
     run: Long,
     pickColor: () -> NickColor = { NickColor.entries.random() },
 ) {

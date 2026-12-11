@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.house
 
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshServer
@@ -10,7 +11,7 @@ import io.github.dandidev.sshc.ssh.SshServer
 private const val EXIT_STATUS_REFUSED = 1
 
 /** Returns the presence in the club that the connection of [this] stays as, on the machine [node], in its run [run]. */
-internal fun ClientId.presence(node: Long, run: Long): Presence = Presence(node, run, number)
+internal fun ClientId.presence(node: NodeId, run: Long): Presence = Presence(node, run, number)
 
 /** Returns what a screen of [client] writes to: the text goes out over this server. */
 internal fun SshServer.outputTo(client: ClientId): (String) -> Unit = { send(client, it.encodeToByteArray()) }

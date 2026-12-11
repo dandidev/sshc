@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.cluster
 
 import io.github.dandidev.sshc.link.NodeLink
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 
 private const val LABEL = "node config"
@@ -16,7 +17,7 @@ private val SNAPSHOT_KEEP_RANGE = 1L..1_000_000L
  * [ClusterConfig].
  */
 internal class NodeConfig private constructor(
-    val node: Long,
+    val node: NodeId,
     val clusterKey: ByteArray,
     val logDirectory: String,
     val snapshotEvery: Long,
@@ -32,7 +33,7 @@ internal class NodeConfig private constructor(
          */
         fun parseOrNull(text: String, readFile: (String) -> ByteArray?, note: (String) -> Unit): NodeConfig? {
             val lines = ConfigLines.parseOrNull(text, LABEL, note) ?: return null
-            val node = lines.take("node")?.let(ConfigLines::numberOrNull)?.takeIf { it > 0 } ?: return lines.fail("node must be a number above 0")
+            val node = lines.take("node")?.let(ConfigLines::numberOrNull)?.takeIf { it > 0 }?.let(::NodeId) ?: return lines.fail("node must be a number above 0")
             val keyFile = lines.take("key-file") ?: return lines.fail("key-file is missing")
             val logDirectory = lines.take("log-dir") ?: return lines.fail("log-dir is missing")
             val snapshotEvery = lines.take("snapshot-every")

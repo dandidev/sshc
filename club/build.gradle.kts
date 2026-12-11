@@ -26,6 +26,7 @@ kotlin {
         nativeMain.dependencies {
             // The nick a person wants crosses this module's contract, so whoever uses it sees it.
             api(project(":text"))
+            api(project(":node"))
             implementation(project(":codec"))
         }
         nativeTest.dependencies {

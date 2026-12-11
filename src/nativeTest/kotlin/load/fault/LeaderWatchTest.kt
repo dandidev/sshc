@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.load.fault
 
 import io.github.dandidev.sshc.cluster.leaderNoteOf
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,7 +13,7 @@ class LeaderWatchTest {
     private val all = setOf(1, 2, 3)
 
     // A line of node [node]'s log as the program writes it, the note among the other columns.
-    private fun tell(node: Int, leader: Int) = watch.see(node, "2026-12-07T10:00:00Z\tINFO\tcluster\t${leaderNoteOf(leader.toLong())}")
+    private fun tell(node: Int, leader: Int) = watch.see(node, "2026-12-07T10:00:00Z\tINFO\tcluster\t${leaderNoteOf(NodeId(leader.toLong()))}")
 
     @Test
     fun `a node is the leader once more than half of all the nodes name it`() {

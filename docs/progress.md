@@ -12,6 +12,7 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 - **LICENSE**
 
 ### Later
+- **A type for a node's name:** `NodeId` in the module `node`, in place of a bare number in `club`, `link` and the program.
 - **One byte writer and reader:** the module `codec`, used by `club` for commands and snapshots and by `raft` for its files and messages, in place of a copy in each; tests pin the bytes, which did not change.
 - **Design review fixes:** a command's way to the leader decided in one place, config errors naming the ranges themselves, and three things written twice written once; nothing a person or an operator sees changes. Left out: a type for the node number outside `raft`, a shared module for the byte writer and reader, splitting `ReplicatedClub`.
 - **Images for a Raspberry Pi 3:** built (`scripts/arm64-images.sh`, `Dockerfile.arm64`, [docker.md](docker.md)) and tried on an emulated arm64; to try on a real Pi 3. Left out: a compose file for three nodes, a check script, a smaller or a multi-arch image.

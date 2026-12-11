@@ -3,9 +3,9 @@ package io.github.dandidev.sshc.cluster
 import io.github.dandidev.sshc.ClubBase
 import io.github.dandidev.sshc.StopRequest
 import io.github.dandidev.sshc.club.Club
-import io.github.dandidev.sshc.log.Log
 import io.github.dandidev.sshc.link.NodeLink
-import io.github.dandidev.sshc.raft.NodeId
+import io.github.dandidev.sshc.log.Log
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
 import io.github.dandidev.sshc.raft.StorageException
@@ -18,7 +18,7 @@ import kotlin.time.Duration
  * reactor, which then owns it.
  */
 internal class ClusterNode private constructor(
-    override val node: Long,
+    override val node: NodeId,
     private val replicated: ReplicatedClub,
 ) : ClubBase {
     override val club: Club get() = replicated
@@ -62,8 +62,8 @@ internal class ClusterNode private constructor(
                 node = config.node,
                 run = run,
                 raft = RaftNode.create(
-                    NodeId(config.node),
-                    cluster.members.keys.sorted().map(::NodeId),
+                    config.node,
+                    cluster.members.keys.sorted(),
                     seed = run.toInt(),
                     heartbeat = cluster.heartbeat,
                     snapshotEvery = config.snapshotEvery,

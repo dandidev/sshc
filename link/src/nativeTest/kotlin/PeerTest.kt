@@ -1,13 +1,14 @@
 package io.github.dandidev.sshc.link
 
 import io.github.dandidev.sshc.link.internal.Peer
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The queue of a node that the link knows, and when it tells that it drops. */
 class PeerTest {
-    private val peer = Peer(2, checkNotNull(NodeAddress.ofOrNull("127.0.0.1:7002")), dials = true)
+    private val peer = Peer(NodeId(2), checkNotNull(NodeAddress.ofOrNull("127.0.0.1:7002")), dials = true)
 
     @Test
     fun `a queue within its limit drops nothing`() {

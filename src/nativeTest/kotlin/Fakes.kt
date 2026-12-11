@@ -4,21 +4,22 @@ import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Fingerprint
+import io.github.dandidev.sshc.club.NickColor
 import io.github.dandidev.sshc.club.Presence
 import io.github.dandidev.sshc.command.nickOrNull
-import io.github.dandidev.sshc.text.Text
-import io.github.dandidev.sshc.house.Mailroom
 import io.github.dandidev.sshc.house.Badge
 import io.github.dandidev.sshc.house.Butler
+import io.github.dandidev.sshc.house.Mailroom
 import io.github.dandidev.sshc.house.WaitingLines
-import kotlin.time.Duration
 import io.github.dandidev.sshc.house.outputTo
-import io.github.dandidev.sshc.club.NickColor
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.protection.FloodGuard
 import io.github.dandidev.sshc.screen.Screen
 import io.github.dandidev.sshc.ssh.ClientId
 import io.github.dandidev.sshc.ssh.SshServer
+import io.github.dandidev.sshc.text.Text
 import io.github.dandidev.sshc.visitlog.VisitLog
+import kotlin.time.Duration
 
 /** A real club that notes what it is given, and gives its events one person at a time, as a test follows one visit at a time. */
 internal class RecordingClub(private val club: Club = Club()) : Club by club {
@@ -85,14 +86,14 @@ internal fun fingerprint(name: String) = Fingerprint("SHA256:$name", short = nam
 internal fun presence(name: String) = Presence(NODE, RUN, name.hashCode().toLong())
 
 /** The node a test's house is, where one is enough. */
-internal const val NODE = 1L
+internal val NODE = NodeId(1)
 
 /** The run of the program that the tests' houses are in. */
 internal const val RUN = 1L
 
 /** A club base that says what it is called to, and does what a test gives it for each [advance]. */
 internal class FakeCluster(override val club: Club = Club()) : ClubBase {
-    override val node: Long = NODE
+    override val node: NodeId = NODE
     override val wakeFds: List<Int> = emptyList()
 
     /** The stop the cluster asks for, or null. */

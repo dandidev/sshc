@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.link.internal
 
 import io.github.dandidev.sshc.link.NodeAddress
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.time.Duration
 
 /** How far a connection is: it is made, the ends exchange numbers, prove the key, and then carry packets. */
@@ -26,7 +27,7 @@ internal enum class Phase {
  * wait to go to it, and its connection if there is one, which goes from phase to phase only by its own methods. The
  * packets stay when a connection is lost, as the next one sends them. Reactor thread only.
  */
-internal class Peer(val node: Long, val address: NodeAddress, val dials: Boolean) {
+internal class Peer(val node: NodeId, val address: NodeAddress, val dials: Boolean) {
     /** The socket of the connection, or null if there is none. */
     var fd: Int? = null
         private set

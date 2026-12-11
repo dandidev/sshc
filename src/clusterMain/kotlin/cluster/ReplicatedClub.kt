@@ -8,7 +8,7 @@ import io.github.dandidev.sshc.club.decodeCommandOrNull
 import io.github.dandidev.sshc.club.encodeCommand
 import io.github.dandidev.sshc.link.NodeLink
 import io.github.dandidev.sshc.link.Received
-import io.github.dandidev.sshc.raft.NodeId
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftEvent
 import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
@@ -30,7 +30,7 @@ private const val MAX_WAITING_COMMANDS = 1024
  * the leader, takes the place of the club inside. Reactor thread only.
  */
 internal class ReplicatedClub(
-    private val node: Long,
+    private val node: NodeId,
     private val run: Long,
     private val raft: RaftNode,
     private val storage: RaftStorage,
@@ -123,7 +123,7 @@ internal class ReplicatedClub(
         val (kind, bytes) = readNodeMessage(received.bytes) ?: return note("dropped a message of node ${received.from} that is of no known kind")
         silenceWatch.heard(received.from)
         when (kind) {
-            NodeMessageKind.RAFT -> handle(raft.step(RaftEvent.Received(clock(), NodeId(received.from), bytes)))
+            NodeMessageKind.RAFT -> handle(raft.step(RaftEvent.Received(clock(), received.from, bytes)))
             NodeMessageKind.COMMAND ->
                 if (raft.isLeader) route(bytes) else note("dropped a command that node ${received.from} passed to this node, which is not the leader")
         }
@@ -133,7 +133,7 @@ internal class ReplicatedClub(
         val leader = raft.leader ?: return
         if (leader == toldLeader) return
         toldLeader = leader
-        note(leaderNoteOf(leader.number))
+        note(leaderNoteOf(leader))
     }
 
     // Returns false if the node is not the leader after all, which it finds out only by trying.
@@ -153,7 +153,7 @@ internal class ReplicatedClub(
         return when {
             raft.isLeader -> submit(bytes)
             leader != null -> {
-                link.queue(leader.number, nodeMessage(NodeMessageKind.COMMAND, bytes))
+                link.queue(leader, nodeMessage(NodeMessageKind.COMMAND, bytes))
                 true
             }
             else -> false
@@ -188,7 +188,7 @@ internal class ReplicatedClub(
         update.snapshotToPersist?.let(storage::writeSnapshot)
         update.snapshotToInstall?.let(storage::writeSnapshot)
         storage.write(update.termAndVote, update.entries)
-        for (message in update.messages) link.queue(message.to.number, nodeMessage(NodeMessageKind.RAFT, message.bytes))
+        for (message in update.messages) link.queue(message.to, nodeMessage(NodeMessageKind.RAFT, message.bytes))
         update.committed.forEach(::applyCommitted)
         update.nextTimeoutAt?.let { timeoutAt = it }
         update.entries?.let { handle(raft.step(RaftEvent.Persisted(clock(), it.firstIndex + it.entries.size - 1))) }
@@ -213,4 +213,4 @@ internal class ReplicatedClub(
 internal const val LEADER_NOTE = "the leader is node "
 
 /** Returns what a node tells when it learns that [node] is the leader. */
-internal fun leaderNoteOf(node: Long): String = "$LEADER_NOTE$node"
+internal fun leaderNoteOf(node: NodeId): String = "$LEADER_NOTE$node"

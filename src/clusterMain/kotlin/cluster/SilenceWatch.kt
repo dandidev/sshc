@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.cluster
 
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -16,13 +17,13 @@ internal val DEFAULT_SILENCE = 10.seconds
  * tell it is cut off. It decides only; the club tells the log. Reactor thread only.
  */
 internal class SilenceWatch(
-    private val peers: List<Long>,
+    private val peers: List<NodeId>,
     private val silence: Duration,
     private val clock: () -> Duration,
 ) {
     // When each peer was last heard from, counted from this node's election while it is the leader.
-    private val lastHeard = mutableMapOf<Long, Duration>()
-    private val givenUp = mutableSetOf<Long>()
+    private val lastHeard = mutableMapOf<NodeId, Duration>()
+    private val givenUp = mutableSetOf<NodeId>()
     private var isLeader = false
     private var hasLeader = false
 
@@ -33,7 +34,7 @@ internal class SilenceWatch(
     val isCutOff: Boolean get() = clock() - hadLeaderAt >= silence
 
     /** Notes that [node] was heard from now; one that was given up may be given up again once it is silent again. */
-    fun heard(node: Long) {
+    fun heard(node: NodeId) {
         lastHeard[node] = clock()
         givenUp -= node
     }
@@ -53,7 +54,7 @@ internal class SilenceWatch(
     }
 
     /** Returns the peers the leader is to give up now, each once until it is heard from again; none if it isn't the leader. */
-    fun takeLost(): List<Long> {
+    fun takeLost(): List<NodeId> {
         if (!isLeader) return emptyList()
         val lost = peers.filter { it !in givenUp && clock() - lastHeard.getValue(it) >= silence }
         givenUp += lost

@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.cluster
 
 import io.github.dandidev.sshc.link.NodeAddress
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -23,7 +24,7 @@ private val SILENCE_RANGE = 2.seconds..10.minutes
  * taken for gone by the leader, or for cut off by itself.
  */
 internal class ClusterConfig private constructor(
-    val members: Map<Long, NodeAddress>,
+    val members: Map<NodeId, NodeAddress>,
     val heartbeat: Duration,
     val silence: Duration,
 ) {
@@ -41,12 +42,12 @@ internal class ClusterConfig private constructor(
             val silence = lines.take("silence")
                 ?.let { ConfigLines.durationOrNull(it, SILENCE_RANGE) ?: return lines.fail("silence must be a time from ${SILENCE_RANGE.start} to ${SILENCE_RANGE.endInclusive}, as 10s") }
                 ?: DEFAULT_SILENCE
-            val members = mutableMapOf<Long, NodeAddress>()
+            val members = mutableMapOf<NodeId, NodeAddress>()
             for ((name, value) in lines.left()) {
                 val number = name.removePrefix(MEMBER_PREFIX).takeIf { name.startsWith(MEMBER_PREFIX) }
                     ?.let(ConfigLines::numberOrNull)?.takeIf { it > 0 }
                     ?: return lines.fail("unknown name $name")
-                members[number] = NodeAddress.ofOrNull(value) ?: return lines.fail("$name must be an IPv4 address and a port, as 127.0.0.1:7001")
+                members[NodeId(number)] = NodeAddress.ofOrNull(value) ?: return lines.fail("$name must be an IPv4 address and a port, as 127.0.0.1:7001")
             }
             if (members.size < MIN_MEMBERS) return lines.fail("there must be at least $MIN_MEMBERS lines node.<number>")
             return ClusterConfig(members, heartbeat, silence)

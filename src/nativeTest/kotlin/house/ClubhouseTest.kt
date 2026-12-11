@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.house
 
 import kotlin.test.assertFalse
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.NODE
 import io.github.dandidev.sshc.RUN
 import io.github.dandidev.sshc.FakeClient
@@ -50,7 +51,7 @@ class ClubhouseTest {
         val shared = RecordingClub()
         val (here, there) = listOf(1L, 2L).map { node ->
             FakeSshServer().let { server ->
-                val house = Clubhouse(server, shared, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = node, run = RUN)
+                val house = Clubhouse(server, shared, FloodGuard(clock = { Duration.ZERO }), clock = { Duration.ZERO }, node = NodeId(node), run = RUN)
                 server.client(if (node == 1L) "alice" else "bob").also { house.handle(it.connected) }
             }
         }

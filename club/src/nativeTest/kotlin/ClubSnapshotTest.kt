@@ -1,5 +1,6 @@
 package io.github.dandidev.sshc.club
 
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.text.Text
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -12,7 +13,7 @@ private const val RESERVED = '*'
 
 private fun nick(text: String) = checkNotNull(Nick.ofOrNull(Text.of(text), RESERVED))
 
-private fun presence(node: Long, number: Long) = Presence(node, run = 7, number)
+private fun presence(node: Long, number: Long) = Presence(NodeId(node), run = 7, number)
 
 private fun join(node: Long, number: Long, name: String, color: NickColor = NickColor.GREEN) =
     ClubCommand.Join(presence(node, number), Fingerprint("SHA256:$name", name), nick(name), color)
@@ -39,7 +40,7 @@ class ClubSnapshotTest {
         join(3, 5, "alice", NickColor.PINK),
         ClubCommand.Say(presence(2, 2), "still here"),
         ClubCommand.ChangeNick(presence(1, 1), nick("bobby")),
-        ClubCommand.NodeLost(3),
+        ClubCommand.NodeLost(NodeId(3)),
         ClubCommand.LeaveClub(presence(1, 1)),
     )
 

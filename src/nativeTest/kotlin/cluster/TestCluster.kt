@@ -5,7 +5,7 @@ package io.github.dandidev.sshc.cluster
 import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.link.NodeAddress
 import io.github.dandidev.sshc.link.NodeLink
-import io.github.dandidev.sshc.raft.NodeId
+import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -66,9 +66,9 @@ internal class TestCluster(
     fun start(id: Long) {
         val link = checkNotNull(
             NodeLink.startOrNull(
-                self = id,
+                self = NodeId(id),
                 listenOn = address(id),
-                peers = ports.keys.filter { it != id }.associateWith(::address),
+                peers = ports.keys.filter { it != id }.associate { NodeId(it) to address(it) },
                 clusterKey = KEY,
                 clock = { now },
                 settings = io.github.dandidev.sshc.link.LinkSettings(reconnectAfter = 50.milliseconds, helloWithin = 2.seconds),
@@ -77,7 +77,7 @@ internal class TestCluster(
         val run = Random.nextLong()
         runs[id] = run
         val node = ReplicatedClub(
-            node = id,
+            node = NodeId(id),
             run = run,
             raft = RaftNode.create(
                 NodeId(id),
@@ -91,7 +91,7 @@ internal class TestCluster(
             reservedFirst = '*',
             clock = { now },
             note = { notes.getOrPut(id) { mutableListOf() } += it },
-            silenceWatch = SilenceWatch(ports.keys.filter { it != id }, silence, clock = { now }),
+            silenceWatch = SilenceWatch(ports.keys.filter { it != id }.map(::NodeId), silence, clock = { now }),
             maxWaitingCommands = maxWaitingCommands,
         )
         running[id] = node

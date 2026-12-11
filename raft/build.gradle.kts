@@ -46,6 +46,7 @@ kotlin {
         }
         nativeMain.dependencies {
             implementation(project(":codec"))
+            api(project(":node"))
         }
         nativeTest.dependencies {
             implementation(kotlin("test"))

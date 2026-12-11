@@ -1,6 +1,7 @@
 package io.github.dandidev.sshc.cluster
 
 import io.github.dandidev.sshc.link.NodeAddress
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -34,7 +35,7 @@ class ClusterConfigTest {
     fun `a good file gives the members by number with their addresses`() {
         val config = assertNotNull(parse(good))
         assertEquals(
-            mapOf(1L to address("127.0.0.1:7001"), 2L to address("127.0.0.1:7002"), 3L to address("10.0.0.3:7003")),
+            mapOf(NodeId(1) to address("127.0.0.1:7001"), NodeId(2) to address("127.0.0.1:7002"), NodeId(3) to address("10.0.0.3:7003")),
             config.members,
         )
         assertTrue(notes.isEmpty())

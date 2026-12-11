@@ -3,6 +3,7 @@ package io.github.dandidev.sshc.club.internal
 import io.github.dandidev.sshc.club.ClubCommand
 import io.github.dandidev.sshc.club.ClubEvent
 import io.github.dandidev.sshc.club.Presence
+import io.github.dandidev.sshc.node.NodeId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -10,9 +11,9 @@ import kotlin.test.assertTrue
 
 /** A machine the cluster takes for gone: everyone on it leaves, whatever their run, and each is told they are out. */
 class NodeLostTest : ClubTestBase() {
-    private fun on(node: Long, run: Long, name: String) = Presence(node, run, name.hashCode().toLong())
+    private fun on(node: Long, run: Long, name: String) = Presence(NodeId(node), run, name.hashCode().toLong())
 
-    private fun lost(node: Long) = club.apply(ClubCommand.NodeLost(node))
+    private fun lost(node: Long) = club.apply(ClubCommand.NodeLost(NodeId(node)))
 
     @Test
     fun `everyone on the machine leaves whatever their run and the others are told`() {

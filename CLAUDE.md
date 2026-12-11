@@ -10,6 +10,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - `screen`: everything one person sees and types, with the words and colors; the one way to a terminal. API: `ScreenApi.kt`, `screen/README.md`.
 - `terminal`: how a terminal in line mode works (lines in, text above the typed line, `/width`, `/rlwrap`); only `screen` uses it. API: `TerminalApi.kt`, `terminal/README.md`.
 - `codec`: how a record is written as bytes and read back (`ByteWriter`, `ByteReader`), used by `club` and `raft`; which fields it has is theirs. API: `CodecApi.kt`, `codec/README.md`.
+- `node`: `NodeId`, the name of a node of a cluster, used by `club`, `raft`, `link` and the program. API: `NodeApi.kt`, `node/README.md`.
 - `log`: the log of the process (`Log`), called where there is something to tell; it uses only `text`. Contract: `log/README.md`.
 - `ssh`: everything SSH and the only module that sees libssh; it runs the logins and reports what logged-in clients do. API: `SshApi.kt`, `ssh/README.md`.
 - `raft`: the decisions of Raft over libraft, which only it sees: events in, what to write, send and apply out; no disk, no network. Used by the program only in a cluster, through `ReplicatedClub`. API: `RaftApi.kt`, `raft/README.md`.
@@ -28,7 +29,7 @@ A public SSH chat server in Kotlin/Native over libssh (cinterop, `ssh/src/native
 - **Only `ssh` uses libssh, and only `screen` uses `terminal`;** the compiler lets the program reach both, so `checkModuleBoundary` enforces it. A new libssh call goes behind `SshServer`.
 
 ## Commands
-- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests :raft:allTests :link:allTests :codec:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
+- Unit tests: `./gradlew allTests :text:allTests :terminal:allTests :club:allTests :screen:allTests :ssh:allTests :log:allTests :raft:allTests :link:allTests :codec:allTests :node:allTests`; one class: `./gradlew :club:nativeTest --tests '<class>'`.
 - `./gradlew quickCheck` (layer 1) and `./gradlew fullCheck` (layers 1 and 3); `functionalTest` and `screenTest` alone. The git hooks run them (`./gradlew installGitHooks` once per clone); never `--no-verify`. After each step of a task, run `scripts/check.sh TASK <group>` (`docs/testing.md`).
 - Repeat tests: `./gradlew repeatFunctionalTest -Pruns=10 '-Pfilter=<pattern>'`, through the `test-runner` agent: for a version release, or to hunt a test that fails now and then; not before every push (10 runs of the cluster tests take about an hour).
 - Build: `./gradlew linkStandaloneDebugExecutableNative linkNodeDebugExecutableNative`; run: `sshclub-standalone.kexe [port] [hostkey-file] [max-connections]` (2222, `./hostkey`, 256) or `sshclub-node.kexe [port] [hostkey-file] [max-connections] --cluster-config cluster-config-file --node-config node-config-file`.
