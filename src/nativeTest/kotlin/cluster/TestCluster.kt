@@ -2,9 +2,11 @@
 
 package io.github.dandidev.sshc.cluster
 
+import io.github.dandidev.sshc.club.Club
 import io.github.dandidev.sshc.findFreePort
 import io.github.dandidev.sshc.link.NodeAddress
 import io.github.dandidev.sshc.link.NodeLink
+import io.github.dandidev.sshc.link.Received
 import io.github.dandidev.sshc.node.NodeId
 import io.github.dandidev.sshc.raft.RaftNode
 import io.github.dandidev.sshc.raft.RaftStorage
@@ -32,6 +34,23 @@ import kotlin.time.Duration.Companion.seconds
 private val STEP = 5.milliseconds
 private val KEY = ByteArray(32) { it.toByte() }
 
+/** One node of a [TestCluster]: its club, and the log under it, which the test drives. */
+internal class TestNode(val club: ReplicatedClub, private val log: ReplicatedLog) : Club by club {
+    val isLeader: Boolean get() = log.isLeader
+    val isCutOff: Boolean get() = log.isCutOff
+    val wakeFd: Int get() = log.wakeFd
+
+    fun advance() = log.advance()
+
+    fun timeUntilDue(): Duration = log.timeUntilDue()
+
+    fun propose(bytes: ByteArray) = log.propose(bytes)
+
+    fun receive(received: Received) = log.receive(received)
+
+    fun close() = log.close()
+}
+
 /**
  * Nodes 1 to 3 of a cluster in one process: each a [ReplicatedClub] over a real link on loopback, real files in a
  * directory of its own and a club in memory, all on one clock that only [runUntil] moves, so that seconds of elections
@@ -45,7 +64,7 @@ internal class TestCluster(
 ) {
     private val directory = temporaryDirectory()
     private val ports = (1L..3L).associateWith { findFreePort() }
-    private val running = linkedMapOf<Long, ReplicatedClub>()
+    private val running = linkedMapOf<Long, TestNode>()
     private val paused = mutableSetOf<Long>()
     private val runs = mutableMapOf<Long, Long>()
 
@@ -57,7 +76,7 @@ internal class TestCluster(
     val notes = mutableMapOf<Long, MutableList<String>>().withDefault { mutableListOf() }
 
     /** Returns the club of node [id] that is running, which holds what the node has applied. */
-    fun club(id: Long): ReplicatedClub = checkNotNull(running[id]) { "node $id is not running" }
+    fun club(id: Long): TestNode = checkNotNull(running[id]) { "node $id is not running" }
 
     /** Returns the run of node [id] that is running, or that last ran. */
     fun run(id: Long): Long = checkNotNull(runs[id]) { "node $id never started" }
@@ -76,9 +95,9 @@ internal class TestCluster(
         )
         val run = Random.nextLong()
         runs[id] = run
-        val node = ReplicatedClub(
-            node = NodeId(id),
-            run = run,
+        val note: (String) -> Unit = { notes.getOrPut(id) { mutableListOf() } += it }
+        val replica = ClubReplica(reservedFirst = '*', note = note)
+        val log = ReplicatedLog(
             raft = RaftNode.create(
                 NodeId(id),
                 ports.keys.map(::NodeId),
@@ -86,16 +105,18 @@ internal class TestCluster(
                 snapshotEvery = snapshotEvery,
                 snapshotKeep = snapshotKeep,
             ),
-            storage = RaftStorage.open("$directory/$id") { notes.getOrPut(id) { mutableListOf() } += "slow write $it" },
+            storage = RaftStorage.open("$directory/$id") { note("slow write $it") },
             link = link,
-            reservedFirst = '*',
+            replica = replica,
+            lostCommandOf = ::nodeLostCommandOf,
             clock = { now },
-            note = { notes.getOrPut(id) { mutableListOf() } += it },
+            note = note,
             silenceWatch = SilenceWatch(ports.keys.filter { it != id }.map(::NodeId), silence, clock = { now }),
             maxWaitingCommands = maxWaitingCommands,
         )
+        val node = TestNode(ReplicatedClub(log, replica), log)
         running[id] = node
-        node.start()
+        node.club.start(NodeId(id), run)
     }
 
     /** Starts all three nodes. */
