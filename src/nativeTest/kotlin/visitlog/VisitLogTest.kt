@@ -57,10 +57,10 @@ class VisitLogTest {
 
     @Test
     fun `each answer to a wish for another nick is logged with the old nick`() {
-        log.renamed(ClubEvent.Renamed(nick("alice"), fingerprint("alice"), Profile(nick("carol"), NickColor.RED)))
-        log.renameRefused(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken))
+        log.answered(ClubEvent.Renamed(nick("alice"), fingerprint("alice"), Profile(nick("carol"), NickColor.RED)))
+        log.answered(ClubEvent.NickRefused(nick("alice"), nick("bob"), NickRefusal.Taken))
         log.renameNotAllowed(nick("alice"), Text.of("*x"))
-        log.renameRefused(ClubEvent.NickRefused(nick("alice"), nick("alice"), NickRefusal.Unchanged))
+        log.answered(ClubEvent.NickRefused(nick("alice"), nick("alice"), NickRefusal.Unchanged))
         val expected = listOf(
             "$WHO 'alice' nick changed to 'carol'",
             "$WHO 'alice' nick not changed to 'bob': nick taken",
@@ -68,6 +68,15 @@ class VisitLogTest {
             "$WHO 'alice' nick not changed to 'alice': unchanged",
         )
         assertEquals(expected, takeLogged())
+    }
+
+    @Test
+    fun `the answers that are for the screen only are not logged`() {
+        log.answered(ClubEvent.ColorChanged(Profile(nick("alice"), NickColor.RED)))
+        log.answered(ClubEvent.MessageSaid)
+        log.answered(ClubEvent.Welcome(Profile(nick("alice"), NickColor.RED)))
+        log.answered(ClubEvent.JoinRefused(JoinRefusal.AlreadyIn))
+        assertEquals(emptyList(), takeLogged())
     }
 
     @Test

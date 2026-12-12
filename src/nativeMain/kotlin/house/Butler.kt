@@ -23,6 +23,13 @@ private const val EXIT_STATUS_OK = 0
 // What was in a person's pigeonhole, and the lines among those they were told wait that it answers.
 private data class TakenMail(val events: List<ClubEvent>, val sentLines: List<String>)
 
+// Whether the answer is to a line the person typed; the answer to the join is to no line.
+private val ClubEvent.Answer.isToALine: Boolean
+    get() = when (this) {
+        is ClubEvent.Welcome, is ClubEvent.JoinRefused -> false
+        is ClubEvent.Renamed, is ClubEvent.NickRefused, is ClubEvent.ColorChanged, ClubEvent.MessageSaid -> true
+    }
+
 /**
  * The personal servant of one person for their whole visit over one connection, the [client]'s. What the person sends
  * the butler takes, and carries out a line only as the house rules allow: the message limit of the [floodGuard], counted
@@ -123,19 +130,14 @@ internal class Butler(
     }
 
     // What waits in the pigeonhole, noted on the badge and in the log, with the lines it answers that the person was
-    // told were waiting. The log is told here what became of a wish for another nick, however late the answer is.
+    // told were waiting. The log is told every answer, however late it comes.
     private fun takeMail(): TakenMail {
         val waiting = mailroom.takeFor(badge.presence)
         badge.note(waiting)
         val sent = mutableListOf<String>()
         for (answer in waiting.filterIsInstance<ClubEvent.Answer>()) {
-            when (answer) {
-                is ClubEvent.Renamed -> log.renamed(answer)
-                is ClubEvent.NickRefused -> log.renameRefused(answer)
-                is ClubEvent.Welcome, is ClubEvent.JoinRefused -> continue // the answer to the join, to no line
-                is ClubEvent.ColorChanged, ClubEvent.MessageSaid -> {} // nothing for the log
-            }
-            waitingLines.answered()?.let(sent::add)
+            log.answered(answer)
+            if (answer.isToALine) waitingLines.answered()?.let(sent::add)
         }
         return TakenMail(waiting, sent)
     }
