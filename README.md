@@ -23,7 +23,7 @@ ssh-keygen -t ed25519 -N '' -f hostkey
 
 The arguments are `[port] [hostkey-file] [max-connections]`; the defaults are `2222`, `./hostkey` and `256`. The build makes two programs: `sshclub-standalone`, a club in memory with no Raft in it, and `sshclub-node` (`./gradlew linkNodeReleaseExecutableNative`), one node of a cluster, which takes `--cluster-config cluster-config-file --node-config node-config-file` as its last arguments; the files are described in `docs/parameters.md`.
 
-To run it on a Raspberry Pi 3, `scripts/arm64-images.sh` makes the images: [docs/docker.md](docs/docker.md).
+To run it on a Raspberry Pi 3, `scripts/arm64-images.sh` makes the images: [docs/running.md](docs/running.md).
 
 Join from another terminal. Your user name becomes your nick, and you need an SSH key: passwords are refused.
 
@@ -71,7 +71,7 @@ sshclub-standalone.kexe 2222 hostkey >> /var/log/sshc/sshc.log
 }
 ```
 
-**Firewall.** The server limits only the total number of connections. Limit each IP address with the firewall; [docs/nftables.md](docs/nftables.md) has ready rules: at most 16 open connections, and 20 new ones at once, then one every 5 seconds.
+**Firewall.** The server limits only the total number of connections. Limit each IP address with the firewall; [docs/running.md](docs/running.md#firewall-without-docker) has ready rules: at most 16 open connections, and 20 new ones at once, then one every 5 seconds.
 
 ## Tests
 
