@@ -49,18 +49,23 @@ internal class VisitLog(
         write(VisitLogEvent.JOIN, "abandoned, username ${Log.quoted(username)}: $why", nick = null)
     }
 
-    /** Writes that the person's wish for another nick was granted, as [change] tells. */
-    fun renamed(change: ClubEvent.Renamed) {
-        write(VisitLogEvent.NICK, "changed to ${Log.quoted(change.profile.nick.toString())}", nick = change.oldNick)
-    }
-
-    /** Writes that the person's wish for another nick was refused, as [refusal] tells. */
-    fun renameRefused(refusal: ClubEvent.NickRefused) {
-        val why = when (refusal.refusal) {
-            NickRefusal.Taken -> "nick taken"
-            NickRefusal.Unchanged -> "unchanged"
+    /**
+     * Writes what became of the person's wish for another nick, if [answer] tells of one; the other answers are for
+     * the screen only, and the join's own are written by [welcomed] and [refused].
+     */
+    fun answered(answer: ClubEvent.Answer) {
+        when (answer) {
+            is ClubEvent.Renamed ->
+                write(VisitLogEvent.NICK, "changed to ${Log.quoted(answer.profile.nick.toString())}", nick = answer.oldNick)
+            is ClubEvent.NickRefused -> {
+                val why = when (answer.refusal) {
+                    NickRefusal.Taken -> "nick taken"
+                    NickRefusal.Unchanged -> "unchanged"
+                }
+                writeRenameRefusal(answer.oldNick, Log.quoted(answer.wantedNick.toString()), why)
+            }
+            is ClubEvent.Welcome, is ClubEvent.JoinRefused, is ClubEvent.ColorChanged, ClubEvent.MessageSaid -> {}
         }
-        writeRenameRefusal(refusal.oldNick, Log.quoted(refusal.wantedNick.toString()), why)
     }
 
     /** Writes that the wish of the person called [nick] for [wantedNick] was refused before the club was asked, as it is no nick. */
