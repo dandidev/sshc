@@ -120,3 +120,7 @@ This run was made with the allocator's earlier page size; today's build uses les
 - [Chat commands](docs/commands.md)
 - [Limits and parameters](docs/parameters.md)
 - [Tasks](docs/progress.md)
+
+## License
+
+GNU General Public License, version 3 only ([LICENSE](LICENSE)).

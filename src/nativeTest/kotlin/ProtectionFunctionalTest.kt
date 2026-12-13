@@ -1,12 +1,23 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package io.github.dandidev.sshc
 
 import io.github.dandidev.sshc.protection.MAX_REFUSED_IN_A_ROW
 import io.github.dandidev.sshc.protection.MESSAGE_BURST
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
+import platform.posix.POLLIN
+import platform.posix.poll
+import platform.posix.pollfd
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val BUSY_ROOM_SENDERS = 12
 private const val RESET_SOURCES = 16
@@ -21,6 +32,17 @@ private const val MAX_AUTH_REQUESTS = 20
 private const val FLOODED_CHANNEL_OPENS = 200_000
 private const val MAX_FLOOD_GROWTH_KIB = 30 * 1024L
 private val FLOOD_TIMEOUT = 60.seconds
+
+// The server gives a login 60 s; the test waits a little longer for the log line after it.
+private val LOGIN_TIMEOUT_WAIT = 90.seconds
+
+// A client that never reads takes the channel window (2 MiB) and then the queue's limit (256 KiB). The senders are limited to a burst and then one line a second, so many of
+// them bring that in a minute or so; what they are sent is as much, so they read it.
+private const val NOT_READING_SENDERS = 30
+private const val NOT_READING_LINE_BYTES = 1000
+private const val AWAIT_INPUT_MS = 100
+private val NOT_READING_SEND_EVERY = 1.1.seconds // a little over the one line a second the server allows
+private val NOT_READING_TIMEOUT = 180.seconds
 
 /** How the server stands up to clients that misbehave. */
 class ProtectionFunctionalTest {
@@ -222,6 +244,37 @@ class ProtectionFunctionalTest {
     }
 
     @Test
+    fun `a client that never reads is dropped for not reading and the others stay`() = withServer { server ->
+        val frozen = server.connect("frozen", source = "127.0.5.1") // never reads anything
+        val senders = (1..NOT_READING_SENDERS).map { server.connect("s$it", source = "127.0.7.$it") }
+        val line = "${"x".repeat(NOT_READING_LINE_BYTES)}\r"
+        senders.forEach { it.send(line.repeat(MESSAGE_BURST)) }
+
+        val start = TimeSource.Monotonic.markNow()
+        var nextSend = NOT_READING_SEND_EVERY
+        while ("leave dropped, not reading" !in server.logSoFar) {
+            assertTrue(start.elapsedNow() < NOT_READING_TIMEOUT, "nobody was dropped for not reading in $NOT_READING_TIMEOUT")
+            if (start.elapsedNow() >= nextSend) {
+                senders.forEach { it.send(line) }
+                nextSend += NOT_READING_SEND_EVERY
+            }
+            awaitInput(senders)
+            senders.forEach { sender -> while (sender.takeAvailableOrNull()?.isNotEmpty() == true) Unit }
+        }
+
+        frozen.awaitServerHangUp()
+        senders.last().send("still here\r")
+        senders.first().await("still here")
+    }
+
+    @Test
+    fun `a login that goes no further is dropped after the login timeout`() = withServer { server ->
+        val silent = server.openSilentConnection("127.0.5.3")
+        server.awaitLog("${localAddressOf(silent)} - - login dropped: login timeout", LOGIN_TIMEOUT_WAIT)
+        server.awaitHangUp(silent)
+    }
+
+    @Test
     fun `typing into a busy room does not bring the server down`() = withServer { server ->
         val typer = server.connect("typer")
         typer.await("Welcome")
@@ -264,4 +317,14 @@ class ProtectionFunctionalTest {
         reader.awaitAll(wanted)
         assertEquals(BUSY_ROOM_SENDERS * MESSAGE_BURST, wanted.toSet().size)
     }
+}
+
+// Waits up to a moment until one of [clients] has something to read.
+private fun awaitInput(clients: List<TestClient>) = memScoped {
+    val fds = allocArray<pollfd>(clients.size)
+    clients.forEachIndexed { i, client ->
+        fds[i].fd = client.socketFd
+        fds[i].events = POLLIN.toShort()
+    }
+    poll(fds, clients.size.convert(), AWAIT_INPUT_MS)
 }
