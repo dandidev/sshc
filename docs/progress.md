@@ -7,9 +7,10 @@ This file holds the only task list. A finished task leaves it; a new one goes in
 ## Tasks
 
 ### 0.2
-- **Missing tests:** functional tests for `NOT_READING` and `LOGIN_TIMEOUT` (they add about 1.5 minutes).
-- **Ban command:** to be decided.
-- **LICENSE**
+- **Release:** the ten-fold repeat of the functional tests (layer 4), then the `v0.2.0` tag.
+
+### 0.3
+- **Ban command, and what goes with it:** who may moderate is to be decided; with a design review and measured optimizations.
 
 ### Later
 - **Rooms:** the next step of the cluster work: [plan.md](plan.md).
